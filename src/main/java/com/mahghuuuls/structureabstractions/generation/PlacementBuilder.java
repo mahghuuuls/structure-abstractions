@@ -6,6 +6,7 @@ import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 import com.mahghuuuls.structureabstractions.ledger.PlacementState;
@@ -43,12 +44,14 @@ public final class PlacementBuilder {
      * Builds the placement and records it as completed in its ledger. Statistics count world
      * generation only, so a test placement's construction is not counted.
      */
-    public void build(World world, PlacementLedger ledger, Placement placement, Template template, TemplateTransform transform) {
+    public void build(World world, PlacementLedger ledger, Placement placement, Template template) {
+        // Blocks and clear spaces both follow the placement's own anchor and rotation.
+        TemplateTransform transform = template.transform(placement.libraryRotation(), placement.anchorX(), placement.anchorY(), placement.anchorZ());
         long start = System.nanoTime();
         ledger.setState(placement, PlacementState.UNDER_CONSTRUCTION, "");
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        for (Box clear : template.declarations().clear().boxes()) {
-            Box world0 = transform.toWorld(clear);
+        VolumeSet clearSpaces = template.view(placement.libraryRotation()).clear().offset(placement.anchorX(), placement.anchorY(), placement.anchorZ());
+        for (Box world0 : clearSpaces.boxes()) {
             for (int x = world0.minX(); x <= world0.maxX(); x++) {
                 for (int y = world0.minY(); y <= world0.maxY(); y++) {
                     for (int z = world0.minZ(); z <= world0.maxZ(); z++) {

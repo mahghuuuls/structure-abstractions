@@ -279,4 +279,12 @@ class GeometryTest {
         assertFalse(VolumeSet.empty().intersects(Box.ofSize(0, 0, 0, 1, 1, 1)));
         assertThrows(IllegalArgumentException.class, () -> VolumeSet.of(Box.ofSize(0, 0, 0, 1, 1, 1), null));
     }
+
+    @Test
+    void volumeSetOffsetMovesEveryBoxOnEveryAxis() {
+        VolumeSet set = VolumeSet.of(Box.between(0, 0, 0, 1, 2, 3), Box.between(5, 6, 7, 5, 6, 7));
+        assertEquals(VolumeSet.of(Box.between(10, -20, 30, 11, -18, 33), Box.between(15, -14, 37, 15, -14, 37)), set.offset(10, -20, 30));
+        assertEquals(set, set.offset(0, 0, 0));
+        assertEquals(VolumeSet.empty(), VolumeSet.empty().offset(1, 2, 3));
+    }
 }

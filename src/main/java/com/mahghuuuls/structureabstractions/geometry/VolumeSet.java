@@ -106,6 +106,18 @@ public final class VolumeSet {
         return new VolumeSet(Collections.unmodifiableList(all));
     }
 
+    /** The same boxes moved by the given amounts. */
+    public VolumeSet offset(int dx, int dy, int dz) {
+        if (isEmpty() || (dx == 0 && dy == 0 && dz == 0)) {
+            return this;
+        }
+        List<Box> moved = new ArrayList<>(boxes.size());
+        for (Box b : boxes) {
+            moved.add(b.offset(dx, dy, dz));
+        }
+        return new VolumeSet(Collections.unmodifiableList(moved));
+    }
+
     /** Equal when both sets hold the same boxes in the same order. */
     @Override
     public boolean equals(Object o) {

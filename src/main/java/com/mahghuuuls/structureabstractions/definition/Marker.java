@@ -1,6 +1,9 @@
 package com.mahghuuuls.structureabstractions.definition;
 
-/** A named position and horizontal facing in template positions. Immutable. */
+/**
+ * A named position and horizontal facing: in template positions as declared, or turned and
+ * relative to the anchor in a {@link TemplateView}. Immutable.
+ */
 public final class Marker {
 
     private final String name;

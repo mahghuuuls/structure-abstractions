@@ -20,7 +20,6 @@ import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.TestPlacement;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
-import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
@@ -67,7 +66,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|stats|testplace <type> <x> <z> [0|90|180|270]>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|stats|testplace <type> <x> <z> [rotation]>";
     }
 
     @Override
@@ -119,7 +118,7 @@ public final class RootCommand extends CommandBase {
             return getTabCompletionCoordinateXZ(args, 2, targetPos);
         }
         if (args.length == 5 && args[0].equals("testplace")) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("0", "90", "180", "270"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("0", "90", "180", "270", "north", "east", "south", "west"));
         }
         if (args.length == 2 && (args[0].equals("locate") || args[0].equals("testplace"))) {
             List<String> ids = new ArrayList<>();
@@ -166,7 +165,7 @@ public final class RootCommand extends CommandBase {
         lines.add(found.size() + " completed placement(s) of " + type + " in dimension " + world.provider.getDimension() + ", nearest first:");
         for (Placement p : found.subList(0, Math.min(found.size(), MAX_LINES))) {
             Box b = p.structureSpace().bounds();
-            lines.add("#" + p.id() + " anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().degrees()
+            lines.add("#" + p.id() + " anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label()
                     + " spans " + xyz(b.minX(), b.minY(), b.minZ()) + " to " + xyz(b.maxX(), b.maxY(), b.maxZ())
                     + (p.test() ? " (test)" : ""));
         }
@@ -196,7 +195,7 @@ public final class RootCommand extends CommandBase {
         List<String> lines = new ArrayList<>();
         lines.add("#" + p.id() + " " + p.structureType() + " template " + p.template() + " state " + p.state()
                 + (p.stateReason().isEmpty() ? "" : " (" + p.stateReason() + ")") + (p.test() ? " test" : ""));
-        lines.add("anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().degrees() + " dimension " + p.dimension());
+        lines.add("anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label() + " dimension " + p.dimension());
         lines.add("structure space " + p.structureSpace().boxes());
         lines.add("terrain-change space " + p.terrainChangeSpace().boxes());
         for (int i = 0; i < p.accessRoutes().size(); i++) {
@@ -207,10 +206,9 @@ public final class RootCommand extends CommandBase {
         if (template == null) {
             lines.add("markers unknown: the structure type or template is not loaded");
         } else {
-            TemplateTransform t = template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
-            for (Marker m : template.declarations().markers()) {
-                lines.add("marker " + m.name() + " at " + xyz(t.worldX(m.x(), m.z()), t.worldY(m.y()), t.worldZ(m.x(), m.z()))
-                        + " facing " + EnumFacing.byHorizontalIndex(t.facing(m.facingIndex())).getName());
+            for (Marker m : template.view(p.libraryRotation()).markers()) {
+                lines.add("marker " + m.name() + " at " + xyz(p.anchorX() + m.x(), p.anchorY() + m.y(), p.anchorZ() + m.z())
+                        + " facing " + EnumFacing.byHorizontalIndex(m.facingIndex()).getName());
             }
         }
         return lines;
@@ -233,12 +231,12 @@ public final class RootCommand extends CommandBase {
     /**
      * {@code testplace <type> <x> <z> [rotation]}: x and z are the anchor columns, the rotated
      * template's lowest corner as {@code inspect} shows it, and accept {@code ~}; the height
-     * comes from the ground as in generation. The rotation is a clockwise angle seen from above;
-     * without it the planner draws one from the allowed rotations.
+     * comes from the ground as in generation. The rotation is a clockwise angle seen from above or
+     * its compass name; without it the planner draws one from the allowed rotations.
      */
     private List<String> testPlace(ICommandSender sender, String[] args) throws CommandException {
         if (args.length < 4 || args.length > 5) {
-            throw new WrongUsageException("/" + getName() + " testplace <type> <x> <z> [0|90|180|270]");
+            throw new WrongUsageException("/" + getName() + " testplace <type> <x> <z> [0|90|180|270|north|east|south|west]");
         }
         ResourceLocation id = new ResourceLocation(args[1]);
         StructureType type = definitions.get(id);
@@ -249,11 +247,7 @@ public final class RootCommand extends CommandBase {
         int z = MathHelper.floor(parseCoordinate(sender.getPositionVector().z, args[3], false).getResult());
         Rotation rotation = null;
         if (args.length == 5) {
-            int angle = parseInt(args[4]);
-            if (angle % 90 != 0 || angle < 0 || angle > 270) {
-                throw new WrongUsageException("Rotation must be 0, 90, 180 or 270 (clockwise seen from above).");
-            }
-            rotation = Rotation.byQuarterTurns(angle / 90);
+            rotation = parseRotation(args[4]);
         }
         World world = sender.getEntityWorld();
         TestPlacement result = planner.testPlace(world, ledger(world), type, x, z, rotation);
@@ -265,7 +259,15 @@ public final class RootCommand extends CommandBase {
         }
         Placement p = result.placement();
         return Collections.singletonList("Test placement #" + p.id() + " of " + type.id() + " built at anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ())
-                + " rotation " + p.libraryRotation().degrees() + " in dimension " + p.dimension() + "; it is marked test and reserves its space.");
+                + " rotation " + p.libraryRotation().label() + " in dimension " + p.dimension() + "; it is marked test and reserves its space.");
+    }
+
+    private static Rotation parseRotation(String text) throws CommandException {
+        Rotation rotation = Rotation.parse(text);
+        if (rotation == null) {
+            throw new WrongUsageException("Rotation must be 0, 90, 180 or 270 (clockwise seen from above), or north, east, south or west.");
+        }
+        return rotation;
     }
 
     @Nullable

@@ -1,7 +1,9 @@
 package com.mahghuuuls.structureabstractions.definition;
 
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -23,6 +25,7 @@ public final class Template {
     private final VolumeSet structureSpace;
     private final VolumeSet terrainChangeSpace;
     private final Box extent;
+    private final Map<Rotation, TemplateView> views = new EnumMap<>(Rotation.class);
 
     /**
      * @param blocks the template's blocks; at least one must be something other than air
@@ -55,6 +58,10 @@ public final class Template {
             all = all.union(VolumeSet.of(Box.between(m.x(), m.y(), m.z(), m.x(), m.y(), m.z())));
         }
         this.extent = all.bounds();
+        // Last, because each view reads the sizes, spaces and extent assigned above.
+        for (Rotation r : Rotation.values()) {
+            views.put(r, new TemplateView(this, r));
+        }
     }
 
     public ResourceLocation id() {
@@ -120,7 +127,12 @@ public final class Template {
         return extent;
     }
 
-    /** How this template sits in the world with the given rotation and anchor. */
+    /** This template turned by the rotation, made once when the template was built. */
+    public TemplateView view(Rotation rotation) {
+        return views.get(rotation);
+    }
+
+    /** How this template sits in the world with the given rotation and anchor; used for its blocks. */
     public TemplateTransform transform(Rotation rotation, int anchorX, int anchorY, int anchorZ) {
         return TemplateTransform.of(sizeX, sizeY, sizeZ, rotation, anchorX, anchorY, anchorZ);
     }

@@ -23,7 +23,9 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * {@code structureabstractions.pilot.fixtures=invalid} it also registers broken structure types,
  * to show how the library reports them; with {@code structureabstractions.pilot.fixtures=testplace}
  * it registers a structure type meant only for test placements.
- * {@code structureabstractions.pilot.chance} overrides the ruin's chance for test runs.
+ * {@code structureabstractions.pilot.chance} overrides the ruin's chance for test runs, and
+ * {@code structureabstractions.pilot.rotations=north} allows the ruin only its built ("north")
+ * rotation.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -33,6 +35,7 @@ public class StructureAbstractionsPilotMod {
 
     private static final boolean INVALID_FIXTURES = "invalid".equals(System.getProperty("structureabstractions.pilot.fixtures"));
     private static final boolean TESTPLACE_FIXTURES = "testplace".equals(System.getProperty("structureabstractions.pilot.fixtures"));
+    private static final boolean NORTH_ONLY = "north".equals(System.getProperty("structureabstractions.pilot.rotations"));
 
     private StructureRegistrationEvent keptEvent;
 
@@ -43,12 +46,15 @@ public class StructureAbstractionsPilotMod {
 
     @SubscribeEvent
     public void registerStructures(StructureRegistrationEvent event) {
-        event.register(id("ruin"), StructureTypeSpec.builder()
+        StructureTypeSpec.Builder ruin = StructureTypeSpec.builder()
                 .template(id("ruin"))
                 .allowDimensions(0)
                 .chance(Double.parseDouble(System.getProperty("structureabstractions.pilot.chance", "0.02")))
-                .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest)
-                .build());
+                .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest);
+        if (NORTH_ONLY) {
+            ruin.rotations(Rotation.NONE);
+        }
+        event.register(id("ruin"), ruin.build());
 
         if (TESTPLACE_FIXTURES) {
             // Placed only by /structureabstractions testplace: its entrance route reaches past its

@@ -1,0 +1,90 @@
+{
+  "sa_imp007_inspect": {
+    "description": "Fresh world with all four rotations allowed: explore, list the ruins, inspect placements 1 to 20, save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 72 140 216",
+      {
+        "command": "tp @s 72 140 300",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 72 140 120",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 200
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      "structureabstractions inspect 1",
+      "structureabstractions inspect 2",
+      "structureabstractions inspect 3",
+      "structureabstractions inspect 4",
+      "structureabstractions inspect 5",
+      "structureabstractions inspect 6",
+      "structureabstractions inspect 7",
+      "structureabstractions inspect 8",
+      "structureabstractions inspect 9",
+      "structureabstractions inspect 10",
+      "structureabstractions inspect 11",
+      "structureabstractions inspect 12",
+      "structureabstractions inspect 13",
+      "structureabstractions inspect 14",
+      "structureabstractions inspect 15",
+      "structureabstractions inspect 16",
+      "structureabstractions inspect 17",
+      "structureabstractions inspect 18",
+      "structureabstractions inspect 19",
+      "structureabstractions inspect 20",
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp007_north": {
+    "description": "Fresh world with the ruin allowed only north: explore, list the ruins, screenshots from above of the ruins at the spots of #2 and #3 of the all-rotations run (view looking down, top of the picture is north), save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 72 140 216",
+      {
+        "command": "tp @s 72 140 300",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 72 140 120",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 200
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      "gamemode 1 @s",
+      "tp @s -381 88 268 180 90",
+      {
+        "command": "devtool screenshot imp007_north_2 40 hide=hud,chat",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -381 88 286 180 90",
+        "delayTicks": 60
+      },
+      {
+        "command": "devtool screenshot imp007_north_3 40 hide=hud,chat",
+        "delayTicks": 60
+      },
+      {
+        "command": "say screenshots requested",
+        "delayTicks": 60
+      },
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}

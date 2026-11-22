@@ -462,7 +462,7 @@ class CandidatePlannerTest {
         StructureType northOnly = new StructureType(new ResourceLocation("test:north"), always().build(), Collections.singletonList(template()),
                 EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
         o = planner.evaluateTest(new FakeTerrain(), ledger(), northOnly, 8, 8, Rotation.CLOCKWISE_90);
-        assertTrue(o.notAttempted.contains("rotation 90 is not allowed") && o.notAttempted.endsWith("allowed: 0"), o.notAttempted);
+        assertTrue(o.notAttempted.contains("rotation 90 (east) is not allowed") && o.notAttempted.endsWith("allowed: 0 (north)"), o.notAttempted);
 
         FakeTerrain edge = new FakeTerrain();
         edge.notReady.add(FakeTerrain.key(1, 0));
@@ -491,6 +491,74 @@ class CandidatePlannerTest {
         assertNull(planner.evaluateTest(new FakeTerrain(), ledger, ruin, b.minX(), b.minZ(), probe.placement.libraryRotation()).reason);
         assertEquals(RejectionReason.RESERVED, planner.evaluate(new FakeTerrain(), ledger, 0, 0, ruin).reason,
                 "generation cannot take the test placement's space");
+    }
+
+    @Test
+    void generationUsesOnlyAllowedRotationsAndAllOfThem() {
+        StructureType northOnly = new StructureType(new ResourceLocation("test:north"), always().build(), Collections.singletonList(template()),
+                EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
+        Set<Rotation> seen = EnumSet.noneOf(Rotation.class);
+        Set<Rotation> seenAll = EnumSet.noneOf(Rotation.class);
+        for (int cx = 0; cx < 30; cx++) {
+            seen.add(planner.evaluate(new FakeTerrain(), ledger(), cx * 3, 0, northOnly).placement.libraryRotation());
+            seenAll.add(planner.evaluate(new FakeTerrain(), ledger(), cx * 3, 0, type(always())).placement.libraryRotation());
+        }
+        assertEquals(EnumSet.of(Rotation.NONE), seen);
+        assertEquals(EnumSet.allOf(Rotation.class), seenAll);
+    }
+
+    /**
+     * A floor 9 wide (x) and 5 long (z) with an entrance route along its north edge, x 0..3,
+     * standing on support blocks; all rotations allowed. Not square, so a turn that swaps X and Z
+     * shows.
+     */
+    private static StructureType longType() {
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int x = 0; x < 9; x++) {
+            for (int z = 0; z < 5; z++) {
+                blocks.add(new TemplateBlock(x, 0, z, null, null, false));
+            }
+        }
+        Declarations d = new Declarations(0, VolumeSet.empty(), Collections.emptyList(),
+                Collections.singletonList(new AccessVolume(Box.between(0, 1, 0, 3, 2, 0), VolumeSet.of(Box.between(0, 0, 0, 3, 0, 0)))),
+                VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty());
+        return new StructureType(new ResourceLocation("test:long"), always().build(),
+                Collections.singletonList(new Template(new ResourceLocation("test:long"), 9, 3, 5, blocks, d)),
+                EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
+    }
+
+    @Test
+    void eachRotationRecordsItsOwnTurnedSpaces() {
+        StructureType lng = longType();
+        // Anchor 8, 8 on flat ground at 64; expected boxes worked out by hand from the rotation rule.
+        Object[][] cases = {
+                {Rotation.NONE, Box.between(8, 64, 8, 16, 64, 12), Box.between(8, 65, 8, 11, 66, 8), Box.between(8, 64, 8, 11, 64, 8)},
+                {Rotation.CLOCKWISE_90, Box.between(8, 64, 8, 12, 64, 16), Box.between(12, 65, 8, 12, 66, 11), Box.between(12, 64, 8, 12, 64, 11)},
+                {Rotation.CLOCKWISE_180, Box.between(8, 64, 8, 16, 64, 12), Box.between(13, 65, 12, 16, 66, 12), Box.between(13, 64, 12, 16, 64, 12)},
+                {Rotation.CLOCKWISE_270, Box.between(8, 64, 8, 12, 64, 16), Box.between(8, 65, 13, 8, 66, 16), Box.between(8, 64, 13, 8, 64, 16)},
+        };
+        for (Object[] c : cases) {
+            CandidatePlanner.Outcome o = planner.evaluateTest(new FakeTerrain(), ledger(), lng, 8, 8, (Rotation) c[0]);
+            assertNull(o.reason, c[0].toString());
+            assertEquals(VolumeSet.of((Box) c[1]), o.placement.structureSpace(), c[0] + " structure space");
+            assertEquals(Collections.singletonList((Box) c[2]), o.placement.accessRoutes(), c[0] + " route");
+            assertEquals(VolumeSet.of((Box) c[3]), o.placement.accessSupport(), c[0] + " support");
+        }
+    }
+
+    @Test
+    void turnedNonSquarePlacementsStayInsideThePopulationArea() {
+        StructureType lng = longType();
+        Set<Rotation> seen = EnumSet.noneOf(Rotation.class);
+        for (int cx = 0; cx < 40; cx++) {
+            CandidatePlanner.Outcome o = planner.evaluate(new FakeTerrain(), ledger(), cx * 3, 0, lng);
+            assertNull(o.reason);
+            seen.add(o.placement.libraryRotation());
+            Box b = o.placement.structureSpace().bounds().union(o.placement.accessSupport().bounds());
+            int areaX = cx * 3 * 16 + 8;
+            assertTrue(b.minX() >= areaX && b.maxX() <= areaX + 15 && b.minZ() >= 8 && b.maxZ() <= 23, o.placement.libraryRotation() + " " + b);
+        }
+        assertEquals(EnumSet.allOf(Rotation.class), seen, "every rotation was reached");
     }
 
     @Test

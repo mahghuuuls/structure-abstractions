@@ -8,14 +8,12 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
-import com.mahghuuuls.structureabstractions.definition.AccessVolume;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
+import com.mahghuuuls.structureabstractions.definition.TemplateView;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
-import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
-import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.Candidate;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
@@ -49,28 +47,25 @@ public final class CandidatePlanner {
         @Nullable
         final Template template;
         @Nullable
-        final TemplateTransform transform;
-        @Nullable
         final String notAttempted;
 
-        private Outcome(RejectionReason reason, Placement placement, Template template, TemplateTransform transform, String notAttempted) {
+        private Outcome(RejectionReason reason, Placement placement, Template template, String notAttempted) {
             this.reason = reason;
             this.placement = placement;
             this.template = template;
-            this.transform = transform;
             this.notAttempted = notAttempted;
         }
 
         static Outcome noCandidate() {
-            return new Outcome(null, null, null, null, null);
+            return new Outcome(null, null, null, null);
         }
 
         static Outcome notAttempted(String why) {
-            return new Outcome(null, null, null, null, why);
+            return new Outcome(null, null, null, why);
         }
 
         static Outcome rejected(RejectionReason reason) {
-            return new Outcome(reason, null, null, null, null);
+            return new Outcome(reason, null, null, null);
         }
 
         boolean candidate() {
@@ -95,7 +90,7 @@ public final class CandidatePlanner {
     public void placeIn(World world, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
         Outcome outcome = evaluate(new WorldTerrain(world, newTerrain), ledger, chunkX, chunkZ, type);
         if (outcome.placement != null) {
-            builder.build(world, ledger, outcome.placement, outcome.template, outcome.transform);
+            builder.build(world, ledger, outcome.placement, outcome.template);
         }
     }
 
@@ -132,7 +127,7 @@ public final class CandidatePlanner {
         // Terrain-independent choices first, so they never depend on what has generated.
         Template template = chooseTemplate(type, random);
         Rotation rotation = chooseRotation(type, random);
-        Box extentAtOrigin = template.transform(rotation, 0, 0, 0).toWorld(template.extent());
+        Box extentAtOrigin = template.view(rotation).extent();
         int[] xs = SiteRules.anchorRange(chunkX, extentAtOrigin.minX(), extentAtOrigin.maxX());
         int[] zs = SiteRules.anchorRange(chunkZ, extentAtOrigin.minZ(), extentAtOrigin.maxZ());
         int anchorX = xs[1] >= xs[0] ? xs[0] + random.nextInt(xs[1] - xs[0] + 1) : 0;
@@ -157,7 +152,7 @@ public final class CandidatePlanner {
         if (outcome.reason != null) {
             return TestPlacement.refused(outcome.reason);
         }
-        builder.build(world, ledger, outcome.placement, outcome.template, outcome.transform);
+        builder.build(world, ledger, outcome.placement, outcome.template);
         return TestPlacement.placed(outcome.placement);
     }
 
@@ -171,8 +166,8 @@ public final class CandidatePlanner {
             return Outcome.notAttempted("structure type " + type.id() + " is disabled: " + String.join("; ", type.disabledReasons()));
         }
         if (rotation != null && !type.rotations().contains(rotation)) {
-            return Outcome.notAttempted("rotation " + rotation.degrees() + " is not allowed for " + type.id() + "; allowed: "
-                    + allowedDegrees(type));
+            return Outcome.notAttempted("rotation " + rotation.label() + " is not allowed for " + type.id() + "; allowed: "
+                    + allowedRotations(type));
         }
         // Drawn the way generation draws them, from a source seeded by the world seed, the
         // anchor's chunk and the type, so the same command gives the same result. This is not
@@ -183,7 +178,7 @@ public final class CandidatePlanner {
         if (rotation != null) {
             chosen = rotation;
         }
-        Box columns = template.transform(chosen, 0, 0, 0).toWorld(template.extent()).offset(anchorX, 0, anchorZ);
+        Box columns = template.view(chosen).extent().offset(anchorX, 0, anchorZ);
         // A chunk's own decoration is centred 8 to 23 blocks east and south of its corner and can
         // reach up to 31 blocks, so every chunk whose corner lies up to 31 blocks west or north of
         // the structure must already be decorated; starting 23 blocks out, rounded down to a
@@ -211,7 +206,8 @@ public final class CandidatePlanner {
         if (!SiteRules.dimensionAllowed(spec, terrain.dimension(), terrain.hasSkyLight())) {
             return Outcome.rejected(RejectionReason.DIMENSION);
         }
-        Box extentAtOrigin = template.transform(rotation, 0, 0, 0).toWorld(template.extent());
+        TemplateView view = template.view(rotation);
+        Box extentAtOrigin = view.extent();
         // Registration refuses templates wider than a population area, so this guard does not
         // trigger for a registered type; it keeps an impossible size from being placed anyway.
         if (!extentAtOrigin.fitsInPopulationArea()) {
@@ -247,20 +243,14 @@ public final class CandidatePlanner {
             return Outcome.rejected(RejectionReason.TERRAIN);
         }
 
-        TemplateTransform transform = template.transform(rotation, anchorX, anchorY, anchorZ);
-        List<Box> routes = new ArrayList<>();
-        VolumeSet support = VolumeSet.empty();
-        for (AccessVolume a : template.declarations().access()) {
-            routes.add(transform.toWorld(a.route()));
-            support = support.union(transform.toWorld(a.support()));
-        }
         Candidate candidate = new Candidate(type.id(), template.id(), terrain.dimension(), anchorX, anchorY, anchorZ, rotation,
-                transform.toWorld(template.structureSpace()), transform.toWorld(template.terrainChangeSpace()), routes, support, test);
+                view.structureSpace().offset(anchorX, anchorY, anchorZ), view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ),
+                view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ), test);
         ReserveResult result = ledger.reserve(candidate);
         if (!result.reserved()) {
             return Outcome.rejected(result.reason());
         }
-        return new Outcome(null, result.placement(), template, transform, null);
+        return new Outcome(null, result.placement(), template, null);
     }
 
     private static Template chooseTemplate(StructureType type, Random random) {
@@ -273,11 +263,11 @@ public final class CandidatePlanner {
         return rotations.get(random.nextInt(rotations.size()));
     }
 
-    private static String allowedDegrees(StructureType type) {
+    private static String allowedRotations(StructureType type) {
         List<String> names = new ArrayList<>();
         for (Rotation r : Rotation.values()) {
             if (type.rotations().contains(r)) {
-                names.add(Integer.toString(r.degrees()));
+                names.add(r.label());
             }
         }
         return String.join(", ", names);

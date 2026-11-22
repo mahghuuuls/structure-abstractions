@@ -29,6 +29,56 @@ public enum Rotation {
         return quarterTurns * 90;
     }
 
+    /**
+     * The compass name of this rotation: where the template's north side faces after it. A
+     * template placed as built ({@link #NONE}) is "north"; one quarter turn clockwise is "east",
+     * then "south" and "west". An author who allows "only north" allows {@link #NONE}.
+     */
+    public String compass() {
+        switch (this) {
+            case CLOCKWISE_90:
+                return "east";
+            case CLOCKWISE_180:
+                return "south";
+            case CLOCKWISE_270:
+                return "west";
+            default:
+                return "north";
+        }
+    }
+
+    /** The rotation with that compass name (see {@link #compass()}), in any letter case, or null for any other word. */
+    public static Rotation byCompass(String name) {
+        for (Rotation r : values()) {
+            if (r.compass().equalsIgnoreCase(name)) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    /** How operators read a rotation: degrees and compass name, such as "90 (east)". */
+    public String label() {
+        return degrees() + " (" + compass() + ")";
+    }
+
+    /**
+     * A rotation typed as 0, 90, 180 or 270 or as north, east, south or west (any letter case);
+     * null for anything else.
+     */
+    public static Rotation parse(String text) {
+        Rotation named = byCompass(text);
+        if (named != null) {
+            return named;
+        }
+        for (Rotation r : values()) {
+            if (Integer.toString(r.degrees()).equals(text)) {
+                return r;
+            }
+        }
+        return null;
+    }
+
     /** The rotation with the given number of clockwise quarter turns; any integer is accepted. */
     public static Rotation byQuarterTurns(int turns) {
         return values()[Math.floorMod(turns, 4)];

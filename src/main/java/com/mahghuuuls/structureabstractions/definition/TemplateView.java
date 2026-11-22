@@ -1,0 +1,96 @@
+package com.mahghuuuls.structureabstractions.definition;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+
+/**
+ * A template turned by one rotation, with every declared space, entrance and marker already
+ * turned, relative to an anchor at the world origin. {@link Template} makes the four views once
+ * when it is loaded; planner, builder and commands move them to an anchor with plain offsets, so
+ * the rotation is worked out once per template. All turning goes through {@link TemplateTransform}.
+ * Immutable.
+ */
+public final class TemplateView {
+
+    private final Box extent;
+    private final VolumeSet structureSpace;
+    private final VolumeSet terrainChangeSpace;
+    private final VolumeSet clear;
+    private final VolumeSet preserve;
+    private final List<Box> accessRoutes;
+    private final VolumeSet accessSupport;
+    private final List<Marker> markers;
+
+    TemplateView(Template template, Rotation rotation) {
+        TemplateTransform t = TemplateTransform.atOrigin(template.sizeX(), template.sizeY(), template.sizeZ(), rotation);
+        Declarations d = template.declarations();
+        this.extent = t.toWorld(template.extent());
+        this.structureSpace = t.toWorld(template.structureSpace());
+        this.terrainChangeSpace = t.toWorld(template.terrainChangeSpace());
+        this.clear = t.toWorld(d.clear());
+        this.preserve = t.toWorld(d.preserve());
+        List<Box> routes = new ArrayList<>();
+        VolumeSet support = VolumeSet.empty();
+        for (AccessVolume a : d.access()) {
+            routes.add(t.toWorld(a.route()));
+            support = support.union(t.toWorld(a.support()));
+        }
+        this.accessRoutes = Collections.unmodifiableList(routes);
+        this.accessSupport = support;
+        List<Marker> turned = new ArrayList<>();
+        for (Marker m : d.markers()) {
+            turned.add(new Marker(m.name(), t.worldX(m.x(), m.z()), t.worldY(m.y()), t.worldZ(m.x(), m.z()), t.facing(m.facingIndex())));
+        }
+        this.markers = Collections.unmodifiableList(turned);
+    }
+
+    /** The template's extent ({@link Template#extent()}) turned, relative to the anchor. */
+    public Box extent() {
+        return extent;
+    }
+
+    public VolumeSet structureSpace() {
+        return structureSpace;
+    }
+
+    public VolumeSet terrainChangeSpace() {
+        return terrainChangeSpace;
+    }
+
+    public VolumeSet clear() {
+        return clear;
+    }
+
+    public VolumeSet preserve() {
+        return preserve;
+    }
+
+    /** One box per declared entrance, in declaration order. */
+    public List<Box> accessRoutes() {
+        return accessRoutes;
+    }
+
+    public VolumeSet accessSupport() {
+        return accessSupport;
+    }
+
+    /** Markers with turned positions (relative to the anchor) and turned facings. */
+    public List<Marker> markers() {
+        return markers;
+    }
+
+    /** The entrance routes moved to an anchor. */
+    public List<Box> accessRoutesAt(int anchorX, int anchorY, int anchorZ) {
+        List<Box> moved = new ArrayList<>(accessRoutes.size());
+        for (Box b : accessRoutes) {
+            moved.add(b.offset(anchorX, anchorY, anchorZ));
+        }
+        return moved;
+    }
+}

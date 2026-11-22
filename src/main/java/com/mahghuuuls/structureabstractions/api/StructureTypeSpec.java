@@ -267,7 +267,12 @@ public final class StructureTypeSpec {
             return this;
         }
 
-        /** Replaces the allowed rotations; the default is all four. */
+        /**
+         * Replaces the allowed rotations; the default is all four. {@code NONE} places the
+         * template as built, which operators see as "north"; {@code CLOCKWISE_90} is "east",
+         * {@code CLOCKWISE_180} "south" and {@code COUNTERCLOCKWISE_90} "west" (where the
+         * template's north side faces). So "only north" is {@code rotations(Rotation.NONE)}.
+         */
         public Builder rotations(Rotation... allowed) {
             rotations.clear();
             rotations.addAll(Arrays.asList(allowed));
