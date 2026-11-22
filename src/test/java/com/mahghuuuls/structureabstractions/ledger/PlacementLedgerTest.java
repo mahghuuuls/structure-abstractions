@@ -23,6 +23,8 @@ import net.minecraft.util.ResourceLocation;
 class PlacementLedgerTest {
 
     private static final ResourceLocation RUIN = new ResourceLocation("test:ruin");
+    /** No clearance and no group, for tests of rules other than spacing. */
+    private static final SpacingRule NO_SPACING = SpacingRule.of(0, null, Collections.<String>emptySet());
 
     private long nextId = 1;
     private int changes;
@@ -49,7 +51,7 @@ class PlacementLedgerTest {
         Box body = Box.ofSize(x, 60, z, 9, 8, 9);
         return new Candidate(RUIN, RUIN, 0, x, 60, z, Rotation.CLOCKWISE_90, VolumeSet.of(body),
                 VolumeSet.of(Box.ofSize(x, 65, z, 9, 3, 9)), Collections.singletonList(Box.ofSize(x + 4, 65, z, 1, 2, 3)),
-                VolumeSet.of(Box.ofSize(x + 4, 64, z, 1, 1, 3)), false);
+                VolumeSet.of(Box.ofSize(x + 4, 64, z, 1, 1, 3)), NO_SPACING, false);
     }
 
     @Test
@@ -70,7 +72,7 @@ class PlacementLedgerTest {
         PlacementLedger ledger = ledger();
         Candidate normal = ruinAt(0, 0);
         Candidate test = new Candidate(normal.type, normal.template, 0, 0, 60, 0, normal.rotation, normal.structureSpace,
-                normal.terrainChangeSpace, normal.accessRoutes, normal.accessSupport, true);
+                normal.terrainChangeSpace, normal.accessRoutes, normal.accessSupport, NO_SPACING, true);
         Placement t = ledger.reserve(test).placement();
         assertTrue(t.test());
         assertEquals(RejectionReason.RESERVED, ledger.reserve(ruinAt(2, 2)).reason(), "a test placement holds its space");
@@ -93,17 +95,17 @@ class PlacementLedgerTest {
         // A ruin whose entrance approach (x 4, y 65..66, z -3..-1) lies outside its body (z 0..8).
         Candidate withApproach = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 9, 8, 9)),
                 VolumeSet.empty(), Collections.singletonList(Box.between(4, 65, -3, 4, 66, -1)),
-                VolumeSet.of(Box.between(4, 64, -3, 4, 64, -1)), false);
+                VolumeSet.of(Box.between(4, 64, -3, 4, 64, -1)), NO_SPACING, false);
         Candidate inApproach = new Candidate(RUIN, RUIN, 0, 4, 66, -2, Rotation.NONE, VolumeSet.of(Box.between(4, 66, -2, 4, 66, -2)),
-                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), false);
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, false);
 
         PlacementLedger first = ledger();
         first.reserve(withApproach);
-        assertEquals(RejectionReason.RESERVED, first.reserve(inApproach).reason(), "a structure may not stand in a recorded entrance route");
+        assertEquals(RejectionReason.ACCESS, first.reserve(inApproach).reason(), "a structure may not stand in a recorded entrance route");
 
         PlacementLedger second = ledger();
         second.reserve(inApproach);
-        assertEquals(RejectionReason.RESERVED, second.reserve(withApproach).reason(), "an entrance route may not run through a recorded structure");
+        assertEquals(RejectionReason.ACCESS, second.reserve(withApproach).reason(), "an entrance route may not run through a recorded structure");
     }
 
     @Test
@@ -134,7 +136,7 @@ class PlacementLedgerTest {
     @Test
     void wrongDimensionIsAProgrammingError() {
         Candidate nether = new Candidate(RUIN, RUIN, -1, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 1, 1, 1)),
-                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), false);
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, false);
         assertThrows(IllegalArgumentException.class, () -> ledger().reserve(nether));
     }
 
@@ -144,7 +146,7 @@ class PlacementLedgerTest {
         Placement p = ledger.reserve(ruinAt(16, 32)).placement();
         ledger.setState(p, PlacementState.SUSPENDED, "world changed");
         ledger.reserve(new Candidate(new ResourceLocation("test:shrine"), new ResourceLocation("test:shrine_variant"), 0, 100, 60, 100,
-                Rotation.NONE, VolumeSet.of(Box.ofSize(100, 60, 100, 2, 2, 2)), VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), true));
+                Rotation.NONE, VolumeSet.of(Box.ofSize(100, 60, 100, 2, 2, 2)), VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, true));
         NBTTagCompound saved = LedgerCodec.write(ledger);
 
         PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
@@ -166,6 +168,186 @@ class PlacementLedgerTest {
         assertEquals(RUIN, q.structureType());
         assertEquals(0, q.dimension());
         assertEquals(RejectionReason.RESERVED, loaded.reserve(ruinAt(18, 34)).reason(), "restored placements still hold their space");
+    }
+
+    /** A 9 by 9 body, 4 high, at (x, y, z) with the given spacing rule and nothing else. */
+    private static Candidate body(int x, int y, int z, SpacingRule rule) {
+        return new Candidate(RUIN, RUIN, 0, x, y, z, Rotation.NONE, VolumeSet.of(Box.ofSize(x, y, z, 9, 4, 9)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), rule, false);
+    }
+
+    private static SpacingRule clearance(int columns) {
+        return SpacingRule.of(columns, null, Collections.<String>emptySet());
+    }
+
+    private static SpacingRule group(String name, String... sharesWith) {
+        return SpacingRule.of(32, name, new java.util.LinkedHashSet<>(java.util.Arrays.asList(sharesWith)));
+    }
+
+    @Test
+    void spacingCountsEmptyColumnsAtAnyHeight() {
+        PlacementLedger ledger = ledger();
+        assertTrue(ledger.reserve(body(0, 60, 0, clearance(32))).reserved());
+        // The first body covers x 0..8; a body starting at x 40 leaves columns 9..39 empty: 31.
+        assertEquals(RejectionReason.SPACING, ledger.reserve(body(40, 60, 0, clearance(32))).reason(), "31 empty columns");
+        assertEquals(RejectionReason.SPACING, ledger.reserve(body(40, 200, 0, clearance(32))).reason(), "height does not matter");
+        assertEquals(RejectionReason.SPACING, ledger.reserve(body(0, 20, 0, clearance(32))).reason(), "stacked in the same columns");
+        assertTrue(ledger.reserve(body(41, 60, 0, clearance(32))).reserved(), "32 empty columns");
+        assertEquals(2, ledger.all().size());
+    }
+
+    @Test
+    void theLargerClearanceAppliesInEitherOrder() {
+        PlacementLedger small = ledger();
+        small.reserve(body(0, 60, 0, clearance(10)));
+        assertEquals(RejectionReason.SPACING, small.reserve(body(29, 60, 0, clearance(40))).reason(), "20 columns, the newcomer asks 40");
+        PlacementLedger large = ledger();
+        large.reserve(body(0, 60, 0, clearance(40)));
+        assertEquals(RejectionReason.SPACING, large.reserve(body(29, 60, 0, clearance(10))).reason(), "20 columns, the recorded one asks 40");
+        PlacementLedger both = ledger();
+        both.reserve(body(0, 60, 0, clearance(10)));
+        assertTrue(both.reserve(body(29, 60, 0, clearance(10))).reserved());
+    }
+
+    @Test
+    void aLargeClearanceIsFoundBeyondTheNewcomersOwnReach() {
+        // The recorded body (x 440..448) and the newcomer (x 520..528) lie in different 512-block
+        // index regions, so the recorded one is found only if the search reaches its clearance.
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(440, 60, 0, clearance(100)));
+        assertEquals(RejectionReason.SPACING, ledger.reserve(body(520, 60, 0, clearance(0))).reason(), "71 columns away, 100 required");
+        assertTrue(ledger.reserve(body(549, 60, 0, clearance(0))).reserved(), "100 columns away");
+    }
+
+    @Test
+    void aSmallRecordedClearanceDoesNotLetALargeNewcomerIn() {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(440, 60, 0, clearance(0)));
+        assertEquals(RejectionReason.SPACING, ledger.reserve(body(520, 60, 0, clearance(100))).reason(), "the newcomer's 100 reaches back");
+    }
+
+    @Test
+    void columnSharingNeedsBothSidesAndStillForbidsOverlap() {
+        Candidate shrine = new Candidate(RUIN, RUIN, 0, 0, 64, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 64, 0, 5, 4, 5)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), group("layers", "layers"), false);
+        Candidate dungeon = new Candidate(RUIN, RUIN, 0, 0, 40, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 40, 0, 9, 10, 9)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), group("layers", "layers"), false);
+        PlacementLedger a = ledger();
+        assertTrue(a.reserve(shrine).reserved());
+        assertTrue(a.reserve(dungeon).reserved(), "shrine first, then dungeon in the same columns");
+        PlacementLedger b = ledger();
+        assertTrue(b.reserve(dungeon).reserved());
+        assertTrue(b.reserve(shrine).reserved(), "dungeon first, then shrine");
+
+        SpacingRule plain = group("plain");
+        PlacementLedger c = ledger();
+        c.reserve(body(0, 64, 0, plain));
+        assertEquals(RejectionReason.SPACING, c.reserve(body(0, 40, 0, plain)).reason(), "no exception by default");
+        PlacementLedger d = ledger();
+        d.reserve(body(0, 64, 0, group("one", "two")));
+        assertEquals(RejectionReason.SPACING, d.reserve(body(0, 40, 0, group("two"))).reason(), "only the recorded side allows sharing");
+        PlacementLedger d2 = ledger();
+        d2.reserve(body(0, 64, 0, group("two")));
+        assertEquals(RejectionReason.SPACING, d2.reserve(body(0, 40, 0, group("one", "two"))).reason(), "only the newcomer allows sharing");
+        PlacementLedger side = ledger();
+        side.reserve(body(0, 64, 0, group("layers", "layers")));
+        assertEquals(RejectionReason.SPACING, side.reserve(body(14, 64, 0, group("layers", "layers"))).reason(),
+                "side by side, 5 columns apart: the exception covers only common columns");
+        PlacementLedger partly = ledger();
+        partly.reserve(body(0, 64, 0, group("layers", "layers")));
+        assertTrue(partly.reserve(body(5, 40, 5, group("layers", "layers"))).reserved(), "partly over common columns, one below the other");
+        PlacementLedger e = ledger();
+        e.reserve(body(0, 64, 0, group("layers", "layers")));
+        assertEquals(RejectionReason.RESERVED, e.reserve(body(0, 62, 0, group("layers", "layers"))).reason(), "sharing columns never allows overlap");
+    }
+
+    @Test
+    void reasonsComeInOrderReservedAccessSpacing() {
+        // A recorded ruin with an entrance route outside its body (x 4, y 65..66, z -3..-1).
+        Candidate withApproach = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 9, 8, 9)),
+                VolumeSet.empty(), Collections.singletonList(Box.between(4, 65, -3, 4, 66, -1)),
+                VolumeSet.of(Box.between(4, 64, -3, 4, 64, -1)), clearance(32), false);
+        PlacementLedger ledger = ledger();
+        ledger.reserve(withApproach);
+        Candidate inRoute = new Candidate(RUIN, RUIN, 0, 4, 66, -2, Rotation.NONE, VolumeSet.of(Box.between(4, 66, -2, 4, 66, -2)),
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), clearance(32), false);
+        assertEquals(RejectionReason.ACCESS, ledger.reserve(inRoute).reason(), "access is reported before spacing");
+        Candidate inBody = new Candidate(RUIN, RUIN, 0, 4, 66, -2, Rotation.NONE, VolumeSet.of(Box.between(4, 61, -2, 4, 66, 2)),
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), clearance(32), false);
+        assertEquals(RejectionReason.RESERVED, ledger.reserve(inBody).reason(), "reserved is reported before access");
+        Candidate changesRoute = new Candidate(RUIN, RUIN, 0, 4, 70, -2, Rotation.NONE, VolumeSet.of(Box.between(4, 70, -2, 4, 70, -2)),
+                VolumeSet.of(Box.between(4, 64, -2, 4, 69, -2)), new ArrayList<Box>(), VolumeSet.empty(), clearance(0), false);
+        assertEquals(RejectionReason.ACCESS, ledger.reserve(changesRoute).reason(), "terrain-change space may not touch an entrance either");
+        assertEquals(1, ledger.all().size());
+    }
+
+    @Test
+    void touchingOnlyAnEntranceSupportIsAnAccessConflict() {
+        Candidate withApproach = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 9, 8, 9)),
+                VolumeSet.empty(), Collections.singletonList(Box.between(4, 65, -3, 4, 66, -1)),
+                VolumeSet.of(Box.between(4, 64, -3, 4, 64, -1)), clearance(0), false);
+        Candidate onSupport = new Candidate(RUIN, RUIN, 0, 4, 64, -3, Rotation.NONE, VolumeSet.of(Box.between(4, 63, -3, 4, 64, -3)),
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), clearance(0), false);
+        PlacementLedger first = ledger();
+        first.reserve(withApproach);
+        assertEquals(RejectionReason.ACCESS, first.reserve(onSupport).reason(), "the newcomer takes a support block, not a route cell");
+        PlacementLedger second = ledger();
+        second.reserve(onSupport);
+        assertEquals(RejectionReason.ACCESS, second.reserve(withApproach).reason(), "the entrance would stand on a recorded structure");
+    }
+
+    @Test
+    void theStrongestReasonWinsAcrossDifferentNeighbours() {
+        // One recorded placement's entrance and another recorded placement's body: "reserved" wins
+        // whichever is checked first.
+        Candidate withApproach = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 9, 8, 9)),
+                VolumeSet.empty(), Collections.singletonList(Box.between(4, 65, -3, 4, 66, -1)),
+                VolumeSet.of(Box.between(4, 64, -3, 4, 64, -1)), clearance(0), false);
+        Candidate block = new Candidate(RUIN, RUIN, 0, 6, 65, -3, Rotation.NONE, VolumeSet.of(Box.between(6, 65, -3, 6, 65, -3)),
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), clearance(0), false);
+        Candidate across = new Candidate(RUIN, RUIN, 0, 4, 65, -3, Rotation.NONE, VolumeSet.of(Box.between(4, 65, -3, 6, 65, -3)),
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), clearance(0), false);
+        PlacementLedger a = ledger();
+        a.reserve(withApproach);
+        a.reserve(block);
+        assertEquals(RejectionReason.RESERVED, a.reserve(across).reason());
+        PlacementLedger b = ledger();
+        b.reserve(block);
+        b.reserve(withApproach);
+        assertEquals(RejectionReason.RESERVED, b.reserve(across).reason());
+    }
+
+    @Test
+    void entranceProtectionsMayMeet() {
+        Candidate a = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 3, 3, 3)), VolumeSet.empty(),
+                Collections.singletonList(Box.between(1, 61, 3, 1, 62, 6)), VolumeSet.empty(), clearance(0), false);
+        Candidate b = new Candidate(RUIN, RUIN, 0, 0, 60, 8, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 8, 3, 3, 3)), VolumeSet.empty(),
+                Collections.singletonList(Box.between(1, 61, 5, 1, 62, 7)), VolumeSet.empty(), clearance(0), false);
+        PlacementLedger ledger = ledger();
+        assertTrue(ledger.reserve(a).reserved());
+        assertTrue(ledger.reserve(b).reserved(), "two routes over the same cells both stay free");
+    }
+
+    @Test
+    void spacingRulesAreSavedAndOldEntriesGetTheDefault() throws Exception {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(0, 60, 0, SpacingRule.of(12, "layers", new java.util.LinkedHashSet<>(java.util.Arrays.asList("layers", "caves")))));
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        assertEquals(ledger.get(1).spacing(), loaded.get(1).spacing());
+
+        NBTTagCompound entry = saved.getTagList("placements", 10).getCompoundTagAt(0);
+        entry.removeTag("clearance");
+        entry.removeTag("group");
+        entry.removeTag("shares");
+        PlacementLedger old = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, old);
+        assertEquals(clearance(32), old.get(1).spacing(), "entries saved before spacing get the library default");
+
+        entry.setInteger("clearance", -5);
+        assertThrows(LedgerCodec.UnreadableLedgerException.class, () -> LedgerCodec.read(saved, new PlacementLedger(0, ids(), () -> { })),
+                "a negative clearance is damaged data");
     }
 
     @Test
@@ -232,7 +414,7 @@ class PlacementLedgerTest {
         PlacementLedger other = new PlacementLedger(7, save, () -> { });
         ids.add(overworld.reserve(ruinAt(0, 0)).placement().id());
         Candidate inOther = new Candidate(RUIN, RUIN, 7, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 1, 1, 1)),
-                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), false);
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, false);
         ids.add(other.reserve(inOther).placement().id());
         assertEquals(java.util.Arrays.asList(1L, 2L), ids);
         NBTTagCompound saved = save.writeToNBT(new NBTTagCompound());

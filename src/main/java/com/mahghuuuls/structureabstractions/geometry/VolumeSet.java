@@ -106,6 +106,18 @@ public final class VolumeSet {
         return new VolumeSet(Collections.unmodifiableList(all));
     }
 
+    /** True when any box of this set stands over a column of any box of the other, at any heights. */
+    public boolean sharesColumnsWith(VolumeSet other) {
+        for (Box a : boxes) {
+            for (Box b : other.boxes) {
+                if (a.sharesColumnsWith(b)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** The same boxes moved by the given amounts. */
     public VolumeSet offset(int dx, int dy, int dz) {
         if (isEmpty() || (dx == 0 && dy == 0 && dz == 0)) {

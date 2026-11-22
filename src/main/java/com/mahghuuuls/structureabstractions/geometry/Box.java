@@ -92,6 +92,11 @@ public final class Box {
                 && minZ <= other.maxZ && maxZ >= other.minZ;
     }
 
+    /** True when the two boxes stand over at least one common column, at any heights. */
+    public boolean sharesColumnsWith(Box other) {
+        return minX <= other.maxX && maxX >= other.minX && minZ <= other.maxZ && maxZ >= other.minZ;
+    }
+
     /**
      * The number of whole block columns between the two boxes horizontally, ignoring height. The
      * gap is measured along X and along Z separately and the larger one counts, so the clear zone

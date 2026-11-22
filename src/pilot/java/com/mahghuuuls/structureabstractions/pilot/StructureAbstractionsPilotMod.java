@@ -60,7 +60,16 @@ public class StructureAbstractionsPilotMod {
             // Placed only by /structureabstractions testplace: its entrance route reaches past its
             // blocks, so a test placement can put only the route into another chunk.
             event.register(id("fixture_outer_route"), StructureTypeSpec.builder().template(id("fixture_outer_route"))
-                    .allowDimensions(0).rotations(Rotation.NONE).chance(0).build());
+                    .allowDimensions(0).rotations(Rotation.NONE).chance(0).spacing(0).build());
+            // A flat slab with no clearance, so only the overlap and entrance rules can refuse it.
+            event.register(id("fixture_slab"), StructureTypeSpec.builder().template(id("fixture_slab"))
+                    .allowDimensions(0).rotations(Rotation.NONE).chance(0).spacing(0).build());
+            // A surface shrine and a deep dungeon in one spacing group that lets its own members
+            // share columns, and the same pair in a group without that exception.
+            event.register(id("fixture_shrine"), layer("fixture_shrine", "pilot_layers", true));
+            event.register(id("fixture_deep_dungeon"), layer("fixture_deep_dungeon", "pilot_layers", true));
+            event.register(id("fixture_shrine_plain"), layer("fixture_shrine", "pilot_plain", false));
+            event.register(id("fixture_deep_dungeon_plain"), layer("fixture_deep_dungeon", "pilot_plain", false));
         }
 
         if (INVALID_FIXTURES) {
@@ -91,6 +100,15 @@ public class StructureAbstractionsPilotMod {
         if (tile instanceof TileEntityChest) {
             ((TileEntityChest) tile).setLootTable(LootTableList.CHESTS_SIMPLE_DUNGEON, context.world().rand.nextLong());
         }
+    }
+
+    private static StructureTypeSpec layer(String template, String group, boolean shareColumns) {
+        StructureTypeSpec.Builder spec = StructureTypeSpec.builder().template(id(template))
+                .allowDimensions(0).rotations(Rotation.NONE).chance(0).spacingGroup(group);
+        if (shareColumns) {
+            spec.shareColumnsWith(group);
+        }
+        return spec.build();
     }
 
     private static ResourceLocation id(String path) {

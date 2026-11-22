@@ -287,4 +287,13 @@ class GeometryTest {
         assertEquals(set, set.offset(0, 0, 0));
         assertEquals(VolumeSet.empty(), VolumeSet.empty().offset(1, 2, 3));
     }
+
+    @Test
+    void sharedColumnsIgnoreHeightButNotTouching() {
+        Box a = Box.between(0, 0, 0, 4, 2, 4);
+        assertTrue(a.sharesColumnsWith(Box.between(4, 100, 4, 6, 101, 6)), "one common column, far above");
+        assertFalse(a.sharesColumnsWith(Box.between(5, 0, 0, 6, 2, 4)), "touching side by side");
+        assertTrue(VolumeSet.of(Box.between(20, 0, 20, 21, 0, 21), a).sharesColumnsWith(VolumeSet.of(Box.between(2, -50, 2, 2, -50, 2))));
+        assertFalse(VolumeSet.of(a).sharesColumnsWith(VolumeSet.empty()));
+    }
 }

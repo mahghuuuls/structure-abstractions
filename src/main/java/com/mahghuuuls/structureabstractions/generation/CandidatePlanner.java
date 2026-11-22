@@ -18,6 +18,7 @@ import com.mahghuuuls.structureabstractions.ledger.Candidate;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 import com.mahghuuuls.structureabstractions.ledger.ReserveResult;
+import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
 
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
@@ -245,7 +246,8 @@ public final class CandidatePlanner {
 
         Candidate candidate = new Candidate(type.id(), template.id(), terrain.dimension(), anchorX, anchorY, anchorZ, rotation,
                 view.structureSpace().offset(anchorX, anchorY, anchorZ), view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ),
-                view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ), test);
+                view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ),
+                SpacingRule.of(spec.spacing(), spec.spacingGroup(), spec.sharesColumnsWith()), test);
         ReserveResult result = ledger.reserve(candidate);
         if (!result.reserved()) {
             return Outcome.rejected(result.reason());

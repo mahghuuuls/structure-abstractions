@@ -202,6 +202,7 @@ public final class RootCommand extends CommandBase {
             lines.add("access route " + (i + 1) + " " + p.accessRoutes().get(i));
         }
         lines.add("access support " + p.accessSupport().boxes());
+        lines.add("spacing " + p.spacing());
         Template template = template(p);
         if (template == null) {
             lines.add("markers unknown: the structure type or template is not loaded");

@@ -30,6 +30,7 @@ import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.Candidate;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
+import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
 
 import net.minecraft.util.ResourceLocation;
 
@@ -252,7 +253,8 @@ class CandidatePlannerTest {
         // The ledger's rules last.
         PlacementLedger taken = ledger();
         taken.reserve(new Candidate(new ResourceLocation("test:other"), new ResourceLocation("test:other"), 0, 8, 0, 8, Rotation.NONE,
-                VolumeSet.of(Box.between(8, 0, 8, 23, 255, 23)), VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), false));
+                VolumeSet.of(Box.between(8, 0, 8, 23, 255, 23)), VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(),
+                SpacingRule.of(0, null, Collections.<String>emptySet()), false));
         assertEquals(RejectionReason.RESERVED, planner.evaluate(new FakeTerrain(), taken, 0, 0, type(always())).reason);
     }
 

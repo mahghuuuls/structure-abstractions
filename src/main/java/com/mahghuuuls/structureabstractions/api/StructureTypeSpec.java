@@ -39,6 +39,9 @@ public final class StructureTypeSpec {
     /** An occurrence limit of 0 means unlimited. */
     public static final int UNLIMITED = 0;
 
+    /** Empty columns a structure type keeps from other placements unless it declares otherwise. */
+    public static final int DEFAULT_SPACING = 32;
+
     private final List<ResourceLocation> templates;
     private final Set<Integer> allowedDimensions;
     private final Set<Integer> deniedDimensions;
@@ -191,7 +194,7 @@ public final class StructureTypeSpec {
         private final Set<String> deniedBiomeTypes = new LinkedHashSet<>();
         private BiomeCheck biomeCheck = BiomeCheck.FOOTPRINT;
         private double chance;
-        private int spacing = 32;
+        private int spacing = DEFAULT_SPACING;
         private String spacingGroup;
         private final Set<String> sharesColumnsWith = new LinkedHashSet<>();
         private final Set<Rotation> rotations = EnumSet.allOf(Rotation.class);

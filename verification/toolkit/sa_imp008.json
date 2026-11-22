@@ -1,0 +1,167 @@
+{
+  "sa_imp008_prepare": {
+    "description": "Fresh world with ruins off: list the types, make land around x 72, z 216, save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions types",
+      "gamemode 1 @s",
+      "tp @s 72 120 216",
+      {
+        "command": "tp @s 72 120 260",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 72 120 180",
+        "delayTicks": 200
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 100
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp008_area": {
+    "description": "Creative mode at the middle of the fixture sites so all stay loaded; random ticks off; save and saving off for the before copy",
+    "stopOnFailure": false,
+    "commands": [
+      "gamemode 1 @s",
+      "tp @s 25 120 250",
+      {
+        "command": "gamerule randomTickSpeed 0",
+        "delayTicks": 200
+      },
+      "save-all flush",
+      "save-off"
+    ]
+  },
+  "sa_imp008_firsts": {
+    "description": "The first placement of every fixture pair; save and saving off for the middle copy",
+    "stopOnFailure": false,
+    "commands": [
+      "save-on",
+      "structureabstractions testplace structureabstractionspilot:fixture_slab 69 175",
+      "structureabstractions testplace structureabstractionspilot:fixture_outer_route 65 181",
+      "structureabstractions testplace structureabstractionspilot:fixture_outer_route 74 250",
+      "structureabstractions testplace structureabstractionspilot:fixture_slab 74 256",
+      "structureabstractions testplace structureabstractionspilot:ruin 17 214 north",
+      "structureabstractions testplace structureabstractionspilot:fixture_slab 24 174",
+      "structureabstractions testplace structureabstractionspilot:fixture_shrine 32 277",
+      "structureabstractions testplace structureabstractionspilot:fixture_deep_dungeon 65 325",
+      "structureabstractions testplace structureabstractionspilot:fixture_shrine_plain -28 253",
+      "structureabstractions testplace structureabstractionspilot:fixture_deep_dungeon_plain 23 319",
+      {
+        "command": "save-all flush",
+        "delayTicks": 20
+      },
+      "save-off"
+    ]
+  },
+  "sa_imp008_seconds": {
+    "description": "The second placement of every fixture pair, in the other order where the pair is repeated; stats, locate, inspect; save and saving off for the after copy",
+    "stopOnFailure": false,
+    "commands": [
+      "save-on",
+      "structureabstractions testplace structureabstractionspilot:fixture_outer_route 65 175",
+      "structureabstractions testplace structureabstractionspilot:fixture_slab 71 181",
+      "structureabstractions testplace structureabstractionspilot:fixture_slab 74 250",
+      "structureabstractions testplace structureabstractionspilot:fixture_outer_route 74 256",
+      "structureabstractions testplace structureabstractionspilot:fixture_slab 20 216",
+      "structureabstractions testplace structureabstractionspilot:ruin 20 172 north",
+      "structureabstractions testplace structureabstractionspilot:fixture_deep_dungeon 32 277",
+      "structureabstractions testplace structureabstractionspilot:fixture_shrine 65 325",
+      "structureabstractions testplace structureabstractionspilot:fixture_deep_dungeon_plain -28 253",
+      "structureabstractions testplace structureabstractionspilot:fixture_shrine_plain 23 319",
+      "structureabstractions stats",
+      "structureabstractions inspect 1",
+      "structureabstractions inspect 2",
+      "structureabstractions inspect 3",
+      "structureabstractions inspect 4",
+      "structureabstractions inspect 5",
+      "structureabstractions inspect 6",
+      "structureabstractions inspect 7",
+      "structureabstractions inspect 8",
+      "structureabstractions inspect 9",
+      "structureabstractions inspect 10",
+      "structureabstractions inspect 11",
+      "structureabstractions inspect 12",
+      {
+        "command": "save-all flush",
+        "delayTicks": 20
+      },
+      "save-off"
+    ]
+  },
+  "sa_imp008_walk": {
+    "description": "Random ticks back on; screenshot of the ruin entrance from the north; walk through the entrance and down the stairs with the forward key; log the end position; turn back north and screenshot the stairs; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "save-on",
+      "gamerule randomTickSpeed 3",
+      "gamemode 0 @s",
+      {
+        "command": "tp @s 21.5 81 211.5 0 30",
+        "delayTicks": 20
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 40
+      },
+      "devtool screenshot imp008_walk_start 10 hide=hud,chat",
+      {
+        "command": "tp @s 21.5 81 211.5 0 10",
+        "delayTicks": 30
+      },
+      "devtool client key key.forward hold 60",
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 80
+      },
+      "tp @s ~ ~ ~ 180 -20",
+      {
+        "command": "devtool screenshot imp008_walk_back 10 hide=hud,chat",
+        "delayTicks": 10
+      },
+      {
+        "command": "gamemode 1 @s",
+        "delayTicks": 30
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 20
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp008_spacing": {
+    "description": "Fresh world with pilot ruins on: explore, report statistics and the ruins, save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 72 140 216",
+      {
+        "command": "tp @s 72 140 300",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 72 140 120",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 200
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}

@@ -149,6 +149,53 @@ def fixtures():
         "format": 1,
         "ground_level": 0,
         "access": [{"route": [[0, 1, 1], [3, 2, 1]], "support": [[[0, 0, 1], [3, 0, 1]]]}],
+        "clear": [[[0, 1, 1], [3, 2, 1]]],
+    })
+    # A flat 3 by 3 slab at ground level, for overlap and entrance fixtures.
+    write_structure("fixture_slab", (3, 1, 3), stone, [((x, 0, z), 0) for x in range(3) for z in range(3)])
+    # A low surface shrine, 5 by 5: floor at ground level, a one-block wall with a door gap on the
+    # north side; its entrance is the door and the floor cell inside it.
+    shrine = {}
+    for x in range(5):
+        for z in range(5):
+            shrine[(x, 0, z)] = 0
+            if (x in (0, 4) or z in (0, 4)) and (x, z) != (2, 0):
+                shrine[(x, 1, z)] = 0
+    write_structure("fixture_shrine", (5, 3, 5), stone, sorted(shrine.items()))
+    write_sidecar("fixture_shrine", {
+        "format": 1,
+        "ground_level": 0,
+        "access": [{"route": [[2, 1, 0], [2, 2, 1]], "support": [[[2, 0, 0], [2, 0, 1]]]}],
+        "clear": [[[1, 1, 1], [3, 2, 3]], [[2, 1, 0], [2, 2, 0]]],
+    })
+    # A deep mock dungeon, 9 by 9 and 15 high: a room at template y 0..5 and a ladder shaft at
+    # x 7, z 7 up to the ground layer (template y 12, which sits on the ground block). Its entrance
+    # is the shaft, outside the shrine's 5 by 5 columns, so both keep their own entrance when they
+    # share columns.
+    ladder = ("minecraft:ladder", {"facing": "north"})
+    dungeon = {}
+    for x in range(9):
+        for z in range(9):
+            dungeon[(x, 0, z)] = 0
+            if (x, z) != (7, 7):
+                dungeon[(x, 5, z)] = 0
+            if x in (0, 8) or z in (0, 8):
+                for y in range(1, 5):
+                    dungeon[(x, y, z)] = 0
+    for y in range(6, 13):
+        for x in range(6, 9):
+            for z in range(6, 9):
+                if (x, z) != (7, 7):
+                    dungeon[(x, y, z)] = 0
+    for y in range(1, 13):
+        dungeon[(7, y, 7)] = 1
+    write_structure("fixture_deep_dungeon", (9, 14, 9), stone + [ladder], sorted(dungeon.items()))
+    write_sidecar("fixture_deep_dungeon", {
+        "format": 1,
+        "ground_level": 12,
+        "structure_space": [[[0, 0, 0], [8, 5, 8]], [[6, 6, 6], [8, 12, 8]]],
+        "access": [{"route": [[7, 1, 7], [7, 13, 7]], "support": []}],
+        "clear": [[[1, 1, 1], [7, 4, 7]], [[7, 5, 7], [7, 13, 7]]],
     })
     write_structure("fixture_no_blocks", (3, 1, 3), stone, [])
     write_structure("fixture_bad_property", (3, 1, 3), [("minecraft:stonebrick", {"variant": "not_a_variant"}),

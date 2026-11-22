@@ -1,8 +1,11 @@
 package com.mahghuuuls.structureabstractions.ledger;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
@@ -10,6 +13,7 @@ import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagIntArray;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.nbt.NBTTagString;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.util.Constants;
 
@@ -50,6 +54,15 @@ final class LedgerCodec {
             t.setTag("terrain", boxes(p.terrainChangeSpace().boxes()));
             t.setTag("routes", boxes(p.accessRoutes()));
             t.setTag("support", boxes(p.accessSupport().boxes()));
+            t.setInteger("clearance", p.spacing().clearance());
+            if (p.spacing().group() != null) {
+                t.setString("group", p.spacing().group());
+            }
+            NBTTagList shares = new NBTTagList();
+            for (String g : p.spacing().sharesColumnsWith()) {
+                shares.appendTag(new NBTTagString(g));
+            }
+            t.setTag("shares", shares);
             t.setBoolean("test", p.test());
             t.setString("state", p.state().name());
             t.setString("reason", p.stateReason());
@@ -87,8 +100,26 @@ final class LedgerCodec {
             into.restore(new Placement(t.getLong("id"), new ResourceLocation(t.getString("type")), new ResourceLocation(t.getString("template")),
                     t.getInteger("dim"), anchor[0], anchor[1], anchor[2], Rotation.byQuarterTurns(t.getInteger("rotation")),
                     VolumeSet.of(readBoxes(t, "structure")), VolumeSet.of(readBoxes(t, "terrain")), readBoxes(t, "routes"),
-                    VolumeSet.of(readBoxes(t, "support")), t.getBoolean("test"), state, t.getString("reason")));
+                    VolumeSet.of(readBoxes(t, "support")), spacing(t, t.getLong("id")), t.getBoolean("test"), state, t.getString("reason")));
         }
+    }
+
+    /**
+     * The placement's spacing rule. Entries written before spacing was saved have none: they get
+     * the library's default clearance and no group, whatever their type declares now.
+     */
+    private static SpacingRule spacing(NBTTagCompound t, long id) throws UnreadableLedgerException {
+        int clearance = t.hasKey("clearance") ? t.getInteger("clearance") : StructureTypeSpec.DEFAULT_SPACING;
+        if (clearance < 0) {
+            throw new UnreadableLedgerException("placement " + id + " has a negative clearance");
+        }
+        String group = t.hasKey("group") ? t.getString("group") : null;
+        Set<String> shares = new LinkedHashSet<>();
+        NBTTagList list = t.getTagList("shares", Constants.NBT.TAG_STRING);
+        for (int i = 0; i < list.tagCount(); i++) {
+            shares.add(list.getStringTagAt(i));
+        }
+        return SpacingRule.of(clearance, group, shares);
     }
 
     private static NBTTagList boxes(List<Box> boxes) {

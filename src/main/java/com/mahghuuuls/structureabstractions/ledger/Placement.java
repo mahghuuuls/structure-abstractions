@@ -31,13 +31,14 @@ public final class Placement implements PlacementView {
     private final VolumeSet terrainChangeSpace;
     private final List<Box> accessRoutes;
     private final VolumeSet accessSupport;
+    private final SpacingRule spacing;
     private final boolean test;
     private PlacementState state;
     private String stateReason;
 
     Placement(long id, ResourceLocation type, ResourceLocation template, int dimension, int anchorX, int anchorY, int anchorZ,
               Rotation rotation, VolumeSet structureSpace, VolumeSet terrainChangeSpace, List<Box> accessRoutes,
-              VolumeSet accessSupport, boolean test, PlacementState state, String stateReason) {
+              VolumeSet accessSupport, SpacingRule spacing, boolean test, PlacementState state, String stateReason) {
         this.id = id;
         this.type = type;
         this.template = template;
@@ -50,6 +51,7 @@ public final class Placement implements PlacementView {
         this.terrainChangeSpace = terrainChangeSpace;
         this.accessRoutes = Collections.unmodifiableList(accessRoutes);
         this.accessSupport = accessSupport;
+        this.spacing = spacing;
         this.test = test;
         this.state = state;
         this.stateReason = stateReason;
@@ -123,6 +125,11 @@ public final class Placement implements PlacementView {
         return accessSupport;
     }
 
+    /** How far this placement keeps others away, as its structure type declared it. */
+    public SpacingRule spacing() {
+        return spacing;
+    }
+
     /** True when an operator command placed it; it takes no occurrence slot. */
     public boolean test() {
         return test;
@@ -142,10 +149,19 @@ public final class Placement implements PlacementView {
         return state != PlacementState.RELEASED;
     }
 
+    /** What the placement occupies or changes: its structure space and terrain-change space. */
+    VolumeSet occupied() {
+        return structureSpace.union(terrainChangeSpace);
+    }
+
+    /** Its entrance routes and the blocks they stand on. */
+    VolumeSet accessProtection() {
+        return VolumeSet.of(accessRoutes).union(accessSupport);
+    }
+
     /** Everything the placement occupies, changes or protects. */
     VolumeSet everything() {
-        VolumeSet all = structureSpace.union(terrainChangeSpace).union(accessSupport);
-        return all.union(VolumeSet.of(accessRoutes));
+        return occupied().union(accessProtection());
     }
 
     void setState(PlacementState newState, String reason) {

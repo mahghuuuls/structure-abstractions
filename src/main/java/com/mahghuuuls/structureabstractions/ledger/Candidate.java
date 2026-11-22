@@ -26,6 +26,7 @@ public final class Candidate {
     final VolumeSet terrainChangeSpace;
     final List<Box> accessRoutes;
     final VolumeSet accessSupport;
+    final SpacingRule spacing;
     final boolean test;
 
     /**
@@ -33,11 +34,12 @@ public final class Candidate {
      * @param terrainChangeSpace world terrain-change space (clear spaces, declared terrain change, foundations)
      * @param accessRoutes       world entrance routes, which must stay free
      * @param accessSupport      world blocks the entrance routes stand on
+     * @param spacing            how far the placement keeps others away, from its structure type
      * @param test               placed by an operator command rather than by world generation
      */
     public Candidate(ResourceLocation type, ResourceLocation template, int dimension, int anchorX, int anchorY, int anchorZ,
                      Rotation rotation, VolumeSet structureSpace, VolumeSet terrainChangeSpace, List<Box> accessRoutes,
-                     VolumeSet accessSupport, boolean test) {
+                     VolumeSet accessSupport, SpacingRule spacing, boolean test) {
         this.type = type;
         this.template = template;
         this.dimension = dimension;
@@ -49,11 +51,17 @@ public final class Candidate {
         this.terrainChangeSpace = terrainChangeSpace;
         this.accessRoutes = Collections.unmodifiableList(accessRoutes);
         this.accessSupport = accessSupport;
+        this.spacing = spacing;
         this.test = test;
     }
 
     /** Everything the candidate occupies or changes. */
     VolumeSet occupied() {
         return structureSpace.union(terrainChangeSpace);
+    }
+
+    /** The entrance routes and the blocks they stand on, which must stay as they are. */
+    VolumeSet accessProtection() {
+        return VolumeSet.of(accessRoutes).union(accessSupport);
     }
 }
