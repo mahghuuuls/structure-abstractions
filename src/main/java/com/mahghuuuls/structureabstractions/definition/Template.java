@@ -1,0 +1,127 @@
+package com.mahghuuuls.structureabstractions.definition;
+
+import java.util.Collections;
+import java.util.List;
+
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+
+import net.minecraft.util.ResourceLocation;
+
+/** A loaded and checked template: its size, blocks and declarations. Immutable. */
+public final class Template {
+
+    private final ResourceLocation id;
+    private final int sizeX;
+    private final int sizeY;
+    private final int sizeZ;
+    private final List<TemplateBlock> blocks;
+    private final Declarations declarations;
+    private final Box blockBounds;
+    private final VolumeSet structureSpace;
+    private final VolumeSet terrainChangeSpace;
+    private final Box extent;
+
+    /**
+     * @param blocks the template's blocks; at least one must be something other than air
+     */
+    public Template(ResourceLocation id, int sizeX, int sizeY, int sizeZ, List<TemplateBlock> blocks, Declarations declarations) {
+        this.id = id;
+        this.sizeX = sizeX;
+        this.sizeY = sizeY;
+        this.sizeZ = sizeZ;
+        this.blocks = Collections.unmodifiableList(blocks);
+        this.declarations = declarations;
+        Box bounds = null;
+        for (TemplateBlock b : blocks) {
+            if (!b.air()) {
+                Box one = Box.between(b.x(), b.y(), b.z(), b.x(), b.y(), b.z());
+                bounds = bounds == null ? one : bounds.union(one);
+            }
+        }
+        if (bounds == null) {
+            throw new IllegalArgumentException("template " + id + " has no blocks other than air");
+        }
+        this.blockBounds = bounds;
+        this.structureSpace = declarations.structureSpace().isEmpty() ? VolumeSet.of(bounds) : declarations.structureSpace();
+        this.terrainChangeSpace = declarations.clear().union(declarations.terrainChange());
+        VolumeSet all = structureSpace.union(VolumeSet.of(bounds)).union(terrainChangeSpace);
+        for (AccessVolume a : declarations.access()) {
+            all = all.union(VolumeSet.of(a.route())).union(a.support());
+        }
+        for (Marker m : declarations.markers()) {
+            all = all.union(VolumeSet.of(Box.between(m.x(), m.y(), m.z(), m.x(), m.y(), m.z())));
+        }
+        this.extent = all.bounds();
+    }
+
+    public ResourceLocation id() {
+        return id;
+    }
+
+    public int sizeX() {
+        return sizeX;
+    }
+
+    public int sizeY() {
+        return sizeY;
+    }
+
+    public int sizeZ() {
+        return sizeZ;
+    }
+
+    public List<TemplateBlock> blocks() {
+        return blocks;
+    }
+
+    public Declarations declarations() {
+        return declarations;
+    }
+
+    /** The whole template as a box of template positions. */
+    public Box bounds() {
+        return Box.ofSize(0, 0, 0, sizeX, sizeY, sizeZ);
+    }
+
+    /**
+     * The structure space in template positions: the declared one, or else the box around the
+     * template's non-air blocks, which holds what they occupy and enclose. Captured air around
+     * them is not part of it, because captured air is kept, not written.
+     */
+    public VolumeSet structureSpace() {
+        return structureSpace;
+    }
+
+    /** The box around every non-air block of the template. */
+    public Box blockBounds() {
+        return blockBounds;
+    }
+
+    /**
+     * Every place a placement may change besides writing its own blocks: its clear spaces and
+     * declared terrain-change spaces, in template positions. Foundations add to this when they
+     * are built. Other placements must keep out of it.
+     */
+    public VolumeSet terrainChangeSpace() {
+        return terrainChangeSpace;
+    }
+
+    /**
+     * The box around everything a placement of this template occupies, changes, protects or hands
+     * to a marker handler: its structure space and non-air blocks, its terrain-change space, its
+     * entrance routes and their supporting surfaces, and its marker positions. Preserved space and
+     * captured air are not included, since nothing there is written or protected. All of a
+     * placement's checks and writes stay inside the columns of this box.
+     */
+    public Box extent() {
+        return extent;
+    }
+
+    /** How this template sits in the world with the given rotation and anchor. */
+    public TemplateTransform transform(Rotation rotation, int anchorX, int anchorY, int anchorZ) {
+        return TemplateTransform.of(sizeX, sizeY, sizeZ, rotation, anchorX, anchorY, anchorZ);
+    }
+}

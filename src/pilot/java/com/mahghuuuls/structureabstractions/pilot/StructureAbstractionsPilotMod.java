@@ -1,10 +1,27 @@
 package com.mahghuuuls.structureabstractions.pilot;
 
+import com.mahghuuuls.structureabstractions.api.MarkerContext;
+import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityChest;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.storage.loot.LootTableList;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 /**
  * Test-only consumer of the Structure Abstractions library. It may use only the library's public
  * API, as an outside mod would, so it proves that API from the outside. Never published.
+ *
+ * <p>It registers the pilot ruin. With the JVM property
+ * {@code structureabstractions.pilot.fixtures=invalid} it also registers broken structure types,
+ * to show how the library reports them. {@code structureabstractions.pilot.chance} overrides the
+ * ruin's chance for test runs.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -12,4 +29,53 @@ public class StructureAbstractionsPilotMod {
 
     public static final String MOD_ID = "structureabstractionspilot";
 
+    private static final boolean INVALID_FIXTURES = "invalid".equals(System.getProperty("structureabstractions.pilot.fixtures"));
+
+    private StructureRegistrationEvent keptEvent;
+
+    @Mod.EventHandler
+    public void preInit(FMLPreInitializationEvent event) {
+        MinecraftForge.EVENT_BUS.register(this);
+    }
+
+    @SubscribeEvent
+    public void registerStructures(StructureRegistrationEvent event) {
+        event.register(id("ruin"), StructureTypeSpec.builder()
+                .template(id("ruin"))
+                .allowDimensions(0)
+                .chance(Double.parseDouble(System.getProperty("structureabstractions.pilot.chance", "0.02")))
+                .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest)
+                .build());
+
+        if (INVALID_FIXTURES) {
+            event.register(id("fixture_missing_block"), StructureTypeSpec.builder().template(id("fixture_missing_block")).chance(0).build());
+            event.register(id("fixture_empty"), StructureTypeSpec.builder().template(id("fixture_empty")).chance(0).build());
+            event.register(id("fixture_oversized"), StructureTypeSpec.builder().template(id("fixture_oversized")).chance(0).build());
+            event.register(id("fixture_outside"), StructureTypeSpec.builder().template(id("fixture_outside")).chance(0)
+                    .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
+            event.register(id("fixture_captured_margin"), StructureTypeSpec.builder().template(id("fixture_captured_margin")).chance(0).build());
+            event.register(id("fixture_no_blocks"), StructureTypeSpec.builder().template(id("fixture_no_blocks")).chance(0).build());
+            event.register(id("fixture_bad_property"), StructureTypeSpec.builder().template(id("fixture_bad_property")).chance(0).build());
+            event.register(id("ruin"), StructureTypeSpec.builder().template(id("ruin")).chance(0).build());
+            keptEvent = event;
+        }
+    }
+
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent event) {
+        if (keptEvent != null) {
+            keptEvent.register(id("fixture_late"), StructureTypeSpec.builder().template(id("ruin")).chance(0).build());
+        }
+    }
+
+    private static void fillLootChest(MarkerContext context) {
+        TileEntity tile = context.world().getTileEntity(context.pos());
+        if (tile instanceof TileEntityChest) {
+            ((TileEntityChest) tile).setLootTable(LootTableList.CHESTS_SIMPLE_DUNGEON, context.world().rand.nextLong());
+        }
+    }
+
+    private static ResourceLocation id(String path) {
+        return new ResourceLocation(MOD_ID, path);
+    }
 }

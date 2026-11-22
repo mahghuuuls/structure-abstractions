@@ -1,0 +1,312 @@
+package com.mahghuuuls.structureabstractions.api;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.Rotation;
+
+/**
+ * The templates and placement rules of one structure type, built with {@link #builder()}.
+ * Values are checked when the library loads the structure type, not here: an invalid value
+ * disables only that structure type, with a logged reason. Immutable.
+ */
+public final class StructureTypeSpec {
+
+    /** Which columns the biome filters look at. */
+    public enum BiomeCheck {
+        /** Every column of the footprint must pass the biome filters. */
+        FOOTPRINT,
+        /** Only the anchor column must pass, for structures meant to cross biome borders. */
+        ANCHOR
+    }
+
+    /** What an occurrence limit counts. */
+    public enum LimitScope {
+        /** All dimensions of the save together. */
+        SAVE,
+        /** Each dimension separately. */
+        DIMENSION
+    }
+
+    /** An occurrence limit of 0 means unlimited. */
+    public static final int UNLIMITED = 0;
+
+    private final List<ResourceLocation> templates;
+    private final Set<Integer> allowedDimensions;
+    private final Set<Integer> deniedDimensions;
+    private final Set<ResourceLocation> allowedBiomes;
+    private final Set<ResourceLocation> deniedBiomes;
+    private final Set<String> allowedBiomeTypes;
+    private final Set<String> deniedBiomeTypes;
+    private final BiomeCheck biomeCheck;
+    private final double chance;
+    private final int spacing;
+    private final String spacingGroup;
+    private final Set<String> sharesColumnsWith;
+    private final Set<Rotation> rotations;
+    private final int occurrenceLimit;
+    private final LimitScope limitScope;
+    private final int maxGroundVariation;
+    private final int foundationDepth;
+    private final boolean hillsideExcavation;
+    private final boolean allowWater;
+    private final Map<String, MarkerHandler> markerHandlers;
+
+    private StructureTypeSpec(Builder b) {
+        templates = Collections.unmodifiableList(new ArrayList<>(b.templates));
+        allowedDimensions = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedDimensions));
+        deniedDimensions = Collections.unmodifiableSet(new LinkedHashSet<>(b.deniedDimensions));
+        allowedBiomes = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedBiomes));
+        deniedBiomes = Collections.unmodifiableSet(new LinkedHashSet<>(b.deniedBiomes));
+        allowedBiomeTypes = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedBiomeTypes));
+        deniedBiomeTypes = Collections.unmodifiableSet(new LinkedHashSet<>(b.deniedBiomeTypes));
+        biomeCheck = b.biomeCheck;
+        chance = b.chance;
+        spacing = b.spacing;
+        spacingGroup = b.spacingGroup;
+        sharesColumnsWith = Collections.unmodifiableSet(new LinkedHashSet<>(b.sharesColumnsWith));
+        rotations = Collections.unmodifiableSet(b.rotations.isEmpty() ? EnumSet.noneOf(Rotation.class) : EnumSet.copyOf(b.rotations));
+        occurrenceLimit = b.occurrenceLimit;
+        limitScope = b.limitScope;
+        maxGroundVariation = b.maxGroundVariation;
+        foundationDepth = b.foundationDepth;
+        hillsideExcavation = b.hillsideExcavation;
+        allowWater = b.allowWater;
+        markerHandlers = Collections.unmodifiableMap(new LinkedHashMap<>(b.markerHandlers));
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /** Template resource locations, read from {@code assets/<namespace>/structures/<path>.nbt}. */
+    public List<ResourceLocation> templates() {
+        return templates;
+    }
+
+    public Set<Integer> allowedDimensions() {
+        return allowedDimensions;
+    }
+
+    public Set<Integer> deniedDimensions() {
+        return deniedDimensions;
+    }
+
+    public Set<ResourceLocation> allowedBiomes() {
+        return allowedBiomes;
+    }
+
+    public Set<ResourceLocation> deniedBiomes() {
+        return deniedBiomes;
+    }
+
+    /** Forge biome dictionary type names, such as {@code PLAINS}. */
+    public Set<String> allowedBiomeTypes() {
+        return allowedBiomeTypes;
+    }
+
+    public Set<String> deniedBiomeTypes() {
+        return deniedBiomeTypes;
+    }
+
+    public BiomeCheck biomeCheck() {
+        return biomeCheck;
+    }
+
+    /** Chance from 0 to 1 that an eligible chunk gets a candidate of this type. */
+    public double chance() {
+        return chance;
+    }
+
+    /** Minimum number of empty columns between this type's placements and other placements. */
+    public int spacing() {
+        return spacing;
+    }
+
+    /** Spacing group name, or null for none. */
+    public String spacingGroup() {
+        return spacingGroup;
+    }
+
+    /** Spacing groups whose placements may share columns with this type's placements. */
+    public Set<String> sharesColumnsWith() {
+        return sharesColumnsWith;
+    }
+
+    /** Rotations the author allows. */
+    public Set<Rotation> rotations() {
+        return rotations;
+    }
+
+    /** Maximum number of placements, or {@link #UNLIMITED}. */
+    public int occurrenceLimit() {
+        return occurrenceLimit;
+    }
+
+    public LimitScope limitScope() {
+        return limitScope;
+    }
+
+    /** Largest allowed difference in ground height across the footprint, in blocks. */
+    public int maxGroundVariation() {
+        return maxGroundVariation;
+    }
+
+    /** Deepest foundation the library may build below the structure, in blocks; 0 for none. */
+    public int foundationDepth() {
+        return foundationDepth;
+    }
+
+    public boolean hillsideExcavation() {
+        return hillsideExcavation;
+    }
+
+    /** Whether footprint columns topped with water are acceptable. Never permits lava. */
+    public boolean allowWater() {
+        return allowWater;
+    }
+
+    /** Marker handlers by marker name. */
+    public Map<String, MarkerHandler> markerHandlers() {
+        return markerHandlers;
+    }
+
+    /** Collects a structure type's settings. Defaults are the library's shipped defaults. */
+    public static final class Builder {
+
+        private final List<ResourceLocation> templates = new ArrayList<>();
+        private final Set<Integer> allowedDimensions = new LinkedHashSet<>();
+        private final Set<Integer> deniedDimensions = new LinkedHashSet<>();
+        private final Set<ResourceLocation> allowedBiomes = new LinkedHashSet<>();
+        private final Set<ResourceLocation> deniedBiomes = new LinkedHashSet<>();
+        private final Set<String> allowedBiomeTypes = new LinkedHashSet<>();
+        private final Set<String> deniedBiomeTypes = new LinkedHashSet<>();
+        private BiomeCheck biomeCheck = BiomeCheck.FOOTPRINT;
+        private double chance;
+        private int spacing = 32;
+        private String spacingGroup;
+        private final Set<String> sharesColumnsWith = new LinkedHashSet<>();
+        private final Set<Rotation> rotations = EnumSet.allOf(Rotation.class);
+        private int occurrenceLimit = UNLIMITED;
+        private LimitScope limitScope = LimitScope.SAVE;
+        private int maxGroundVariation = 2;
+        private int foundationDepth = 4;
+        private boolean hillsideExcavation;
+        private boolean allowWater;
+        private final Map<String, MarkerHandler> markerHandlers = new LinkedHashMap<>();
+
+        private Builder() {
+        }
+
+        /** Adds a template variant; variants share the type's limits. */
+        public Builder template(ResourceLocation template) {
+            templates.add(template);
+            return this;
+        }
+
+        public Builder allowDimensions(Integer... dimensions) {
+            allowedDimensions.addAll(Arrays.asList(dimensions));
+            return this;
+        }
+
+        public Builder denyDimensions(Integer... dimensions) {
+            deniedDimensions.addAll(Arrays.asList(dimensions));
+            return this;
+        }
+
+        public Builder allowBiomes(ResourceLocation... biomes) {
+            allowedBiomes.addAll(Arrays.asList(biomes));
+            return this;
+        }
+
+        public Builder denyBiomes(ResourceLocation... biomes) {
+            deniedBiomes.addAll(Arrays.asList(biomes));
+            return this;
+        }
+
+        public Builder allowBiomeTypes(String... types) {
+            allowedBiomeTypes.addAll(Arrays.asList(types));
+            return this;
+        }
+
+        public Builder denyBiomeTypes(String... types) {
+            deniedBiomeTypes.addAll(Arrays.asList(types));
+            return this;
+        }
+
+        public Builder biomeCheck(BiomeCheck check) {
+            biomeCheck = check;
+            return this;
+        }
+
+        public Builder chance(double value) {
+            chance = value;
+            return this;
+        }
+
+        public Builder spacing(int blocks) {
+            spacing = blocks;
+            return this;
+        }
+
+        public Builder spacingGroup(String group) {
+            spacingGroup = group;
+            return this;
+        }
+
+        public Builder shareColumnsWith(String... groups) {
+            sharesColumnsWith.addAll(Arrays.asList(groups));
+            return this;
+        }
+
+        /** Replaces the allowed rotations; the default is all four. */
+        public Builder rotations(Rotation... allowed) {
+            rotations.clear();
+            rotations.addAll(Arrays.asList(allowed));
+            return this;
+        }
+
+        public Builder occurrenceLimit(int limit, LimitScope scope) {
+            occurrenceLimit = limit;
+            limitScope = scope;
+            return this;
+        }
+
+        public Builder maxGroundVariation(int blocks) {
+            maxGroundVariation = blocks;
+            return this;
+        }
+
+        public Builder foundationDepth(int blocks) {
+            foundationDepth = blocks;
+            return this;
+        }
+
+        public Builder hillsideExcavation(boolean allowed) {
+            hillsideExcavation = allowed;
+            return this;
+        }
+
+        public Builder allowWater(boolean allowed) {
+            allowWater = allowed;
+            return this;
+        }
+
+        public Builder onMarker(String marker, MarkerHandler handler) {
+            markerHandlers.put(marker, handler);
+            return this;
+        }
+
+        public StructureTypeSpec build() {
+            return new StructureTypeSpec(this);
+        }
+    }
+}

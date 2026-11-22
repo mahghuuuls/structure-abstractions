@@ -1,0 +1,155 @@
+"""Writes the pilot mod's test templates (vanilla 1.12.2 structure NBT plus sidecars).
+
+Run from the repository root:  python verification/templates/make_pilot_templates.py
+Output: src/pilot/resources/assets/structureabstractionspilot/structures/
+The pilot ruin is a 9 by 9 surface ruin with an entrance on the north side, a stone-brick
+staircase down to a small room, and one chest marked "loot". The fixture templates are broken on
+purpose; the pilot registers them only when asked to, to show how the library reports them.
+"""
+import gzip
+import json
+import os
+import struct
+
+OUT = os.path.join("src", "pilot", "resources", "assets", "structureabstractionspilot", "structures")
+DATA_VERSION = 1343  # Minecraft 1.12.2
+
+
+def _s(text):
+    raw = text.encode("utf-8")
+    return struct.pack(">H", len(raw)) + raw
+
+
+def _payload(tag, value):
+    if tag == 3:
+        return struct.pack(">i", value)
+    if tag == 8:
+        return _s(value)
+    if tag == 9:
+        elem_tag, items = value
+        return struct.pack(">bi", elem_tag if items else 0, len(items)) + b"".join(_payload(elem_tag, i) for i in items)
+    if tag == 10:
+        out = b""
+        for name, (t, v) in value.items():
+            out += struct.pack(">b", t) + _s(name) + _payload(t, v)
+        return out + b"\x00"
+    raise ValueError(tag)
+
+
+def compound(**entries):
+    return (10, dict(entries))
+
+
+def write_structure(name, size, palette, blocks):
+    """palette: list of (block name, {property: value}); blocks: list of ((x, y, z), palette index)."""
+    pal = [compound(Name=(8, n), Properties=(10, {k: (8, v) for k, v in p.items()})) if p else compound(Name=(8, n))
+           for n, p in palette]
+    blk = [compound(pos=(9, (3, list(pos))), state=(3, idx)) for pos, idx in blocks]
+    root = {
+        "DataVersion": (3, DATA_VERSION),
+        "author": (8, "mahghuuuls"),
+        "size": (9, (3, list(size))),
+        "palette": (9, (10, [p[1] for p in pal])),
+        "blocks": (9, (10, [b[1] for b in blk])),
+        "entities": (9, (10, [])),
+    }
+    data = struct.pack(">b", 10) + _s("") + _payload(10, root)
+    path = os.path.join(OUT, name + ".nbt")
+    with open(path, "wb") as f:
+        # Fixed timestamp so the file is the same on every run.
+        with gzip.GzipFile(fileobj=f, mode="wb", mtime=0) as gz:
+            gz.write(data)
+
+
+def write_sidecar(name, sidecar):
+    with open(os.path.join(OUT, name + ".sa.json"), "w", newline="\n") as f:
+        json.dump(sidecar, f, indent=2)
+        f.write("\n")
+
+
+def ruin():
+    palette = [
+        ("minecraft:stonebrick", {"variant": "stonebrick"}),         # 0
+        ("minecraft:stonebrick", {"variant": "mossy_stonebrick"}),   # 1
+        ("minecraft:stonebrick", {"variant": "cracked_stonebrick"}), # 2
+        ("minecraft:mossy_cobblestone", {}),                         # 3
+        ("minecraft:stone_brick_stairs", {"facing": "north", "half": "bottom", "shape": "straight"}),  # 4
+        ("minecraft:chest", {"facing": "east"}),                     # 5
+    ]
+    blocks = {}
+
+    def put(x, y, z, i):
+        blocks[(x, y, z)] = i
+
+    def brick(x, y, z):
+        return (x * 7 + y * 3 + z * 5) % 4 % 3  # 0, 1 or 2, fixed pattern
+
+    # Room: floor y0, walls y1..3 around x1..7, z1..7; interior x2..6, z2..6 stays empty.
+    for x in range(1, 8):
+        for z in range(1, 8):
+            put(x, 0, z, brick(x, 0, z))
+            if x in (1, 7) or z in (1, 7):
+                for y in range(1, 4):
+                    put(x, y, z, brick(x, y, z))
+    # Ground floor y4 over the whole footprint, with the opening above the stairs.
+    openings = {(4, 3), (4, 4), (4, 5)}
+    for x in range(0, 9):
+        for z in range(0, 9):
+            if (x, z) not in openings:
+                put(x, 4, z, brick(x, 4, z))
+    # Stairs going down toward the south.
+    put(4, 3, 3, 4)
+    put(4, 2, 4, 4)
+    put(4, 1, 5, 4)
+    # Chest in the room, marked "loot".
+    put(2, 1, 6, 5)
+    # Broken walls above ground: y5 most of the edge, y6 only some; entrance gap x3..5 on the north edge.
+    for x in range(0, 9):
+        for z in range(0, 9):
+            edge = x in (0, 8) or z in (0, 8)
+            if not edge or (z == 0 and 3 <= x <= 5):
+                continue
+            if (x + z) % 5 != 2:
+                put(x, 5, z, 3 if (x + z) % 2 else 2)
+            if (x + 2 * z) % 3 == 0:
+                put(x, 6, z, 3)
+    write_structure("ruin", (9, 8, 9), palette, sorted(blocks.items()))
+    write_sidecar("ruin", {
+        "format": 1,
+        "ground_level": 4,
+        "markers": [{"name": "loot", "pos": [2, 1, 6], "facing": "east"}],
+        "access": [
+            {"route": [[4, 5, 0], [4, 6, 2]], "support": [[[4, 4, 0], [4, 4, 2]]]},
+            # A player stepping down into the next column is still at the higher level there,
+            # so each stair column needs three free blocks, not two.
+            {"route": [[4, 4, 3], [4, 6, 3]], "support": [[[4, 3, 3], [4, 3, 3]]]},
+            {"route": [[4, 3, 4], [4, 5, 4]], "support": [[[4, 2, 4], [4, 2, 4]]]},
+            {"route": [[4, 2, 5], [4, 4, 5]], "support": [[[4, 1, 5], [4, 1, 5]]]},
+            {"route": [[4, 1, 6], [4, 3, 6]], "support": [[[4, 0, 6], [4, 0, 6]]]},
+        ],
+        "clear": [[[0, 5, 0], [8, 7, 8]], [[2, 1, 2], [6, 3, 6]], [[4, 4, 3], [4, 4, 5]]],
+    })
+
+
+def fixtures():
+    stone = [("minecraft:stonebrick", {"variant": "stonebrick"})]
+    write_structure("fixture_missing_block", (3, 1, 3), [("missingmod:block", {})], [((1, 0, 1), 0)])
+    open(os.path.join(OUT, "fixture_empty.nbt"), "wb").close()
+    write_structure("fixture_oversized", (17, 1, 9), stone, [((0, 0, 0), 0), ((16, 0, 8), 0)])
+    write_structure("fixture_outside", (3, 1, 3), stone, [((1, 0, 1), 0)])
+    write_sidecar("fixture_outside", {"markers": [{"name": "loot", "pos": [5, 0, 0], "facing": "north"}]})
+    # Saved the way a structure block saves: air listed too. Stone spans 16 columns and the 17th
+    # column is captured air, so this template must be accepted.
+    write_structure("fixture_captured_margin", (17, 1, 9), stone + [("minecraft:air", {})],
+                    [((x, 0, z), 1 if x == 16 else 0) for x in range(17) for z in range(9)])
+    write_structure("fixture_no_blocks", (3, 1, 3), stone, [])
+    write_structure("fixture_bad_property", (3, 1, 3), [("minecraft:stonebrick", {"variant": "not_a_variant"}),
+                                                       ("minecraft:stonebrick", {"colour": "red"})],
+                    [((0, 0, 0), 0), ((1, 0, 0), 1)])
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    ruin()
+    fixtures()
+    print("templates written to " + OUT)

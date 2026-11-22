@@ -1,0 +1,56 @@
+package com.mahghuuuls.structureabstractions.definition;
+
+import javax.annotation.Nullable;
+
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.nbt.NBTTagCompound;
+
+/** One block of a template, in template positions. Immutable apart from the shared NBT copy rule. */
+public final class TemplateBlock {
+
+    private final int x;
+    private final int y;
+    private final int z;
+    private final IBlockState state;
+    private final NBTTagCompound tileData;
+    private final boolean air;
+
+    /**
+     * @param air whether the block is air; captured air is kept in the template file but never
+     *            written, since the world's own blocks are preserved there unless a clear space says otherwise
+     */
+    public TemplateBlock(int x, int y, int z, IBlockState state, @Nullable NBTTagCompound tileData, boolean air) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.state = state;
+        this.tileData = tileData;
+        this.air = air;
+    }
+
+    public boolean air() {
+        return air;
+    }
+
+    public int x() {
+        return x;
+    }
+
+    public int y() {
+        return y;
+    }
+
+    public int z() {
+        return z;
+    }
+
+    public IBlockState state() {
+        return state;
+    }
+
+    /** A fresh copy of the block's tile entity data, or null when it has none. */
+    @Nullable
+    public NBTTagCompound tileData() {
+        return tileData == null ? null : tileData.copy();
+    }
+}

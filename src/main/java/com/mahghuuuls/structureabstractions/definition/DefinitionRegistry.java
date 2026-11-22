@@ -1,0 +1,235 @@
+package com.mahghuuuls.structureabstractions.definition;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import javax.annotation.Nullable;
+
+import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
+
+import net.minecraft.util.ResourceLocation;
+
+/**
+ * Collects structure type registrations, then loads and checks every type once registration
+ * closes. A type with any problem is disabled with its reasons; the other types are unaffected.
+ * It reports what it finds through a {@link Report}; it does not log by itself.
+ */
+public final class DefinitionRegistry implements StructureRegistrationEvent.Registrar {
+
+    /** Receives the registry's findings. */
+    public interface Report {
+        void info(String message);
+
+        void warn(String message);
+
+        void error(String message);
+    }
+
+    private final Report report;
+    private final Map<ResourceLocation, StructureTypeSpec> registered = new LinkedHashMap<>();
+    private final Map<ResourceLocation, StructureType> types = new LinkedHashMap<>();
+    private boolean closed;
+
+    public DefinitionRegistry(Report report) {
+        this.report = report;
+    }
+
+    @Override
+    public void register(ResourceLocation id, StructureTypeSpec spec) {
+        if (closed) {
+            report.error("Structure type " + id + " was registered after registration closed; it is ignored. Register during StructureRegistrationEvent.");
+            return;
+        }
+        if (id == null || spec == null) {
+            report.error("A structure type registration without an id or spec was ignored.");
+            return;
+        }
+        if (registered.containsKey(id)) {
+            report.error("Structure type " + id + " is already registered; the second registration is ignored.");
+            return;
+        }
+        registered.put(id, spec);
+    }
+
+    /** Closes registration, then loads and checks every registered type. Call once. */
+    public void closeAndLoad(DefinitionEnvironment env) {
+        if (closed) {
+            throw new IllegalStateException("registration is already closed");
+        }
+        closed = true;
+        for (Map.Entry<ResourceLocation, StructureTypeSpec> entry : registered.entrySet()) {
+            StructureType type;
+            try {
+                type = load(entry.getKey(), entry.getValue(), env);
+            } catch (RuntimeException | LinkageError e) {
+                // Another mod's block code can fail in unexpected ways; that disables only this type.
+                type = new StructureType(entry.getKey(), entry.getValue(), Collections.<Template>emptyList(),
+                        EnumSet.noneOf(Rotation.class), Collections.singletonList("loading failed: " + e));
+            }
+            types.put(type.id(), type);
+            if (!type.enabled()) {
+                report.warn("Structure type " + type.id() + " is disabled: " + shortList(type.disabledReasons()));
+            }
+        }
+        report.info(summary());
+    }
+
+    private static final int MAX_LISTED_REASONS = 10;
+
+    private static String shortList(List<String> reasons) {
+        if (reasons.size() <= MAX_LISTED_REASONS) {
+            return String.join("; ", reasons);
+        }
+        return String.join("; ", reasons.subList(0, MAX_LISTED_REASONS)) + "; and " + (reasons.size() - MAX_LISTED_REASONS) + " more";
+    }
+
+    public boolean closed() {
+        return closed;
+    }
+
+    /** Every registered type, enabled or not, in registration order. */
+    public Collection<StructureType> types() {
+        return Collections.unmodifiableCollection(types.values());
+    }
+
+    @Nullable
+    public StructureType get(ResourceLocation id) {
+        return types.get(id);
+    }
+
+    private StructureType load(ResourceLocation id, StructureTypeSpec spec, DefinitionEnvironment env) {
+        List<String> reasons = new ArrayList<>();
+        checkSpec(spec, reasons);
+        warnUnknownNames(id, spec, env);
+
+        Set<Rotation> rotations = EnumSet.noneOf(Rotation.class);
+        for (net.minecraft.util.Rotation r : spec.rotations()) {
+            rotations.add(Rotations.fromMinecraft(r));
+        }
+
+        List<Template> templates = new ArrayList<>();
+        for (ResourceLocation templateId : spec.templates()) {
+            TemplateReader.Result result = TemplateReader.load(templateId, env);
+            reasons.addAll(result.problems);
+            for (String note : result.notes) {
+                report.warn("Structure type " + id + ": " + note);
+            }
+            if (result.template != null) {
+                checkSize(result.template, reasons);
+                templates.add(result.template);
+            }
+        }
+        if (reasons.isEmpty()) {
+            warnMarkerHandlers(id, spec, templates);
+            if (spec.chance() == 0) {
+                report.info("Structure type " + id + " has chance 0, so it generates only through test placement.");
+            }
+        }
+        return new StructureType(id, spec, reasons.isEmpty() ? templates : Collections.<Template>emptyList(), rotations, reasons);
+    }
+
+    private static void checkSpec(StructureTypeSpec spec, List<String> reasons) {
+        if (spec.templates().isEmpty()) {
+            reasons.add("no template given");
+        }
+        if (!(spec.chance() >= 0 && spec.chance() <= 1)) {
+            reasons.add("chance " + spec.chance() + " is outside 0 to 1");
+        }
+        if (spec.spacing() < 0) {
+            reasons.add("spacing " + spec.spacing() + " is negative");
+        }
+        if (spec.occurrenceLimit() < 0) {
+            reasons.add("occurrence limit " + spec.occurrenceLimit() + " is negative");
+        }
+        if (spec.limitScope() == null) {
+            reasons.add("occurrence limit scope is missing");
+        }
+        if (spec.biomeCheck() == null) {
+            reasons.add("biome check scope is missing");
+        }
+        if (spec.maxGroundVariation() < 0) {
+            reasons.add("ground-height variation " + spec.maxGroundVariation() + " is negative");
+        }
+        if (spec.foundationDepth() < 0) {
+            reasons.add("foundation depth " + spec.foundationDepth() + " is negative");
+        }
+        if (spec.rotations().isEmpty()) {
+            reasons.add("no rotation allowed");
+        }
+        for (Map.Entry<String, ?> handler : spec.markerHandlers().entrySet()) {
+            if (handler.getValue() == null) {
+                reasons.add("marker " + handler.getKey() + " has no handler");
+            }
+        }
+    }
+
+    private void warnUnknownNames(ResourceLocation id, StructureTypeSpec spec, DefinitionEnvironment env) {
+        Set<ResourceLocation> biomes = new LinkedHashSet<>(spec.allowedBiomes());
+        biomes.addAll(spec.deniedBiomes());
+        for (ResourceLocation biome : biomes) {
+            if (!env.biomeExists(biome)) {
+                report.warn("Structure type " + id + " names biome " + biome + ", which is not registered; the name has no effect.");
+            }
+        }
+        Set<String> typeNames = new LinkedHashSet<>(spec.allowedBiomeTypes());
+        typeNames.addAll(spec.deniedBiomeTypes());
+        for (String name : typeNames) {
+            if (!env.biomeTypeExists(name)) {
+                report.warn("Structure type " + id + " names biome type " + name + ", which does not exist; the name has no effect.");
+            }
+        }
+    }
+
+    /**
+     * A placement's structure space, terrain-change space and entrance protection must fit inside
+     * one population area. Template air outside them is never written, so it does not count. A
+     * quarter turn only swaps width and length, so one check covers every rotation.
+     */
+    private static void checkSize(Template template, List<String> reasons) {
+        Box extent = template.extent();
+        if (!extent.fitsInPopulationArea()) {
+            reasons.add("template " + template.id() + " occupies, changes or protects " + extent.sizeX() + " by " + extent.sizeZ()
+                    + " columns; the limit is " + Box.POPULATION_AREA_SIZE + " by " + Box.POPULATION_AREA_SIZE + " in every rotation");
+        }
+    }
+
+    private void warnMarkerHandlers(ResourceLocation id, StructureTypeSpec spec, List<Template> templates) {
+        Set<String> declared = new LinkedHashSet<>();
+        for (Template t : templates) {
+            for (Marker m : t.declarations().markers()) {
+                declared.add(m.name());
+            }
+        }
+        for (String name : declared) {
+            if (!spec.markerHandlers().containsKey(name)) {
+                report.warn("Structure type " + id + " has marker " + name + " but no handler for it; the marker does nothing.");
+            }
+        }
+        for (String name : spec.markerHandlers().keySet()) {
+            if (!declared.contains(name)) {
+                report.warn("Structure type " + id + " has a handler for marker " + name + ", which no template declares.");
+            }
+        }
+    }
+
+    private String summary() {
+        if (types.isEmpty()) {
+            return "No structure types registered.";
+        }
+        List<String> parts = new ArrayList<>();
+        for (StructureType type : types.values()) {
+            parts.add(type.id() + " (" + (type.enabled() ? type.templates().size() + " template" + (type.templates().size() == 1 ? "" : "s") : "disabled") + ")");
+        }
+        return "Structure types: " + String.join(", ", parts);
+    }
+}

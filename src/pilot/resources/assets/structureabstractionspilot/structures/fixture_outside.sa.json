@@ -1,0 +1,13 @@
+{
+  "markers": [
+    {
+      "name": "loot",
+      "pos": [
+        5,
+        0,
+        0
+      ],
+      "facing": "north"
+    }
+  ]
+}
