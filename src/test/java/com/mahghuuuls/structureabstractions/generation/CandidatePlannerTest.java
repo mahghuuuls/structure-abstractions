@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.AccessVolume;
 import com.mahghuuuls.structureabstractions.definition.Declarations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
@@ -38,7 +39,7 @@ class CandidatePlannerTest {
     private static final ResourceLocation DESERT = new ResourceLocation("minecraft:desert");
 
     private final GenerationStats stats = new GenerationStats();
-    private final CandidatePlanner planner = new CandidatePlanner(stats, null);
+    private final CandidatePlanner planner = new CandidatePlanner(stats, null, null);
     private long nextId = 1;
 
     /** Flat ground at 64 everywhere unless a column is overridden. */
@@ -50,6 +51,7 @@ class CandidatePlannerTest {
         final Map<Long, Integer> ground = new HashMap<>();
         final Set<Long> liquid = new HashSet<>();
         final Map<Long, ResourceLocation> biomes = new HashMap<>();
+        final Set<Long> oldChunks = new HashSet<>();
 
         static long key(int x, int z) {
             return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
@@ -82,6 +84,11 @@ class CandidatePlannerTest {
             }
             Integer g = ground.get(key(x, z));
             return g == null ? 64 : g;
+        }
+
+        @Override
+        public boolean isNewTerrain(int chunkX, int chunkZ) {
+            return !oldChunks.contains(key(chunkX, chunkZ));
         }
 
         @Override
@@ -204,6 +211,16 @@ class CandidatePlannerTest {
         });
         assertEquals(RejectionReason.BIOME, planner.evaluate(desertLake, ledger(), 0, 0, type(always().allowBiomeTypes("PLAINS"))).reason);
 
+        // Old terrain after biome, before liquid: chunk 1,1 holds part of chunk 0's population area.
+        FakeTerrain oldNeighbour = new FakeTerrain();
+        oldNeighbour.oldChunks.add(FakeTerrain.key(1, 1));
+        everywhere((x, z) -> oldNeighbour.liquid.add(FakeTerrain.key(x, z)));
+        assertEquals(RejectionReason.OLD_TERRAIN, planner.evaluate(oldNeighbour, ledger(), 0, 0, type(always())).reason);
+        FakeTerrain oldDesert = new FakeTerrain();
+        oldDesert.oldChunks.add(FakeTerrain.key(1, 1));
+        everywhere((x, z) -> oldDesert.biomes.put(FakeTerrain.key(x, z), DESERT));
+        assertEquals(RejectionReason.BIOME, planner.evaluate(oldDesert, ledger(), 0, 0, type(always().allowBiomeTypes("PLAINS"))).reason);
+
         // Liquid before ground variation.
         FakeTerrain wetHill = new FakeTerrain();
         everywhere((x, z) -> wetHill.ground.put(FakeTerrain.key(x, z), 60 + (x % 9)));
@@ -231,6 +248,128 @@ class CandidatePlannerTest {
         taken.reserve(new Candidate(new ResourceLocation("test:other"), new ResourceLocation("test:other"), 0, 8, 0, 8, Rotation.NONE,
                 VolumeSet.of(Box.between(8, 0, 8, 23, 255, 23)), VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), false));
         assertEquals(RejectionReason.RESERVED, planner.evaluate(new FakeTerrain(), taken, 0, 0, type(always())).reason);
+    }
+
+    @Test
+    void everyChunkTheExtentTouchesMustBeNew() {
+        CandidatePlanner.Outcome probe = planner.evaluate(new FakeTerrain(), ledger(), 0, 0, type(always()));
+        Box b = probe.placement.structureSpace().bounds();
+        int touched = 0;
+        for (int cx = b.minX() >> 4; cx <= b.maxX() >> 4; cx++) {
+            for (int cz = b.minZ() >> 4; cz <= b.maxZ() >> 4; cz++) {
+                FakeTerrain oneOld = new FakeTerrain();
+                oneOld.oldChunks.add(FakeTerrain.key(cx, cz));
+                assertEquals(RejectionReason.OLD_TERRAIN, planner.evaluate(oneOld, ledger(), 0, 0, type(always())).reason, cx + "," + cz);
+                touched++;
+            }
+        }
+        assertTrue(touched >= 2, "the population area straddles chunks, so the test reaches more than one chunk");
+        FakeTerrain farOld = new FakeTerrain();
+        farOld.oldChunks.add(FakeTerrain.key(5, 5));
+        assertNull(planner.evaluate(farOld, ledger(), 0, 0, type(always())).reason, "an old chunk the extent does not touch does not matter");
+    }
+
+    /**
+     * A 4 by 4 floor at template x 0..3, z 0..3, with an entrance route reaching east to x 12 along
+     * z 0 and a clear box reaching south to z 12 along x 0..3. Only rotation NONE, so the route and
+     * the clear box reach chunks the blocks do not.
+     */
+    private static StructureType reachingType() {
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int x = 0; x < 4; x++) {
+            for (int z = 0; z < 4; z++) {
+                blocks.add(new TemplateBlock(x, 0, z, null, null, false));
+            }
+        }
+        Declarations d = new Declarations(0, VolumeSet.empty(), Collections.emptyList(),
+                Collections.singletonList(new AccessVolume(Box.between(4, 1, 0, 12, 2, 0), VolumeSet.empty())),
+                VolumeSet.of(Box.between(0, 1, 4, 3, 2, 12)), VolumeSet.empty(), VolumeSet.empty());
+        Template t = new Template(new ResourceLocation("test:reaching"), 13, 3, 13, blocks, d);
+        return new StructureType(new ResourceLocation("test:reaching"), always().build(), Collections.singletonList(t),
+                EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
+    }
+
+    @Test
+    void chunksReachedOnlyByAnEntranceRouteOrAClearSpaceMustBeNew() {
+        StructureType reaching = reachingType();
+        CandidatePlanner.Outcome probe = planner.evaluate(new FakeTerrain(), ledger(), 0, 0, reaching);
+        assertNull(probe.reason);
+        Box blocks = probe.placement.structureSpace().bounds();
+        int blockChunkX = blocks.minX() >> 4;
+        int blockChunkZ = blocks.minZ() >> 4;
+        assertEquals(blockChunkX, blocks.maxX() >> 4, "the floor lies in one chunk column along x");
+        assertEquals(blockChunkZ, blocks.maxZ() >> 4, "the floor lies in one chunk column along z");
+        Box route = probe.placement.accessRoutes().get(0);
+        Box clear = probe.placement.terrainChangeSpace().bounds();
+        assertEquals(blockChunkX + 1, route.maxX() >> 4, "the route reaches the next chunk east");
+        assertEquals(blockChunkZ + 1, clear.maxZ() >> 4, "the clear box reaches the next chunk south");
+
+        FakeTerrain routeOld = new FakeTerrain();
+        routeOld.oldChunks.add(FakeTerrain.key(blockChunkX + 1, blockChunkZ));
+        assertEquals(RejectionReason.OLD_TERRAIN, planner.evaluate(routeOld, ledger(), 0, 0, reaching).reason, "route chunk");
+        FakeTerrain clearOld = new FakeTerrain();
+        clearOld.oldChunks.add(FakeTerrain.key(blockChunkX, blockChunkZ + 1));
+        assertEquals(RejectionReason.OLD_TERRAIN, planner.evaluate(clearOld, ledger(), 0, 0, reaching).reason, "clear-space chunk");
+    }
+
+    @Test
+    void aChunkReachedOnlyByAccessSupportMustBeNew() {
+        // A 4 by 4 floor with an entrance route over the floor and a support block reaching east to
+        // template x 12: only the support reaches the next chunk east.
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int x = 0; x < 4; x++) {
+            for (int z = 0; z < 4; z++) {
+                blocks.add(new TemplateBlock(x, 0, z, null, null, false));
+            }
+        }
+        Declarations d = new Declarations(0, VolumeSet.empty(), Collections.emptyList(),
+                Collections.singletonList(new AccessVolume(Box.between(0, 1, 0, 3, 2, 0), VolumeSet.of(Box.between(12, 0, 0, 12, 0, 0)))),
+                VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty());
+        StructureType supported = new StructureType(new ResourceLocation("test:supported"), always().build(),
+                Collections.singletonList(new Template(new ResourceLocation("test:supported"), 13, 3, 4, blocks, d)),
+                EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
+        CandidatePlanner.Outcome probe = planner.evaluate(new FakeTerrain(), ledger(), 0, 0, supported);
+        assertNull(probe.reason);
+        Box floor = probe.placement.structureSpace().bounds();
+        Box support = probe.placement.accessSupport().bounds();
+        assertEquals((floor.maxX() >> 4) + 1, support.maxX() >> 4, "only the support reaches the next chunk east");
+        assertTrue(probe.placement.accessRoutes().get(0).maxX() <= floor.maxX(), "the route stays over the floor");
+        FakeTerrain supportOld = new FakeTerrain();
+        supportOld.oldChunks.add(FakeTerrain.key(support.maxX() >> 4, support.minZ() >> 4));
+        assertEquals(RejectionReason.OLD_TERRAIN, planner.evaluate(supportOld, ledger(), 0, 0, supported).reason);
+    }
+
+    @Test
+    void oldPopulationAreaChunksOutsideTheExtentDoNotMatter() {
+        // A 3 by 3 floor often fits in one chunk; then the population area's other chunks are
+        // outside the extent and may be old.
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int x = 0; x < 3; x++) {
+            for (int z = 0; z < 3; z++) {
+                blocks.add(new TemplateBlock(x, 0, z, null, null, false));
+            }
+        }
+        StructureType small = new StructureType(new ResourceLocation("test:small"), always().build(),
+                Collections.singletonList(new Template(new ResourceLocation("test:small"), 3, 2, 3, blocks, Declarations.none())),
+                EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
+        int checked = 0;
+        for (int cx = 0; cx < 40; cx++) {
+            CandidatePlanner.Outcome probe = planner.evaluate(new FakeTerrain(), ledger(), cx, 0, small);
+            Box b = probe.placement.structureSpace().bounds();
+            for (int ox = cx; ox <= cx + 1; ox++) {
+                for (int oz = 0; oz <= 1; oz++) {
+                    boolean underExtent = ox >= b.minX() >> 4 && ox <= b.maxX() >> 4 && oz >= b.minZ() >> 4 && oz <= b.maxZ() >> 4;
+                    if (underExtent) {
+                        continue;
+                    }
+                    FakeTerrain old = new FakeTerrain();
+                    old.oldChunks.add(FakeTerrain.key(ox, oz));
+                    assertNull(planner.evaluate(old, ledger(), cx, 0, small).reason, "chunk " + ox + "," + oz);
+                    checked++;
+                }
+            }
+        }
+        assertTrue(checked > 0, "some anchors leave a population-area chunk outside the extent");
     }
 
     @Test

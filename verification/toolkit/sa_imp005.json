@@ -1,0 +1,60 @@
+{
+  "sa_imp005_border": {
+    "description": "Explores across the edge of land made without the library, then reports, saves and stops",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 72 140 216",
+      {
+        "command": "tp @s 72 140 300",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 72 140 120",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 200
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp005_reload": {
+    "description": "Second session: goes back past the far edge of the first session's land so chunks saved in that session load from disk and get populated, then reports, saves and stops",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 100 140 600",
+      {
+        "command": "tp @s 20 140 600",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 180 140 600",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 20 140 -200",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 100 140 -200",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 200
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}

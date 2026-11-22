@@ -27,12 +27,12 @@ import net.minecraft.world.World;
 /**
  * Decides whether a structure type gets a placement in a populating chunk, and builds it when it
  * does. The checks run in a fixed order and the first one that fails is the candidate's only
- * rejection reason: chance, dimension, size, biome, liquid, ground variation and height, then
- * the ledger's reservation rules. Choices that do not depend on terrain (chance, template,
- * rotation, anchor columns) come from a random source seeded by the world seed, the chunk and
- * the type, so they are the same whatever order players explore in. Reads only columns inside
- * the populating chunk's population area, apart from the anchor column of an anchor-scope biome
- * check.
+ * rejection reason: chance, dimension, size, biome, new terrain, liquid, ground variation and
+ * height, then the ledger's reservation rules. Choices that do not depend on terrain (chance,
+ * template, rotation, anchor columns) come from a random source seeded by the world seed, the
+ * chunk and the type, so they are the same whatever order players explore in. Reads only
+ * columns inside the populating chunk's population area, apart from the anchor column of an
+ * anchor-scope biome check.
  */
 public final class CandidatePlanner {
 
@@ -69,10 +69,12 @@ public final class CandidatePlanner {
 
     private final GenerationStats stats;
     private final PlacementBuilder builder;
+    private final NewTerrainTracker newTerrain;
 
-    public CandidatePlanner(GenerationStats stats, PlacementBuilder builder) {
+    public CandidatePlanner(GenerationStats stats, PlacementBuilder builder, NewTerrainTracker newTerrain) {
         this.stats = stats;
         this.builder = builder;
+        this.newTerrain = newTerrain;
     }
 
     /**
@@ -80,7 +82,7 @@ public final class CandidatePlanner {
      * it at once. Building in the same step is what keeps every write inside the population area.
      */
     public void placeIn(World world, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
-        Outcome outcome = evaluate(new WorldTerrain(world), ledger, chunkX, chunkZ, type);
+        Outcome outcome = evaluate(new WorldTerrain(world, newTerrain), ledger, chunkX, chunkZ, type);
         if (outcome.placement != null) {
             builder.build(world, ledger, outcome.placement, outcome.template, outcome.transform);
         }
@@ -140,6 +142,9 @@ public final class CandidatePlanner {
         if (!biomesAllowed(terrain, spec, columns, anchorX, anchorZ)) {
             return Outcome.rejected(RejectionReason.BIOME);
         }
+        if (!allNewTerrain(terrain, columns)) {
+            return Outcome.rejected(RejectionReason.OLD_TERRAIN);
+        }
 
         int lowest = Integer.MAX_VALUE;
         int highest = Integer.MIN_VALUE;
@@ -177,6 +182,21 @@ public final class CandidatePlanner {
             return Outcome.rejected(result.reason());
         }
         return new Outcome(null, result.placement(), template, transform);
+    }
+
+    /**
+     * Every chunk the placement occupies, changes or protects must be new terrain. The extent
+     * covers all of those spaces, so the chunks under its columns are every chunk involved.
+     */
+    private static boolean allNewTerrain(Terrain terrain, Box columns) {
+        for (int cx = columns.minX() >> 4; cx <= columns.maxX() >> 4; cx++) {
+            for (int cz = columns.minZ() >> 4; cz <= columns.maxZ() >> 4; cz++) {
+                if (!terrain.isNewTerrain(cx, cz)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static boolean biomesAllowed(Terrain terrain, StructureTypeSpec spec, Box columns, int anchorX, int anchorZ) {

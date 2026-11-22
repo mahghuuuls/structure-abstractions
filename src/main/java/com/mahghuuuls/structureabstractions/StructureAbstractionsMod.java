@@ -9,6 +9,7 @@ import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.ForgeDefinitionEnvironment;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
+import com.mahghuuuls.structureabstractions.generation.NewTerrainTracker;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
@@ -59,7 +60,9 @@ public class StructureAbstractionsMod {
         });
         MinecraftForge.EVENT_BUS.post(new StructureRegistrationEvent(definitions));
         definitions.closeAndLoad(new ForgeDefinitionEnvironment());
-        generator = new StructureWorldGenerator(definitions, new CandidatePlanner(stats, new PlacementBuilder(stats)), LOGGER);
+        NewTerrainTracker newTerrain = new NewTerrainTracker();
+        MinecraftForge.EVENT_BUS.register(newTerrain);
+        generator = new StructureWorldGenerator(definitions, new CandidatePlanner(stats, new PlacementBuilder(stats), newTerrain), LOGGER);
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
         MinecraftForge.EVENT_BUS.register(this);
     }

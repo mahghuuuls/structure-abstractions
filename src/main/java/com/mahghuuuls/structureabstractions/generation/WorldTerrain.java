@@ -11,6 +11,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.BiomeDictionary;
 
 /**
@@ -22,9 +23,17 @@ import net.minecraftforge.common.BiomeDictionary;
 final class WorldTerrain implements Terrain {
 
     private final World world;
+    private final NewTerrainTracker tracker;
 
-    WorldTerrain(World world) {
+    WorldTerrain(World world, NewTerrainTracker tracker) {
         this.world = world;
+        this.tracker = tracker;
+    }
+
+    @Override
+    public boolean isNewTerrain(int chunkX, int chunkZ) {
+        Chunk chunk = world.getChunkProvider().getLoadedChunk(chunkX, chunkZ);
+        return chunk != null && tracker.isNew(chunk);
     }
 
     @Override

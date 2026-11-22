@@ -30,6 +30,12 @@ interface Terrain {
      */
     int groundHeight(int x, int z, boolean allowWater);
 
+    /**
+     * True when the chunk was generated while the library was active. A chunk that is not loaded
+     * is treated as pre-existing, so nothing is ever placed on the strength of a guess.
+     */
+    boolean isNewTerrain(int chunkX, int chunkZ);
+
     ResourceLocation biome(int x, int z);
 
     /** The biome's Forge biome dictionary type names, upper case. */
