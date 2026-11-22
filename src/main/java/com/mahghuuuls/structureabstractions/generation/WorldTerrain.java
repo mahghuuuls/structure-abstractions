@@ -1,0 +1,88 @@
+package com.mahghuuuls.structureabstractions.generation;
+
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+import net.minecraft.block.BlockLog;
+import net.minecraft.block.material.Material;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraft.world.biome.Biome;
+import net.minecraftforge.common.BiomeDictionary;
+
+/**
+ * {@link Terrain} read from a server world during population. The planner asks only for columns
+ * inside the populating chunk's population area, which the game keeps loaded; the anchor column
+ * of an anchor-scope biome check can lie just outside it, and the game then answers from the
+ * biome provider without loading a chunk.
+ */
+final class WorldTerrain implements Terrain {
+
+    private final World world;
+
+    WorldTerrain(World world) {
+        this.world = world;
+    }
+
+    @Override
+    public int dimension() {
+        return world.provider.getDimension();
+    }
+
+    @Override
+    public boolean hasSkyLight() {
+        return world.provider.hasSkyLight();
+    }
+
+    @Override
+    public long seed() {
+        return world.getSeed();
+    }
+
+    @Override
+    public int buildHeight() {
+        return world.getHeight();
+    }
+
+    @Override
+    public int groundHeight(int x, int z, boolean allowWater) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, world.getHeight(x, z), z);
+        while (pos.getY() > 0) {
+            IBlockState state = world.getBlockState(pos);
+            Material material = state.getMaterial();
+            if (material.isLiquid()) {
+                if (material == Material.WATER && allowWater) {
+                    pos.setY(pos.getY() - 1);
+                    continue;
+                }
+                return LIQUID;
+            }
+            if (material == Material.AIR || material == Material.LEAVES || material == Material.PLANTS || material == Material.VINE
+                    || material == Material.SNOW || material == Material.WEB || material == Material.CACTUS || material == Material.GOURD
+                    || state.getBlock() instanceof BlockLog) {
+                pos.setY(pos.getY() - 1);
+                continue;
+            }
+            return pos.getY();
+        }
+        return 0;
+    }
+
+    @Override
+    public ResourceLocation biome(int x, int z) {
+        return world.getBiome(new BlockPos(x, 64, z)).getRegistryName();
+    }
+
+    @Override
+    public Set<String> biomeTypes(int x, int z) {
+        Biome biome = world.getBiome(new BlockPos(x, 64, z));
+        Set<String> types = new HashSet<>();
+        for (BiomeDictionary.Type t : BiomeDictionary.getTypes(biome)) {
+            types.add(t.getName().toUpperCase(Locale.ROOT));
+        }
+        return types;
+    }
+}

@@ -1,0 +1,39 @@
+package com.mahghuuuls.structureabstractions.api;
+
+import java.util.Locale;
+
+/**
+ * Why a candidate was not placed. Each rejected candidate has exactly one primary reason: the
+ * first check it failed.
+ */
+public enum RejectionReason {
+    /** A biome filter failed. */
+    BIOME,
+    /** The dimension is not allowed for this structure type. */
+    DIMENSION,
+    /** The ground is too uneven or would need a foundation, clearing or excavation beyond the limits. */
+    TERRAIN,
+    /** The footprint touches water or lava that the type does not allow. */
+    LIQUID,
+    /** Part of the placement would lie in terrain generated before the library was active. */
+    OLD_TERRAIN,
+    /** A vanilla structure is in the way or too close. */
+    VANILLA,
+    /** A recorded structure of a supported mod is in the way or too close. */
+    EXTERNAL,
+    /** Another placement already reserved the space. */
+    RESERVED,
+    /** Another placement is closer than the required spacing. */
+    SPACING,
+    /** The placement would block or undermine another placement's entrance. */
+    ACCESS,
+    /** The type's occurrence limit is reached. */
+    LIMIT,
+    /** The structure type or template is not valid. */
+    INVALID;
+
+    /** Lower-case name used in logs and command output, such as {@code old terrain}. */
+    public String displayName() {
+        return name().toLowerCase(Locale.ROOT).replace('_', ' ');
+    }
+}

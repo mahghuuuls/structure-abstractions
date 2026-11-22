@@ -23,7 +23,11 @@ public final class StructureType {
     private final Set<Rotation> rotations;
     private final List<String> disabledReasons;
 
-    StructureType(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, Set<Rotation> rotations, List<String> disabledReasons) {
+    /**
+     * Normally built by {@link DefinitionRegistry} while loading; public so tools and tests can
+     * build a type from already loaded templates.
+     */
+    public StructureType(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, Set<Rotation> rotations, List<String> disabledReasons) {
         this.id = id;
         this.spec = spec;
         this.templates = Collections.unmodifiableList(templates);

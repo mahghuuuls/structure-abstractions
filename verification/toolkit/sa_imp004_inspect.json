@@ -1,0 +1,16 @@
+{
+  "sa_imp004_inspect": {
+    "description": "Inspects pilot ruin #62 by id and by position, with pictures of its entrance and from above",
+    "stopOnFailure": false,
+    "result": true,
+    "commands": [
+      "structureabstractions inspect 62",
+      { "command": "tp @s -210 69 196 0 25", "delayTicks": 5 },
+      { "command": "devtool screenshot imp004_r62_entrance 0 @s hide=chat,toasts", "delayTicks": 60 },
+      { "command": "tp @s -210 90 205 0 90", "delayTicks": 10 },
+      { "command": "devtool screenshot imp004_r62_above 0 @s hide=chat,toasts", "delayTicks": 60 },
+      { "command": "tp @s -210 68 203 0 0", "delayTicks": 10 },
+      "structureabstractions inspect"
+    ]
+  }
+}

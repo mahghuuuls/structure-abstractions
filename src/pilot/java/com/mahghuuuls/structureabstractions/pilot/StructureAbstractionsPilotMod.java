@@ -48,14 +48,16 @@ public class StructureAbstractionsPilotMod {
                 .build());
 
         if (INVALID_FIXTURES) {
-            event.register(id("fixture_missing_block"), StructureTypeSpec.builder().template(id("fixture_missing_block")).chance(0).build());
-            event.register(id("fixture_empty"), StructureTypeSpec.builder().template(id("fixture_empty")).chance(0).build());
-            event.register(id("fixture_oversized"), StructureTypeSpec.builder().template(id("fixture_oversized")).chance(0).build());
-            event.register(id("fixture_outside"), StructureTypeSpec.builder().template(id("fixture_outside")).chance(0)
+            // The broken types get a real chance, so "none of them is ever placed" can only hold
+            // because the library disables them, not because their chance roll never passes.
+            event.register(id("fixture_missing_block"), StructureTypeSpec.builder().template(id("fixture_missing_block")).chance(0.5).build());
+            event.register(id("fixture_empty"), StructureTypeSpec.builder().template(id("fixture_empty")).chance(0.5).build());
+            event.register(id("fixture_oversized"), StructureTypeSpec.builder().template(id("fixture_oversized")).chance(0.5).build());
+            event.register(id("fixture_outside"), StructureTypeSpec.builder().template(id("fixture_outside")).chance(0.5)
                     .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
             event.register(id("fixture_captured_margin"), StructureTypeSpec.builder().template(id("fixture_captured_margin")).chance(0).build());
-            event.register(id("fixture_no_blocks"), StructureTypeSpec.builder().template(id("fixture_no_blocks")).chance(0).build());
-            event.register(id("fixture_bad_property"), StructureTypeSpec.builder().template(id("fixture_bad_property")).chance(0).build());
+            event.register(id("fixture_no_blocks"), StructureTypeSpec.builder().template(id("fixture_no_blocks")).chance(0.5).build());
+            event.register(id("fixture_bad_property"), StructureTypeSpec.builder().template(id("fixture_bad_property")).chance(0.5).build());
             event.register(id("ruin"), StructureTypeSpec.builder().template(id("ruin")).chance(0).build());
             keptEvent = event;
         }

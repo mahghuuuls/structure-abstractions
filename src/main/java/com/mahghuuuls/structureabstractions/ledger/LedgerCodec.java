@@ -1,0 +1,114 @@
+package com.mahghuuuls.structureabstractions.ledger;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagIntArray;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.common.util.Constants;
+
+/**
+ * The saved form of a dimension's placements. Owns the format and its version; nothing else
+ * reads or writes these tags.
+ */
+final class LedgerCodec {
+
+    /** Format written by this version. A higher saved version is refused rather than misread. */
+    static final int FORMAT = 1;
+
+    private LedgerCodec() {
+    }
+
+    /** Thrown when saved data cannot be read safely. */
+    static final class UnreadableLedgerException extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        UnreadableLedgerException(String message) {
+            super(message);
+        }
+    }
+
+    static NBTTagCompound write(PlacementLedger ledger) {
+        NBTTagCompound root = new NBTTagCompound();
+        root.setInteger("format", FORMAT);
+        NBTTagList list = new NBTTagList();
+        for (Placement p : ledger.all()) {
+            NBTTagCompound t = new NBTTagCompound();
+            t.setLong("id", p.id());
+            t.setString("type", p.structureType().toString());
+            t.setString("template", p.template().toString());
+            t.setInteger("dim", p.dimension());
+            t.setIntArray("anchor", new int[] {p.anchorX(), p.anchorY(), p.anchorZ()});
+            t.setInteger("rotation", p.libraryRotation().quarterTurns());
+            t.setTag("structure", boxes(p.structureSpace().boxes()));
+            t.setTag("terrain", boxes(p.terrainChangeSpace().boxes()));
+            t.setTag("routes", boxes(p.accessRoutes()));
+            t.setTag("support", boxes(p.accessSupport().boxes()));
+            t.setBoolean("test", p.test());
+            t.setString("state", p.state().name());
+            t.setString("reason", p.stateReason());
+            list.appendTag(t);
+        }
+        root.setTag("placements", list);
+        return root;
+    }
+
+    static void read(NBTTagCompound root, PlacementLedger into) throws UnreadableLedgerException {
+        int format = root.hasKey("format") ? root.getInteger("format") : FORMAT;
+        if (format > FORMAT) {
+            throw new UnreadableLedgerException("saved format " + format + " is newer than this version reads (" + FORMAT + ")");
+        }
+        NBTTagList list = root.getTagList("placements", Constants.NBT.TAG_COMPOUND);
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (int i = 0; i < list.tagCount(); i++) {
+            NBTTagCompound t = list.getCompoundTagAt(i);
+            int[] anchor = t.getIntArray("anchor");
+            if (anchor.length != 3 || !t.hasKey("id") || t.getString("type").isEmpty()) {
+                throw new UnreadableLedgerException("placement entry " + i + " is incomplete");
+            }
+            if (!seen.add(t.getLong("id"))) {
+                throw new UnreadableLedgerException("placement id " + t.getLong("id") + " appears twice");
+            }
+            if (t.getTagList("structure", Constants.NBT.TAG_INT_ARRAY).tagCount() == 0) {
+                throw new UnreadableLedgerException("placement " + t.getLong("id") + " has no structure space");
+            }
+            PlacementState state;
+            try {
+                state = PlacementState.valueOf(t.getString("state"));
+            } catch (IllegalArgumentException e) {
+                throw new UnreadableLedgerException("placement " + t.getLong("id") + " has unknown state " + t.getString("state"));
+            }
+            into.restore(new Placement(t.getLong("id"), new ResourceLocation(t.getString("type")), new ResourceLocation(t.getString("template")),
+                    t.getInteger("dim"), anchor[0], anchor[1], anchor[2], Rotation.byQuarterTurns(t.getInteger("rotation")),
+                    VolumeSet.of(readBoxes(t, "structure")), VolumeSet.of(readBoxes(t, "terrain")), readBoxes(t, "routes"),
+                    VolumeSet.of(readBoxes(t, "support")), t.getBoolean("test"), state, t.getString("reason")));
+        }
+    }
+
+    private static NBTTagList boxes(List<Box> boxes) {
+        NBTTagList list = new NBTTagList();
+        for (Box b : boxes) {
+            list.appendTag(new NBTTagIntArray(new int[] {b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ()}));
+        }
+        return list;
+    }
+
+    private static List<Box> readBoxes(NBTTagCompound t, String key) throws UnreadableLedgerException {
+        NBTTagList list = t.getTagList(key, Constants.NBT.TAG_INT_ARRAY);
+        List<Box> result = new ArrayList<>();
+        for (int i = 0; i < list.tagCount(); i++) {
+            int[] v = list.getIntArrayAt(i);
+            if (v.length != 6) {
+                throw new UnreadableLedgerException("a box in " + key + " is malformed");
+            }
+            result.add(Box.between(v[0], v[1], v[2], v[3], v[4], v[5]));
+        }
+        return result;
+    }
+}

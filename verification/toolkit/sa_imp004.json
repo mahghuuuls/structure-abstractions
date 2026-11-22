@@ -1,0 +1,86 @@
+{
+  "sa_imp004_overview": {
+    "description": "Lists structure types, pilot placements and statistics through the library's operator commands",
+    "stopOnFailure": false,
+    "result": true,
+    "commands": [
+      "devtool session start sa_imp004",
+      "structureabstractions types",
+      "structureabstractions locate structureabstractionspilot:ruin",
+      "structureabstractions locate structureabstractionspilot:fixture_oversized",
+      "structureabstractions locate structureabstractionspilot:fixture_missing_block",
+      "structureabstractions locate structureabstractionspilot:fixture_bad_property",
+      "structureabstractions locate structureabstractionspilot:no_such_type",
+      "structureabstractions stats"
+    ]
+  },
+  "sa_imp004_save_stop": {
+    "description": "Saves the world and stops the development server in order",
+    "stopOnFailure": false,
+    "commands": [
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp004_newarea": {
+    "description": "Moves the player to an unexplored area so new chunks generate, then saves",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 2000 120 2000",
+      {
+        "command": "tp @s 2000 120 2160",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 200
+      },
+      "save-all"
+    ]
+  },
+  "sa_imp004_nether": {
+    "description": "Goes to the loaded spawn area, builds a lit portal next to the player, enters the Nether, lists pilot ruins and statistics there, then saves and stops",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 0 100 0",
+      {
+        "command": "fill ~-2 ~-1 ~-2 ~6 ~-1 ~2 minecraft:stone",
+        "delayTicks": 40,
+        "toleratedFailures": [
+          "commands.fill.failed"
+        ]
+      },
+      {
+        "command": "fill ~-2 ~ ~-2 ~6 ~5 ~2 minecraft:air",
+        "toleratedFailures": [
+          "commands.fill.failed"
+        ]
+      },
+      "fill ~3 ~ ~ ~4 ~ ~ minecraft:obsidian",
+      "fill ~3 ~4 ~ ~4 ~4 ~ minecraft:obsidian",
+      "fill ~2 ~ ~ ~2 ~4 ~ minecraft:obsidian",
+      "fill ~5 ~ ~ ~5 ~4 ~ minecraft:obsidian",
+      "setblock ~3 ~1 ~ minecraft:fire",
+      {
+        "command": "tp @s ~3.5 ~1 ~0.5",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions locate structureabstractionspilot:ruin",
+        "delayTicks": 300
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 200
+      },
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}
