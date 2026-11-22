@@ -1,5 +1,58 @@
 // You may write any gradle buildscript component in this file
 // This file is automatically applied after build.gradle + dependencies.gradle is ran
 
-// If you wish to use the default helper methods, uncomment the line below
-// apply from: 'gradle/scripts/helpers.gradle'
+// Test-only pilot mod. It consumes the library's public API the way an outside mod would.
+// It is built as its own jar into build/pilot-libs, away from the release jar in build/libs,
+// and is never published or packed into the library jar.
+sourceSets {
+    pilot {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+}
+
+def pilotLibs = layout.buildDirectory.dir('pilot-libs')
+
+def pilotJar = tasks.register('pilotJar', Jar) {
+    group = 'build'
+    description = 'Builds the development (deobfuscated) jar of the test-only pilot mod.'
+    archiveBaseName.set('structureabstractions-pilot')
+    archiveClassifier.set('dev')
+    destinationDirectory.set(pilotLibs)
+    from sourceSets.pilot.output
+}
+
+// Script plugins cannot import plugin classes, so take the task type from the plugin's own class loader.
+def reobfJarType = tasks.named('reobfJar').get().class.classLoader.loadClass('com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar')
+
+def reobfPilotJar = tasks.register('reobfPilotJar', reobfJarType) {
+    group = 'build'
+    description = 'Builds the obfuscated jar of the test-only pilot mod for packaged test runtimes.'
+    def mainReobf = tasks.named('reobfJar').get()
+    mcVersion.set(mainReobf.mcVersion)
+    srg.set(mainReobf.srg)
+    fieldCsv.set(mainReobf.fieldCsv)
+    methodCsv.set(mainReobf.methodCsv)
+    exceptorCfg.set(mainReobf.exceptorCfg)
+    recompMcJar.set(mainReobf.recompMcJar)
+    referenceClasspath.from(mainReobf.referenceClasspath)
+    referenceClasspath.from(sourceSets.main.output)
+    inputJar.set(pilotJar.flatMap { it.archiveFile })
+    archiveBaseName.set('structureabstractions-pilot')
+    archiveClassifier.set('')
+    destinationDirectory.set(pilotLibs)
+}
+
+tasks.named('assemble').configure { dependsOn reobfPilotJar }
+
+// Development runs load the pilot mod from its development jar, the same way they load the library.
+['runClient', 'runServer'].each { taskName ->
+    tasks.named(taskName, JavaExec).configure {
+        classpath(files(pilotJar))
+    }
+}
+
+// The package dependency test reads source files by path, so they are declared inputs:
+// a change to any of them must rerun the test instead of leaving it up to date.
+tasks.named('test').configure {
+    inputs.files(sourceSets.main.allJava, sourceSets.pilot.allJava).withPropertyName('dependencyRuleSources')
+}

@@ -1,0 +1,12 @@
+[{
+	"modid": "structureabstractionspilot",
+	"name": "Structure Abstractions Pilot",
+	"version": "1.0.0",
+	"mcversion": "1.12.2",
+	"description": "Test-only consumer of Structure Abstractions. Not for release.",
+	"authorList": ["mahghuuuls"],
+	"credits": "",
+	"url": "",
+	"updateJSON": "",
+	"logoFile": ""
+}]
