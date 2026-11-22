@@ -25,18 +25,22 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 
 /**
- * Decides whether a structure type gets a placement in a populating chunk, and builds it when it
- * does. The checks run in a fixed order and the first one that fails is the candidate's only
- * rejection reason: chance, dimension, size, biome, new terrain, liquid, ground variation and
- * height, then the ledger's reservation rules. Choices that do not depend on terrain (chance,
- * template, rotation, anchor columns) come from a random source seeded by the world seed, the
- * chunk and the type, so they are the same whatever order players explore in. Reads only
- * columns inside the populating chunk's population area, apart from the anchor column of an
- * anchor-scope biome check.
+ * Decides whether a structure type gets a placement, and builds it when it does: in a
+ * populating chunk during world generation, or at an operator's chosen spot for a test
+ * placement. Both use one rule path. The checks run in a fixed order and the first one that
+ * fails is the candidate's only rejection reason: chance (generation only), dimension, size,
+ * biome, new terrain, liquid, ground variation and height, then the ledger's reservation rules.
+ * Choices that do not depend on terrain (chance, template, rotation, anchor columns) come from a
+ * random source seeded by the world seed, the chunk and the type, so they are the same whatever
+ * order players explore in. During generation it reads only columns inside the populating
+ * chunk's population area, apart from the anchor column of an anchor-scope biome check.
  */
 public final class CandidatePlanner {
 
-    /** What one evaluation found: no candidate, a refusal with its reason, or a reserved placement. */
+    /**
+     * What one evaluation found: no candidate, a test placement not attempted and why, a refusal
+     * with its reason, or a reserved placement.
+     */
     static final class Outcome {
         @Nullable
         final RejectionReason reason;
@@ -46,20 +50,27 @@ public final class CandidatePlanner {
         final Template template;
         @Nullable
         final TemplateTransform transform;
+        @Nullable
+        final String notAttempted;
 
-        private Outcome(RejectionReason reason, Placement placement, Template template, TemplateTransform transform) {
+        private Outcome(RejectionReason reason, Placement placement, Template template, TemplateTransform transform, String notAttempted) {
             this.reason = reason;
             this.placement = placement;
             this.template = template;
             this.transform = transform;
+            this.notAttempted = notAttempted;
         }
 
         static Outcome noCandidate() {
-            return new Outcome(null, null, null, null);
+            return new Outcome(null, null, null, null, null);
+        }
+
+        static Outcome notAttempted(String why) {
+            return new Outcome(null, null, null, null, why);
         }
 
         static Outcome rejected(RejectionReason reason) {
-            return new Outcome(reason, null, null, null);
+            return new Outcome(reason, null, null, null, null);
         }
 
         boolean candidate() {
@@ -118,24 +129,92 @@ public final class CandidatePlanner {
     }
 
     private Outcome decide(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type, Random random) {
-        StructureTypeSpec spec = type.spec();
         // Terrain-independent choices first, so they never depend on what has generated.
-        Template template = type.templates().get(random.nextInt(type.templates().size()));
-        List<Rotation> rotations = new ArrayList<>(type.rotations());
-        rotations.sort(null);
-        Rotation rotation = rotations.get(random.nextInt(rotations.size()));
+        Template template = chooseTemplate(type, random);
+        Rotation rotation = chooseRotation(type, random);
         Box extentAtOrigin = template.transform(rotation, 0, 0, 0).toWorld(template.extent());
         int[] xs = SiteRules.anchorRange(chunkX, extentAtOrigin.minX(), extentAtOrigin.maxX());
         int[] zs = SiteRules.anchorRange(chunkZ, extentAtOrigin.minZ(), extentAtOrigin.maxZ());
         int anchorX = xs[1] >= xs[0] ? xs[0] + random.nextInt(xs[1] - xs[0] + 1) : 0;
         int anchorZ = zs[1] >= zs[0] ? zs[0] + random.nextInt(zs[1] - zs[0] + 1) : 0;
+        return checkAndReserve(terrain, ledger, type, template, rotation, anchorX, anchorZ, false);
+    }
 
+    /**
+     * Test-places a structure type with its anchor columns at the given spot. Every rule of
+     * generation applies except the chance roll; the height comes from the ground as in
+     * generation. A placement is recorded as a test and built at once. Statistics count world
+     * generation only, so a test placement is not counted. This method never loads chunks.
+     *
+     * @param rotation the rotation to use, or null to draw one as generation draws it
+     */
+    public TestPlacement testPlace(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ,
+                                   @Nullable Rotation rotation) {
+        Outcome outcome = evaluateTest(new WorldTerrain(world, newTerrain), ledger, type, anchorX, anchorZ, rotation);
+        if (outcome.notAttempted != null) {
+            return TestPlacement.notAttempted(outcome.notAttempted);
+        }
+        if (outcome.reason != null) {
+            return TestPlacement.refused(outcome.reason);
+        }
+        builder.build(world, ledger, outcome.placement, outcome.template, outcome.transform);
+        return TestPlacement.placed(outcome.placement);
+    }
+
+    /**
+     * A test placement up to its reservation. Nothing is attempted when the structure type is
+     * disabled, the rotation is not allowed, or a chunk under the structure is not loaded or not
+     * yet decorated by the game; these are conditions of the command, not placement rules.
+     */
+    Outcome evaluateTest(Terrain terrain, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, @Nullable Rotation rotation) {
+        if (!type.enabled()) {
+            return Outcome.notAttempted("structure type " + type.id() + " is disabled: " + String.join("; ", type.disabledReasons()));
+        }
+        if (rotation != null && !type.rotations().contains(rotation)) {
+            return Outcome.notAttempted("rotation " + rotation.degrees() + " is not allowed for " + type.id() + "; allowed: "
+                    + allowedDegrees(type));
+        }
+        // Drawn the way generation draws them, from a source seeded by the world seed, the
+        // anchor's chunk and the type, so the same command gives the same result. This is not
+        // the choice generation would make for that spot.
+        Random random = new Random(seed(terrain.seed(), anchorX >> 4, anchorZ >> 4, type.id()));
+        Template template = chooseTemplate(type, random);
+        Rotation chosen = chooseRotation(type, random);
+        if (rotation != null) {
+            chosen = rotation;
+        }
+        Box columns = template.transform(chosen, 0, 0, 0).toWorld(template.extent()).offset(anchorX, 0, anchorZ);
+        // A chunk's own decoration is centred 8 to 23 blocks east and south of its corner and can
+        // reach up to 31 blocks, so every chunk whose corner lies up to 31 blocks west or north of
+        // the structure must already be decorated; starting 23 blocks out, rounded down to a
+        // whole chunk, always includes them (sometimes one chunk more). The chunks one block
+        // around the structure must be loaded, so blocks such as chests that look at their
+        // neighbours load nothing.
+        for (int cx = (columns.minX() - 23) >> 4; cx <= (columns.maxX() + 1) >> 4; cx++) {
+            for (int cz = (columns.minZ() - 23) >> 4; cz <= (columns.maxZ() + 1) >> 4; cz++) {
+                if (!terrain.isLoadedAndDecorated(cx, cz)) {
+                    return Outcome.notAttempted("chunk " + cx + ", " + cz + " under or next to the structure is not loaded or not yet"
+                            + " decorated; run the command near the spot");
+                }
+            }
+        }
+        return checkAndReserve(terrain, ledger, type, template, chosen, anchorX, anchorZ, true);
+    }
+
+    /**
+     * Every check after the chance roll, in their fixed order, then the ledger's reservation.
+     * The anchor height comes from the ground.
+     */
+    private Outcome checkAndReserve(Terrain terrain, PlacementLedger ledger, StructureType type, Template template, Rotation rotation,
+                                    int anchorX, int anchorZ, boolean test) {
+        StructureTypeSpec spec = type.spec();
         if (!SiteRules.dimensionAllowed(spec, terrain.dimension(), terrain.hasSkyLight())) {
             return Outcome.rejected(RejectionReason.DIMENSION);
         }
+        Box extentAtOrigin = template.transform(rotation, 0, 0, 0).toWorld(template.extent());
         // Registration refuses templates wider than a population area, so this guard does not
         // trigger for a registered type; it keeps an impossible size from being placed anyway.
-        if (xs[1] < xs[0] || zs[1] < zs[0]) {
+        if (!extentAtOrigin.fitsInPopulationArea()) {
             return Outcome.rejected(RejectionReason.INVALID);
         }
         Box columns = extentAtOrigin.offset(anchorX, 0, anchorZ);
@@ -176,12 +255,32 @@ public final class CandidatePlanner {
             support = support.union(transform.toWorld(a.support()));
         }
         Candidate candidate = new Candidate(type.id(), template.id(), terrain.dimension(), anchorX, anchorY, anchorZ, rotation,
-                transform.toWorld(template.structureSpace()), transform.toWorld(template.terrainChangeSpace()), routes, support, false);
+                transform.toWorld(template.structureSpace()), transform.toWorld(template.terrainChangeSpace()), routes, support, test);
         ReserveResult result = ledger.reserve(candidate);
         if (!result.reserved()) {
             return Outcome.rejected(result.reason());
         }
-        return new Outcome(null, result.placement(), template, transform);
+        return new Outcome(null, result.placement(), template, transform, null);
+    }
+
+    private static Template chooseTemplate(StructureType type, Random random) {
+        return type.templates().get(random.nextInt(type.templates().size()));
+    }
+
+    private static Rotation chooseRotation(StructureType type, Random random) {
+        List<Rotation> rotations = new ArrayList<>(type.rotations());
+        rotations.sort(null);
+        return rotations.get(random.nextInt(rotations.size()));
+    }
+
+    private static String allowedDegrees(StructureType type) {
+        List<String> names = new ArrayList<>();
+        for (Rotation r : Rotation.values()) {
+            if (type.rotations().contains(r)) {
+                names.add(Integer.toString(r.degrees()));
+            }
+        }
+        return String.join(", ", names);
     }
 
     /**

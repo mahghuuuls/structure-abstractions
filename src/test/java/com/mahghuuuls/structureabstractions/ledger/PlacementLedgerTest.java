@@ -66,6 +66,18 @@ class PlacementLedgerTest {
     }
 
     @Test
+    void testPlacementsHoldSpaceAndAreMarked() {
+        PlacementLedger ledger = ledger();
+        Candidate normal = ruinAt(0, 0);
+        Candidate test = new Candidate(normal.type, normal.template, 0, 0, 60, 0, normal.rotation, normal.structureSpace,
+                normal.terrainChangeSpace, normal.accessRoutes, normal.accessSupport, true);
+        Placement t = ledger.reserve(test).placement();
+        assertTrue(t.test());
+        assertEquals(RejectionReason.RESERVED, ledger.reserve(ruinAt(2, 2)).reason(), "a test placement holds its space");
+        assertEquals(1, ledger.all().size(), "the refused candidate is not recorded");
+    }
+
+    @Test
     void overlappingCandidatesAreRefusedAndNothingIsRecorded() {
         PlacementLedger ledger = ledger();
         ledger.reserve(ruinAt(0, 0));

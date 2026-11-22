@@ -24,6 +24,11 @@ public enum Rotation {
         return quarterTurns;
     }
 
+    /** The clockwise angle in degrees: 0, 90, 180 or 270, as operators type and read it. */
+    public int degrees() {
+        return quarterTurns * 90;
+    }
+
     /** The rotation with the given number of clockwise quarter turns; any integer is accepted. */
     public static Rotation byQuarterTurns(int turns) {
         return values()[Math.floorMod(turns, 4)];

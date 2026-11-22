@@ -15,10 +15,11 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.BiomeDictionary;
 
 /**
- * {@link Terrain} read from a server world during population. The planner asks only for columns
+ * {@link Terrain} read from a server world. During population the planner asks only for columns
  * inside the populating chunk's population area, which the game keeps loaded; the anchor column
  * of an anchor-scope biome check can lie just outside it, and the game then answers from the
- * biome provider without loading a chunk.
+ * biome provider without loading a chunk. For a test placement the planner first makes sure the
+ * chunks under and around the structure are loaded and decorated.
  */
 final class WorldTerrain implements Terrain {
 
@@ -34,6 +35,12 @@ final class WorldTerrain implements Terrain {
     public boolean isNewTerrain(int chunkX, int chunkZ) {
         Chunk chunk = world.getChunkProvider().getLoadedChunk(chunkX, chunkZ);
         return chunk != null && tracker.isNew(chunk);
+    }
+
+    @Override
+    public boolean isLoadedAndDecorated(int chunkX, int chunkZ) {
+        Chunk chunk = world.getChunkProvider().getLoadedChunk(chunkX, chunkZ);
+        return chunk != null && chunk.isTerrainPopulated();
     }
 
     @Override

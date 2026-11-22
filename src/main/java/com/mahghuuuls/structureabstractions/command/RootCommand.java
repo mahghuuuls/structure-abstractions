@@ -16,7 +16,10 @@ import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
+import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
+import com.mahghuuuls.structureabstractions.generation.TestPlacement;
 import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
@@ -30,26 +33,29 @@ import net.minecraft.command.WrongUsageException;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
 
 /**
  * {@code /structureabstractions}: operator commands to list structure types, locate and inspect
- * placements, and show statistics. Every reply line also goes to the server log, so a session's
- * findings can be read back from the log. Commands read records only; they never load or
- * generate terrain.
+ * placements, show statistics, and test-place a structure type. Every reply line also goes to the
+ * server log, so a session's findings can be read back from the log. No command loads or
+ * generates terrain; only {@code testplace} changes anything, through the planner's own rules.
  */
 public final class RootCommand extends CommandBase {
 
     private static final int MAX_LINES = 50;
 
     private final DefinitionRegistry definitions;
+    private final CandidatePlanner planner;
     private final GenerationStats stats;
     private final Logger logger;
 
-    public RootCommand(DefinitionRegistry definitions, GenerationStats stats, Logger logger) {
+    public RootCommand(DefinitionRegistry definitions, CandidatePlanner planner, GenerationStats stats, Logger logger) {
         this.definitions = definitions;
+        this.planner = planner;
         this.stats = stats;
         this.logger = logger;
     }
@@ -61,7 +67,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|stats>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|stats|testplace <type> <x> <z> [0|90|180|270]>";
     }
 
     @Override
@@ -91,6 +97,9 @@ public final class RootCommand extends CommandBase {
             case "stats":
                 lines = stats();
                 break;
+            case "testplace":
+                lines = testPlace(sender, args);
+                break;
             default:
                 throw new WrongUsageException(getUsage(sender));
         }
@@ -104,9 +113,15 @@ public final class RootCommand extends CommandBase {
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos targetPos) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "testplace"));
         }
-        if (args.length == 2 && args[0].equals("locate")) {
+        if (args.length >= 3 && args.length <= 4 && args[0].equals("testplace")) {
+            return getTabCompletionCoordinateXZ(args, 2, targetPos);
+        }
+        if (args.length == 5 && args[0].equals("testplace")) {
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("0", "90", "180", "270"));
+        }
+        if (args.length == 2 && (args[0].equals("locate") || args[0].equals("testplace"))) {
             List<String> ids = new ArrayList<>();
             for (StructureType type : definitions.types()) {
                 ids.add(type.id().toString());
@@ -151,7 +166,7 @@ public final class RootCommand extends CommandBase {
         lines.add(found.size() + " completed placement(s) of " + type + " in dimension " + world.provider.getDimension() + ", nearest first:");
         for (Placement p : found.subList(0, Math.min(found.size(), MAX_LINES))) {
             Box b = p.structureSpace().bounds();
-            lines.add("#" + p.id() + " anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation()
+            lines.add("#" + p.id() + " anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().degrees()
                     + " spans " + xyz(b.minX(), b.minY(), b.minZ()) + " to " + xyz(b.maxX(), b.maxY(), b.maxZ())
                     + (p.test() ? " (test)" : ""));
         }
@@ -181,7 +196,7 @@ public final class RootCommand extends CommandBase {
         List<String> lines = new ArrayList<>();
         lines.add("#" + p.id() + " " + p.structureType() + " template " + p.template() + " state " + p.state()
                 + (p.stateReason().isEmpty() ? "" : " (" + p.stateReason() + ")") + (p.test() ? " test" : ""));
-        lines.add("anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation() + " dimension " + p.dimension());
+        lines.add("anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().degrees() + " dimension " + p.dimension());
         lines.add("structure space " + p.structureSpace().boxes());
         lines.add("terrain-change space " + p.terrainChangeSpace().boxes());
         for (int i = 0; i < p.accessRoutes().size(); i++) {
@@ -213,6 +228,44 @@ public final class RootCommand extends CommandBase {
         lines.add(String.format("checks %.1f ms total, worst %.3f ms; construction %.1f ms total, worst %.3f ms",
                 stats.checkNanos() / 1e6, stats.worstCheckNanos() / 1e6, stats.buildNanos() / 1e6, stats.worstBuildNanos() / 1e6));
         return lines;
+    }
+
+    /**
+     * {@code testplace <type> <x> <z> [rotation]}: x and z are the anchor columns, the rotated
+     * template's lowest corner as {@code inspect} shows it, and accept {@code ~}; the height
+     * comes from the ground as in generation. The rotation is a clockwise angle seen from above;
+     * without it the planner draws one from the allowed rotations.
+     */
+    private List<String> testPlace(ICommandSender sender, String[] args) throws CommandException {
+        if (args.length < 4 || args.length > 5) {
+            throw new WrongUsageException("/" + getName() + " testplace <type> <x> <z> [0|90|180|270]");
+        }
+        ResourceLocation id = new ResourceLocation(args[1]);
+        StructureType type = definitions.get(id);
+        if (type == null) {
+            return Collections.singletonList("Unknown structure type " + id + "; see /" + getName() + " types.");
+        }
+        int x = MathHelper.floor(parseCoordinate(sender.getPositionVector().x, args[2], false).getResult());
+        int z = MathHelper.floor(parseCoordinate(sender.getPositionVector().z, args[3], false).getResult());
+        Rotation rotation = null;
+        if (args.length == 5) {
+            int angle = parseInt(args[4]);
+            if (angle % 90 != 0 || angle < 0 || angle > 270) {
+                throw new WrongUsageException("Rotation must be 0, 90, 180 or 270 (clockwise seen from above).");
+            }
+            rotation = Rotation.byQuarterTurns(angle / 90);
+        }
+        World world = sender.getEntityWorld();
+        TestPlacement result = planner.testPlace(world, ledger(world), type, x, z, rotation);
+        if (result.notAttempted() != null) {
+            return Collections.singletonList("Not attempted: " + result.notAttempted() + ".");
+        }
+        if (result.reason() != null) {
+            return Collections.singletonList("Refused: " + result.reason().displayName() + ". Nothing was recorded or built.");
+        }
+        Placement p = result.placement();
+        return Collections.singletonList("Test placement #" + p.id() + " of " + type.id() + " built at anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ())
+                + " rotation " + p.libraryRotation().degrees() + " in dimension " + p.dimension() + "; it is marked test and reserves its space.");
     }
 
     @Nullable

@@ -7,6 +7,7 @@ import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.Rotation;
 import net.minecraft.world.storage.loot.LootTableList;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
@@ -20,8 +21,9 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  *
  * <p>It registers the pilot ruin. With the JVM property
  * {@code structureabstractions.pilot.fixtures=invalid} it also registers broken structure types,
- * to show how the library reports them. {@code structureabstractions.pilot.chance} overrides the
- * ruin's chance for test runs.
+ * to show how the library reports them; with {@code structureabstractions.pilot.fixtures=testplace}
+ * it registers a structure type meant only for test placements.
+ * {@code structureabstractions.pilot.chance} overrides the ruin's chance for test runs.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -30,6 +32,7 @@ public class StructureAbstractionsPilotMod {
     public static final String MOD_ID = "structureabstractionspilot";
 
     private static final boolean INVALID_FIXTURES = "invalid".equals(System.getProperty("structureabstractions.pilot.fixtures"));
+    private static final boolean TESTPLACE_FIXTURES = "testplace".equals(System.getProperty("structureabstractions.pilot.fixtures"));
 
     private StructureRegistrationEvent keptEvent;
 
@@ -46,6 +49,13 @@ public class StructureAbstractionsPilotMod {
                 .chance(Double.parseDouble(System.getProperty("structureabstractions.pilot.chance", "0.02")))
                 .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest)
                 .build());
+
+        if (TESTPLACE_FIXTURES) {
+            // Placed only by /structureabstractions testplace: its entrance route reaches past its
+            // blocks, so a test placement can put only the route into another chunk.
+            event.register(id("fixture_outer_route"), StructureTypeSpec.builder().template(id("fixture_outer_route"))
+                    .allowDimensions(0).rotations(Rotation.NONE).chance(0).build());
+        }
 
         if (INVALID_FIXTURES) {
             // The broken types get a real chance, so "none of them is ever placed" can only hold

@@ -52,6 +52,7 @@ class CandidatePlannerTest {
         final Set<Long> liquid = new HashSet<>();
         final Map<Long, ResourceLocation> biomes = new HashMap<>();
         final Set<Long> oldChunks = new HashSet<>();
+        final Set<Long> notReady = new HashSet<>();
 
         static long key(int x, int z) {
             return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
@@ -89,6 +90,11 @@ class CandidatePlannerTest {
         @Override
         public boolean isNewTerrain(int chunkX, int chunkZ) {
             return !oldChunks.contains(key(chunkX, chunkZ));
+        }
+
+        @Override
+        public boolean isLoadedAndDecorated(int chunkX, int chunkZ) {
+            return !notReady.contains(key(chunkX, chunkZ));
         }
 
         @Override
@@ -370,6 +376,121 @@ class CandidatePlannerTest {
             }
         }
         assertTrue(checked > 0, "some anchors leave a population-area chunk outside the extent");
+    }
+
+    @Test
+    void testPlacementSkipsOnlyTheChanceRoll() {
+        StructureType never = type(StructureTypeSpec.builder().chance(0));
+        PlacementLedger ledger = ledger();
+        CandidatePlanner.Outcome o = planner.evaluateTest(new FakeTerrain(), ledger, never, 8, 8, Rotation.CLOCKWISE_90);
+        assertNull(o.reason);
+        assertNull(o.notAttempted);
+        assertTrue(o.placement.test(), "recorded as a test");
+        assertEquals(64, o.placement.anchorY(), "the height comes from the ground, as in generation");
+        assertEquals(Rotation.CLOCKWISE_90, o.placement.libraryRotation());
+        assertEquals(8, o.placement.anchorX());
+        assertEquals(8, o.placement.anchorZ());
+        assertEquals(0, stats.candidates(), "statistics count world generation only");
+        assertEquals(Collections.singletonList(o.placement), new ArrayList<>(ledger.all()));
+
+        FakeTerrain raised = new FakeTerrain();
+        for (int x = 0; x < 40; x++) {
+            for (int z = 0; z < 40; z++) {
+                raised.ground.put(FakeTerrain.key(x, z), 70);
+            }
+        }
+        assertEquals(70, planner.evaluateTest(raised, ledger(), never, 8, 8, Rotation.NONE).placement.anchorY());
+    }
+
+    @Test
+    void testPlacementWithoutARotationDrawsAnAllowedOneTheSameWayEachTime() {
+        StructureType ruin = type(always());
+        CandidatePlanner.Outcome a = planner.evaluateTest(new FakeTerrain(), ledger(), ruin, 8, 8, null);
+        CandidatePlanner.Outcome b = planner.evaluateTest(new FakeTerrain(), ledger(), ruin, 8, 8, null);
+        assertNull(a.reason);
+        assertEquals(a.placement.libraryRotation(), b.placement.libraryRotation());
+        EnumSet<Rotation> allowed = EnumSet.of(Rotation.CLOCKWISE_90, Rotation.CLOCKWISE_270);
+        StructureType two = new StructureType(new ResourceLocation("test:two"), always().build(), Collections.singletonList(template()),
+                allowed, Collections.<String>emptyList());
+        Set<Rotation> drawn = EnumSet.noneOf(Rotation.class);
+        for (int x = 0; x < 640; x += 32) {
+            drawn.add(planner.evaluateTest(new FakeTerrain(), ledger(), two, x, 8, null).placement.libraryRotation());
+        }
+        assertEquals(allowed, drawn, "only allowed rotations are drawn, and both of them");
+    }
+
+    @Test
+    void testPlacementFollowsEveryOtherRuleAndRecordsNothingWhenRefused() {
+        StructureType ruin = type(always().allowBiomeTypes("PLAINS"));
+        PlacementLedger ledger = ledger();
+        FakeTerrain nether = new FakeTerrain();
+        nether.sky = false;
+        assertEquals(RejectionReason.DIMENSION, planner.evaluateTest(nether, ledger, ruin, 8, 8, Rotation.NONE).reason);
+        FakeTerrain desert = new FakeTerrain();
+        desert.biomes.put(FakeTerrain.key(10, 10), DESERT);
+        assertEquals(RejectionReason.BIOME, planner.evaluateTest(desert, ledger, ruin, 8, 8, Rotation.NONE).reason);
+        FakeTerrain old = new FakeTerrain();
+        old.oldChunks.add(FakeTerrain.key(1, 0));
+        assertEquals(RejectionReason.OLD_TERRAIN, planner.evaluateTest(old, ledger, ruin, 8, 8, Rotation.NONE).reason,
+                "the floor reaches x 16, in chunk 1");
+        FakeTerrain lake = new FakeTerrain();
+        lake.liquid.add(FakeTerrain.key(12, 12));
+        assertEquals(RejectionReason.LIQUID, planner.evaluateTest(lake, ledger, ruin, 8, 8, Rotation.NONE).reason);
+        FakeTerrain step = new FakeTerrain();
+        step.ground.put(FakeTerrain.key(9, 9), 67);
+        assertEquals(RejectionReason.TERRAIN, planner.evaluateTest(step, ledger, ruin, 8, 8, Rotation.NONE).reason);
+        FakeTerrain low = new FakeTerrain();
+        low.height = 66;
+        assertEquals(RejectionReason.TERRAIN, planner.evaluateTest(low, ledger, ruin, 8, 8, Rotation.NONE).reason, "too close to the top");
+        assertTrue(ledger.all().isEmpty(), "no refused test placement is recorded");
+
+        assertNull(planner.evaluate(new FakeTerrain(), ledger, 0, 0, ruin).reason);
+        Box b = ledger.all().iterator().next().structureSpace().bounds();
+        CandidatePlanner.Outcome over = planner.evaluateTest(new FakeTerrain(), ledger, ruin, b.minX() + 2, b.minZ() + 2, Rotation.NONE);
+        assertEquals(RejectionReason.RESERVED, over.reason, "over an existing reservation on even ground");
+        assertEquals(1, ledger.all().size(), "nothing recorded");
+    }
+
+    @Test
+    void testPlacementIsNotAttemptedForADisabledTypeAForbiddenRotationOrAChunkThatIsNotReady() {
+        StructureType disabled = new StructureType(new ResourceLocation("test:broken"), always().build(), Collections.singletonList(template()),
+                EnumSet.allOf(Rotation.class), Collections.singletonList("broken on purpose"));
+        CandidatePlanner.Outcome o = planner.evaluateTest(new FakeTerrain(), ledger(), disabled, 8, 8, null);
+        assertTrue(o.notAttempted.contains("disabled") && o.notAttempted.contains("broken on purpose"), o.notAttempted);
+        assertNull(o.reason);
+
+        StructureType northOnly = new StructureType(new ResourceLocation("test:north"), always().build(), Collections.singletonList(template()),
+                EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
+        o = planner.evaluateTest(new FakeTerrain(), ledger(), northOnly, 8, 8, Rotation.CLOCKWISE_90);
+        assertTrue(o.notAttempted.contains("rotation 90 is not allowed") && o.notAttempted.endsWith("allowed: 0"), o.notAttempted);
+
+        FakeTerrain edge = new FakeTerrain();
+        edge.notReady.add(FakeTerrain.key(1, 0));
+        PlacementLedger ledger = ledger();
+        o = planner.evaluateTest(edge, ledger, type(always()), 8, 8, Rotation.NONE);
+        assertTrue(o.notAttempted.contains("chunk 1, 0"), o.notAttempted);
+        assertTrue(ledger.all().isEmpty());
+        assertNull(planner.evaluateTest(edge, ledger(), type(always()), 0, 0, Rotation.NONE).notAttempted, "chunk 1 is not involved");
+        FakeTerrain westUndecorated = new FakeTerrain();
+        westUndecorated.notReady.add(FakeTerrain.key(-1, 0));
+        assertTrue(planner.evaluateTest(westUndecorated, ledger, type(always()), 8, 8, Rotation.NONE).notAttempted.contains("chunk -1, 0"),
+                "the decoration of the chunk to the west writes into x 8..14");
+        FakeTerrain eastNeighbour = new FakeTerrain();
+        eastNeighbour.notReady.add(FakeTerrain.key(1, 0));
+        assertTrue(planner.evaluateTest(eastNeighbour, ledger, type(always()), 7, 0, Rotation.NONE).notAttempted.contains("chunk 1, 0"),
+                "the floor ends at x 15, next to chunk 1");
+        assertTrue(ledger.all().isEmpty());
+    }
+
+    @Test
+    void aTestPlacementReservesSpaceForGeneration() {
+        StructureType ruin = type(always());
+        PlacementLedger ledger = ledger();
+        CandidatePlanner.Outcome probe = planner.evaluate(new FakeTerrain(), ledger(), 0, 0, ruin);
+        Box b = probe.placement.structureSpace().bounds();
+        assertNull(planner.evaluateTest(new FakeTerrain(), ledger, ruin, b.minX(), b.minZ(), probe.placement.libraryRotation()).reason);
+        assertEquals(RejectionReason.RESERVED, planner.evaluate(new FakeTerrain(), ledger, 0, 0, ruin).reason,
+                "generation cannot take the test placement's space");
     }
 
     @Test

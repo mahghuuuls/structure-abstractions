@@ -21,14 +21,15 @@ import net.minecraft.world.World;
  * Builds a reserved placement in one step: clears its declared clear spaces, then writes its
  * non-air blocks, rotated, with their tile entity data. Captured air is never written, so the
  * world's own blocks stay wherever the template has air outside a clear space. Every write lies
- * inside the template's extent, which the planner placed inside the population area.
+ * inside the template's extent, which the planner placed inside the population area or, for a
+ * test placement, inside chunks it found loaded and decorated.
  */
 public final class PlacementBuilder {
 
     /**
      * Block update flags: send to clients (2) and skip observer updates (16), without neighbour
      * notifications. Blocks that notify their own neighbours when added, such as chests, still
-     * do; those neighbours lie within the loaded chunks of the population.
+     * do; those neighbours lie within chunks the planner found loaded.
      */
     private static final int FLAGS = 2 | 16;
 
@@ -38,7 +39,10 @@ public final class PlacementBuilder {
         this.stats = stats;
     }
 
-    /** Builds the placement and records it as completed in its ledger. */
+    /**
+     * Builds the placement and records it as completed in its ledger. Statistics count world
+     * generation only, so a test placement's construction is not counted.
+     */
     public void build(World world, PlacementLedger ledger, Placement placement, Template template, TemplateTransform transform) {
         long start = System.nanoTime();
         ledger.setState(placement, PlacementState.UNDER_CONSTRUCTION, "");
@@ -77,7 +81,9 @@ public final class PlacementBuilder {
             }
         }
         ledger.setState(placement, PlacementState.COMPLETED, "");
-        stats.completed();
-        stats.buildTime(System.nanoTime() - start);
+        if (!placement.test()) {
+            stats.completed();
+            stats.buildTime(System.nanoTime() - start);
+        }
     }
 }

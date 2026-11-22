@@ -36,6 +36,13 @@ interface Terrain {
      */
     boolean isNewTerrain(int chunkX, int chunkZ);
 
+    /**
+     * True when the chunk is loaded and its own decoration (population) has run. A test
+     * placement runs outside population, so it asks this for every chunk whose decoration could
+     * still write into it and for every chunk next to it.
+     */
+    boolean isLoadedAndDecorated(int chunkX, int chunkZ);
+
     ResourceLocation biome(int x, int z);
 
     /** The biome's Forge biome dictionary type names, upper case. */

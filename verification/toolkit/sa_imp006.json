@@ -1,0 +1,80 @@
+{
+  "sa_imp006_border": {
+    "description": "Creative mode next to the flat old/new border at x -20, z 332 so the fixture chunks stay loaded; random ticks off so nothing changes on its own; save and saving off for a before-copy",
+    "stopOnFailure": false,
+    "commands": [
+      "gamemode 1 @s",
+      "tp @s -10 120 332",
+      {
+        "command": "gamerule randomTickSpeed 0",
+        "delayTicks": 200
+      },
+      "structureabstractions stats",
+      "save-all flush",
+      "save-off"
+    ]
+  },
+  "sa_imp006_fixtures": {
+    "description": "Test placements: border (old terrain), forbidden rotation, built route fixture, reserved overlap on flat ground, ruin without rotation, the same again, not loaded, unknown type, bad rotation; stats, locate, save and saving off for an after-copy",
+    "stopOnFailure": false,
+    "commands": [
+      "save-on",
+      "structureabstractions testplace structureabstractionspilot:fixture_outer_route -20 332 0",
+      "structureabstractions testplace structureabstractionspilot:fixture_outer_route -20 332 90",
+      "structureabstractions testplace structureabstractionspilot:fixture_outer_route -7 197 0",
+      "structureabstractions testplace structureabstractionspilot:fixture_outer_route -7 198 0",
+      "structureabstractions testplace structureabstractionspilot:ruin -10 185",
+      "structureabstractions testplace structureabstractionspilot:ruin -10 185",
+      "structureabstractions testplace structureabstractionspilot:ruin 5000 5000",
+      "structureabstractions testplace nosuch:thing 0 0",
+      "structureabstractions testplace structureabstractionspilot:ruin -10 185 45",
+      "structureabstractions stats",
+      "structureabstractions locate structureabstractionspilot:ruin",
+      "structureabstractions locate structureabstractionspilot:fixture_outer_route",
+      {
+        "command": "save-all flush",
+        "delayTicks": 20
+      },
+      "save-off"
+    ]
+  },
+  "sa_imp006_finish": {
+    "description": "Random ticks back on, save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "save-on",
+      "gamerule randomTickSpeed 3",
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp006_after_restart": {
+    "description": "After a restart: the test placements are still marked test; new land gets normal ruin placements; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions locate structureabstractionspilot:ruin",
+      "structureabstractions locate structureabstractionspilot:fixture_outer_route",
+      "tp @s 100 140 600",
+      {
+        "command": "tp @s 20 140 600",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 180 140 600",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 200
+      },
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}

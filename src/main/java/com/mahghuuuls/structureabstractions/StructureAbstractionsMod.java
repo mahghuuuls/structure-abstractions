@@ -38,6 +38,7 @@ public class StructureAbstractionsMod {
 
     private DefinitionRegistry definitions;
     private StructureWorldGenerator generator;
+    private CandidatePlanner planner;
     private final GenerationStats stats = new GenerationStats();
 
     @Mod.EventHandler
@@ -62,7 +63,8 @@ public class StructureAbstractionsMod {
         definitions.closeAndLoad(new ForgeDefinitionEnvironment());
         NewTerrainTracker newTerrain = new NewTerrainTracker();
         MinecraftForge.EVENT_BUS.register(newTerrain);
-        generator = new StructureWorldGenerator(definitions, new CandidatePlanner(stats, new PlacementBuilder(stats), newTerrain), LOGGER);
+        planner = new CandidatePlanner(stats, new PlacementBuilder(stats), newTerrain);
+        generator = new StructureWorldGenerator(definitions, planner, LOGGER);
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
         MinecraftForge.EVENT_BUS.register(this);
     }
@@ -85,6 +87,6 @@ public class StructureAbstractionsMod {
 
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
-        event.registerServerCommand(new RootCommand(definitions, stats, LOGGER));
+        event.registerServerCommand(new RootCommand(definitions, planner, stats, LOGGER));
     }
 }

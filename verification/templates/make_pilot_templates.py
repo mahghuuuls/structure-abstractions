@@ -142,6 +142,14 @@ def fixtures():
     # column is captured air, so this template must be accepted.
     write_structure("fixture_captured_margin", (17, 1, 9), stone + [("minecraft:air", {})],
                     [((x, 0, z), 1 if x == 16 else 0) for x in range(17) for z in range(9)])
+    # Test-placement fixture: a 5 by 3 platform at x 4..8 whose entrance route and its support
+    # reach 4 columns past the platform to the west (x 0..3), where the template has no blocks.
+    write_structure("fixture_outer_route", (9, 3, 3), stone, [((x, 0, z), 0) for x in range(4, 9) for z in range(3)])
+    write_sidecar("fixture_outer_route", {
+        "format": 1,
+        "ground_level": 0,
+        "access": [{"route": [[0, 1, 1], [3, 2, 1]], "support": [[[0, 0, 1], [3, 0, 1]]]}],
+    })
     write_structure("fixture_no_blocks", (3, 1, 3), stone, [])
     write_structure("fixture_bad_property", (3, 1, 3), [("minecraft:stonebrick", {"variant": "not_a_variant"}),
                                                        ("minecraft:stonebrick", {"colour": "red"})],
