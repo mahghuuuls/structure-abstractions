@@ -16,12 +16,14 @@ import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
+import com.mahghuuuls.structureabstractions.diagnostics.AdapterStatus;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.TestPlacement;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.ledger.ExternalRecord;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
@@ -57,13 +59,16 @@ public final class RootCommand extends CommandBase {
     private final CandidatePlanner planner;
     private final GenerationStats stats;
     private final DiagnosticLog log;
+    private final AdapterStatus adapters;
     private final boolean withAlias;
 
     /**
      * @param withAlias whether to register {@value #ALIAS} as an alias; false when another mod
      *                  already owns that name
      */
-    public RootCommand(DefinitionRegistry definitions, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log, boolean withAlias) {
+    public RootCommand(DefinitionRegistry definitions, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log,
+                       AdapterStatus adapters, boolean withAlias) {
+        this.adapters = adapters;
         this.definitions = definitions;
         this.planner = planner;
         this.stats = stats;
@@ -83,7 +88,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|stats|testplace <type> <x> <z> [rotation]|debug detailed <on|off>>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>>";
     }
 
     @Override
@@ -113,6 +118,12 @@ public final class RootCommand extends CommandBase {
             case "stats":
                 lines = stats();
                 break;
+            case "adapters":
+                lines = adapters();
+                break;
+            case "externals":
+                lines = externals(sender, args.length > 1 ? parseInt(args[1], 0, 1024) : 64);
+                break;
             case "testplace":
                 lines = testPlace(sender, args);
                 break;
@@ -132,7 +143,7 @@ public final class RootCommand extends CommandBase {
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos targetPos) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "testplace", "debug"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "adapters", "externals", "testplace", "debug"));
         }
         if (args.length >= 3 && args.length <= 4 && args[0].equals("testplace")) {
             return getTabCompletionCoordinateXZ(args, 2, targetPos);
@@ -218,6 +229,14 @@ public final class RootCommand extends CommandBase {
             BlockPos at = sender.getPosition();
             List<Placement> here = ledger.at(at.getX(), at.getY(), at.getZ());
             if (here.isEmpty()) {
+                List<ExternalRecord> external = ledger.externalsAt(at.getX(), at.getY(), at.getZ());
+                if (!external.isEmpty()) {
+                    List<String> lines = new ArrayList<>();
+                    for (ExternalRecord e : external) {
+                        lines.add(external(e));
+                    }
+                    return lines;
+                }
                 return Collections.singletonList("No placement at " + xyz(at.getX(), at.getY(), at.getZ()) + ".");
             }
             p = here.get(0);
@@ -243,6 +262,40 @@ public final class RootCommand extends CommandBase {
             }
         }
         return lines;
+    }
+
+    /** Each adapter's state and its promise (REQ-064). */
+    private List<String> adapters() {
+        List<String> lines = new ArrayList<>();
+        for (AdapterStatus.Row r : adapters.rows()) {
+            lines.add(r.adapter + " (" + r.mod + "): " + r.state);
+            lines.add("  library first: " + r.libraryFirst + "; external first: " + r.externalFirst + "; known limits: " + r.limits);
+        }
+        return lines;
+    }
+
+    /** The external decisions whose envelope lies within the radius of the operator, in this dimension. */
+    private List<String> externals(ICommandSender sender, int radius) throws CommandException {
+        World world = sender.getEntityWorld();
+        PlacementLedger ledger = ledger(world);
+        BlockPos at = sender.getPosition();
+        Box near = Box.between(at.getX() - radius, 0, at.getZ() - radius, at.getX() + radius, 255, at.getZ() + radius);
+        List<String> lines = new ArrayList<>();
+        int total = 0;
+        for (ExternalRecord e : ledger.externals()) {
+            total++;
+            if (e.envelope().sharesColumnsWith(near)) {
+                lines.add(external(e));
+            }
+        }
+        lines.add(0, lines.size() + " of " + total + " external decisions in dimension " + world.provider.getDimension()
+                + " within " + radius + " blocks of " + xyz(at.getX(), at.getY(), at.getZ()) + ":");
+        return lines;
+    }
+
+    private static String external(ExternalRecord e) {
+        return "external " + e.adapter() + " " + e.key() + " " + (e.holdsSpace() ? "recorded" : "cancelled") + " envelope " + e.envelope()
+                + (e.entrances().isEmpty() ? "" : " entrances " + e.entrances());
     }
 
     private List<String> stats() {

@@ -1,0 +1,899 @@
+{
+  "sa_imp017_status": {
+    "description": "Adapter status and promise rows, then the structure types",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions adapters",
+      "structureabstractions types"
+    ]
+  },
+  "sa_imp017_explore": {
+    "description": "Explore 2048 blocks along z 216, then statistics and adapter status, save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 0 140 216",
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1152 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1280 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1408 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1536 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1664 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1792 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1920 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2048 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions adapters",
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp017_fix1": {
+    "description": "Superseded by the final-tree runs (kept for replay of the earlier sessions): First session: a forced Rex's grave_ at 1105, 333, inside the future site of a ruin (external first, recorded); also a test placement at corner 1003, 220, which a naturally generated Rex's structure already blocks; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1007 120 224",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1003 220 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1106 120 334",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrexs grave_ 1105 333",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_fix2": {
+    "description": "Superseded by the final-tree runs (kept for replay of the earlier sessions): Second session: a test placement of the pilot ruin at corner 1004, 280 (north), away from Rex's natural structures; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1008 120 284",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1004 280 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_fix3": {
+    "description": "Superseded by the final-tree runs (kept for replay of the earlier sessions): Third session: a forced Rex's grave_ at 1001, 282, 2 columns from the ruin (library first, must be cancelled); a test placement of the ruin at 1102, 330 over the recorded grave_ (external first, must be refused); save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1008 120 284",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotrexs grave_ 1001 282",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1106 120 334",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1102 330 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_fix4": {
+    "description": "Superseded by the final-tree runs (kept for replay of the earlier sessions): Fourth session, after another restart: a test placement of the ruin at corner 1108, 330, 2 empty columns from the recorded grave_ (inside the external margin, ground untouched); must be refused as external; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1112 120 334",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1108 330 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1112 330 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_route": {
+    "description": "Envelope comparison route: teleports from x 0 to x 2048 along z 216 in steps of 128, then statistics and adapter status, and saves (no stop)",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 0 140 216",
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1152 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1280 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1408 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1536 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1664 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1792 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1920 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2048 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_writes": {
+    "description": "Superseded by the final-tree runs (kept for replay of the earlier sessions): REQ-065 by direct observation: 14 forced Rex's structures in loaded, populated chunks near x 1800, z 216, each reporting the blocks it wrote; then the recorded envelopes",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1800 120 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotrexs well1_ 1760 160",
+        "delayTicks": 40
+      },
+      {
+        "command": "pilotrexs spawn_altar_big2 1760 188",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs rock_cobble3 1760 216",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs stone_pillar2 1760 244",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs altar2 1760 272",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs chest_trap 1792 160",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs camp 1792 188",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs illager_house 1792 216",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs scarecrow 1792 244",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs tree_hole 1792 272",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs desert_pillars1 1824 160",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs ruin 1824 188",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs witch_brewing_stand 1824 216",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs wither_altar 1824 244",
+        "delayTicks": 5
+      },
+      {
+        "command": "structureabstractions externals 128",
+        "delayTicks": 10
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_reload": {
+    "description": "New-terrain check on Cleanroom, second session: goes just past the east and south edges of the first session's land (chunks x -2..9, z 3..22) so chunks saved then load from disk and are populated now; reports, saves and stops",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 200 140 216",
+      {
+        "command": "tp @s 200 140 100",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 200 140 330",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 120 140 420",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 40 140 420",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s -20 140 420",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 200
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp017_libfirst": {
+    "description": "Superseded first attempt (runtime a, 2026-11-23), kept so that session can be replayed: Library first: test placement of the pilot ruin at x 1000, z 1000, then a forced Rex's grave_ structure at the ruin's corner; Rex's must be cancelled",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1000 140 1000",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1000 1000",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotrexs grave_ 1002 1002",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 32",
+        "delayTicks": 10
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_extfirst": {
+    "description": "Superseded first attempt (runtime a, 2026-11-23), kept so that session can be replayed: External first: a forced Rex's grave_ structure at x 1400, z 1000, then a test placement of the pilot ruin over it; the ruin must be refused as external",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1400 140 1000",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotrexs grave_ 1400 1000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1398 998",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 32",
+        "delayTicks": 10
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_persist": {
+    "description": "Superseded first attempt (runtime a, 2026-11-23), kept so that session can be replayed: After a restart: the test placement over the external-first spot is still refused as external, and the saved decisions are listed",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 1400 140 1000",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1398 998",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 32",
+        "delayTicks": 10
+      },
+      "structureabstractions stats"
+    ]
+  },
+  "sa_imp017_fixa": {
+    "description": "Final fixtures, session 1 on a fresh world: a test placement of the pilot ruin at corner 1004, 280 (north); a forced Rex's grave_ at 1105, 333 (external first, recorded); save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1008 120 284",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1004 280 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1106 120 334",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrexs grave_ 1105 333",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_fixb": {
+    "description": "Final fixtures, session 2 after a restart: a forced grave_ at 1006, 284 inside the ruin's footprint (library first, overlap under both rotations) and at 1001, 282 beside it; a test placement at corner 1102, 330 over the recorded grave_; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1008 120 284",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotrexs grave_ 1006 284",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotrexs grave_ 1001 282",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 1106 120 334",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1102 330 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_fixc": {
+    "description": "Final fixtures, session 3 after another restart: test placements at corner 1108, 330 (2 empty columns from the recorded grave_; external) and 1112, 330 (6 empty columns; control); save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1112 120 334",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1108 330 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1112 330 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_writes2": {
+    "description": "REQ-065 by direct observation, final: 14 forced Rex's structures along z 216 from x 1500, each built where the player stands, so the 5 by 5 chunks around it are populated; each reports its writes and the populated chunks; then the recorded envelopes",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1500 120 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotrexs well1_ 1500 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 1548 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs spawn_altar_big2 1548 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 1596 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs rock_cobble3 1596 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 1644 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs stone_pillar2 1644 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 1692 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs altar2 1692 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 1740 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs chest_trap 1740 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 1788 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs camp 1788 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 1836 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs illager_house 1836 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 1884 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs scarecrow 1884 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 1932 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs tree_hole 1932 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 1980 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs desert_pillars1 1980 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 2028 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs ruin 2028 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 2076 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs witch_brewing_stand 2076 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s 2124 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrexs wither_altar 2124 216",
+        "delayTicks": 80
+      },
+      {
+        "command": "structureabstractions externals 1024",
+        "delayTicks": 10
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_fixd": {
+    "description": "Final fixtures, session 4 after another restart: a forced grave_ at 1006, 284 inside the ruin's footprint at five heights, so Rex's own site check passes for at least one and the gate decides (library first, overlap); test placements at corners 1114 and 1118, 330, 5 and 9 empty columns from the recorded grave_ (controls beyond the margin); save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1008 120 284",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotrexs grave_ 1006 284 60",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotrexs grave_ 1006 284 62",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs grave_ 1006 284 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs grave_ 1006 284 66",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrexs grave_ 1006 284 68",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1118 120 334",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1114 330 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1118 330 north",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions externals 128",
+        "delayTicks": 10
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_fixe": {
+    "description": "Final fixtures, session 5 after another restart: a forced Rex's underground_spider_nest1 at 1006, 60, 284, inside the ruin's footprint and height (Rex's site check accepts underground structures almost anywhere), so the gate decides an overlap (library first); save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1008 120 284",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotrexs underground_spider_nest1 1006 284 60",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 32",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_reload2": {
+    "description": "New-terrain check on Cleanroom, third session: walks along the north edge of the first session's land (chunk row z 3, x 0 to 8), where unexplored land begins, so chunks saved in session 1 load from disk and are populated now; reports, saves and stops",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 20 140 0",
+      {
+        "command": "tp @s 60 140 0",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 100 140 0",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 140 140 0",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 140 140 -40",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 60 140 -40",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 200
+      },
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp017_reload3": {
+    "description": "New-terrain check on Cleanroom, fourth session: test placements wholly inside the first session's land (chunks saved and tagged then, read from disk now), which pass the new-terrain rule only if the saved tag is read back; a control on the vanilla land made without the library (must be refused old terrain); saves and stops",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 120 120 72",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 116 68 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 120 120 120",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 116 116 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 120 120 168",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 116 164 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 136 120 216",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 132 212 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 136 120 280",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 132 276 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s -196 120 220",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -200 216 north",
+        "delayTicks": 100
+      },
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp017_failfirst": {
+    "description": "Superseded attempt (Rex's own site check refused the grave_ before the hook): Forced hook error, restart on a world whose spawn area already exists: the first Rex's structure to reach the hook is a forced grave_ in fully generated chunks next to the player, so its own result shows whether Rex's continues after the error; then the adapter state",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s -228 120 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotrexs grave_ -224 220",
+        "delayTicks": 100
+      },
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp017_failfirst2": {
+    "description": "Forced hook error, restart on a world whose spawn area already exists: the first Rex's structure to reach the hook is a forced underground_spider_nest1 (Rex's site check accepts underground structures almost anywhere) in fully generated chunks next to the player, so its own result shows whether Rex's continues after the error; then the adapter state",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s -228 120 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotrexs underground_spider_nest1 -232 212 50",
+        "delayTicks": 100
+      },
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  }
+}

@@ -30,6 +30,11 @@ public final class DiagnosticLog {
 
         void warn(String message);
 
+        /** A warning with the error that caused it, so the log keeps its stack trace. */
+        default void warn(String message, Throwable cause) {
+            warn(message + ": " + cause);
+        }
+
         void error(String message, Throwable cause);
     }
 
@@ -72,6 +77,23 @@ public final class DiagnosticLog {
 
     public void unreadableRecords(int dimension, String reason) {
         sink.error("Structure placement is off in dimension " + dimension + " because its saved placement data cannot be read: " + reason, null);
+    }
+
+    /** An adapter's state at startup: active, or off with the reason (REQ-060). */
+    public void adapterStatus(String message) {
+        sink.info(message);
+    }
+
+    /** An adapter turned off after an error in its hook; logged once per adapter per start, with the stack trace. */
+    public void adapterFailure(String message, Throwable cause) {
+        sink.warn(message + ": " + cause, cause);
+    }
+
+    /** An adapter's decision for one external structure; logged only while detailed logging is on. */
+    public void externalDecision(String adapter, String key, String decision) {
+        if (detailed) {
+            sink.info("external structure " + adapter + " " + key + ": " + decision);
+        }
     }
 
     /** An unexpected failure of one structure type during generation, logged once per type per server run. */

@@ -3,6 +3,7 @@ package com.mahghuuuls.structureabstractions.command;
 import java.util.Map;
 
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
+import com.mahghuuuls.structureabstractions.diagnostics.AdapterStatus;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
@@ -24,10 +25,13 @@ public final class CommandRegistration {
     private final CandidatePlanner planner;
     private final GenerationStats stats;
     private final DiagnosticLog log;
+    private final AdapterStatus adapters;
     private RootCommand command;
     private boolean reported;
 
-    public CommandRegistration(DefinitionRegistry definitions, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log) {
+    public CommandRegistration(DefinitionRegistry definitions, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log,
+                               AdapterStatus adapters) {
+        this.adapters = adapters;
         this.definitions = definitions;
         this.planner = planner;
         this.stats = stats;
@@ -38,7 +42,7 @@ public final class CommandRegistration {
     public void register(FMLServerStartingEvent event) {
         reported = false;
         boolean aliasFree = !event.getServer().getCommandManager().getCommands().containsKey(RootCommand.ALIAS);
-        command = new RootCommand(definitions, planner, stats, log, aliasFree);
+        command = new RootCommand(definitions, planner, stats, log, adapters, aliasFree);
         event.registerServerCommand(command);
         if (!aliasFree) {
             reportAliasKept();

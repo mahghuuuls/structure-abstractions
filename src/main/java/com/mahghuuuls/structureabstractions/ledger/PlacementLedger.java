@@ -3,12 +3,9 @@ package com.mahghuuuls.structureabstractions.ledger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import javax.annotation.Nullable;
 
@@ -33,13 +30,17 @@ public final class PlacementLedger {
         void keepAbove(long usedId);
     }
 
-    private static final int REGION_SHIFT = 9; // 512 by 512 block regions
+    /** Empty columns kept between library placements and external envelopes (REQ-026). */
+    static final int EXTERNAL_MARGIN = 4;
 
     private final int dimension;
     private final IdSource ids;
     private final Runnable changed;
     private final Map<Long, Placement> placements = new LinkedHashMap<>();
-    private final Map<Long, List<Placement>> regions = new HashMap<>();
+    private final RegionIndex<Placement> placementIndex = new RegionIndex<>();
+    /** External decisions by adapter and key, in the order they were made. */
+    private final Map<String, ExternalRecord> externals = new LinkedHashMap<>();
+    private final RegionIndex<ExternalRecord> externalIndex = new RegionIndex<>();
     /** The largest clearance any recorded placement asks for, so a search reaches every placement that could object. */
     private int largestClearance;
 
@@ -61,6 +62,9 @@ public final class PlacementLedger {
      * way, records it as a new approved placement in the same step. Otherwise records nothing and
      * returns the reason. The rules, strongest first:
      * <ul>
+     * <li>"external": what the candidate occupies, changes or protects keeps fewer empty columns
+     * than the external margin from an external structure that was allowed to generate, or meets
+     * one of its entrance approaches (REQ-026, REQ-062);</li>
      * <li>"reserved": what the candidate occupies or changes (structure and terrain-change space)
      * meets what another placement occupies or changes (REQ-021);</li>
      * <li>"access": what the candidate occupies or changes meets another placement's entrance
@@ -82,10 +86,16 @@ public final class PlacementLedger {
         VolumeSet protection = candidate.accessProtection();
         int reach = Math.max(candidate.spacing.clearance(), largestClearance);
         Box b = occupied.union(protection).bounds();
-        Box area = Box.between(b.minX() - reach, b.minY(), b.minZ() - reach, b.maxX() + reach, b.maxY(), b.maxZ() + reach);
+        Box area = RegionIndex.widen(b, reach);
+        VolumeSet all = occupied.union(protection);
+        for (ExternalRecord e : externalIndex.near(RegionIndex.widen(b, EXTERNAL_MARGIN))) {
+            if (e.holdsSpace() && e.tooClose(all, EXTERNAL_MARGIN)) {
+                return ReserveResult.refused(RejectionReason.EXTERNAL);
+            }
+        }
         boolean access = false;
         boolean spacing = false;
-        for (Placement other : nearby(area)) {
+        for (Placement other : placementIndex.near(area)) {
             if (!other.holdsSpace()) {
                 continue;
             }
@@ -134,6 +144,55 @@ public final class PlacementLedger {
         return n;
     }
 
+    /**
+     * Decides an external structure (ARC-006): the saved answer when this adapter and key were
+     * decided before; otherwise cancel when the envelope, with the external margin, or an
+     * entrance approach meets anything a library placement occupies, changes or protects, and
+     * proceed otherwise, recording the envelope. Other external structures play no part.
+     */
+    ExternalStructureGate.Result decideExternal(String adapter, String key, Box envelope, List<Box> entrances) {
+        String id = ExternalRecord.id(adapter, key);
+        ExternalRecord saved = externals.get(id);
+        if (saved != null) {
+            return new ExternalStructureGate.Result(saved.decision(), false);
+        }
+        ExternalStructureGate.Decision decision = ExternalStructureGate.Decision.PROCEED;
+        ExternalRecord probe = new ExternalRecord(adapter, key, decision, envelope, entrances);
+        for (Placement p : placementIndex.near(RegionIndex.widen(probe.bounds(), EXTERNAL_MARGIN))) {
+            if (p.holdsSpace() && probe.tooClose(p.everything(), EXTERNAL_MARGIN)) {
+                decision = ExternalStructureGate.Decision.CANCEL;
+                break;
+            }
+        }
+        addExternal(new ExternalRecord(adapter, key, decision, envelope, entrances));
+        changed.run();
+        return new ExternalStructureGate.Result(decision, true);
+    }
+
+    /** Every external decision in this dimension, in the order they were made. */
+    public Collection<ExternalRecord> externals() {
+        return Collections.unmodifiableCollection(externals.values());
+    }
+
+    /** External structures allowed to generate whose envelope or entrance approaches contain the block. */
+    public List<ExternalRecord> externalsAt(int x, int y, int z) {
+        List<ExternalRecord> result = new ArrayList<>();
+        Box block = Box.between(x, y, z, x, y, z);
+        for (ExternalRecord e : externalIndex.near(block)) {
+            if (!e.holdsSpace()) {
+                continue;
+            }
+            boolean in = e.envelope().intersects(block);
+            for (Box entrance : e.entrances()) {
+                in |= entrance.intersects(block);
+            }
+            if (in) {
+                result.add(e);
+            }
+        }
+        return result;
+    }
+
     /** Moves a placement to a new state. */
     public void setState(Placement placement, PlacementState state, String reason) {
         if (placements.get(placement.id()) != placement) {
@@ -168,7 +227,7 @@ public final class PlacementLedger {
     public List<Placement> at(int x, int y, int z) {
         List<Placement> result = new ArrayList<>();
         Box block = Box.between(x, y, z, x, y, z);
-        for (Placement p : nearby(block)) {
+        for (Placement p : placementIndex.near(block)) {
             if (p.everything().intersects(block)) {
                 result.add(p);
             }
@@ -181,32 +240,19 @@ public final class PlacementLedger {
         add(placement);
     }
 
+    /** Adds an external decision read from saved data. */
+    void restoreExternal(ExternalRecord record) {
+        addExternal(record);
+    }
+
+    private void addExternal(ExternalRecord record) {
+        externals.put(ExternalRecord.id(record.adapter(), record.key()), record);
+        externalIndex.add(record, record.bounds());
+    }
+
     private void add(Placement placement) {
         placements.put(placement.id(), placement);
         largestClearance = Math.max(largestClearance, placement.spacing().clearance());
-        for (long key : regionKeys(placement.everything().bounds())) {
-            regions.computeIfAbsent(key, k -> new ArrayList<>()).add(placement);
-        }
-    }
-
-    private Collection<Placement> nearby(Box area) {
-        Set<Placement> result = new LinkedHashSet<>();
-        for (long key : regionKeys(area)) {
-            List<Placement> list = regions.get(key);
-            if (list != null) {
-                result.addAll(list);
-            }
-        }
-        return result;
-    }
-
-    private static List<Long> regionKeys(Box box) {
-        List<Long> keys = new ArrayList<>();
-        for (int rx = box.minX() >> REGION_SHIFT; rx <= box.maxX() >> REGION_SHIFT; rx++) {
-            for (int rz = box.minZ() >> REGION_SHIFT; rz <= box.maxZ() >> REGION_SHIFT; rz++) {
-                keys.add(((long) rx << 32) ^ (rz & 0xFFFFFFFFL));
-            }
-        }
-        return keys;
+        placementIndex.add(placement, placement.everything().bounds());
     }
 }

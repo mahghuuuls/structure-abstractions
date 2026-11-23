@@ -1,0 +1,206 @@
+package com.mahghuuuls.structureabstractions.integration;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
+import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
+import com.mahghuuuls.structureabstractions.ledger.ExternalStructureGate;
+
+class AdapterActivationTest {
+
+    @TempDir
+    Path dir;
+
+    private final List<String> info = new ArrayList<>();
+    private final List<String> warn = new ArrayList<>();
+    private final List<Throwable> causes = new ArrayList<>();
+    private final DiagnosticLog log = new DiagnosticLog(new DiagnosticLog.Sink() {
+        @Override
+        public void info(String message) {
+            info.add(message);
+        }
+
+        @Override
+        public void warn(String message) {
+            warn.add(message);
+        }
+
+        @Override
+        public void error(String message, Throwable cause) {
+            warn.add("ERROR " + message);
+        }
+
+        @Override
+        public void warn(String message, Throwable cause) {
+            warn.add(message);
+            causes.add(cause);
+        }
+    }, false);
+
+    @AfterEach
+    void forget() {
+        AdapterActivation.clearForTests();
+        AdapterRegistry.clearCurrentForTests();
+        System.clearProperty(AdapterRegistry.FAIL_PROPERTY);
+    }
+
+    /** A jar stand-in with known contents, and an adapter that verifies exactly that build. */
+    private File jar(String contents) throws IOException {
+        Path p = dir.resolve(contents + ".jar");
+        Files.write(p, contents.getBytes(StandardCharsets.UTF_8));
+        return p.toFile();
+    }
+
+    private Adapter adapterFor(File verifiedJar) {
+        return new Adapter("test", "Test Mod", "testmod", "mixins.test.json", "Prevent", "Avoid", "none",
+                VerifiedBuilds.sha256(verifiedJar));
+    }
+
+    private static AdapterActivation.Environment env(File source, boolean on) {
+        return new AdapterActivation.Environment() {
+            @Override
+            public File targetSource(String modId) {
+                return "testmod".equals(modId) ? source : null;
+            }
+
+            @Override
+            public boolean switchedOn(String adapter) {
+                return on;
+            }
+        };
+    }
+
+    @Test
+    void reasonsInOrder() throws IOException {
+        File good = jar("good");
+        File changed = jar("changed");
+        Adapter a = adapterFor(good);
+        assertEquals("off: Test Mod not installed", AdapterActivation.decide(a, env(null, false), true));
+        assertEquals(AdapterActivation.DISABLED, AdapterActivation.decide(a, env(good, false), true));
+        assertEquals(AdapterActivation.NO_MIXIN_RUNTIME, AdapterActivation.decide(a, env(good, true), false));
+        assertEquals(AdapterActivation.NO_MIXIN_RUNTIME, AdapterActivation.decide(a, env(changed, true), false),
+                "without a Mixin runtime the build is not checked");
+        assertEquals(AdapterActivation.UNVERIFIED, AdapterActivation.decide(a, env(changed, true), true));
+        assertEquals(AdapterActivation.UNVERIFIED, AdapterActivation.decide(a, env(dir.toFile(), true), true), "a folder is no verified build");
+        assertEquals(AdapterActivation.ACTIVE, AdapterActivation.decide(a, env(good, true), true));
+    }
+
+    @Test
+    void theLateLoadersAnswerIsKeptForStartup() throws IOException {
+        File good = jar("good");
+        Adapter a = adapterFor(good);
+        assertEquals(AdapterActivation.NO_MIXIN_RUNTIME, AdapterActivation.atStartup(a, env(good, true)), "no late load: no Mixin runtime");
+        assertTrue(AdapterActivation.atLateLoad(a, env(good, true)));
+        assertEquals(AdapterActivation.ACTIVE, AdapterActivation.atStartup(a, env(good, true)));
+
+        Adapter other = new Adapter("other", "Other", "testmod", "mixins.other.json", "Prevent", "Avoid", "none", "00");
+        assertFalse(AdapterActivation.atLateLoad(other, env(good, true)));
+        AdapterActivation.lateLoadFailed(other, new IllegalStateException("boom"));
+        assertEquals("off: failed: java.lang.IllegalStateException: boom", AdapterActivation.atStartup(other, env(good, true)));
+    }
+
+    @Test
+    void sha256OfAKnownText() throws IOException {
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", VerifiedBuilds.sha256(jar("abc")));
+        assertNull(VerifiedBuilds.sha256(dir.toFile()));
+        assertNull(VerifiedBuilds.sha256(null));
+    }
+
+    @Test
+    void theRegistryLogsOneLinePerAdapterAndContainsFailures() throws IOException {
+        File good = jar("good");
+        File changed = jar("changed");
+        Adapter a = adapterFor(good);
+        Adapter b = new Adapter("unverified", "Other Mod", "testmod", "mixins.u.json", "Prevent", "Avoid", "none", "00");
+        AdapterActivation.atLateLoad(a, env(good, true));
+        GenerationStats stats = new GenerationStats();
+        AdapterRegistry registry = new AdapterRegistry(log, stats);
+        java.util.List<Adapter> catalog = java.util.Arrays.asList(a, b);
+        registry.load(catalog, new AdapterActivation.Environment() {
+            @Override
+            public File targetSource(String modId) {
+                return changed;
+            }
+
+            @Override
+            public boolean switchedOn(String adapter) {
+                return true;
+            }
+        });
+        registry.makeCurrentForTests();
+        assertEquals(2, info.size());
+        assertEquals("Adapter test (Test Mod): active", info.get(0));
+        assertTrue(info.get(1).startsWith("Adapter unverified (Other Mod): off: Mixin runtime missing"), info.get(1));
+        assertTrue(AdapterRegistry.active("test"));
+        assertFalse(AdapterRegistry.active("unverified"));
+        assertEquals(2, registry.rows().size());
+        assertEquals("Prevent", registry.rows().get(0).libraryFirst);
+
+        AdapterRegistry.decided("test", "k", resultOf(ExternalStructureGate.Decision.CANCEL, true));
+        AdapterRegistry.decided("test", "k", resultOf(ExternalStructureGate.Decision.CANCEL, false));
+        AdapterRegistry.decided("test", "m", resultOf(ExternalStructureGate.Decision.PROCEED, true));
+        assertEquals(1, stats.adapterCancellations(), "a saved answer is not counted again");
+        assertEquals(1, stats.adapterRecords());
+
+        AdapterRegistry.checkDeveloperFailure("test");
+        System.setProperty(AdapterRegistry.FAIL_PROPERTY, "test");
+        IllegalStateException forced = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> AdapterRegistry.checkDeveloperFailure("test"));
+        AdapterRegistry.failed("test", "structure camp at 1 2 3", forced);
+        AdapterRegistry.failed("test", "structure camp at 4 5 6", forced);
+        assertFalse(AdapterRegistry.active("test"), "off for the rest of the start");
+        assertEquals(1, warn.size(), "one WARN line");
+        assertTrue(warn.get(0).contains("structure camp at 1 2 3") && warn.get(0).contains("forced failure"), warn.get(0));
+        assertEquals(java.util.Collections.singletonList(forced), causes, "the error itself reaches the log, so its stack trace is kept");
+        assertTrue(registry.rows().get(0).state.startsWith("off: failed: "), registry.rows().get(0).state);
+    }
+
+    @Test
+    void theRegistryLogsTheInstalledHashOfAnUnverifiedBuild() throws IOException {
+        File good = jar("good");
+        File changed = jar("changed");
+        Adapter a = adapterFor(good);
+        AdapterActivation.atLateLoad(a, env(changed, true));
+        AdapterRegistry registry = new AdapterRegistry(log, new GenerationStats());
+        registry.load(java.util.Collections.singletonList(a), env(changed, true));
+        assertEquals("Adapter test (Test Mod): off: unverified build; installed jar SHA-256 " + VerifiedBuilds.sha256(changed), info.get(0));
+    }
+
+    @Test
+    void theShippedCatalogHasRexsWithItsPinnedBuild() {
+        assertEquals(1, AdapterCatalog.all().size());
+        Adapter rexs = AdapterCatalog.all().get(0);
+        assertEquals("rexs", rexs.id());
+        assertEquals("additionalstructures", rexs.targetModId());
+        assertTrue(rexs.verifiedSha256().contains("e67d245d68db8c8e292f08ee078ad1e5190ae292d014833784142849de499694"));
+        assertEquals(rexs, AdapterCatalog.byMixinConfig("mixins.structureabstractions.rexs.json"));
+        assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
+        assertEquals(java.util.Collections.singletonList("mixins.structureabstractions.rexs.json"), new LateMixinLoader().getMixinConfigs());
+    }
+
+    private static ExternalStructureGate.Result resultOf(ExternalStructureGate.Decision decision, boolean first) {
+        try {
+            java.lang.reflect.Constructor<ExternalStructureGate.Result> c =
+                    ExternalStructureGate.Result.class.getDeclaredConstructor(ExternalStructureGate.Decision.class, boolean.class);
+            c.setAccessible(true);
+            return c.newInstance(decision, first);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+}

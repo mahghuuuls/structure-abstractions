@@ -41,6 +41,11 @@ dependencies {
     // Development-runtime diagnostics only (Agent Test Toolkit 1.10.0); never shipped or declared.
     runtimeOnly rfg.deobf('curse.maven:agent-test-toolkit-1643535:9753390')
 
+    // Adapter targets (ARC-008): compile-only, pinned to the verified build; never shipped,
+    // bundled, committed or declared. Rex's Additional Structures 2.5.0, CurseForge file 3636518,
+    // SHA-256 e67d245d68db8c8e292f08ee078ad1e5190ae292d014833784142849de499694.
+    compileOnly rfg.deobf('curse.maven:additional-structures-297680:3636518')
+
     // Example - Dependency descriptor:
     // 'com.google.code.gson:gson:2.8.6' << group: com.google.code.gson, name:gson, version:2.8.6
     // 'group:name:version:classifier' where classifier is optional

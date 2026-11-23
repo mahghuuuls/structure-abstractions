@@ -1,0 +1,198 @@
+package com.mahghuuuls.structureabstractions.ledger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.mahghuuuls.structureabstractions.api.RejectionReason;
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+import com.mahghuuuls.structureabstractions.ledger.ExternalStructureGate.Decision;
+import com.mahghuuuls.structureabstractions.ledger.ExternalStructureGate.Result;
+
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
+
+class ExternalStructureGateTest {
+
+    private static final ResourceLocation RUIN = new ResourceLocation("test:ruin");
+    private static final SpacingRule NO_SPACING = SpacingRule.of(0, null, Collections.<String>emptySet());
+    private static final List<Box> NO_ENTRANCES = Collections.emptyList();
+
+    private int changes;
+
+    private PlacementLedger ledger() {
+        return new PlacementLedger(0, new PlacementLedger.IdSource() {
+            long next = 1;
+
+            @Override
+            public long next() {
+                return next++;
+            }
+
+            @Override
+            public void keepAbove(long usedId) {
+                next = Math.max(next, usedId + 1);
+            }
+        }, () -> changes++);
+    }
+
+    /** A 9 by 9 library body at the given corner, 4 high. */
+    private static Candidate body(int x, int z, boolean test) {
+        return new Candidate(RUIN, RUIN, 0, x, 60, z, Rotation.NONE, VolumeSet.of(Box.ofSize(x, 60, z, 9, 4, 9)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, test);
+    }
+
+    /** A 5 by 5 external envelope at the given corner, from y 50 to 69. */
+    private static Box envelope(int x, int z) {
+        return Box.ofSize(x, 50, z, 5, 20, 5);
+    }
+
+    @Test
+    void externalFirstIsRecordedAndKeepsLibraryCandidatesAtTheMargin() {
+        PlacementLedger ledger = ledger();
+        Result r = ledger.decideExternal("rexs", "camp@0,60,0", envelope(0, 0), NO_ENTRANCES);
+        assertEquals(Decision.PROCEED, r.decision);
+        assertTrue(r.first);
+        assertEquals(1, changes, "a new decision marks the records changed");
+        // Envelope x 0..4. A body starting at x 8 leaves columns 5, 6, 7 empty: 3, below the margin of 4.
+        assertEquals(RejectionReason.EXTERNAL, ledger.reserve(body(8, 0, false)).reason());
+        // Starting at x 9 leaves 4 empty columns: allowed.
+        assertTrue(ledger.reserve(body(9, 0, false)).reserved());
+        // Height plays no part: a body far below the envelope's columns is still refused.
+        Candidate deep = new Candidate(RUIN, RUIN, 0, 0, 5, 20, Rotation.NONE, VolumeSet.of(Box.ofSize(-2, 5, -2, 3, 3, 3)),
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, false);
+        assertEquals(RejectionReason.EXTERNAL, ledger.reserve(deep).reason());
+    }
+
+    @Test
+    void libraryFirstCancelsWithinTheMarginOnly() {
+        PlacementLedger ledger = ledger();
+        assertTrue(ledger.reserve(body(0, 0, false)).reserved()); // x 0..8
+        assertEquals(Decision.CANCEL, ledger.decideExternal("rexs", "a", envelope(12, 0), NO_ENTRANCES).decision, "3 empty columns");
+        assertEquals(Decision.PROCEED, ledger.decideExternal("rexs", "b", envelope(13, 0), NO_ENTRANCES).decision, "4 empty columns");
+        assertEquals(Decision.CANCEL, ledger.decideExternal("rexs", "c", Box.ofSize(2, 0, 2, 2, 2, 2), NO_ENTRANCES).decision,
+                "below the placement, in its columns");
+    }
+
+    @Test
+    void aTestPlacementIsALibraryReservationToo() {
+        PlacementLedger ledger = ledger();
+        assertTrue(ledger.reserve(body(0, 0, true)).reserved());
+        assertEquals(Decision.CANCEL, ledger.decideExternal("rexs", "a", envelope(2, 2), NO_ENTRANCES).decision);
+    }
+
+    @Test
+    void theFirstDecisionForAKeyIsKept() {
+        PlacementLedger ledger = ledger();
+        assertEquals(Decision.PROCEED, ledger.decideExternal("rexs", "k", envelope(0, 0), NO_ENTRANCES).decision);
+        assertTrue(ledger.reserve(body(30, 30, false)).reserved());
+        // The same key again, now with an envelope that would meet the placement: the saved answer stands.
+        Result again = ledger.decideExternal("rexs", "k", envelope(30, 30), NO_ENTRANCES);
+        assertEquals(Decision.PROCEED, again.decision);
+        assertFalse(again.first);
+        assertEquals(1, ledger.externals().size());
+
+        assertEquals(Decision.CANCEL, ledger.decideExternal("rexs", "c", envelope(31, 31), NO_ENTRANCES).decision);
+        Result cancelledAgain = ledger.decideExternal("rexs", "c", envelope(500, 500), NO_ENTRANCES);
+        assertEquals(Decision.CANCEL, cancelledAgain.decision);
+        assertFalse(cancelledAgain.first);
+        // The same key under another adapter is another structure.
+        assertTrue(ledger.decideExternal("castle", "k", envelope(200, 200), NO_ENTRANCES).first);
+    }
+
+    @Test
+    void otherExternalStructuresPlayNoPart() {
+        PlacementLedger ledger = ledger();
+        assertEquals(Decision.PROCEED, ledger.decideExternal("rexs", "a", envelope(0, 0), NO_ENTRANCES).decision);
+        assertEquals(Decision.PROCEED, ledger.decideExternal("rexs", "b", envelope(1, 1), NO_ENTRANCES).decision);
+        assertEquals(Decision.PROCEED, ledger.decideExternal("castle", "c", envelope(2, 2), NO_ENTRANCES).decision);
+    }
+
+    @Test
+    void aCancelledStructureHoldsNoSpace() {
+        PlacementLedger ledger = ledger();
+        Placement p = ledger.reserve(body(0, 0, false)).placement();
+        assertEquals(Decision.CANCEL, ledger.decideExternal("rexs", "a", envelope(2, 2), NO_ENTRANCES).decision);
+        assertTrue(ledger.externalsAt(3, 60, 3).isEmpty());
+        ledger.setState(p, PlacementState.RELEASED, "test");
+        assertTrue(ledger.reserve(body(0, 0, false)).reserved(), "nothing external keeps the spot");
+    }
+
+    @Test
+    void entranceApproachesAreKeptFree() {
+        PlacementLedger ledger = ledger();
+        Box approach = Box.ofSize(40, 60, 0, 3, 3, 3);
+        ledger.decideExternal("castle", "gate", envelope(0, 0), Collections.singletonList(approach));
+        assertEquals(RejectionReason.EXTERNAL, ledger.reserve(body(38, -2, false)).reason(), "meets the approach, far from the envelope");
+        assertEquals(1, ledger.externalsAt(41, 61, 1).size());
+
+        PlacementLedger libraryFirst = ledger();
+        libraryFirst.reserve(body(100, 0, false));
+        assertEquals(Decision.CANCEL, libraryFirst.decideExternal("castle", "gate", envelope(0, 0),
+                Collections.singletonList(Box.ofSize(101, 61, 1, 2, 2, 2))).decision, "an approach through a placement");
+    }
+
+    @Test
+    void externalReasonComesBeforeTheLedgersOtherReasons() {
+        PlacementLedger ledger = ledger();
+        assertTrue(ledger.reserve(body(0, 0, false)).reserved());
+        ledger.decideExternal("rexs", "near", envelope(30, 0), NO_ENTRANCES);
+        // Overlaps the library body (reserved) and is near the external envelope: external wins.
+        Candidate both = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 28, 4, 4)),
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, false);
+        assertEquals(RejectionReason.EXTERNAL, ledger.reserve(both).reason());
+    }
+
+    @Test
+    void theMarginReachesAcrossARegionBorder() {
+        // Regions are 512 blocks wide; x 511 and x 512 lie in different regions.
+        PlacementLedger externalFirst = ledger();
+        externalFirst.decideExternal("rexs", "west", Box.between(507, 60, 0, 511, 70, 4), NO_ENTRANCES);
+        assertEquals(RejectionReason.EXTERNAL, externalFirst.reserve(body(514, 0, false)).reason(), "2 empty columns, across the border");
+
+        PlacementLedger libraryFirst = ledger();
+        assertTrue(libraryFirst.reserve(body(514, 0, false)).reserved());
+        assertEquals(Decision.CANCEL, libraryFirst.decideExternal("rexs", "west", Box.between(507, 60, 0, 511, 70, 4), NO_ENTRANCES).decision,
+                "2 empty columns, across the border");
+    }
+
+    @Test
+    void decisionsAreSavedAndOldRecordsHaveNone() throws Exception {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(0, 0, false));
+        ledger.decideExternal("rexs", "proceed", envelope(100, 100), Collections.singletonList(Box.ofSize(110, 60, 100, 2, 2, 2)));
+        ledger.decideExternal("rexs", "cancel", envelope(2, 2), NO_ENTRANCES);
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        assertEquals(2, saved.getInteger("format"));
+
+        PlacementLedger loaded = ledger();
+        LedgerCodec.read(saved, loaded);
+        assertEquals(2, loaded.externals().size());
+        Result proceed = loaded.decideExternal("rexs", "proceed", envelope(0, 0), NO_ENTRANCES);
+        assertEquals(Decision.PROCEED, proceed.decision);
+        assertFalse(proceed.first, "the saved answer survives a restart");
+        assertEquals(Decision.CANCEL, loaded.decideExternal("rexs", "cancel", envelope(900, 900), NO_ENTRANCES).decision);
+        assertEquals(RejectionReason.EXTERNAL, loaded.reserve(body(102, 102, false)).reason(), "the saved envelope still holds space");
+        // 5 empty columns from the envelope, but over the saved approach.
+        assertEquals(RejectionReason.EXTERNAL, loaded.reserve(body(110, 98, false)).reason(), "the saved approach too");
+
+        saved.removeTag("externals");
+        saved.setInteger("format", 1);
+        PlacementLedger old = ledger();
+        LedgerCodec.read(saved, old);
+        assertTrue(old.externals().isEmpty(), "format 1 records have no external decisions");
+
+        NBTTagCompound newer = LedgerCodec.write(ledger);
+        newer.getTagList("externals", 10).getCompoundTagAt(0).setString("decision", "MAYBE");
+        assertThrows(LedgerCodec.UnreadableLedgerException.class, () -> LedgerCodec.read(newer, ledger()));
+    }
+}

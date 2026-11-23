@@ -6,8 +6,10 @@ import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 
 import net.minecraft.command.CommandBase;
+import net.minecraft.command.CommandException;
 import net.minecraft.command.CommandHandler;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.server.MinecraftServer;
@@ -16,6 +18,10 @@ import net.minecraft.util.text.TextComponentString;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Rotation;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraft.world.gen.feature.WorldGenerator;
+import net.minecraftforge.fml.common.Loader;
 import net.minecraft.world.storage.loot.LootTableList;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
@@ -36,7 +42,10 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * {@code structureabstractions.pilot.rotations=north} allows the ruin only its built ("north")
  * rotation; {@code structureabstractions.pilot.sacommand=late} registers a command named
  * {@code sa} after the library's, and {@code =early} a command with the alias {@code sa} before
- * it, standing in for another mod that owns that name.
+ * it, standing in for another mod that owns that name. When Rex's Additional Structures is
+ * installed, {@code /pilotrexs <template> <x> <z> [y]} makes Rex's own generator build one of
+ * its structures there, called by reflection, so adapter tests can force an external structure;
+ * the pilot keeps no compile dependency on Rex's.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -139,8 +148,145 @@ public class StructureAbstractionsPilotMod {
         }
     }
 
+    /**
+     * Notes every block the world reports as changed while it listens. In loaded, populated
+     * chunks the world reports each block a generator sets, so this observes Rex's writes.
+     */
+    private static final class WriteRecorder implements net.minecraft.world.IWorldEventListener {
+        private int count;
+        private int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+        private int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+
+        @Override
+        public void notifyBlockUpdate(World world, BlockPos pos, net.minecraft.block.state.IBlockState oldState,
+                                      net.minecraft.block.state.IBlockState newState, int flags) {
+            if (oldState == newState) {
+                return;
+            }
+            count++;
+            minX = Math.min(minX, pos.getX());
+            minY = Math.min(minY, pos.getY());
+            minZ = Math.min(minZ, pos.getZ());
+            maxX = Math.max(maxX, pos.getX());
+            maxY = Math.max(maxY, pos.getY());
+            maxZ = Math.max(maxZ, pos.getZ());
+        }
+
+        String describe() {
+            return count == 0 ? "writes 0" : "writes " + count + " within [" + minX + "," + minY + "," + minZ + " -> " + maxX + "," + maxY + "," + maxZ + "]";
+        }
+
+        @Override
+        public void notifyLightSet(BlockPos pos) {
+        }
+
+        @Override
+        public void markBlockRangeForRenderUpdate(int x1, int y1, int z1, int x2, int y2, int z2) {
+        }
+
+        @Override
+        public void playSoundToAllNearExcept(@javax.annotation.Nullable net.minecraft.entity.player.EntityPlayer player, net.minecraft.util.SoundEvent sound,
+                                             net.minecraft.util.SoundCategory category, double x, double y, double z, float volume, float pitch) {
+        }
+
+        @Override
+        public void playRecord(net.minecraft.util.SoundEvent sound, BlockPos pos) {
+        }
+
+        @Override
+        public void spawnParticle(int id, boolean ignoreRange, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed, int... parameters) {
+        }
+
+        @Override
+        public void spawnParticle(int id, boolean ignoreRange, boolean minimiseParticleLevel, double x, double y, double z, double xSpeed,
+                                  double ySpeed, double zSpeed, int... parameters) {
+        }
+
+        @Override
+        public void onEntityAdded(net.minecraft.entity.Entity entity) {
+        }
+
+        @Override
+        public void onEntityRemoved(net.minecraft.entity.Entity entity) {
+        }
+
+        @Override
+        public void broadcastSound(int soundID, BlockPos pos, int data) {
+        }
+
+        @Override
+        public void playEvent(net.minecraft.entity.player.EntityPlayer player, int type, BlockPos blockPos, int data) {
+        }
+
+        @Override
+        public void sendBlockBreakProgress(int breakerId, BlockPos pos, int progress) {
+        }
+    }
+
+    /**
+     * How many of the 5 by 5 chunks around a chunk are loaded and populated. The world reports
+     * a block change to listeners only in a populated chunk, and a Rex's template reaches at most
+     * 18 blocks from its position, so with all 25 populated every write is reported.
+     */
+    private static String populatedAround(World world, int cx, int cz) {
+        int populated = 0;
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                net.minecraft.world.chunk.Chunk chunk = world.getChunkProvider().getLoadedChunk(cx + dx, cz + dz);
+                if (chunk != null && chunk.isPopulated()) {
+                    populated++;
+                }
+            }
+        }
+        return "chunks populated around " + populated + "/25";
+    }
+
+    /** Builds one Rex's structure through Rex's own generator; for adapter tests only. */
+    private static final class RexsFixtureCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotrexs";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotrexs <template> <x> <z> [y]";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 3) {
+                throw new CommandException(getUsage(sender));
+            }
+            World world = sender.getEntityWorld();
+            int x = parseInt(args[1]);
+            int z = parseInt(args[2]);
+            // Load the chunk first: an unloaded chunk reports height 0.
+            world.getChunk(x >> 4, z >> 4);
+            int y = args.length > 3 ? parseInt(args[3]) : world.getHeight(x, z);
+            String populated = populatedAround(world, x >> 4, z >> 4);
+            boolean generated;
+            WriteRecorder writes = new WriteRecorder();
+            world.addEventListener(writes);
+            try {
+                WorldGenerator generator = (WorldGenerator) Class.forName("xxrexraptorxx.additionalstructures.world.StructureGenerator")
+                        .getConstructor(String.class).newInstance(args[0]);
+                generated = generator.generate(world, new Random(), new BlockPos(x, y, z));
+            } catch (ReflectiveOperationException | ClassCastException e) {
+                throw new CommandException("pilot rexs failed: " + e);
+            } finally {
+                world.removeEventListener(writes);
+            }
+            sender.sendMessage(new TextComponentString("pilot rexs " + args[0] + " at " + x + " " + y + " " + z + ": generate returned " + generated
+                    + "; " + writes.describe() + "; " + populated));
+        }
+    }
+
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
+        if (Loader.isModLoaded("additionalstructures")) {
+            event.registerServerCommand(new RexsFixtureCommand());
+        }
         if ("late".equals(SA_COMMAND)) {
             // Stands in for another mod that owns /sa, registered after the library's commands.
             event.registerServerCommand(new PilotCommand("sa", Collections.<String>emptyList()));

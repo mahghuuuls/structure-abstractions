@@ -23,8 +23,11 @@ import net.minecraftforge.common.util.Constants;
  */
 final class LedgerCodec {
 
-    /** Format written by this version. A higher saved version is refused rather than misread. */
-    static final int FORMAT = 1;
+    /**
+     * Format written by this version. A higher saved version is refused rather than misread.
+     * Format 2 adds the external decisions; format 1 has none.
+     */
+    static final int FORMAT = 2;
 
     private LedgerCodec() {
     }
@@ -69,6 +72,17 @@ final class LedgerCodec {
             list.appendTag(t);
         }
         root.setTag("placements", list);
+        NBTTagList externals = new NBTTagList();
+        for (ExternalRecord e : ledger.externals()) {
+            NBTTagCompound t = new NBTTagCompound();
+            t.setString("adapter", e.adapter());
+            t.setString("key", e.key());
+            t.setString("decision", e.decision().name());
+            t.setTag("envelope", boxes(java.util.Collections.singletonList(e.envelope())));
+            t.setTag("entrances", boxes(e.entrances()));
+            externals.appendTag(t);
+        }
+        root.setTag("externals", externals);
         return root;
     }
 
@@ -101,6 +115,24 @@ final class LedgerCodec {
                     t.getInteger("dim"), anchor[0], anchor[1], anchor[2], Rotation.byQuarterTurns(t.getInteger("rotation")),
                     VolumeSet.of(readBoxes(t, "structure")), VolumeSet.of(readBoxes(t, "terrain")), readBoxes(t, "routes"),
                     VolumeSet.of(readBoxes(t, "support")), spacing(t, t.getLong("id")), t.getBoolean("test"), state, t.getString("reason")));
+        }
+        NBTTagList externals = root.getTagList("externals", Constants.NBT.TAG_COMPOUND);
+        for (int i = 0; i < externals.tagCount(); i++) {
+            NBTTagCompound t = externals.getCompoundTagAt(i);
+            if (t.getString("adapter").isEmpty() || t.getString("key").isEmpty()) {
+                throw new UnreadableLedgerException("external entry " + i + " is incomplete");
+            }
+            ExternalStructureGate.Decision decision;
+            try {
+                decision = ExternalStructureGate.Decision.valueOf(t.getString("decision"));
+            } catch (IllegalArgumentException e) {
+                throw new UnreadableLedgerException("external entry " + i + " has unknown decision " + t.getString("decision"));
+            }
+            List<Box> envelope = readBoxes(t, "envelope");
+            if (envelope.size() != 1) {
+                throw new UnreadableLedgerException("external entry " + i + " has no single envelope");
+            }
+            into.restoreExternal(new ExternalRecord(t.getString("adapter"), t.getString("key"), decision, envelope.get(0), readBoxes(t, "entrances")));
         }
     }
 

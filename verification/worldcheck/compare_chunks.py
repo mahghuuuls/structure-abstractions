@@ -1,11 +1,14 @@
 """Compares the blocks of chosen chunks in two saved copies of a world, reading the files directly.
 
 Usage (from the repository root):
-  python verification/worldcheck/compare_chunks.py <world before> <world after> [--box x1,y1,z1,x2,y2,z2] <cx,cz> [<cx,cz> ...]
+  python verification/worldcheck/compare_chunks.py <world before> <world after> [--ignore-leaf-decay] [--box x1,y1,z1,x2,y2,z2] <cx,cz> [<cx,cz> ...]
 
 For each chunk, compares block ids, block metadata and tile entities section by section and
 prints every changed position (up to 20 per chunk). Tile entities are compared with all their
 saved data. With --box it also counts the changes inside that inclusive box, for information.
+With --ignore-leaf-decay a leaf block (ids 18 and 161) whose only change is its "check decay"
+bit (metadata 8) does not count: the game sets and clears that bit by itself as leaves tick, so
+it says nothing about a structure. Such blocks are counted and reported on one line.
 Exit code 1 when any chunk differs or is missing from either copy.
 """
 import importlib.util
@@ -35,6 +38,13 @@ def blocks(root):
     return out
 
 
+def leaf_decay_only(before, after):
+    """True when both are the same leaf block and only metadata bit 8 differs."""
+    if before is None or after is None or before[0] != after[0] or before[0] not in (18, 161):
+        return False
+    return (before[1] ^ after[1]) == 8
+
+
 def tiles(root):
     return sorted(repr(sorted(t.items())) for t in root["Level"].get("TileEntities", []))
 
@@ -43,6 +53,10 @@ def main():
     before = ot.chunk_roots(sys.argv[1])
     after = ot.chunk_roots(sys.argv[2])
     args = sys.argv[3:]
+    ignore_leaf_decay = False
+    if args and args[0] == "--ignore-leaf-decay":
+        ignore_leaf_decay = True
+        args = args[1:]
     box = None
     if args and args[0] == "--box":
         box = [int(v) for v in args[1].split(",")]
@@ -57,6 +71,11 @@ def main():
             continue
         a, b = blocks(before[(cx, cz)]), blocks(after[(cx, cz)])
         changed = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+        if ignore_leaf_decay:
+            decay = [k for k in changed if leaf_decay_only(a.get(k), b.get(k))]
+            changed = [k for k in changed if k not in set(decay)]
+            if decay:
+                print("chunk %d,%d: %d leaf blocks changed only their check-decay bit (not counted)" % (cx, cz, len(decay)))
         tile_changed = tiles(before[(cx, cz)]) != tiles(after[(cx, cz)])
         for k in changed[:20]:
             print("chunk %d,%d block %d %d %d: %s -> %s" % (cx, cz, cx * 16 + k[0], k[1], cz * 16 + k[2], a.get(k, (0, 0)), b.get(k, (0, 0))))

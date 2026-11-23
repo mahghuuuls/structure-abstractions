@@ -14,6 +14,7 @@ import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.NewTerrainTracker;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
+import com.mahghuuuls.structureabstractions.integration.AdapterRegistry;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 
 import net.minecraftforge.common.MinecraftForge;
@@ -48,6 +49,7 @@ public class StructureAbstractionsMod {
     private LibraryConfig config;
     private DiagnosticLog log;
     private CommandRegistration commands;
+    private AdapterRegistry adapters;
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
@@ -63,12 +65,18 @@ public class StructureAbstractionsMod {
             }
 
             @Override
+            public void warn(String message, Throwable cause) {
+                LOGGER.warn(message, cause);
+            }
+
+            @Override
             public void error(String message, Throwable cause) {
                 LOGGER.error(message, cause);
             }
         }, false);
         config = LibraryConfig.load(event.getModConfigurationDirectory(), log::failure);
         log.setDetailed(config.detailedLogging());
+        adapters = AdapterRegistry.start(config, log, stats);
     }
 
     @Mod.EventHandler
@@ -96,7 +104,7 @@ public class StructureAbstractionsMod {
         planner = new CandidatePlanner(stats, log, new PlacementBuilder(stats), newTerrain);
         generator = new StructureWorldGenerator(definitions, planner, log);
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
-        commands = new CommandRegistration(definitions, planner, stats, log);
+        commands = new CommandRegistration(definitions, planner, stats, log, adapters);
         MinecraftForge.EVENT_BUS.register(this);
     }
 

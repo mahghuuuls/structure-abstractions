@@ -1,0 +1,31 @@
+package com.mahghuuuls.structureabstractions.integration;
+
+import java.util.Collections;
+import java.util.List;
+
+import javax.annotation.Nullable;
+
+import com.mahghuuuls.structureabstractions.integration.rexs.RexsAdapter;
+
+/** Every adapter this release ships, in a fixed order. A new adapter adds one line here. */
+public final class AdapterCatalog {
+
+    private static final List<Adapter> ALL = Collections.singletonList(RexsAdapter.ADAPTER);
+
+    private AdapterCatalog() {
+    }
+
+    public static List<Adapter> all() {
+        return ALL;
+    }
+
+    @Nullable
+    static Adapter byMixinConfig(String config) {
+        for (Adapter a : ALL) {
+            if (a.mixinConfig().equals(config)) {
+                return a;
+            }
+        }
+        return null;
+    }
+}
