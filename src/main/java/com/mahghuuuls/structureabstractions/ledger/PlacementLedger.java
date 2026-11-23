@@ -119,6 +119,21 @@ public final class PlacementLedger {
         return candidate.structureSpace.sharesColumnsWith(other.structureSpace()) && candidate.spacing.mayShareColumnsWith(other.spacing());
     }
 
+    /**
+     * How many of the given placements are unfinished: approved or under construction, so neither
+     * completed nor suspended yet. Ids that are not in this ledger do not count.
+     */
+    public long unfinishedAmong(Collection<Long> ids) {
+        long n = 0;
+        for (long id : ids) {
+            Placement p = placements.get(id);
+            if (p != null && (p.state() == PlacementState.APPROVED || p.state() == PlacementState.UNDER_CONSTRUCTION)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     /** Moves a placement to a new state. */
     public void setState(Placement placement, PlacementState state, String reason) {
         if (placements.get(placement.id()) != placement) {

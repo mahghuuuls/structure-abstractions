@@ -29,7 +29,10 @@ public enum RejectionReason {
     ACCESS,
     /** The type's occurrence limit is reached. */
     LIMIT,
-    /** The structure type or template is not valid. */
+    /**
+     * The candidate could not be checked: its template does not fit a population area, or a check
+     * failed unexpectedly.
+     */
     INVALID;
 
     /** Lower-case name used in logs and command output, such as {@code old terrain}. */

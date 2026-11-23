@@ -5,16 +5,18 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import javax.annotation.Nullable;
 
-import org.apache.logging.log4j.Logger;
-
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
+import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.TestPlacement;
@@ -36,6 +38,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
+import net.minecraftforge.common.DimensionManager;
 
 /**
  * {@code /structureabstractions}: operator commands to list structure types, locate and inspect
@@ -45,18 +48,27 @@ import net.minecraft.world.World;
  */
 public final class RootCommand extends CommandBase {
 
+    /** The short alias; another mod's command or alias of that name is always kept (see {@link CommandRegistration}). */
+    public static final String ALIAS = "sa";
+
     private static final int MAX_LINES = 50;
 
     private final DefinitionRegistry definitions;
     private final CandidatePlanner planner;
     private final GenerationStats stats;
-    private final Logger logger;
+    private final DiagnosticLog log;
+    private final boolean withAlias;
 
-    public RootCommand(DefinitionRegistry definitions, CandidatePlanner planner, GenerationStats stats, Logger logger) {
+    /**
+     * @param withAlias whether to register {@value #ALIAS} as an alias; false when another mod
+     *                  already owns that name
+     */
+    public RootCommand(DefinitionRegistry definitions, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log, boolean withAlias) {
         this.definitions = definitions;
         this.planner = planner;
         this.stats = stats;
-        this.logger = logger;
+        this.log = log;
+        this.withAlias = withAlias;
     }
 
     @Override
@@ -65,8 +77,13 @@ public final class RootCommand extends CommandBase {
     }
 
     @Override
+    public List<String> getAliases() {
+        return withAlias ? Collections.singletonList(ALIAS) : Collections.<String>emptyList();
+    }
+
+    @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|stats|testplace <type> <x> <z> [rotation]>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|stats|testplace <type> <x> <z> [rotation]|debug detailed <on|off>>";
     }
 
     @Override
@@ -99,20 +116,23 @@ public final class RootCommand extends CommandBase {
             case "testplace":
                 lines = testPlace(sender, args);
                 break;
+            case "debug":
+                lines = debug(args);
+                break;
             default:
                 throw new WrongUsageException(getUsage(sender));
         }
-        String prefix = "[/" + getName() + " " + String.join(" ", args) + "] ";
+        String command = getName() + " " + String.join(" ", args);
         for (String line : lines) {
             sender.sendMessage(new TextComponentString(line));
-            logger.info(prefix + line);
+            log.commandReply(command, line);
         }
     }
 
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos targetPos) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "testplace"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "testplace", "debug"));
         }
         if (args.length >= 3 && args.length <= 4 && args[0].equals("testplace")) {
             return getTabCompletionCoordinateXZ(args, 2, targetPos);
@@ -134,8 +154,18 @@ public final class RootCommand extends CommandBase {
         List<String> lines = new ArrayList<>();
         for (StructureType type : definitions.types()) {
             if (type.enabled()) {
-                lines.add(type.id() + ": enabled, " + type.templates().size() + " template(s), chance " + type.spec().chance()
-                        + ", spacing " + type.spec().spacing() + ", rotations " + type.rotations());
+                StructureTypeSpec s = type.spec();
+                lines.add(type.id() + ": enabled, " + type.templates().size() + " template(s), chance " + s.chance()
+                        + ", spacing " + s.spacing() + ", rotations " + type.rotations());
+                lines.add("  " + type.id() + " settings: spacing group " + (s.spacingGroup() == null ? "none" : s.spacingGroup())
+                        + ", shares columns with " + s.sharesColumnsWith() + ", occurrence limit "
+                        + (s.occurrenceLimit() == StructureTypeSpec.UNLIMITED ? "unlimited" : s.occurrenceLimit() + " per " + s.limitScope())
+                        + ", ground variation " + s.maxGroundVariation() + ", foundation depth " + s.foundationDepth()
+                        + ", hillside excavation " + (s.hillsideExcavation() ? "on" : "off") + ", water " + (s.allowWater() ? "allowed" : "refused")
+                        + ", dimensions allowed " + s.allowedDimensions() + " denied " + s.deniedDimensions()
+                        + ", biome check " + s.biomeCheck().name().toLowerCase(java.util.Locale.ROOT) + ", biomes allowed " + s.allowedBiomes()
+                        + " biome types allowed " + s.allowedBiomeTypes() + " biomes denied " + s.deniedBiomes() + " biome types denied "
+                        + s.deniedBiomeTypes() + ", markers " + s.markerHandlers().keySet());
             } else {
                 lines.add(type.id() + ": disabled: " + String.join("; ", type.disabledReasons()));
             }
@@ -224,9 +254,37 @@ public final class RootCommand extends CommandBase {
             reasons.append(' ').append(reason.displayName()).append(' ').append(stats.rejections(reason)).append(',');
         }
         lines.add(reasons.substring(0, reasons.length() - 1));
+        // Unfinished: of the placements approved in this server run, those whose records still say
+        // approved or under construction. Read from the records, not from the counters, so
+        // approvals = completed + suspended + unfinished can fail. Dimensions are not loaded for this.
+        long unfinished = 0;
+        long notReadable = 0;
+        for (Map.Entry<Integer, Set<Long>> e : stats.approvedThisRun().entrySet()) {
+            World world = DimensionManager.getWorld(e.getKey());
+            PlacementLedger records = world == null ? null : Ledgers.of(world);
+            if (records == null) {
+                notReadable += e.getValue().size();
+            } else {
+                unfinished += records.unfinishedAmong(e.getValue());
+            }
+        }
+        lines.add("suspended " + stats.suspensions() + ", unfinished " + unfinished
+                + (notReadable > 0 ? " (" + notReadable + " more approvals in dimensions not loaded or with unreadable records)" : "")
+                + ", adapter cancellations " + stats.adapterCancellations()
+                + ", adapter records " + stats.adapterRecords() + ", clash reports " + stats.clashReports()
+                + (stats.earlierRunPlacementsFinished() > 0 ? ", placements from earlier runs finished " + stats.earlierRunPlacementsFinished() : ""));
         lines.add(String.format("checks %.1f ms total, worst %.3f ms; construction %.1f ms total, worst %.3f ms",
                 stats.checkNanos() / 1e6, stats.worstCheckNanos() / 1e6, stats.buildNanos() / 1e6, stats.worstBuildNanos() / 1e6));
         return lines;
+    }
+
+    /** {@code debug detailed on|off}: per-candidate log lines until the next change or restart. */
+    private List<String> debug(String[] args) throws CommandException {
+        if (args.length != 3 || !args[1].equals("detailed") || !(args[2].equals("on") || args[2].equals("off"))) {
+            throw new WrongUsageException("/" + getName() + " debug detailed <on|off>");
+        }
+        log.setDetailed(args[2].equals("on"));
+        return Collections.singletonList("Detailed logging is " + (log.detailed() ? "on" : "off") + " until the next change or restart.");
     }
 
     /**

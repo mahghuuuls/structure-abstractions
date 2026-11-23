@@ -4,7 +4,15 @@ import com.mahghuuuls.structureabstractions.api.MarkerContext;
 import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 
+import java.util.Collections;
+import java.util.List;
+
+import net.minecraft.command.CommandBase;
+import net.minecraft.command.CommandHandler;
+import net.minecraft.command.ICommandSender;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.text.TextComponentString;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Rotation;
@@ -12,6 +20,7 @@ import net.minecraft.world.storage.loot.LootTableList;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLServerAboutToStartEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
@@ -25,7 +34,9 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * it registers a structure type meant only for test placements.
  * {@code structureabstractions.pilot.chance} overrides the ruin's chance for test runs, and
  * {@code structureabstractions.pilot.rotations=north} allows the ruin only its built ("north")
- * rotation.
+ * rotation; {@code structureabstractions.pilot.sacommand=late} registers a command named
+ * {@code sa} after the library's, and {@code =early} a command with the alias {@code sa} before
+ * it, standing in for another mod that owns that name.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -35,6 +46,8 @@ public class StructureAbstractionsPilotMod {
 
     private static final boolean INVALID_FIXTURES = "invalid".equals(System.getProperty("structureabstractions.pilot.fixtures"));
     private static final boolean TESTPLACE_FIXTURES = "testplace".equals(System.getProperty("structureabstractions.pilot.fixtures"));
+    /** "late": a command named sa, registered after the library's; "early": a command with the alias sa, registered before it. */
+    private static final String SA_COMMAND = System.getProperty("structureabstractions.pilot.sacommand", "");
     private static final boolean NORTH_ONLY = "north".equals(System.getProperty("structureabstractions.pilot.rotations"));
 
     private StructureRegistrationEvent keptEvent;
@@ -88,8 +101,50 @@ public class StructureAbstractionsPilotMod {
         }
     }
 
+    /** Stands in for another mod's command that has the alias sa and was registered before the library's. */
+    @Mod.EventHandler
+    public void serverAboutToStart(FMLServerAboutToStartEvent event) {
+        if ("early".equals(SA_COMMAND)) {
+            ((CommandHandler) event.getServer().getCommandManager()).registerCommand(new PilotCommand("pilotcmd", Collections.singletonList("sa")));
+        }
+    }
+
+    private static final class PilotCommand extends CommandBase {
+        private final String name;
+        private final List<String> aliases;
+
+        PilotCommand(String name, List<String> aliases) {
+            this.name = name;
+            this.aliases = aliases;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public List<String> getAliases() {
+            return aliases;
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/" + name;
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) {
+            sender.sendMessage(new TextComponentString("pilot /" + name + " answered"));
+        }
+    }
+
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
+        if ("late".equals(SA_COMMAND)) {
+            // Stands in for another mod that owns /sa, registered after the library's commands.
+            event.registerServerCommand(new PilotCommand("sa", Collections.<String>emptyList()));
+        }
         if (keptEvent != null) {
             keptEvent.register(id("fixture_late"), StructureTypeSpec.builder().template(id("ruin")).chance(0).build());
         }

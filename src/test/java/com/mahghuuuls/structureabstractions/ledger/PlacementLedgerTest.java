@@ -80,6 +80,20 @@ class PlacementLedgerTest {
     }
 
     @Test
+    void unfinishedAmongCountsOnlyApprovedAndUnderConstruction() {
+        PlacementLedger ledger = ledger();
+        Placement a = ledger.reserve(ruinAt(0, 0)).placement();
+        Placement b = ledger.reserve(ruinAt(100, 0)).placement();
+        Placement c = ledger.reserve(ruinAt(200, 0)).placement();
+        Placement d = ledger.reserve(ruinAt(300, 0)).placement();
+        ledger.setState(b, PlacementState.UNDER_CONSTRUCTION, "");
+        ledger.setState(c, PlacementState.COMPLETED, "");
+        ledger.setState(d, PlacementState.SUSPENDED, "test");
+        assertEquals(2, ledger.unfinishedAmong(java.util.Arrays.asList(a.id(), b.id(), c.id(), d.id(), 999L)), "a and b; 999 is unknown");
+        assertEquals(0, ledger.unfinishedAmong(java.util.Arrays.asList(c.id(), d.id())));
+    }
+
+    @Test
     void overlappingCandidatesAreRefusedAndNothingIsRecorded() {
         PlacementLedger ledger = ledger();
         ledger.reserve(ruinAt(0, 0));

@@ -24,11 +24,13 @@ import com.mahghuuuls.structureabstractions.definition.Declarations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
+import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.Candidate;
+import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
 
@@ -40,11 +42,28 @@ class CandidatePlannerTest {
     private static final ResourceLocation DESERT = new ResourceLocation("minecraft:desert");
 
     private final GenerationStats stats = new GenerationStats();
-    private final CandidatePlanner planner = new CandidatePlanner(stats, null, null);
+    private final List<String> logLines = new ArrayList<>();
+    private final DiagnosticLog log = new DiagnosticLog(new DiagnosticLog.Sink() {
+        @Override
+        public void info(String message) {
+            logLines.add("INFO " + message);
+        }
+
+        @Override
+        public void warn(String message) {
+            logLines.add("WARN " + message);
+        }
+
+        @Override
+        public void error(String message, Throwable cause) {
+            logLines.add("ERROR " + message);
+        }
+    }, false);
+    private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null);
     private long nextId = 1;
 
     /** Flat ground at 64 everywhere unless a column is overridden. */
-    private static final class FakeTerrain implements Terrain {
+    private static class FakeTerrain implements Terrain {
         int dimension;
         boolean sky = true;
         long seed = 1234;
@@ -580,6 +599,108 @@ class CandidatePlannerTest {
                 type(always().biomeCheck(StructureTypeSpec.BiomeCheck.ANCHOR).denyBiomes(DESERT))).reason);
         assertEquals(RejectionReason.BIOME, planner.evaluate(desertCorner, ledger(), 0, 0, type(always().denyBiomes(DESERT))).reason,
                 "footprint scope checks every column");
+    }
+
+    @Test
+    void withDetailedLoggingOffNoCandidateIsLogged() {
+        PlacementLedger ledger = ledger();
+        for (int cx = -6; cx < 6; cx++) {
+            for (int cz = -6; cz < 6; cz++) {
+                planner.evaluate(new FakeTerrain(), ledger, cx, cz, type(StructureTypeSpec.builder().chance(0.5)));
+            }
+        }
+        assertTrue(stats.candidates() > 0);
+        assertTrue(logLines.isEmpty(), logLines.toString());
+    }
+
+    @Test
+    void detailedLinesMatchTheStatisticsReasonByReason() {
+        log.setDetailed(true);
+        PlacementLedger ledger = ledger();
+        FakeTerrain mixed = new FakeTerrain();
+        for (int x = -200; x < 200; x += 3) {
+            for (int z = -200; z < 200; z += 5) {
+                mixed.ground.put(FakeTerrain.key(x, z), 70);
+            }
+        }
+        for (int x = -96; x < -64; x++) {
+            for (int z = -200; z < 200; z++) {
+                mixed.liquid.add(FakeTerrain.key(x, z));
+            }
+        }
+        for (int cx = -6; cx < 6; cx++) {
+            for (int cz = -6; cz < 6; cz++) {
+                planner.evaluate(mixed, ledger, cx, cz, type(StructureTypeSpec.builder().chance(0.5)));
+            }
+        }
+        int reasonsReached = 0;
+        for (RejectionReason r : RejectionReason.values()) {
+            long lines = logLines.stream().filter(l -> l.endsWith("rejected: " + r.displayName())).count();
+            assertEquals(stats.rejections(r), lines, r.displayName());
+            if (lines > 0) {
+                reasonsReached++;
+            }
+        }
+        assertTrue(reasonsReached >= 2, "the fixture reaches at least two reasons");
+        assertEquals(stats.approvals(), logLines.stream().filter(l -> l.contains(" approved: placement #")).count());
+    }
+
+    @Test
+    void eachApprovalIsRememberedByDimensionAndIdAndRejectionsAreNot() {
+        PlacementLedger overworld = ledger();
+        PlacementLedger nether = new PlacementLedger(-1, new PlacementLedger.IdSource() {
+            long next = 1000;
+
+            @Override
+            public long next() {
+                return next++;
+            }
+
+            @Override
+            public void keepAbove(long usedId) {
+            }
+        }, () -> {
+        });
+        FakeTerrain netherTerrain = new FakeTerrain();
+        netherTerrain.dimension = -1;
+        for (int cx = -4; cx < 4; cx++) {
+            for (int cz = -4; cz < 4; cz++) {
+                boolean inNether = cx < 0;
+                FakeTerrain terrain = inNether ? netherTerrain : new FakeTerrain();
+                PlacementLedger ledger = inNether ? nether : overworld;
+                planner.evaluate(terrain, ledger, cx * 3, cz * 3, type(always()));
+                // The same chunk again: refused, so nothing more is remembered.
+                planner.evaluate(terrain, ledger, cx * 3, cz * 3, type(always()));
+            }
+        }
+        assertEquals(64, stats.approvals());
+        assertTrue(stats.totalRejections() > 0);
+        assertEquals(new java.util.HashSet<>(java.util.Arrays.asList(0, -1)), stats.approvedThisRun().keySet());
+        assertEquals(32, stats.approvedThisRun().get(0).size());
+        assertEquals(32, stats.approvedThisRun().get(-1).size());
+        for (Placement p : overworld.all()) {
+            assertTrue(stats.approvedThisRun().get(0).contains(p.id()));
+        }
+        for (Placement p : nether.all()) {
+            assertTrue(stats.approvedThisRun().get(-1).contains(p.id()));
+        }
+        stats.reset();
+        assertTrue(stats.approvedThisRun().isEmpty(), "a new server run starts empty");
+    }
+
+    @Test
+    void aCheckThatFailsUnexpectedlyIsCountedAndLoggedAsInvalid() {
+        log.setDetailed(true);
+        FakeTerrain broken = new FakeTerrain() {
+            @Override
+            public int groundHeight(int x, int z, boolean allowWater) {
+                throw new IllegalStateException("broken terrain");
+            }
+        };
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> planner.evaluate(broken, ledger(), 0, 0, type(always())));
+        assertEquals(1, stats.rejections(RejectionReason.INVALID));
+        assertEquals(Collections.singletonList("INFO candidate chunk 0,0 type test:ruin rejected: invalid"), logLines);
     }
 
     @Test

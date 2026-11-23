@@ -1,17 +1,13 @@
 package com.mahghuuuls.structureabstractions.generation;
 
-import java.util.HashSet;
 import java.util.Random;
-import java.util.Set;
-
-import org.apache.logging.log4j.Logger;
 
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
+import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraft.world.gen.IChunkGenerator;
@@ -28,18 +24,12 @@ public final class StructureWorldGenerator implements IWorldGenerator {
 
     private final DefinitionRegistry definitions;
     private final CandidatePlanner planner;
-    private final Logger logger;
-    private final Set<ResourceLocation> reportedFailures = new HashSet<>();
+    private final DiagnosticLog log;
 
-    public StructureWorldGenerator(DefinitionRegistry definitions, CandidatePlanner planner, Logger logger) {
+    public StructureWorldGenerator(DefinitionRegistry definitions, CandidatePlanner planner, DiagnosticLog log) {
         this.definitions = definitions;
         this.planner = planner;
-        this.logger = logger;
-    }
-
-    /** Forgets which failures were already logged, so a new server run reports them again. */
-    public void reset() {
-        reportedFailures.clear();
+        this.log = log;
     }
 
     @Override
@@ -56,9 +46,7 @@ public final class StructureWorldGenerator implements IWorldGenerator {
             try {
                 planner.placeIn(world, ledger, chunkX, chunkZ, type);
             } catch (RuntimeException e) {
-                if (reportedFailures.add(type.id())) {
-                    logger.error("Structure type " + type.id() + " failed during generation; later failures of this type are not logged", e);
-                }
+                log.generationFailure(type.id(), e);
             }
         }
     }

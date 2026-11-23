@@ -4,9 +4,11 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
-import com.mahghuuuls.structureabstractions.command.RootCommand;
+import com.mahghuuuls.structureabstractions.command.CommandRegistration;
+import com.mahghuuuls.structureabstractions.config.LibraryConfig;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.ForgeDefinitionEnvironment;
+import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.NewTerrainTracker;
@@ -15,8 +17,11 @@ import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLServerStartedEvent;
 import net.minecraftforge.fml.common.event.FMLServerAboutToStartEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.event.world.WorldEvent;
@@ -31,7 +36,7 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
 @Mod(modid = Tags.MOD_ID, name = Tags.MOD_NAME, version = Tags.VERSION, acceptableRemoteVersions = "*")
 public class StructureAbstractionsMod {
 
-    public static final Logger LOGGER = LogManager.getLogger(Tags.MOD_NAME);
+    private static final Logger LOGGER = LogManager.getLogger(Tags.MOD_NAME);
 
     /** Low weight, so the library places its structures early among the world generators of a chunk. */
     private static final int GENERATOR_WEIGHT = 1;
@@ -40,10 +45,13 @@ public class StructureAbstractionsMod {
     private StructureWorldGenerator generator;
     private CandidatePlanner planner;
     private final GenerationStats stats = new GenerationStats();
+    private LibraryConfig config;
+    private DiagnosticLog log;
+    private CommandRegistration commands;
 
     @Mod.EventHandler
-    public void postInit(FMLPostInitializationEvent event) {
-        definitions = new DefinitionRegistry(new DefinitionRegistry.Report() {
+    public void preInit(FMLPreInitializationEvent event) {
+        log = new DiagnosticLog(new DiagnosticLog.Sink() {
             @Override
             public void info(String message) {
                 LOGGER.info(message);
@@ -55,17 +63,40 @@ public class StructureAbstractionsMod {
             }
 
             @Override
+            public void error(String message, Throwable cause) {
+                LOGGER.error(message, cause);
+            }
+        }, false);
+        config = LibraryConfig.load(event.getModConfigurationDirectory(), log::failure);
+        log.setDetailed(config.detailedLogging());
+    }
+
+    @Mod.EventHandler
+    public void postInit(FMLPostInitializationEvent event) {
+        definitions = new DefinitionRegistry(new DefinitionRegistry.Report() {
+            @Override
+            public void info(String message) {
+                log.startup(message);
+            }
+
+            @Override
+            public void warn(String message) {
+                log.failure(message);
+            }
+
+            @Override
             public void error(String message) {
-                LOGGER.error(message);
+                log.refusedRegistration(message);
             }
         });
         MinecraftForge.EVENT_BUS.post(new StructureRegistrationEvent(definitions));
         definitions.closeAndLoad(new ForgeDefinitionEnvironment());
         NewTerrainTracker newTerrain = new NewTerrainTracker();
         MinecraftForge.EVENT_BUS.register(newTerrain);
-        planner = new CandidatePlanner(stats, new PlacementBuilder(stats), newTerrain);
-        generator = new StructureWorldGenerator(definitions, planner, LOGGER);
+        planner = new CandidatePlanner(stats, log, new PlacementBuilder(stats), newTerrain);
+        generator = new StructureWorldGenerator(definitions, planner, log);
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
+        commands = new CommandRegistration(definitions, planner, stats, log);
         MinecraftForge.EVENT_BUS.register(this);
     }
 
@@ -73,8 +104,7 @@ public class StructureAbstractionsMod {
     @SubscribeEvent
     public void onWorldLoad(WorldEvent.Load event) {
         if (!event.getWorld().isRemote && Ledgers.of(event.getWorld()) == null) {
-            LOGGER.error("Structure placement is off in dimension " + event.getWorld().provider.getDimension()
-                    + " because its saved placement data cannot be read: " + Ledgers.unreadableReason(event.getWorld()));
+            log.unreadableRecords(event.getWorld().provider.getDimension(), Ledgers.unreadableReason(event.getWorld()));
         }
     }
 
@@ -82,11 +112,18 @@ public class StructureAbstractionsMod {
     @Mod.EventHandler
     public void serverAboutToStart(FMLServerAboutToStartEvent event) {
         stats.reset();
-        generator.reset();
+        log.reset();
+        // A setting changed by command lasts until the next start, also in single player.
+        log.setDetailed(config.detailedLogging());
     }
 
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
-        event.registerServerCommand(new RootCommand(definitions, planner, stats, LOGGER));
+        commands.register(event);
+    }
+
+    @Mod.EventHandler
+    public void serverStarted(FMLServerStartedEvent event) {
+        commands.checkAfterStart(FMLCommonHandler.instance().getMinecraftServerInstance());
     }
 }

@@ -1,13 +1,22 @@
 package com.mahghuuuls.structureabstractions.diagnostics;
 
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 
 /**
  * Counters and timings of the library's generation work since the server started. Server
  * thread only. Counting never decides anything; it only reports what happened.
+ * <p>
+ * Scope rule for approvals = completed + suspended + unfinished: completions and suspensions
+ * count only placements approved in this server run. A placement approved in an earlier run
+ * that completes or is suspended now (recovery, a pause point across a restart) is counted
+ * apart, in {@link #earlierRunPlacementsFinished()}.
  */
 public final class GenerationStats {
 
@@ -15,6 +24,13 @@ public final class GenerationStats {
     private long candidates;
     private long approvals;
     private long completions;
+    private long suspensions;
+    private long adapterCancellations;
+    private long adapterRecords;
+    private long clashReports;
+    private long earlierRunPlacementsFinished;
+    /** The placements approved in this server run, by dimension, so their present state can be looked up. */
+    private final Map<Integer, Set<Long>> approvedThisRun = new HashMap<>();
     private final Map<RejectionReason, Long> rejections = new EnumMap<>(RejectionReason.class);
     private long checkNanos;
     private long worstCheckNanos;
@@ -27,7 +43,13 @@ public final class GenerationStats {
         candidates = 0;
         approvals = 0;
         completions = 0;
+        suspensions = 0;
+        adapterCancellations = 0;
+        adapterRecords = 0;
+        clashReports = 0;
+        earlierRunPlacementsFinished = 0;
         rejections.clear();
+        approvedThisRun.clear();
         checkNanos = 0;
         worstCheckNanos = 0;
         buildNanos = 0;
@@ -44,12 +66,58 @@ public final class GenerationStats {
         candidates++;
     }
 
-    public void approved() {
+    /** A placement approved by world generation in this server run. */
+    public void approved(int dimension, long placementId) {
         approvals++;
+        approvedThisRun.computeIfAbsent(dimension, d -> new LinkedHashSet<>()).add(placementId);
     }
 
-    public void completed() {
-        completions++;
+    /** The placements approved in this server run, by dimension. */
+    public Map<Integer, Set<Long>> approvedThisRun() {
+        return Collections.unmodifiableMap(approvedThisRun);
+    }
+
+    /** A placement whose construction completed. */
+    public void completed(int dimension, long placementId) {
+        if (approvedThisRun(dimension, placementId)) {
+            completions++;
+        } else {
+            earlierRunPlacementsFinished++;
+        }
+    }
+
+    /** An approved placement whose construction stopped and was suspended. */
+    public void suspended(int dimension, long placementId) {
+        if (approvedThisRun(dimension, placementId)) {
+            suspensions++;
+        } else {
+            earlierRunPlacementsFinished++;
+        }
+    }
+
+    private boolean approvedThisRun(int dimension, long placementId) {
+        Set<Long> ids = approvedThisRun.get(dimension);
+        return ids != null && ids.contains(placementId);
+    }
+
+    /** Placements approved in an earlier server run that completed or were suspended in this one. */
+    public long earlierRunPlacementsFinished() {
+        return earlierRunPlacementsFinished;
+    }
+
+    /** An external structure an adapter cancelled (library-first). */
+    public void adapterCancelled() {
+        adapterCancellations++;
+    }
+
+    /** An external structure's envelope an adapter recorded (external-first). */
+    public void adapterRecorded() {
+        adapterRecords++;
+    }
+
+    /** A clash report about a finished library structure. */
+    public void clashReported() {
+        clashReports++;
     }
 
     public void rejected(RejectionReason reason) {
@@ -82,6 +150,22 @@ public final class GenerationStats {
 
     public long completions() {
         return completions;
+    }
+
+    public long suspensions() {
+        return suspensions;
+    }
+
+    public long adapterCancellations() {
+        return adapterCancellations;
+    }
+
+    public long adapterRecords() {
+        return adapterRecords;
+    }
+
+    public long clashReports() {
+        return clashReports;
     }
 
     public long rejections(RejectionReason reason) {

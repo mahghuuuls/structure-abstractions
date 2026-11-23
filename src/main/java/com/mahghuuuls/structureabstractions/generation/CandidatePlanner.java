@@ -11,6 +11,7 @@ import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateView;
+import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -75,11 +76,13 @@ public final class CandidatePlanner {
     }
 
     private final GenerationStats stats;
+    private final DiagnosticLog log;
     private final PlacementBuilder builder;
     private final NewTerrainTracker newTerrain;
 
-    public CandidatePlanner(GenerationStats stats, PlacementBuilder builder, NewTerrainTracker newTerrain) {
+    public CandidatePlanner(GenerationStats stats, DiagnosticLog log, PlacementBuilder builder, NewTerrainTracker newTerrain) {
         this.stats = stats;
+        this.log = log;
         this.builder = builder;
         this.newTerrain = newTerrain;
     }
@@ -112,13 +115,16 @@ public final class CandidatePlanner {
         } catch (RuntimeException e) {
             // Keep the counts whole: a candidate that failed unexpectedly is counted as invalid.
             stats.rejected(RejectionReason.INVALID);
+            log.candidateRejected(chunkX, chunkZ, type.id(), RejectionReason.INVALID);
             stats.checkTime(System.nanoTime() - start);
             throw e;
         }
         if (outcome.reason != null) {
             stats.rejected(outcome.reason);
+            log.candidateRejected(chunkX, chunkZ, type.id(), outcome.reason);
         } else {
-            stats.approved();
+            stats.approved(terrain.dimension(), outcome.placement.id());
+            log.candidateApproved(chunkX, chunkZ, type.id(), outcome.placement.id());
         }
         stats.checkTime(System.nanoTime() - start);
         return outcome;

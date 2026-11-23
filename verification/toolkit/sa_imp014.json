@@ -1,0 +1,229 @@
+{
+  "sa_imp014_quiet": {
+    "description": "Default settings: explore 2048 blocks along z 216 with no library command, then stop",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 0 140 216",
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1152 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1280 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1408 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1536 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1664 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1792 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1920 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2048 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 100
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp014_detailed": {
+    "description": "Detailed logging from the config file: explore 2048 blocks along z 216, then statistics, save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "tp @s 0 140 216",
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1152 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1280 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1408 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1536 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1664 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1792 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1920 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2048 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "save-all",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp014_commands": {
+    "description": "Root command and alias with another mod owning /sa; detailed logging switched by command; statistics; statistics before and after the detailed-off window show candidates were decided in it",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions types",
+      "sa",
+      "structureabstractions debug detailed on",
+      "tp @s 0 140 600",
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions debug detailed off",
+      {
+        "command": "tp @s 0 140 800",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      }
+    ]
+  },
+  "sa_imp014_nonop": {
+    "description": "Detailed logging on, then the player walks into new land in creative mode while losing operator rights (deop takes a plain name); the library commands and /sa are refused; placements keep being made while the player walks",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      "gamemode 1 @s",
+      "tp @s 0 75 1200 0 0",
+      {
+        "command": "devtool client key key.sprint hold 400",
+        "delayTicks": 40
+      },
+      "devtool client key key.forward hold 400",
+      "deop mahghuuuls",
+      {
+        "command": "structureabstractions types",
+        "delayTicks": 20
+      },
+      "structureabstractions stats",
+      "structureabstractions testplace structureabstractionspilot:ruin 0 0",
+      "sa"
+    ]
+  },
+  "sa_imp014_types": {
+    "description": "List the structure types with their effective settings, then stop",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions types",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp014_early": {
+    "description": "Another mod's command with the alias sa was registered before the library's: /sa answers for that mod, /structureabstractions still works; stop",
+    "stopOnFailure": false,
+    "commands": [
+      "sa",
+      "structureabstractions types",
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}

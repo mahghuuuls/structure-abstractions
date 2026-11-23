@@ -1,0 +1,102 @@
+package com.mahghuuuls.structureabstractions.diagnostics;
+
+import java.util.HashSet;
+import java.util.Set;
+
+import com.mahghuuuls.structureabstractions.api.RejectionReason;
+
+import net.minecraft.util.ResourceLocation;
+
+/**
+ * The library's one logging policy. Everything the library logs goes through here:
+ * <ul>
+ * <li>INFO at startup: the structure types loaded and other startup facts;</li>
+ * <li>WARN for significant failures: disabled structure types, invalid config values, and later
+ * suspensions, clash reports and adapter failures;</li>
+ * <li>ERROR for a refused structure registration (a consuming mod's mistake), unreadable
+ * placement records, and unexpected failures, the last once per structure type per server
+ * run;</li>
+ * <li>INFO for each line of a reply to an operator's command, so a session can be read back from
+ * the log; nothing is logged unless an operator asked;</li>
+ * <li>one line per candidate only while detailed logging is on; with it off, no line per
+ * candidate or per chunk.</li>
+ * </ul>
+ */
+public final class DiagnosticLog {
+
+    /** Where the lines go: the mod's logger in the game, a list in tests. */
+    public interface Sink {
+        void info(String message);
+
+        void warn(String message);
+
+        void error(String message, Throwable cause);
+    }
+
+    private final Sink sink;
+    private final Set<ResourceLocation> reportedFailures = new HashSet<>();
+    private boolean detailed;
+
+    public DiagnosticLog(Sink sink, boolean detailed) {
+        this.sink = sink;
+        this.detailed = detailed;
+    }
+
+    /** Forgets which failures were already logged, so a new server run reports them again. */
+    public void reset() {
+        reportedFailures.clear();
+    }
+
+    public boolean detailed() {
+        return detailed;
+    }
+
+    /** Turns per-candidate lines on or off until the next change or restart. */
+    public void setDetailed(boolean on) {
+        detailed = on;
+    }
+
+    public void startup(String message) {
+        sink.info(message);
+    }
+
+    /** A significant failure an operator must see. */
+    public void failure(String message) {
+        sink.warn(message);
+    }
+
+    /** A structure registration the library refused, such as a duplicate or late registration. */
+    public void refusedRegistration(String message) {
+        sink.error(message, null);
+    }
+
+    public void unreadableRecords(int dimension, String reason) {
+        sink.error("Structure placement is off in dimension " + dimension + " because its saved placement data cannot be read: " + reason, null);
+    }
+
+    /** An unexpected failure of one structure type during generation, logged once per type per server run. */
+    public void generationFailure(ResourceLocation type, RuntimeException e) {
+        if (reportedFailures.add(type)) {
+            sink.error("Structure type " + type + " failed during generation; later failures of this type are not logged", e);
+        }
+    }
+
+    /** One line of a reply to an operator's command. */
+    public void commandReply(String command, String line) {
+        sink.info("[/" + command + "] " + line);
+    }
+
+    /** A candidate refused by a rule; logged only while detailed logging is on. */
+    public void candidateRejected(int chunkX, int chunkZ, ResourceLocation type, RejectionReason reason) {
+        if (detailed) {
+            sink.info("candidate chunk " + chunkX + "," + chunkZ + " type " + type + " rejected: " + reason.displayName());
+        }
+    }
+
+    /** A candidate approved; logged only while detailed logging is on. */
+    public void candidateApproved(int chunkX, int chunkZ, ResourceLocation type, long placementId) {
+        if (detailed) {
+            sink.info("candidate chunk " + chunkX + "," + chunkZ + " type " + type + " approved: placement #" + placementId);
+        }
+    }
+}

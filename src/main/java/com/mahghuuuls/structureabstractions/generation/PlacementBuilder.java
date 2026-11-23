@@ -85,7 +85,7 @@ public final class PlacementBuilder {
         }
         ledger.setState(placement, PlacementState.COMPLETED, "");
         if (!placement.test()) {
-            stats.completed();
+            stats.completed(placement.dimension(), placement.id());
             stats.buildTime(System.nanoTime() - start);
         }
     }
