@@ -38,8 +38,8 @@ dependencies {
     runtimeOnly 'com.cleanroommc:strip-latest-forge-requirements:1.0'
     // Include OSXNarratorBlocker by default for the dev env, for M1+ Macs
     runtimeOnly 'com.cleanroommc:osxnarratorblocker:1.0'
-    // Development-runtime diagnostics only (Agent Test Toolkit 1.9.0); never shipped or declared.
-    runtimeOnly rfg.deobf('curse.maven:agent-test-toolkit-1643535:9678344')
+    // Development-runtime diagnostics only (Agent Test Toolkit 1.10.0); never shipped or declared.
+    runtimeOnly rfg.deobf('curse.maven:agent-test-toolkit-1643535:9753390')
 
     // Example - Dependency descriptor:
     // 'com.google.code.gson:gson:2.8.6' << group: com.google.code.gson, name:gson, version:2.8.6
