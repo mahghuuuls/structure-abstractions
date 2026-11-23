@@ -39,14 +39,15 @@ public final class LedgerData extends WorldSavedData {
 
     /** The ledger, or null when the saved data could not be read; see {@link #unreadableReason()}. */
     @Nullable
-    PlacementLedger ledger(int dimension, PlacementLedger.IdSource ids) {
+    PlacementLedger ledger(int dimension, PlacementLedger.IdSource ids, PlacementLedger.SaveSlots slots) {
         if (ledger == null && unreadable == null) {
-            PlacementLedger fresh = new PlacementLedger(dimension, ids, this::markDirty);
+            PlacementLedger fresh = new PlacementLedger(dimension, ids, slots, this::markDirty);
             try {
                 LedgerCodec.read(saved, fresh);
                 for (Placement p : fresh.all()) {
                     ids.keepAbove(p.id());
                 }
+                fresh.syncSlots();
                 ledger = fresh;
             } catch (LedgerCodec.UnreadableLedgerException e) {
                 unreadable = e.getMessage();

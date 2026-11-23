@@ -1,14 +1,23 @@
 package com.mahghuuuls.structureabstractions.ledger;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.storage.WorldSavedData;
 
-/** Save-wide library data, kept once per save in the overworld's data folder: the next placement id. */
-public final class SaveLedger extends WorldSavedData implements PlacementLedger.IdSource {
+/**
+ * Save-wide library data, kept once per save in the overworld's data folder: the next placement
+ * id, and the occurrence counts of each structure type in each dimension, for both limit scopes.
+ * A count only grows: a slot is never freed.
+ */
+public final class SaveLedger extends WorldSavedData implements PlacementLedger.IdSource, PlacementLedger.SaveSlots {
 
     static final String NAME = "structureabstractions_counts";
 
     private long nextId = 1;
+    private final Map<ResourceLocation, Map<Integer, Integer>> counts = new HashMap<>();
 
     /** Called by Minecraft's saved-data storage. */
     public SaveLedger(String name) {
@@ -18,11 +27,34 @@ public final class SaveLedger extends WorldSavedData implements PlacementLedger.
     @Override
     public void readFromNBT(NBTTagCompound nbt) {
         nextId = Math.max(1, nbt.getLong("nextId"));
+        counts.clear();
+        NBTTagCompound types = nbt.getCompoundTag("counts");
+        for (String type : types.getKeySet()) {
+            NBTTagCompound dims = types.getCompoundTag(type);
+            Map<Integer, Integer> byDim = new HashMap<>();
+            for (String dim : dims.getKeySet()) {
+                try {
+                    byDim.put(Integer.parseInt(dim), Math.max(0, dims.getInteger(dim)));
+                } catch (NumberFormatException e) {
+                    // A damaged entry is skipped; the dimension's records raise it again when they load.
+                }
+            }
+            counts.put(new ResourceLocation(type), byDim);
+        }
     }
 
     @Override
     public NBTTagCompound writeToNBT(NBTTagCompound nbt) {
         nbt.setLong("nextId", nextId);
+        NBTTagCompound types = new NBTTagCompound();
+        for (Map.Entry<ResourceLocation, Map<Integer, Integer>> e : counts.entrySet()) {
+            NBTTagCompound dims = new NBTTagCompound();
+            for (Map.Entry<Integer, Integer> d : e.getValue().entrySet()) {
+                dims.setInteger(Integer.toString(d.getKey()), d.getValue());
+            }
+            types.setTag(e.getKey().toString(), dims);
+        }
+        nbt.setTag("counts", types);
         return nbt;
     }
 
@@ -39,5 +71,34 @@ public final class SaveLedger extends WorldSavedData implements PlacementLedger.
         long id = nextId++;
         markDirty();
         return id;
+    }
+
+    @Override
+    public int taken(ResourceLocation type) {
+        int n = 0;
+        for (int c : counts.getOrDefault(type, new HashMap<>()).values()) {
+            n += c;
+        }
+        return n;
+    }
+
+    @Override
+    public int taken(int dimension, ResourceLocation type) {
+        return counts.getOrDefault(type, new HashMap<>()).getOrDefault(dimension, 0);
+    }
+
+    @Override
+    public void take(int dimension, ResourceLocation type) {
+        counts.computeIfAbsent(type, t -> new HashMap<>()).merge(dimension, 1, Integer::sum);
+        markDirty();
+    }
+
+    @Override
+    public void atLeast(int dimension, ResourceLocation type, int count) {
+        Map<Integer, Integer> byDim = counts.computeIfAbsent(type, t -> new HashMap<>());
+        if (byDim.getOrDefault(dimension, 0) < count) {
+            byDim.put(dimension, count);
+            markDirty();
+        }
     }
 }

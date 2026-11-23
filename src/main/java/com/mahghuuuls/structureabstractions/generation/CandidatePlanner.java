@@ -16,6 +16,7 @@ import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.ledger.Candidate;
+import com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 import com.mahghuuuls.structureabstractions.ledger.ReserveResult;
@@ -110,36 +111,64 @@ public final class CandidatePlanner {
         stats.candidate();
         long start = System.nanoTime();
         Outcome outcome;
+        Choice choice = null;
         try {
-            outcome = decide(terrain, ledger, chunkX, chunkZ, type, random);
+            choice = Choice.draw(type, chunkX, chunkZ, random);
+            outcome = checkAndReserve(terrain, ledger, type, choice.template, choice.rotation, choice.anchorX, choice.anchorZ, false);
         } catch (RuntimeException e) {
             // Keep the counts whole: a candidate that failed unexpectedly is counted as invalid.
             stats.rejected(RejectionReason.INVALID);
-            log.candidateRejected(chunkX, chunkZ, type.id(), RejectionReason.INVALID);
+            if (choice == null) {
+                log.candidateRejected(chunkX, chunkZ, type.id(), null, null, 0, 0, RejectionReason.INVALID);
+            } else {
+                log.candidateRejected(chunkX, chunkZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
+                        RejectionReason.INVALID);
+            }
             stats.checkTime(System.nanoTime() - start);
             throw e;
         }
         if (outcome.reason != null) {
             stats.rejected(outcome.reason);
-            log.candidateRejected(chunkX, chunkZ, type.id(), outcome.reason);
+            log.candidateRejected(chunkX, chunkZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
+                    outcome.reason);
         } else {
             stats.approved(terrain.dimension(), outcome.placement.id());
-            log.candidateApproved(chunkX, chunkZ, type.id(), outcome.placement.id());
+            log.candidateApproved(chunkX, chunkZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
+                    outcome.placement.id());
         }
         stats.checkTime(System.nanoTime() - start);
         return outcome;
     }
 
-    private Outcome decide(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type, Random random) {
-        // Terrain-independent choices first, so they never depend on what has generated.
-        Template template = chooseTemplate(type, random);
-        Rotation rotation = chooseRotation(type, random);
-        Box extentAtOrigin = template.view(rotation).extent();
-        int[] xs = SiteRules.anchorRange(chunkX, extentAtOrigin.minX(), extentAtOrigin.maxX());
-        int[] zs = SiteRules.anchorRange(chunkZ, extentAtOrigin.minZ(), extentAtOrigin.maxZ());
-        int anchorX = xs[1] >= xs[0] ? xs[0] + random.nextInt(xs[1] - xs[0] + 1) : 0;
-        int anchorZ = zs[1] >= zs[0] ? zs[0] + random.nextInt(zs[1] - zs[0] + 1) : 0;
-        return checkAndReserve(terrain, ledger, type, template, rotation, anchorX, anchorZ, false);
+    /**
+     * The terrain-independent choices of a candidate: template, rotation and anchor
+     * columns, drawn from the chunk's planning source after the chance roll, before any terrain
+     * is read, so they are the same whatever has generated and in whatever order.
+     */
+    static final class Choice {
+        final Template template;
+        final Rotation rotation;
+        final int anchorX;
+        final int anchorZ;
+
+        private Choice(Template template, Rotation rotation, int anchorX, int anchorZ) {
+            this.template = template;
+            this.rotation = rotation;
+            this.anchorX = anchorX;
+            this.anchorZ = anchorZ;
+        }
+
+        static Choice draw(StructureType type, int chunkX, int chunkZ, Random random) {
+            Template template = chooseTemplate(type, random);
+            Rotation rotation = chooseRotation(type, random);
+            Box extentAtOrigin = template.view(rotation).extent();
+            int[] xs = SiteRules.anchorRange(chunkX, extentAtOrigin.minX(), extentAtOrigin.maxX());
+            int[] zs = SiteRules.anchorRange(chunkZ, extentAtOrigin.minZ(), extentAtOrigin.maxZ());
+            int anchorX = xs[1] >= xs[0] ? xs[0] + random.nextInt(xs[1] - xs[0] + 1) : 0;
+            int anchorZ = zs[1] >= zs[0] ? zs[0] + random.nextInt(zs[1] - zs[0] + 1) : 0;
+            return new Choice(template, rotation, anchorX, anchorZ);
+        }
+
     }
 
     /**
@@ -253,7 +282,8 @@ public final class CandidatePlanner {
         Candidate candidate = new Candidate(type.id(), template.id(), terrain.dimension(), anchorX, anchorY, anchorZ, rotation,
                 view.structureSpace().offset(anchorX, anchorY, anchorZ), view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ),
                 view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ),
-                SpacingRule.of(spec.spacing(), spec.spacingGroup(), spec.sharesColumnsWith()), test);
+                SpacingRule.of(spec.spacing(), spec.spacingGroup(), spec.sharesColumnsWith()), test,
+                OccurrenceLimit.of(spec.occurrenceLimit(), spec.limitScope() == StructureTypeSpec.LimitScope.SAVE));
         ReserveResult result = ledger.reserve(candidate);
         if (!result.reserved()) {
             return Outcome.rejected(result.reason());

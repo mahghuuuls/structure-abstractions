@@ -3,6 +3,7 @@ package com.mahghuuuls.structureabstractions.ledger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,12 +31,33 @@ public final class PlacementLedger {
         void keepAbove(long usedId);
     }
 
+    /**
+     * The occurrence counts of the save, per type and dimension, for both limit scopes; each
+     * dimension's count is raised to what its own records show when it loads.
+     */
+    public interface SaveSlots {
+        /** Placements of the type across the whole save. */
+        int taken(ResourceLocation type);
+
+        /** Placements of the type in one dimension. */
+        int taken(int dimension, ResourceLocation type);
+
+        /** One more placement of the type in the dimension. */
+        void take(int dimension, ResourceLocation type);
+
+        /** Raises the dimension's count for the type to at least the given number. */
+        void atLeast(int dimension, ResourceLocation type, int count);
+    }
+
     /** Empty columns kept between library placements and external envelopes (REQ-026). */
     static final int EXTERNAL_MARGIN = 4;
 
     private final int dimension;
     private final IdSource ids;
+    private final SaveSlots slots;
     private final Runnable changed;
+    /** This dimension's records, counted per type as occurrence slots; only the source for {@link #syncSlots}. */
+    private final Map<ResourceLocation, Integer> recordedSlots = new HashMap<>();
     private final Map<Long, Placement> placements = new LinkedHashMap<>();
     private final RegionIndex<Placement> placementIndex = new RegionIndex<>();
     /** External decisions by adapter and key, in the order they were made. */
@@ -45,11 +67,21 @@ public final class PlacementLedger {
     private int largestClearance;
 
     /**
+     * A ledger that is a whole save on its own, with its own counts; for tests and tools.
      * @param changed called after every change, so the owner can mark its saved data dirty
      */
     public PlacementLedger(int dimension, IdSource ids, Runnable changed) {
+        this(dimension, ids, new SaveLedger(SaveLedger.NAME), changed);
+    }
+
+    /**
+     * @param slots   the save-wide occurrence counts
+     * @param changed called after every change, so the owner can mark its saved data dirty
+     */
+    public PlacementLedger(int dimension, IdSource ids, SaveSlots slots, Runnable changed) {
         this.dimension = dimension;
         this.ids = ids;
+        this.slots = slots;
         this.changed = changed;
     }
 
@@ -64,16 +96,19 @@ public final class PlacementLedger {
      * <ul>
      * <li>"external": what the candidate occupies, changes or protects keeps fewer empty columns
      * than the external margin from an external structure that was allowed to generate, or meets
-     * one of its entrance approaches (REQ-026, REQ-062);</li>
+     * one of its entrance approaches;</li>
      * <li>"reserved": what the candidate occupies or changes (structure and terrain-change space)
-     * meets what another placement occupies or changes (REQ-021);</li>
+     * meets what another placement occupies or changes;</li>
      * <li>"access": what the candidate occupies or changes meets another placement's entrance
      * routes or their supporting blocks, or the candidate's own entrance protection meets what
-     * another placement occupies or changes (REQ-022);</li>
+     * another placement occupies or changes;</li>
      * <li>"spacing": fewer empty columns between the two structure spaces than the larger of the
-     * two clearances, at any height (REQ-023). The one exception (REQ-024): the two structure
+     * two clearances, at any height. The one exception: the two structure
      * spaces stand over common columns, one above the other without meeting, and both sides let
      * the other's spacing group share their columns. Side by side the clearance still applies.</li>
+     * <li>"limit": the type's occurrence limit is reached, counted across the save or in this
+     * dimension. A test candidate is never limited and takes no slot. The slot
+     * is taken in the same step as the reservation.</li>
      * </ul>
      * Entrance protections may meet each other: both stay free. Occupied and changed space never
      * meets anything else even under a column-sharing exception.
@@ -115,11 +150,18 @@ public final class PlacementLedger {
         if (spacing) {
             return ReserveResult.refused(RejectionReason.SPACING);
         }
+        if (!candidate.test && candidate.limit.limited() && slotsTaken(candidate.type, candidate.limit.saveWide()) >= candidate.limit.max()) {
+            // A test candidate is never limited; see takesSlot for which placements count.
+            return ReserveResult.refused(RejectionReason.LIMIT);
+        }
         Placement placement = new Placement(ids.next(), candidate.type, candidate.template, dimension,
                 candidate.anchorX, candidate.anchorY, candidate.anchorZ, candidate.rotation,
                 candidate.structureSpace, candidate.terrainChangeSpace, candidate.accessRoutes, candidate.accessSupport,
                 candidate.spacing, candidate.test, PlacementState.APPROVED, "");
         add(placement);
+        if (takesSlot(placement)) {
+            slots.take(dimension, placement.structureType());
+        }
         changed.run();
         return ReserveResult.reserved(placement);
     }
@@ -235,6 +277,29 @@ public final class PlacementLedger {
         return result;
     }
 
+    /** Placements of the type that count against its limit, across the save or in this dimension. */
+    int slotsTaken(ResourceLocation type, boolean saveWide) {
+        return saveWide ? slots.taken(type) : slots.taken(dimension, type);
+    }
+
+    /** The one rule for occurrence slots: every placement world generation made takes one, test placements none. */
+    private static boolean takesSlot(Placement placement) {
+        return !placement.test();
+    }
+
+    /**
+     * Raises this dimension's counts to what its own records show, after they were read: records
+     * saved before counts were kept, or a crash between the two files, never leave this
+     * dimension's count lower than its placements. A count is never lowered, so slots of records
+     * lost in a crash stay taken. Dimensions load on demand: until a dimension loads, the
+     * save-wide count holds what the counts file says for it.
+     */
+    void syncSlots() {
+        for (Map.Entry<ResourceLocation, Integer> e : recordedSlots.entrySet()) {
+            slots.atLeast(dimension, e.getKey(), e.getValue());
+        }
+    }
+
     /** Adds a placement read from saved data. */
     void restore(Placement placement) {
         add(placement);
@@ -252,6 +317,9 @@ public final class PlacementLedger {
 
     private void add(Placement placement) {
         placements.put(placement.id(), placement);
+        if (takesSlot(placement)) {
+            recordedSlots.merge(placement.structureType(), 1, Integer::sum);
+        }
         largestClearance = Math.max(largestClearance, placement.spacing().clearance());
         placementIndex.add(placement, placement.everything().bounds());
     }

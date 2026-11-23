@@ -282,6 +282,13 @@ public final class StructureTypeSpec {
             return this;
         }
 
+        /**
+         * At most {@code limit} placements of this type, counted across the whole save or in each
+         * dimension; 0 is unlimited, the default. All the type's templates share the limit. A slot
+         * is never freed, whatever happens to the placement later; lowering a limit removes no
+         * placement; test placements do not count. A limit is an upper bound, not a promise that
+         * the structure appears.
+         */
         public Builder occurrenceLimit(int limit, LimitScope scope) {
             occurrenceLimit = limit;
             limitScope = scope;

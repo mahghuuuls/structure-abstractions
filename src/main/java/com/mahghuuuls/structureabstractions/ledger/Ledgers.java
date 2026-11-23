@@ -19,14 +19,16 @@ public final class Ledgers {
     @Nullable
     public static PlacementLedger of(World world) {
         LedgerData data = ledgerData(world);
-        return data.ledger(world.provider.getDimension(), saveData(world));
+        SaveLedger save = saveData(world);
+        return data.ledger(world.provider.getDimension(), save, save);
     }
 
     /** Why the world's ledger cannot be read, or null when it can. */
     @Nullable
     public static String unreadableReason(World world) {
         LedgerData data = ledgerData(world);
-        data.ledger(world.provider.getDimension(), saveData(world));
+        SaveLedger save = saveData(world);
+        data.ledger(world.provider.getDimension(), save, save);
         return data.unreadableReason();
     }
 

@@ -273,7 +273,7 @@ class CandidatePlannerTest {
         PlacementLedger taken = ledger();
         taken.reserve(new Candidate(new ResourceLocation("test:other"), new ResourceLocation("test:other"), 0, 8, 0, 8, Rotation.NONE,
                 VolumeSet.of(Box.between(8, 0, 8, 23, 255, 23)), VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(),
-                SpacingRule.of(0, null, Collections.<String>emptySet()), false));
+                SpacingRule.of(0, null, Collections.<String>emptySet()), false, com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit.UNLIMITED));
         assertEquals(RejectionReason.RESERVED, planner.evaluate(new FakeTerrain(), taken, 0, 0, type(always())).reason);
     }
 
@@ -700,7 +700,86 @@ class CandidatePlannerTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
                 () -> planner.evaluate(broken, ledger(), 0, 0, type(always())));
         assertEquals(1, stats.rejections(RejectionReason.INVALID));
-        assertEquals(Collections.singletonList("INFO candidate chunk 0,0 type test:ruin rejected: invalid"), logLines);
+        assertEquals(1, logLines.size());
+        assertTrue(logLines.get(0).startsWith("INFO candidate chunk 0,0 type test:ruin template test:ruin rotation ")
+                && logLines.get(0).endsWith(" rejected: invalid"), logLines.get(0));
+    }
+
+    @Test
+    void theChoicesOfEachChunkAreTheSameInAnyExplorationOrder() {
+        log.setDetailed(true);
+        StructureType half = type(StructureTypeSpec.builder().chance(0.5));
+        java.util.Map<String, String> forward = new java.util.HashMap<>();
+        PlacementLedger first = ledger();
+        for (int cx = -8; cx < 8; cx++) {
+            planner.evaluate(new FakeTerrain(), first, cx, 3, half);
+        }
+        for (String l : logLines) {
+            forward.put(l.substring(0, l.indexOf(" type ")), choices(l));
+        }
+        logLines.clear();
+        java.util.Map<String, String> backward = new java.util.HashMap<>();
+        PlacementLedger second = ledger();
+        // The other way round, with a placement already in the way: outcomes may differ, choices may not.
+        second.reserve(new com.mahghuuuls.structureabstractions.ledger.Candidate(new ResourceLocation("test:other"), new ResourceLocation("test:other"), 0,
+                0, 60, 40, com.mahghuuuls.structureabstractions.geometry.Rotation.NONE,
+                com.mahghuuuls.structureabstractions.geometry.VolumeSet.of(Box.ofSize(-128, 0, 56, 256, 200, 16)),
+                com.mahghuuuls.structureabstractions.geometry.VolumeSet.empty(), new ArrayList<Box>(),
+                com.mahghuuuls.structureabstractions.geometry.VolumeSet.empty(), SpacingRule.of(0, null, Collections.<String>emptySet()), false,
+                com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit.UNLIMITED));
+        for (int cx = 7; cx >= -8; cx--) {
+            planner.evaluate(new FakeTerrain(), second, cx, 3, half);
+        }
+        for (String l : logLines) {
+            backward.put(l.substring(0, l.indexOf(" type ")), choices(l));
+        }
+        assertTrue(forward.size() >= 4, "the fixture reaches several candidates");
+        assertEquals(forward, backward);
+        assertTrue(logLines.stream().anyMatch(l -> l.endsWith("rejected: reserved")), "an outcome differs, with its reason");
+    }
+
+    /** The template, rotation and anchor part of a detailed candidate line. */
+    private static String choices(String line) {
+        int start = line.indexOf(" template ");
+        int end = Math.max(line.indexOf(" rejected: "), line.indexOf(" approved: "));
+        return line.substring(start, end);
+    }
+
+    @Test
+    void theTypesOccurrenceLimitReachesTheLedgerWithItsScope() {
+        com.mahghuuuls.structureabstractions.ledger.SaveLedger save = new com.mahghuuuls.structureabstractions.ledger.SaveLedger("counts");
+        PlacementLedger overworld = new PlacementLedger(0, idsFrom(1), save, () -> { });
+        PlacementLedger nether = new PlacementLedger(-1, idsFrom(1000), save, () -> { });
+        FakeTerrain netherTerrain = new FakeTerrain();
+        netherTerrain.dimension = -1;
+        StructureType saveWide = new StructureType(new ResourceLocation("test:ruin"), always().allowDimensions(0, -1)
+                .occurrenceLimit(1, StructureTypeSpec.LimitScope.SAVE).build(), Collections.singletonList(template()), EnumSet.allOf(Rotation.class),
+                Collections.<String>emptyList());
+        StructureType perDimension = new StructureType(new ResourceLocation("test:tower"), always().allowDimensions(0, -1)
+                .occurrenceLimit(1, StructureTypeSpec.LimitScope.DIMENSION).build(), Collections.singletonList(template()), EnumSet.allOf(Rotation.class),
+                Collections.<String>emptyList());
+        assertNull(planner.evaluate(new FakeTerrain(), overworld, 0, 0, saveWide).reason);
+        assertEquals(RejectionReason.LIMIT, planner.evaluate(netherTerrain, nether, 0, 0, saveWide).reason, "save-wide: one for the whole save");
+        assertNull(planner.evaluate(new FakeTerrain(), overworld, 20, 20, perDimension).reason);
+        assertNull(planner.evaluate(netherTerrain, nether, 20, 20, perDimension).reason, "per dimension: the nether has its own");
+        assertEquals(RejectionReason.LIMIT, planner.evaluate(netherTerrain, nether, 40, 40, perDimension).reason);
+        assertEquals(2, stats.rejections(RejectionReason.LIMIT));
+    }
+
+    private static PlacementLedger.IdSource idsFrom(long first) {
+        return new PlacementLedger.IdSource() {
+            long next = first;
+
+            @Override
+            public long next() {
+                return next++;
+            }
+
+            @Override
+            public void keepAbove(long usedId) {
+                next = Math.max(next, usedId + 1);
+            }
+        };
     }
 
     @Test

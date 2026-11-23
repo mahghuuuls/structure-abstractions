@@ -39,14 +39,17 @@ class DiagnosticLogTest {
     void candidatesAreSilentUnlessDetailedLoggingIsOn() {
         DiagnosticLog log = log(false);
         ResourceLocation ruin = new ResourceLocation("test:ruin");
-        log.candidateRejected(1, 2, ruin, RejectionReason.LIQUID);
-        log.candidateApproved(1, 2, ruin, 7);
+        ResourceLocation a = new ResourceLocation("test:a");
+        log.candidateRejected(1, 2, ruin, a, "0 (north)", 24, 40, RejectionReason.LIQUID);
+        log.candidateApproved(1, 2, ruin, a, "0 (north)", 24, 40, 7);
         assertTrue(lines.isEmpty());
         log.setDetailed(true);
-        log.candidateRejected(1, 2, ruin, RejectionReason.OLD_TERRAIN);
-        log.candidateApproved(3, 4, ruin, 7);
-        assertEquals("INFO candidate chunk 1,2 type test:ruin rejected: old terrain", lines.get(0));
-        assertEquals("INFO candidate chunk 3,4 type test:ruin approved: placement #7", lines.get(1));
+        log.candidateRejected(1, 2, ruin, a, "0 (north)", 24, 40, RejectionReason.OLD_TERRAIN);
+        log.candidateApproved(3, 4, ruin, new ResourceLocation("test:b"), "90 (east)", 56, 72, 7);
+        log.candidateRejected(5, 6, ruin, null, null, 0, 0, RejectionReason.INVALID);
+        assertEquals("INFO candidate chunk 1,2 type test:ruin template test:a rotation 0 (north) anchor 24,40 rejected: old terrain", lines.get(0));
+        assertEquals("INFO candidate chunk 3,4 type test:ruin template test:b rotation 90 (east) anchor 56,72 approved: placement #7", lines.get(1));
+        assertEquals("INFO candidate chunk 5,6 type test:ruin choices not drawn rejected: invalid", lines.get(2));
     }
 
     @Test

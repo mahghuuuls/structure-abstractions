@@ -3,7 +3,8 @@
 Usage (from the repository root):
   python verification/worldcheck/check_detailed_log.py <server log>
 
-Counts every "candidate chunk X,Z type T rejected: R" and "... approved: placement #N" line,
+Counts every "candidate chunk X,Z type T [choices] rejected: R" and "... approved: placement #N" line
+(newer logs name the choices: template, rotation and anchor),
 checks that every reason R is one of the twelve listed reasons, and compares the counts with the
 last "/structureabstractions stats" reply in the log: rejections per reason, approvals, and
 approvals = completed + suspended + unfinished, where unfinished is read from the placement
@@ -19,7 +20,7 @@ import re
 import sys
 
 REASONS = ["biome", "dimension", "terrain", "liquid", "old terrain", "vanilla", "external", "reserved", "spacing", "access", "limit", "invalid"]
-CANDIDATE = re.compile(r"\]: candidate chunk (-?\d+),(-?\d+) type (\S+) (rejected: (.+)|approved: placement #(\d+))$")
+CANDIDATE = re.compile(r"\]: candidate chunk (-?\d+),(-?\d+) type (\S+) (?:(.*) )?(rejected: (.+)|approved: placement #(\d+))$")
 
 
 def main():
@@ -38,10 +39,10 @@ def main():
             if "[/structureabstractions debug detailed " in line:
                 toggles += 1
             if m:
-                if m.group(6):
+                if m.group(7):
                     approved += 1
                 else:
-                    reason = m.group(5)
+                    reason = m.group(6)
                     if reason not in REASONS:
                         unknown.append(reason)
                     logged[reason] = logged.get(reason, 0) + 1

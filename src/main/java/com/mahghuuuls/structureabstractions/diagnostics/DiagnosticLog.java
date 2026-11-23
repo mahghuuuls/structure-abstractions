@@ -3,6 +3,8 @@ package com.mahghuuuls.structureabstractions.diagnostics;
 import java.util.HashSet;
 import java.util.Set;
 
+import javax.annotation.Nullable;
+
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 
 import net.minecraft.util.ResourceLocation;
@@ -109,16 +111,29 @@ public final class DiagnosticLog {
     }
 
     /** A candidate refused by a rule; logged only while detailed logging is on. */
-    public void candidateRejected(int chunkX, int chunkZ, ResourceLocation type, RejectionReason reason) {
+    public void candidateRejected(int chunkX, int chunkZ, ResourceLocation type, @Nullable ResourceLocation template, @Nullable String rotation,
+                                  int anchorX, int anchorZ, RejectionReason reason) {
         if (detailed) {
-            sink.info("candidate chunk " + chunkX + "," + chunkZ + " type " + type + " rejected: " + reason.displayName());
+            sink.info(candidate(chunkX, chunkZ, type, template, rotation, anchorX, anchorZ) + " rejected: " + reason.displayName());
         }
     }
 
     /** A candidate approved; logged only while detailed logging is on. */
-    public void candidateApproved(int chunkX, int chunkZ, ResourceLocation type, long placementId) {
+    public void candidateApproved(int chunkX, int chunkZ, ResourceLocation type, ResourceLocation template, String rotation,
+                                  int anchorX, int anchorZ, long placementId) {
         if (detailed) {
-            sink.info("candidate chunk " + chunkX + "," + chunkZ + " type " + type + " approved: placement #" + placementId);
+            sink.info(candidate(chunkX, chunkZ, type, template, rotation, anchorX, anchorZ) + " approved: placement #" + placementId);
         }
+    }
+
+    /**
+     * The start of a candidate line: its chunk and type, then the choices that do not depend on
+     * terrain (template, rotation, anchor columns), or "choices not drawn" when none were.
+     */
+    private static String candidate(int chunkX, int chunkZ, ResourceLocation type, @Nullable ResourceLocation template, @Nullable String rotation,
+                                    int anchorX, int anchorZ) {
+        String head = "candidate chunk " + chunkX + "," + chunkZ + " type " + type;
+        return template == null ? head + " choices not drawn"
+                : head + " template " + template + " rotation " + rotation + " anchor " + anchorX + "," + anchorZ;
     }
 }

@@ -1,0 +1,600 @@
+{
+  "sa_imp009_l2": {
+    "description": "Limit 2: the route east to x 1024 along z 216; statistics and locate; then the first ruin (#1 at -386, 64, 171) is demolished with fill and a route east along z 600 (land, so candidates reach the ledger) follows; statistics and locate again; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 0 140 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      {
+        "command": "tp @s -382 120 175",
+        "delayTicks": 10
+      },
+      {
+        "command": "fill -386 64 171 -378 71 179 air",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 0 140 600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 128 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1152 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1280 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1408 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1536 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1664 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1792 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1920 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2048 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp009_l1a": {
+    "description": "Limit 1 with chance 0, first session: a test placement of the ruin at corner -375, 106 (south); then the route east (no candidates may appear: chance 0); statistics and locate; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s -371 120 110",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -375 106 south",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 0 140 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1152 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1280 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1408 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1536 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1664 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1792 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1920 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2048 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp009_l1b": {
+    "description": "Limit 1 with chance 0.5, second session on the same world: the route east along z 600 (new land); statistics and locate show one normal placement besides the test placement; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 0 140 600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 128 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1152 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1280 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1408 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1536 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1664 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1792 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1920 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2048 140 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp009_l3a": {
+    "description": "Limit 3, first session: the route east to x 512; statistics and locate; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 0 140 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp009_l3b": {
+    "description": "Limit lowered to 1, second session on the same world: the route east from x 640 to 2048 (new land); statistics and locate: the 3 placements stay and none is approved; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1152 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1280 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1408 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1536 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1664 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1792 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1920 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2048 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp009_east": {
+    "description": "Reproducible decisions, run D+: the route east from x 0 to 2048 along z 216; statistics; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 0 140 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1152 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1280 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1408 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1536 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1664 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1792 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1920 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2048 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp009_west": {
+    "description": "Reproducible decisions, run D-: the same route west from x 2048 to 0; statistics; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 2048 140 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 1920 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1792 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1664 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1536 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1408 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1280 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1152 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 0 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}

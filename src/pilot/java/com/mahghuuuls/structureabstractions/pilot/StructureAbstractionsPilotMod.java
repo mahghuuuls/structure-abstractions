@@ -38,7 +38,10 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * {@code structureabstractions.pilot.fixtures=invalid} it also registers broken structure types,
  * to show how the library reports them; with {@code structureabstractions.pilot.fixtures=testplace}
  * it registers a structure type meant only for test placements.
- * {@code structureabstractions.pilot.chance} overrides the ruin's chance for test runs, and
+ * {@code structureabstractions.pilot.chance} overrides the ruin's chance for test runs,
+ * {@code structureabstractions.pilot.limit} gives it an occurrence limit (save-wide, or per dimension
+ * with {@code structureabstractions.pilot.limitscope=dimension}),
+ * {@code structureabstractions.pilot.biometypes=A,B} allows it only in those Forge biome types, and
  * {@code structureabstractions.pilot.rotations=north} allows the ruin only its built ("north")
  * rotation; {@code structureabstractions.pilot.sacommand=late} registers a command named
  * {@code sa} after the library's, and {@code =early} a command with the alias {@code sa} before
@@ -75,6 +78,15 @@ public class StructureAbstractionsPilotMod {
                 .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest);
         if (NORTH_ONLY) {
             ruin.rotations(Rotation.NONE);
+        }
+        String biomeTypes = System.getProperty("structureabstractions.pilot.biometypes");
+        if (biomeTypes != null) {
+            ruin.allowBiomeTypes(biomeTypes.split(","));
+        }
+        String limit = System.getProperty("structureabstractions.pilot.limit");
+        if (limit != null) {
+            ruin.occurrenceLimit(Integer.parseInt(limit), "dimension".equals(System.getProperty("structureabstractions.pilot.limitscope"))
+                    ? StructureTypeSpec.LimitScope.DIMENSION : StructureTypeSpec.LimitScope.SAVE);
         }
         event.register(id("ruin"), ruin.build());
 

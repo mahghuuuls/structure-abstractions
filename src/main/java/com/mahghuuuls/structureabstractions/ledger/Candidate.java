@@ -28,6 +28,7 @@ public final class Candidate {
     final VolumeSet accessSupport;
     final SpacingRule spacing;
     final boolean test;
+    final OccurrenceLimit limit;
 
     /**
      * @param structureSpace     world structure space
@@ -37,9 +38,19 @@ public final class Candidate {
      * @param spacing            how far the placement keeps others away, from its structure type
      * @param test               placed by an operator command rather than by world generation
      */
+    Candidate(ResourceLocation type, ResourceLocation template, int dimension, int anchorX, int anchorY, int anchorZ,
+              Rotation rotation, VolumeSet structureSpace, VolumeSet terrainChangeSpace, List<Box> accessRoutes,
+              VolumeSet accessSupport, SpacingRule spacing, boolean test) {
+        this(type, template, dimension, anchorX, anchorY, anchorZ, rotation, structureSpace, terrainChangeSpace, accessRoutes,
+                accessSupport, spacing, test, OccurrenceLimit.UNLIMITED);
+    }
+
+    /**
+     * @param limit the structure type's occurrence limit; a test candidate is never limited
+     */
     public Candidate(ResourceLocation type, ResourceLocation template, int dimension, int anchorX, int anchorY, int anchorZ,
                      Rotation rotation, VolumeSet structureSpace, VolumeSet terrainChangeSpace, List<Box> accessRoutes,
-                     VolumeSet accessSupport, SpacingRule spacing, boolean test) {
+                     VolumeSet accessSupport, SpacingRule spacing, boolean test, OccurrenceLimit limit) {
         this.type = type;
         this.template = template;
         this.dimension = dimension;
@@ -53,6 +64,7 @@ public final class Candidate {
         this.accessSupport = accessSupport;
         this.spacing = spacing;
         this.test = test;
+        this.limit = limit;
     }
 
     /** Everything the candidate occupies or changes. */

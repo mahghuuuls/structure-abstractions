@@ -399,22 +399,24 @@ class PlacementLedgerTest {
         good.readFromNBT(saved);
         nextId = 1;
         PlacementLedger.IdSource counter = ids();
-        assertTrue(good.ledger(0, counter) != null);
+        SaveLedger save = new SaveLedger(SaveLedger.NAME);
+        assertTrue(good.ledger(0, counter, save) != null);
         assertNull(good.unreadableReason());
+        assertEquals(2, save.taken(RUIN), "loading the records raises the save-wide counts to what they show");
         assertEquals(3L, counter.next(), "ids continue above the highest loaded id even when the counter was lost");
 
         NBTTagCompound duplicate = saved.copy();
         duplicate.getTagList("placements", 10).getCompoundTagAt(1).setLong("id", 1);
         LedgerData dup = new LedgerData(LedgerData.NAME);
         dup.readFromNBT(duplicate);
-        assertNull(dup.ledger(0, ids()));
+        assertNull(dup.ledger(0, ids(), new SaveLedger(SaveLedger.NAME)));
         assertTrue(dup.unreadableReason().contains("appears twice"), dup.unreadableReason());
 
         NBTTagCompound empty = saved.copy();
         empty.getTagList("placements", 10).getCompoundTagAt(0).setTag("structure", new net.minecraft.nbt.NBTTagList());
         LedgerData noSpace = new LedgerData(LedgerData.NAME);
         noSpace.readFromNBT(empty);
-        assertNull(noSpace.ledger(0, ids()));
+        assertNull(noSpace.ledger(0, ids(), new SaveLedger(SaveLedger.NAME)));
         assertTrue(noSpace.unreadableReason().contains("no structure space"), noSpace.unreadableReason());
         assertEquals(empty, noSpace.writeToNBT(new NBTTagCompound()), "unreadable data is saved back unchanged, never overwritten");
     }
