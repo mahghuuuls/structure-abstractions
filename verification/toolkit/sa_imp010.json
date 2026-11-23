@@ -1,0 +1,255 @@
+{
+  "sa_imp010_route": {
+    "description": "Runs F and B: the route east from x 0 to 2048 along z 216; statistics and locate; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 0 140 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1152 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1280 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1408 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1536 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1664 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1792 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1920 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2048 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp010_fixtures": {
+    "description": "On a copy of the IMP-008 prepared world: order A, a ruin at corner 17, 214 (north), then fixture_foundation at 20, 216 over its stair opening; order B, fixture_foundation at 20, 278 on ground 84 to 86, then a ruin at corner 17, 276 (north) over it; order C, the tall grass on its route cells removed, fixture_open_route at -35, 329 on flat ground 78, a 3-block stone pillar at -36, 330, then fixture_foundation at -36, 329, whose foundation would fill its route cells; order D, the same with the pillar at -22, 148 and fixture_foundation at -22, 147 first, then fixture_open_route at -21, 147; inspect the first placements",
+    "stopOnFailure": false,
+    "commands": [
+      "gamerule randomTickSpeed 0",
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 17 214 north",
+      "structureabstractions inspect 1",
+      "structureabstractions testplace structureabstractionspilot:fixture_foundation 20 216",
+      {
+        "command": "tp @s 21 120 280",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:fixture_foundation 20 278",
+      "structureabstractions inspect 2",
+      "structureabstractions testplace structureabstractionspilot:ruin 17 276 north",
+      {
+        "command": "tp @s -31 120 330",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "fill -35 79 330 -32 80 330 air",
+      "structureabstractions testplace structureabstractionspilot:fixture_open_route -35 329",
+      "structureabstractions inspect 3",
+      "fill -36 79 330 -36 81 330 stone",
+      "structureabstractions testplace structureabstractionspilot:fixture_foundation -36 329",
+      {
+        "command": "tp @s -17 120 148",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "fill -22 78 148 -22 80 148 stone",
+      "structureabstractions testplace structureabstractionspilot:fixture_foundation -22 147",
+      "structureabstractions inspect 4",
+      "structureabstractions testplace structureabstractionspilot:fixture_open_route -21 147",
+      "structureabstractions locate structureabstractionspilot:ruin",
+      "structureabstractions locate structureabstractionspilot:fixture_foundation",
+      "structureabstractions locate structureabstractionspilot:fixture_open_route",
+      {
+        "command": "save-all flush",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp010_walk": {
+    "description": "Screenshot of the ruin entrance from the north; walk through the entrance and down the stairs with the forward key; log the end position; turn back north and screenshot the stairs; screenshots of the order B and D fixtures; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "gamemode 0 @s",
+      {
+        "command": "tp @s 21.5 82 211.5 0 30",
+        "delayTicks": 20
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 40
+      },
+      "devtool screenshot imp010_walk_start 10 hide=hud,chat",
+      {
+        "command": "tp @s 21.5 82 211.5 0 10",
+        "delayTicks": 30
+      },
+      "devtool client key key.forward hold 60",
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 80
+      },
+      "tp @s ~ ~ ~ 180 -20",
+      {
+        "command": "devtool screenshot imp010_walk_back 10 hide=hud,chat",
+        "delayTicks": 10
+      },
+      {
+        "command": "gamemode 1 @s",
+        "delayTicks": 30
+      },
+      {
+        "command": "tp @s 25.5 87 284.5 150 35",
+        "delayTicks": 20
+      },
+      {
+        "command": "devtool screenshot imp010_fixture_b 40 hide=hud,chat",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s -18.5 82 152.5 150 30",
+        "delayTicks": 60
+      },
+      {
+        "command": "devtool screenshot imp010_fixture_d 40 hide=hud,chat",
+        "delayTicks": 40
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 60
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp010_shots": {
+    "description": "On a copy of run F's world: two screenshots each of generated ruins #14 (46 foundation blocks) and #6 (26), from the north-east and south-west corners; stop without saving changes of note",
+    "stopOnFailure": false,
+    "commands": [
+      "gamemode 3 @s",
+      {
+        "command": "tp @s -270.5 77 359.5 225 25",
+        "delayTicks": 20
+      },
+      {
+        "command": "devtool screenshot imp010_ruin14_ne 60 hide=hud,chat",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -249.5 77 338.5 45 25",
+        "delayTicks": 80
+      },
+      {
+        "command": "devtool screenshot imp010_ruin14_sw 60 hide=hud,chat",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -345.5 77 74.5 225 25",
+        "delayTicks": 80
+      },
+      {
+        "command": "devtool screenshot imp010_ruin6_ne 60 hide=hud,chat",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -324.5 77 53.5 45 25",
+        "delayTicks": 80
+      },
+      {
+        "command": "devtool screenshot imp010_ruin6_sw 60 hide=hud,chat",
+        "delayTicks": 60
+      },
+      {
+        "command": "gamemode 1 @s",
+        "delayTicks": 80
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}

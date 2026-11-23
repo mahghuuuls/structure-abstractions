@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.FloorColumn;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateView;
@@ -15,6 +16,7 @@ import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.Candidate;
 import com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
@@ -30,7 +32,8 @@ import net.minecraft.world.World;
  * populating chunk during world generation, or at an operator's chosen spot for a test
  * placement. Both use one rule path. The checks run in a fixed order and the first one that
  * fails is the candidate's only rejection reason: chance (generation only), dimension, size,
- * biome, new terrain, liquid, ground variation and height, then the ledger's reservation rules.
+ * biome, new terrain, liquid, ground variation and height, foundation depth, then the ledger's
+ * reservation rules.
  * Choices that do not depend on terrain (chance, template, rotation, anchor columns) come from a
  * random source seeded by the world seed, the chunk and the type, so they are the same whatever
  * order players explore in. During generation it reads only columns inside the populating
@@ -51,24 +54,26 @@ public final class CandidatePlanner {
         final Template template;
         @Nullable
         final String notAttempted;
+        final Foundation foundation;
 
-        private Outcome(RejectionReason reason, Placement placement, Template template, String notAttempted) {
+        private Outcome(RejectionReason reason, Placement placement, Template template, String notAttempted, Foundation foundation) {
             this.reason = reason;
             this.placement = placement;
             this.template = template;
             this.notAttempted = notAttempted;
+            this.foundation = foundation;
         }
 
         static Outcome noCandidate() {
-            return new Outcome(null, null, null, null);
+            return new Outcome(null, null, null, null, Foundation.NONE);
         }
 
         static Outcome notAttempted(String why) {
-            return new Outcome(null, null, null, why);
+            return new Outcome(null, null, null, why, Foundation.NONE);
         }
 
         static Outcome rejected(RejectionReason reason) {
-            return new Outcome(reason, null, null, null);
+            return new Outcome(reason, null, null, null, Foundation.NONE);
         }
 
         boolean candidate() {
@@ -95,7 +100,7 @@ public final class CandidatePlanner {
     public void placeIn(World world, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
         Outcome outcome = evaluate(new WorldTerrain(world, newTerrain), ledger, chunkX, chunkZ, type);
         if (outcome.placement != null) {
-            builder.build(world, ledger, outcome.placement, outcome.template);
+            builder.build(world, ledger, outcome.placement, outcome.template, outcome.foundation);
         }
     }
 
@@ -188,7 +193,7 @@ public final class CandidatePlanner {
         if (outcome.reason != null) {
             return TestPlacement.refused(outcome.reason);
         }
-        builder.build(world, ledger, outcome.placement, outcome.template);
+        builder.build(world, ledger, outcome.placement, outcome.template, outcome.foundation);
         return TestPlacement.placed(outcome.placement);
     }
 
@@ -234,7 +239,11 @@ public final class CandidatePlanner {
 
     /**
      * Every check after the chance roll, in their fixed order, then the ledger's reservation.
-     * The anchor height comes from the ground.
+     * The anchor height comes from the ground: with hillside excavation off the template's ground
+     * layer sits on the highest ground of its columns, so no ground above the floor is dug out
+     * and a foundation fills any gap below; with it on, the ground layer sits on the lowest
+     * ground and the template's clear spaces may remove up to the allowed ground variation above
+     * the floor.
      */
     private Outcome checkAndReserve(Terrain terrain, PlacementLedger ledger, StructureType type, Template template, Rotation rotation,
                                     int anchorX, int anchorZ, boolean test) {
@@ -261,26 +270,29 @@ public final class CandidatePlanner {
         int highest = Integer.MIN_VALUE;
         for (int x = columns.minX(); x <= columns.maxX(); x++) {
             for (int z = columns.minZ(); z <= columns.maxZ(); z++) {
-                int ground = terrain.groundHeight(x, z, spec.allowWater());
-                if (ground == Terrain.LIQUID) {
+                int g = terrain.groundHeight(x, z, spec.allowWater());
+                if (g == Terrain.LIQUID) {
                     return Outcome.rejected(RejectionReason.LIQUID);
                 }
-                lowest = Math.min(lowest, ground);
-                highest = Math.max(highest, ground);
+                lowest = Math.min(lowest, g);
+                highest = Math.max(highest, g);
             }
         }
         if (!SiteRules.evenEnough(lowest, highest, spec.maxGroundVariation())) {
             return Outcome.rejected(RejectionReason.TERRAIN);
         }
-        // The template's ground layer sits on the lowest ground block; terrain up to the allowed
-        // variation above it lies inside the template's clear spaces or stays as it is.
-        int anchorY = lowest - template.declarations().groundLevel();
+        int anchorY = (spec.hillsideExcavation() ? lowest : highest) - template.declarations().groundLevel();
         if (anchorY < 1 || anchorY + template.sizeY() > terrain.buildHeight()) {
+            return Outcome.rejected(RejectionReason.TERRAIN);
+        }
+        Foundation foundation = foundation(terrain, view, anchorX, anchorY, anchorZ, spec.foundationDepth());
+        if (foundation == null) {
             return Outcome.rejected(RejectionReason.TERRAIN);
         }
 
         Candidate candidate = new Candidate(type.id(), template.id(), terrain.dimension(), anchorX, anchorY, anchorZ, rotation,
-                view.structureSpace().offset(anchorX, anchorY, anchorZ), view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ),
+                view.structureSpace().offset(anchorX, anchorY, anchorZ),
+                view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ).union(foundation.volume()),
                 view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ),
                 SpacingRule.of(spec.spacing(), spec.spacingGroup(), spec.sharesColumnsWith()), test,
                 OccurrenceLimit.of(spec.occurrenceLimit(), spec.limitScope() == StructureTypeSpec.LimitScope.SAVE));
@@ -288,7 +300,51 @@ public final class CandidatePlanner {
         if (!result.reserved()) {
             return Outcome.rejected(result.reason());
         }
-        return new Outcome(null, result.placement(), template, null);
+        return new Outcome(null, result.placement(), template, null, foundation);
+    }
+
+    /**
+     * The foundation under each column of the template that stands on the ground: every position
+     * from the block below the column's lowest template block down to the first ground block
+     * under it. That fills the gap between a raised floor and the surface, and also air under a
+     * floor sunk into the ground, such as a cave under a basement; whatever the ground rule passes
+     * over there (air, liquids, plants, leaves, logs, snow) is replaced. Positions inside the
+     * template's preserve or clear spaces are left as the author declared them, and a block inside
+     * a clear space does not count as ground, since the builder removes it.
+     *
+     * @return the foundation, or null when a column has no ground within {@code depth} blocks
+     *         under its lowest template block
+     */
+    @Nullable
+    static Foundation foundation(Terrain terrain, TemplateView view, int anchorX, int anchorY, int anchorZ, int depth) {
+        VolumeSet clear = view.clear().offset(anchorX, anchorY, anchorZ);
+        VolumeSet keep = view.preserve().offset(anchorX, anchorY, anchorZ).union(clear);
+        List<Foundation.Fill> fills = new ArrayList<>();
+        for (FloorColumn c : view.floorColumns()) {
+            int x = anchorX + c.x();
+            int z = anchorZ + c.z();
+            int top = anchorY + c.bottomY() - 1;
+            int g = terrain.groundBelow(x, top, z, depth);
+            // A block inside a clear space is removed when the placement is built, so it holds nothing up.
+            while (g != Terrain.NONE && clear.contains(x, g, z)) {
+                int rest = depth - (top - g) - 1;
+                g = rest < 0 ? Terrain.NONE : terrain.groundBelow(x, g - 1, z, rest);
+            }
+            if (g == Terrain.NONE) {
+                return null;
+            }
+            int start = Integer.MIN_VALUE;
+            for (int y = g + 1; y <= top + 1; y++) {
+                boolean fill = y <= top && !keep.contains(x, y, z);
+                if (fill && start == Integer.MIN_VALUE) {
+                    start = y;
+                } else if (!fill && start != Integer.MIN_VALUE) {
+                    fills.add(new Foundation.Fill(Box.between(x, start, z, x, y - 1, z), c.bottom()));
+                    start = Integer.MIN_VALUE;
+                }
+            }
+        }
+        return fills.isEmpty() ? Foundation.NONE : new Foundation(fills);
     }
 
     private static Template chooseTemplate(StructureType type, Random random) {

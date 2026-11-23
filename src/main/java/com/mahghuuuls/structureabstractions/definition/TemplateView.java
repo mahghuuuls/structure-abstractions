@@ -2,7 +2,9 @@ package com.mahghuuuls.structureabstractions.definition;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -26,6 +28,7 @@ public final class TemplateView {
     private final List<Box> accessRoutes;
     private final VolumeSet accessSupport;
     private final List<Marker> markers;
+    private final List<FloorColumn> floorColumns;
 
     TemplateView(Template template, Rotation rotation) {
         TemplateTransform t = TemplateTransform.atOrigin(template.sizeX(), template.sizeY(), template.sizeZ(), rotation);
@@ -48,6 +51,34 @@ public final class TemplateView {
             turned.add(new Marker(m.name(), t.worldX(m.x(), m.z()), t.worldY(m.y()), t.worldZ(m.x(), m.z()), t.facing(m.facingIndex())));
         }
         this.markers = Collections.unmodifiableList(turned);
+        // The lowest non-air block of each column, in template positions.
+        Map<Long, TemplateBlock> lowest = new LinkedHashMap<>();
+        for (TemplateBlock b : template.blocks()) {
+            if (b.air()) {
+                continue;
+            }
+            long key = ((long) b.x() << 32) ^ (b.z() & 0xFFFFFFFFL);
+            TemplateBlock seen = lowest.get(key);
+            if (seen == null || b.y() < seen.y()) {
+                lowest.put(key, b);
+            }
+        }
+        List<FloorColumn> floor = new ArrayList<>();
+        for (TemplateBlock b : lowest.values()) {
+            if (b.y() <= d.groundLevel()) {
+                floor.add(new FloorColumn(t.worldX(b.x(), b.z()), t.worldZ(b.x(), b.z()), t.worldY(b.y()), b));
+            }
+        }
+        this.floorColumns = Collections.unmodifiableList(floor);
+    }
+
+    /**
+     * The template's columns that stand on the ground, turned, relative to the anchor: those whose
+     * lowest non-air block lies at or below the ground layer. Columns whose lowest block is higher
+     * are overhangs and get no foundation.
+     */
+    public List<FloorColumn> floorColumns() {
+        return floorColumns;
     }
 
     /** The template's extent ({@link Template#extent()}) turned, relative to the anchor. */

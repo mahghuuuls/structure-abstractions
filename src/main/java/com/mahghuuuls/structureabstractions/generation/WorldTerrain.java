@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
+import net.minecraft.block.BlockFalling;
 import net.minecraft.block.BlockLog;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -64,6 +65,27 @@ final class WorldTerrain implements Terrain {
     }
 
     @Override
+    public int groundBelow(int x, int y, int z, int limit) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        return GroundRule.groundBelow(at -> {
+            pos.setPos(x, at, z);
+            IBlockState state = world.getBlockState(pos);
+            if (state.getMaterial().isLiquid() || state.getMaterial() == Material.FIRE || passedOver(state)) {
+                return GroundRule.Kind.PASSED_OVER;
+            }
+            return state.getBlock() instanceof BlockFalling ? GroundRule.Kind.FALLING : GroundRule.Kind.GROUND;
+        }, y, limit);
+    }
+
+    /** Blocks the ground rule passes over: air and what grows or lies on the ground. */
+    private static boolean passedOver(IBlockState state) {
+        Material material = state.getMaterial();
+        return material == Material.AIR || material == Material.LEAVES || material == Material.PLANTS || material == Material.VINE
+                || material == Material.SNOW || material == Material.WEB || material == Material.CACTUS || material == Material.GOURD
+                || state.getBlock() instanceof BlockLog;
+    }
+
+    @Override
     public int groundHeight(int x, int z, boolean allowWater) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, world.getHeight(x, z), z);
         while (pos.getY() > 0) {
@@ -76,9 +98,7 @@ final class WorldTerrain implements Terrain {
                 }
                 return LIQUID;
             }
-            if (material == Material.AIR || material == Material.LEAVES || material == Material.PLANTS || material == Material.VINE
-                    || material == Material.SNOW || material == Material.WEB || material == Material.CACTUS || material == Material.GOURD
-                    || state.getBlock() instanceof BlockLog) {
+            if (passedOver(state)) {
                 pos.setY(pos.getY() - 1);
                 continue;
             }

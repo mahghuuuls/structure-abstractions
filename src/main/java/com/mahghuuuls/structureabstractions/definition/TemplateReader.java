@@ -108,6 +108,7 @@ final class TemplateReader {
             notes.add("template " + id + " contains entities; they are ignored, place them through markers");
         }
         checkDeclarations(id, declarations, bounds, problems);
+        problems.addAll(Template.preserveProblems(id, declarations, blocks));
         return new Result(problems.isEmpty() ? new Template(id, size[0], size[1], size[2], blocks, declarations) : null, problems, notes);
     }
 

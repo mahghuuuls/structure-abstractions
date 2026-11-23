@@ -153,6 +153,19 @@ def fixtures():
     })
     # A flat 3 by 3 slab at ground level, for overlap and entrance fixtures.
     write_structure("fixture_slab", (3, 1, 3), stone, [((x, 0, z), 0) for x in range(3) for z in range(3)])
+    # The slab for foundation fixtures: stone brick, with its south row (z 2) of stairs, so a
+    # foundation under the stairs shows the fallback block and one under stone brick repeats it.
+    stair = ("minecraft:stone_brick_stairs", {"facing": "north", "half": "bottom", "shape": "straight"})
+    write_structure("fixture_foundation", (3, 1, 3), stone + [stair],
+                    [((x, 0, z), 1 if z == 2 else 0) for x in range(3) for z in range(3)])
+    # The outer-route platform with its entrance route not cleared, so the route cells lie in no
+    # space of its own and another placement meeting them is refused for access, not overlap.
+    write_structure("fixture_open_route", (9, 3, 3), stone, [((x, 0, z), 0) for x in range(4, 9) for z in range(3)])
+    write_sidecar("fixture_open_route", {
+        "format": 1,
+        "ground_level": 0,
+        "access": [{"route": [[0, 1, 1], [3, 2, 1]], "support": [[[0, 0, 1], [3, 0, 1]]]}],
+    })
     # A low surface shrine, 5 by 5: floor at ground level, a one-block wall with a door gap on the
     # north side; its entrance is the door and the floor cell inside it.
     shrine = {}

@@ -34,7 +34,7 @@ class TemplateViewTest {
                 Collections.singletonList(new Marker("loot", 1, 2, 0, 0)), // facing south
                 Collections.singletonList(new AccessVolume(Box.between(0, 1, 0, 3, 2, 0), VolumeSet.of(Box.between(0, 0, 0, 3, 0, 0)))),
                 VolumeSet.of(Box.between(6, 1, 1, 8, 3, 2)), // clear
-                VolumeSet.of(Box.between(0, 0, 4, 0, 0, 4)), // preserve
+                VolumeSet.of(Box.between(0, 1, 4, 0, 1, 4)), // preserve, above the floor (a preserve space may not hold template blocks)
                 VolumeSet.of(Box.between(8, 0, 4, 8, 1, 4))); // declared terrain change
         return new Template(new ResourceLocation("test:view"), 9, 4, 5, blocks, d);
     }
@@ -47,7 +47,7 @@ class TemplateViewTest {
         assertEquals(Collections.singletonList(Box.between(0, 1, 0, 3, 2, 0)), v.accessRoutes());
         assertEquals(VolumeSet.of(Box.between(0, 0, 0, 3, 0, 0)), v.accessSupport());
         assertEquals(VolumeSet.of(Box.between(6, 1, 1, 8, 3, 2)), v.clear());
-        assertEquals(VolumeSet.of(Box.between(0, 0, 4, 0, 0, 4)), v.preserve());
+        assertEquals(VolumeSet.of(Box.between(0, 1, 4, 0, 1, 4)), v.preserve());
         assertEquals(VolumeSet.of(Box.between(0, 0, 0, 8, 0, 4)), v.structureSpace());
         assertEquals(VolumeSet.of(Box.between(6, 1, 1, 8, 3, 2), Box.between(8, 0, 4, 8, 1, 4)), v.terrainChangeSpace());
         Marker m = v.markers().get(0);
@@ -65,7 +65,7 @@ class TemplateViewTest {
         assertEquals(Collections.singletonList(Box.between(4, 1, 0, 4, 2, 3)), v.accessRoutes());
         assertEquals(VolumeSet.of(Box.between(4, 0, 0, 4, 0, 3)), v.accessSupport());
         assertEquals(VolumeSet.of(Box.between(2, 1, 6, 3, 3, 8)), v.clear());
-        assertEquals(VolumeSet.of(Box.between(0, 0, 0, 0, 0, 0)), v.preserve());
+        assertEquals(VolumeSet.of(Box.between(0, 1, 0, 0, 1, 0)), v.preserve());
         assertEquals(VolumeSet.of(Box.between(2, 1, 6, 3, 3, 8), Box.between(0, 0, 8, 0, 1, 8)), v.terrainChangeSpace());
         Marker m = v.markers().get(0);
         assertEquals(4, m.x());
@@ -83,7 +83,7 @@ class TemplateViewTest {
         assertEquals(Collections.singletonList(Box.between(5, 1, 4, 8, 2, 4)), half.accessRoutes());
         assertEquals(VolumeSet.of(Box.between(5, 0, 4, 8, 0, 4)), half.accessSupport());
         assertEquals(VolumeSet.of(Box.between(0, 1, 2, 2, 3, 3)), half.clear());
-        assertEquals(VolumeSet.of(Box.between(8, 0, 0, 8, 0, 0)), half.preserve());
+        assertEquals(VolumeSet.of(Box.between(8, 1, 0, 8, 1, 0)), half.preserve());
         assertEquals(VolumeSet.of(Box.between(0, 1, 2, 2, 3, 3), Box.between(0, 0, 0, 0, 1, 0)), half.terrainChangeSpace());
         Marker m = half.markers().get(0);
         assertEquals(7, m.x());
@@ -97,7 +97,7 @@ class TemplateViewTest {
         assertEquals(Collections.singletonList(Box.between(0, 1, 5, 0, 2, 8)), three.accessRoutes());
         assertEquals(VolumeSet.of(Box.between(0, 0, 5, 0, 0, 8)), three.accessSupport());
         assertEquals(VolumeSet.of(Box.between(1, 1, 0, 2, 3, 2)), three.clear());
-        assertEquals(VolumeSet.of(Box.between(4, 0, 8, 4, 0, 8)), three.preserve());
+        assertEquals(VolumeSet.of(Box.between(4, 1, 8, 4, 1, 8)), three.preserve());
         assertEquals(VolumeSet.of(Box.between(1, 1, 0, 2, 3, 2), Box.between(4, 0, 0, 4, 1, 0)), three.terrainChangeSpace());
         m = three.markers().get(0);
         assertEquals(0, m.x());
@@ -138,5 +138,48 @@ class TemplateViewTest {
         assertSame(Rotation.CLOCKWISE_270, Rotation.parse("WEST"));
         assertEquals(null, Rotation.parse("45"));
         assertEquals(null, Rotation.parse("360"));
+    }
+
+    @Test
+    void floorColumnsAreTheColumnsStandingOnTheGroundTurnedLikeEverythingElse() {
+        // 3 wide, 2 long, ground layer 1. Lowest blocks: (0,0) at 0, (1,0) at 1, (2,0) at 2 (an
+        // overhang), (0,1) at 1, (2,1) at 1; column (1,1) holds only captured air.
+        List<TemplateBlock> blocks = new ArrayList<>();
+        blocks.add(new TemplateBlock(0, 0, 0, null, null, false));
+        blocks.add(new TemplateBlock(0, 1, 0, null, null, false));
+        blocks.add(new TemplateBlock(1, 1, 0, null, null, false));
+        blocks.add(new TemplateBlock(2, 2, 0, null, null, false));
+        blocks.add(new TemplateBlock(0, 1, 1, null, null, false));
+        blocks.add(new TemplateBlock(2, 1, 1, null, null, false));
+        blocks.add(new TemplateBlock(1, 0, 1, null, null, true));
+        Template t = new Template(new ResourceLocation("test:floor"), 3, 3, 2, blocks, new Declarations(1, VolumeSet.empty(),
+                Collections.<Marker>emptyList(), Collections.<AccessVolume>emptyList(), VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty()));
+        assertEquals(new java.util.TreeSet<>(java.util.Arrays.asList("0,0,0", "1,0,1", "0,1,1", "2,1,1")), floor(t.view(Rotation.NONE)));
+        // A quarter turn maps (x, z) to (1 - z, x).
+        assertEquals(new java.util.TreeSet<>(java.util.Arrays.asList("1,0,0", "1,1,1", "0,0,1", "0,2,1")), floor(t.view(Rotation.CLOCKWISE_90)));
+        for (FloorColumn c : t.view(Rotation.CLOCKWISE_180).floorColumns()) {
+            assertEquals(c.bottomY(), c.bottom().y(), "the lowest block is kept unturned");
+        }
+    }
+
+    @Test
+    void aTemplateCannotBeMadeWithBlocksOrAClearSpaceInsideAPreserveSpace() {
+        List<TemplateBlock> blocks = Collections.singletonList(new TemplateBlock(0, 0, 0, null, null, false));
+        VolumeSet corner = VolumeSet.of(Box.between(0, 0, 0, 0, 0, 0));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> new Template(new ResourceLocation("test:p"), 2, 1, 1,
+                blocks, new Declarations(0, VolumeSet.empty(), Collections.<Marker>emptyList(), Collections.<AccessVolume>emptyList(),
+                        VolumeSet.empty(), corner, VolumeSet.empty())));
+        VolumeSet free = VolumeSet.of(Box.between(1, 0, 0, 1, 0, 0));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> new Template(new ResourceLocation("test:p"), 2, 1, 1,
+                blocks, new Declarations(0, VolumeSet.empty(), Collections.<Marker>emptyList(), Collections.<AccessVolume>emptyList(),
+                        free, free, VolumeSet.empty())));
+    }
+
+    private static java.util.Set<String> floor(TemplateView v) {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        for (FloorColumn c : v.floorColumns()) {
+            out.add(c.x() + "," + c.z() + "," + c.bottomY());
+        }
+        return out;
     }
 }

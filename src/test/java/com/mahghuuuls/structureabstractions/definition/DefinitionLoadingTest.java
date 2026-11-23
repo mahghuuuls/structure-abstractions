@@ -162,6 +162,35 @@ class DefinitionLoadingTest {
     }
 
     @Test
+    void aPreserveSpaceCannotHoldTemplateBlocksOrMeetAClearSpace() {
+        String[] sidecars = {
+            "{\"preserve\": [[[1,0,1],[1,0,1]]]}",
+            "{\"preserve\": [[[0,0,0],[0,0,0]]], \"clear\": [[[0,0,0],[2,0,0]]]}",
+            "{\"preserve\": [[[0,0,0],[0,0,0]]], \"clear\": [[[2,0,2],[2,0,2]]]}",
+        };
+        String[] expected = {"inside a preserve space", "meets a preserve space", null};
+        // Captured air may lie in a preserve space: it is never written.
+        FakeEnvironment airy = new FakeEnvironment();
+        airy.template("test:a", structure(3, 1, 3, new String[] {"minecraft:stonebrick", "minecraft:air"}, new int[][] {{1, 0, 1, 0}, {0, 0, 0, 1}}));
+        airy.sidecar("test:a", "{\"preserve\": [[[0,0,0],[0,0,0]]]}");
+        TemplateReader.Result kept = TemplateReader.load(new ResourceLocation("test:a"), airy);
+        assertNotNull(kept.template, String.join("\n", kept.problems));
+        for (int i = 0; i < sidecars.length; i++) {
+            FakeEnvironment env = new FakeEnvironment();
+            env.template("test:a", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{1, 0, 1, 0}}));
+            env.sidecar("test:a", sidecars[i]);
+            TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env);
+            String all = String.join("\n", result.problems);
+            if (expected[i] == null) {
+                assertNotNull(result.template, all);
+            } else {
+                assertNull(result.template, sidecars[i]);
+                assertTrue(all.contains(expected[i]), "expected " + expected[i] + " in " + all);
+            }
+        }
+    }
+
+    @Test
     void validButEmptyStructureFilesAreReported() {
         FakeEnvironment env = new FakeEnvironment();
         env.template("test:noblocks", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {}));

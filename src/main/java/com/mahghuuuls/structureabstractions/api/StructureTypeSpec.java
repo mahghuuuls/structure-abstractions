@@ -163,11 +163,24 @@ public final class StructureTypeSpec {
         return maxGroundVariation;
     }
 
-    /** Deepest foundation the library may build below the structure, in blocks; 0 for none. */
+    /**
+     * Deepest foundation the library may build below the structure, in blocks; 0 for none. The
+     * foundation fills what is under the structure's floor down to the ground (air, liquids,
+     * plants, leaves, logs, snow, and sand or gravel that would fall), also a cave under a part
+     * sunk into the ground. A candidate that would need a deeper one is rejected with reason
+     * "terrain".
+     */
     public int foundationDepth() {
         return foundationDepth;
     }
 
+    /**
+     * Whether the structure may cut into a slope. Off (the default): the template's ground layer
+     * sits on the highest ground of its columns, no ground above it is removed, and a foundation
+     * fills the gaps below, up to {@link #foundationDepth()}. On: the ground layer sits on the
+     * lowest ground, and the template's clear spaces may remove ground above it, at most the
+     * allowed ground variation.
+     */
     public boolean hillsideExcavation() {
         return hillsideExcavation;
     }

@@ -37,7 +37,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * <p>It registers the pilot ruin. With the JVM property
  * {@code structureabstractions.pilot.fixtures=invalid} it also registers broken structure types,
  * to show how the library reports them; with {@code structureabstractions.pilot.fixtures=testplace}
- * it registers a structure type meant only for test placements.
+ * it registers structure types meant only for test placements.
  * {@code structureabstractions.pilot.chance} overrides the ruin's chance for test runs,
  * {@code structureabstractions.pilot.limit} gives it an occurrence limit (save-wide, or per dimension
  * with {@code structureabstractions.pilot.limitscope=dimension}),
@@ -98,6 +98,14 @@ public class StructureAbstractionsPilotMod {
             // A flat slab with no clearance, so only the overlap and entrance rules can refuse it.
             event.register(id("fixture_slab"), StructureTypeSpec.builder().template(id("fixture_slab"))
                     .allowDimensions(0).rotations(Rotation.NONE).chance(0).spacing(0).build());
+            // A slab for uneven ground: it sits on the highest ground and its foundation reaches up
+            // to 8 blocks down, so its foundation can reach into another placement.
+            event.register(id("fixture_foundation"), StructureTypeSpec.builder().template(id("fixture_foundation"))
+                    .allowDimensions(0).rotations(Rotation.NONE).chance(0).spacing(0).maxGroundVariation(8).foundationDepth(8).build());
+            // A platform whose entrance route, outside its blocks, is in none of its own spaces. It
+            // may dig in, so it can be placed on ground a foundation fixture has changed.
+            event.register(id("fixture_open_route"), StructureTypeSpec.builder().template(id("fixture_open_route"))
+                    .allowDimensions(0).rotations(Rotation.NONE).chance(0).spacing(0).maxGroundVariation(8).hillsideExcavation(true).build());
             // A surface shrine and a deep dungeon in one spacing group that lets its own members
             // share columns, and the same pair in a group without that exception.
             event.register(id("fixture_shrine"), layer("fixture_shrine", "pilot_layers", true));

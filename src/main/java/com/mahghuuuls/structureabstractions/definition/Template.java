@@ -47,6 +47,10 @@ public final class Template {
         if (bounds == null) {
             throw new IllegalArgumentException("template " + id + " has no blocks other than air");
         }
+        List<String> preserveProblems = preserveProblems(id, declarations, blocks);
+        if (!preserveProblems.isEmpty()) {
+            throw new IllegalArgumentException(preserveProblems.get(0));
+        }
         this.blockBounds = bounds;
         this.structureSpace = declarations.structureSpace().isEmpty() ? VolumeSet.of(bounds) : declarations.structureSpace();
         this.terrainChangeSpace = declarations.clear().union(declarations.terrainChange());
@@ -62,6 +66,28 @@ public final class Template {
         for (Rotation r : Rotation.values()) {
             views.put(r, new TemplateView(this, r));
         }
+    }
+
+    /**
+     * A preserve space keeps the world's own blocks, so no template block and no clear space may
+     * lie in it; the author must decide which one is meant. Empty when the declarations agree.
+     */
+    public static List<String> preserveProblems(ResourceLocation id, Declarations d, List<TemplateBlock> blocks) {
+        List<String> problems = new java.util.ArrayList<>();
+        if (d.preserve().isEmpty()) {
+            return problems;
+        }
+        for (TemplateBlock b : blocks) {
+            if (!b.air() && d.preserve().contains(b.x(), b.y(), b.z())) {
+                problems.add("template " + id + " has a block at " + b.x() + "," + b.y() + "," + b.z()
+                        + " inside a preserve space; a preserve space keeps the world's blocks, so it cannot hold template blocks");
+                break;
+            }
+        }
+        if (d.preserve().intersects(d.clear())) {
+            problems.add("template " + id + " has a clear space that meets a preserve space; a place cannot be both cleared and kept");
+        }
+        return problems;
     }
 
     public ResourceLocation id() {
@@ -109,8 +135,9 @@ public final class Template {
 
     /**
      * Every place a placement may change besides writing its own blocks: its clear spaces and
-     * declared terrain-change spaces, in template positions. Foundations add to this when they
-     * are built. Other placements must keep out of it.
+     * declared terrain-change spaces, in template positions. A placement's foundation depends on
+     * the ground under it, so the planner adds it to the placement's own terrain-change space.
+     * Other placements must keep out of it.
      */
     public VolumeSet terrainChangeSpace() {
         return terrainChangeSpace;

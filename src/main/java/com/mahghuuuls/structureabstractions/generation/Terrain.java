@@ -37,6 +37,17 @@ interface Terrain {
     boolean isNewTerrain(int chunkX, int chunkZ);
 
     /**
+     * The highest block at or below {@code y} and no lower than {@code y - limit} that
+     * {@link #groundHeight} would accept as ground; air, liquids and the blocks that rule passes
+     * over are not ground, and neither is a run of sand or gravel resting on any of those, which
+     * may fall ({@link GroundRule}). {@link #NONE} when there is none in that range.
+     */
+    int groundBelow(int x, int y, int z, int limit);
+
+    /** Returned by {@link #groundBelow} when there is no ground in the range. */
+    int NONE = Integer.MIN_VALUE + 1;
+
+    /**
      * True when the chunk is loaded and its own decoration (population) has run. A test
      * placement runs outside population, so it asks this for every chunk whose decoration could
      * still write into it and for every chunk next to it.

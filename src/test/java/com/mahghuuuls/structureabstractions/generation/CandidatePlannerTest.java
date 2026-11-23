@@ -73,6 +73,8 @@ class CandidatePlannerTest {
         final Map<Long, ResourceLocation> biomes = new HashMap<>();
         final Set<Long> oldChunks = new HashSet<>();
         final Set<Long> notReady = new HashSet<>();
+        /** Air positions at or below a column's ground, such as a cave. */
+        final Set<String> voids = new HashSet<>();
 
         static long key(int x, int z) {
             return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
@@ -105,6 +107,18 @@ class CandidatePlannerTest {
             }
             Integer g = ground.get(key(x, z));
             return g == null ? 64 : g;
+        }
+
+        @Override
+        public int groundBelow(int x, int y, int z, int limit) {
+            Integer g = ground.get(key(x, z));
+            int top = g == null ? 64 : g;
+            for (int at = y; at >= y - limit; at--) {
+                if (at <= top && !voids.contains(x + "," + at + "," + z)) {
+                    return at;
+                }
+            }
+            return NONE;
         }
 
         @Override
@@ -262,7 +276,7 @@ class CandidatePlannerTest {
         everywhere((x, z) -> step2.ground.put(FakeTerrain.key(x, z), x % 2 == 0 ? 64 : 66));
         CandidatePlanner.Outcome ok = planner.evaluate(step2, ledger(), 0, 0, type(always()));
         assertNull(ok.reason);
-        assertEquals(64, ok.placement.anchorY(), "anchored on the lowest ground block");
+        assertEquals(66, ok.placement.anchorY(), "the ground layer sits on the highest ground block");
 
         // Too close to the top of the world.
         FakeTerrain high = new FakeTerrain();
@@ -780,6 +794,232 @@ class CandidatePlannerTest {
                 next = Math.max(next, usedId + 1);
             }
         };
+    }
+
+    private static StructureType typeOf(Template template, StructureTypeSpec.Builder spec) {
+        return new StructureType(template.id(), spec.build(), Collections.singletonList(template), EnumSet.allOf(Rotation.class),
+                Collections.<String>emptyList());
+    }
+
+    /** Ground under the default 9 by 9 floor: x even at {@code even}, x odd at {@code odd}. */
+    private static FakeTerrain striped(int even, int odd) {
+        FakeTerrain t = new FakeTerrain();
+        for (int x = 0; x < 40; x++) {
+            for (int z = 0; z < 40; z++) {
+                t.ground.put(FakeTerrain.key(x, z), x % 2 == 0 ? even : odd);
+            }
+        }
+        return t;
+    }
+
+    /** The filled heights of one foundation column, or an empty list. */
+    private static List<Integer> filled(CandidatePlanner.Outcome o, int x, int z) {
+        List<Integer> ys = new ArrayList<>();
+        for (Foundation.Fill f : o.foundation.fills()) {
+            if (f.box.minX() == x && f.box.minZ() == z) {
+                for (int y = f.box.minY(); y <= f.box.maxY(); y++) {
+                    ys.add(y);
+                }
+            }
+        }
+        return ys;
+    }
+
+    private static boolean inTerrainChange(CandidatePlanner.Outcome o, int x, int y, int z) {
+        return o.placement.terrainChangeSpace().contains(x, y, z);
+    }
+
+    @Test
+    void theFloorSitsOnTheHighestGroundAndAFoundationFillsTheGapsBelow() {
+        StructureType slab = type(StructureTypeSpec.builder().chance(0));
+        CandidatePlanner.Outcome o = planner.evaluateTest(striped(64, 66), ledger(), slab, 8, 8, Rotation.NONE);
+        assertNull(o.reason);
+        assertEquals(66, o.placement.anchorY());
+        int filledColumns = 0;
+        for (int x = 8; x <= 16; x++) {
+            for (int z = 8; z <= 16; z++) {
+                if (x % 2 == 0) {
+                    assertEquals(Collections.singletonList(65), filled(o, x, z), "gap of one block above ground 64 at " + x + "," + z);
+                    assertTrue(inTerrainChange(o, x, 65, z), "the foundation is part of the terrain-change space");
+                    assertFalse(inTerrainChange(o, x, 64, z), "the ground itself is not filled");
+                    filledColumns++;
+                } else {
+                    assertTrue(filled(o, x, z).isEmpty(), "the floor replaces the ground block at 66");
+                    assertFalse(inTerrainChange(o, x, 65, z));
+                }
+            }
+        }
+        assertEquals(45, filledColumns);
+        assertEquals(9 * 5 + 0, o.foundation.fills().size());
+        assertEquals(5, o.foundation.volume().boxes().size(), "the columns of one x line share a box");
+        PlacementLedger ledger = ledger();
+        assertNull(planner.evaluateTest(striped(64, 66), ledger, slab, 8, 8, Rotation.NONE).reason);
+        assertTrue(ledger.all().iterator().next().terrainChangeSpace().contains(8, 65, 8), "the ledger keeps the foundation");
+    }
+
+    @Test
+    void aFoundationDeeperThanAllowedIsRefusedUnlessHillsideExcavationLowersTheFloor() {
+        StructureTypeSpec.Builder steep = StructureTypeSpec.builder().chance(0).maxGroundVariation(10);
+        assertEquals(RejectionReason.TERRAIN,
+                planner.evaluateTest(striped(64, 70), ledger(), type(steep.foundationDepth(4)), 8, 8, Rotation.NONE).reason,
+                "65 to 69 is 5 blocks");
+        CandidatePlanner.Outcome deep = planner.evaluateTest(striped(64, 70), ledger(), type(steep.foundationDepth(5)), 8, 8, Rotation.NONE);
+        assertNull(deep.reason);
+        assertEquals(70, deep.placement.anchorY());
+        assertEquals(java.util.Arrays.asList(65, 66, 67, 68, 69), filled(deep, 8, 8));
+        CandidatePlanner.Outcome dug = planner.evaluateTest(striped(64, 70), ledger(), type(steep.foundationDepth(4).hillsideExcavation(true)), 8, 8,
+                Rotation.NONE);
+        assertNull(dug.reason);
+        assertEquals(64, dug.placement.anchorY(), "with hillside excavation the floor sits on the lowest ground");
+        assertTrue(dug.foundation.fills().isEmpty());
+    }
+
+    @Test
+    void withoutFoundationsOnlyGroundTheFloorRestsOnIsAccepted() {
+        StructureType none = type(StructureTypeSpec.builder().chance(0).foundationDepth(0));
+        CandidatePlanner.Outcome rests = planner.evaluateTest(striped(64, 65), ledger(), none, 8, 8, Rotation.NONE);
+        assertNull(rests.reason, "the floor at 65 rests on ground at 64");
+        assertTrue(rests.foundation.fills().isEmpty());
+        assertEquals(RejectionReason.TERRAIN, planner.evaluateTest(striped(64, 66), ledger(), none, 8, 8, Rotation.NONE).reason);
+    }
+
+    @Test
+    void aFoundationLeavesPreserveSpacesAndOverhangsAlone() {
+        // A 3 by 3 floor at layer 2 over captured air, with a preserve space at layer 1 of the corner column.
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int x = 0; x < 3; x++) {
+            for (int z = 0; z < 3; z++) {
+                blocks.add(new TemplateBlock(x, 2, z, null, null, false));
+                blocks.add(new TemplateBlock(x, 0, z, null, null, true));
+            }
+        }
+        Template preserving = new Template(new ResourceLocation("test:preserving"), 3, 3, 3, blocks,
+                new Declarations(2, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
+                        Collections.<AccessVolume>emptyList(), VolumeSet.empty(), VolumeSet.of(Box.between(0, 1, 0, 0, 1, 0)), VolumeSet.empty()));
+        FakeTerrain low = new FakeTerrain();
+        for (int x = 0; x < 20; x++) {
+            for (int z = 0; z < 20; z++) {
+                low.ground.put(FakeTerrain.key(x, z), 62);
+            }
+        }
+        low.ground.put(FakeTerrain.key(10, 10), 64);
+        CandidatePlanner.Outcome o = planner.evaluateTest(low, ledger(), typeOf(preserving, StructureTypeSpec.builder().chance(0)), 8, 8,
+                Rotation.NONE);
+        assertNull(o.reason);
+        assertEquals(62, o.placement.anchorY(), "layer 2 on the highest ground, 64");
+        assertTrue(filled(o, 8, 8).isEmpty(), "the preserve space keeps the only gap position of the corner column");
+        assertFalse(inTerrainChange(o, 8, 63, 8));
+        assertEquals(Collections.singletonList(63), filled(o, 9, 8));
+        assertTrue(filled(o, 10, 10).isEmpty());
+        assertEquals(7, o.foundation.fills().size());
+
+        // Two floor columns at layer 0 and an overhang at layer 1 above lower ground.
+        List<TemplateBlock> ledge = new ArrayList<>();
+        ledge.add(new TemplateBlock(0, 0, 0, null, null, false));
+        ledge.add(new TemplateBlock(1, 0, 0, null, null, false));
+        ledge.add(new TemplateBlock(2, 1, 0, null, null, false));
+        Template overhang = new Template(new ResourceLocation("test:overhang"), 3, 2, 1, ledge, Declarations.none());
+        FakeTerrain dip = new FakeTerrain();
+        dip.ground.put(FakeTerrain.key(10, 8), 62);
+        CandidatePlanner.Outcome h = planner.evaluateTest(dip, ledger(), typeOf(overhang, StructureTypeSpec.builder().chance(0)), 8, 8,
+                Rotation.NONE);
+        assertNull(h.reason);
+        assertEquals(64, h.placement.anchorY());
+        assertTrue(h.foundation.fills().isEmpty(), "the overhang column gets no foundation");
+    }
+
+    @Test
+    void airUnderASunkFloorIsFilledAndTooMuchOfItIsRefused() {
+        // A basement floor at layer 0 under a ground floor at layer 2, sunk 2 blocks into flat ground at 64.
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int x = 0; x < 3; x++) {
+            for (int z = 0; z < 3; z++) {
+                blocks.add(new TemplateBlock(x, 0, z, null, null, false));
+                blocks.add(new TemplateBlock(x, 2, z, null, null, false));
+            }
+        }
+        Template basement = new Template(new ResourceLocation("test:basement"), 3, 3, 3, blocks,
+                new Declarations(2, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
+                        Collections.<AccessVolume>emptyList(), VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty()));
+        StructureType type = typeOf(basement, StructureTypeSpec.builder().chance(0));
+        FakeTerrain cave = new FakeTerrain();
+        cave.voids.add("8,61,8");
+        cave.voids.add("8,60,8");
+        CandidatePlanner.Outcome o = planner.evaluateTest(cave, ledger(), type, 8, 8, Rotation.NONE);
+        assertNull(o.reason);
+        assertEquals(62, o.placement.anchorY());
+        assertEquals(java.util.Arrays.asList(60, 61), filled(o, 8, 8), "the cave under the basement floor is filled");
+        assertTrue(inTerrainChange(o, 8, 60, 8));
+        assertEquals(1, o.foundation.fills().size(), "the other columns stand on solid ground");
+        for (int y = 57; y <= 61; y++) {
+            cave.voids.add("9," + y + ",9");
+        }
+        assertEquals(RejectionReason.TERRAIN, planner.evaluateTest(cave, ledger(), type, 8, 8, Rotation.NONE).reason,
+                "5 blocks of air under a floor is deeper than 4");
+    }
+
+    @Test
+    void aFoundationLeavesClearSpacesUnderAFloorEmpty() {
+        // A 3 by 3 floor at layer 1 with a clear space at layer 0 under its corner column.
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int x = 0; x < 3; x++) {
+            for (int z = 0; z < 3; z++) {
+                blocks.add(new TemplateBlock(x, 1, z, null, null, false));
+            }
+        }
+        Template crawl = new Template(new ResourceLocation("test:crawl"), 3, 2, 3, blocks,
+                new Declarations(1, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
+                        Collections.<AccessVolume>emptyList(), VolumeSet.of(Box.between(0, 0, 0, 0, 0, 0)), VolumeSet.empty(), VolumeSet.empty()));
+        FakeTerrain low = new FakeTerrain();
+        for (int x = 0; x < 20; x++) {
+            for (int z = 0; z < 20; z++) {
+                low.ground.put(FakeTerrain.key(x, z), 62);
+            }
+        }
+        low.ground.put(FakeTerrain.key(10, 10), 64);
+        CandidatePlanner.Outcome o = planner.evaluateTest(low, ledger(), typeOf(crawl, StructureTypeSpec.builder().chance(0)), 8, 8,
+                Rotation.NONE);
+        assertNull(o.reason);
+        assertEquals(63, o.placement.anchorY());
+        assertTrue(filled(o, 8, 8).isEmpty(), "the clear space under the corner stays as declared");
+        assertEquals(Collections.singletonList(63), filled(o, 9, 8));
+        assertEquals(7, o.foundation.fills().size());
+
+        // Ground at 63 under the corner lies in the clear space and is removed, so the foundation goes on below it.
+        low.ground.put(FakeTerrain.key(8, 8), 63);
+        low.voids.add("8,62,8");
+        CandidatePlanner.Outcome under = planner.evaluateTest(low, ledger(), typeOf(crawl, StructureTypeSpec.builder().chance(0)), 8, 8,
+                Rotation.NONE);
+        assertNull(under.reason);
+        assertEquals(Collections.singletonList(62), filled(under, 8, 8), "filled below the clear space, down to ground at 61");
+    }
+
+    @Test
+    void aFoundationAndAnotherPlacementsEntranceKeepApartInBothOrders() {
+        // The slab's floor sits at 66; its corner column has ground at 63, so its foundation is 64 to 65.
+        FakeTerrain pit = new FakeTerrain();
+        for (int x = 0; x < 40; x++) {
+            for (int z = 0; z < 40; z++) {
+                pit.ground.put(FakeTerrain.key(x, z), 66);
+            }
+        }
+        pit.ground.put(FakeTerrain.key(8, 8), 63);
+        StructureType slab = type(StructureTypeSpec.builder().chance(0).spacing(0).maxGroundVariation(3));
+        Candidate entrance = new Candidate(new ResourceLocation("test:other"), new ResourceLocation("test:other"), 0, 30, 60, 30, Rotation.NONE,
+                VolumeSet.of(Box.between(30, 60, 30, 32, 62, 32)), VolumeSet.empty(), Collections.singletonList(Box.between(8, 64, 8, 8, 64, 8)),
+                VolumeSet.empty(), SpacingRule.of(0, null, Collections.<String>emptySet()), false,
+                com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit.UNLIMITED);
+
+        PlacementLedger entranceFirst = ledger();
+        assertTrue(entranceFirst.reserve(entrance).reserved());
+        assertEquals(RejectionReason.ACCESS, planner.evaluateTest(pit, entranceFirst, slab, 8, 8, Rotation.NONE).reason,
+                "only the foundation meets the entrance route");
+
+        PlacementLedger foundationFirst = ledger();
+        CandidatePlanner.Outcome first = planner.evaluateTest(pit, foundationFirst, slab, 8, 8, Rotation.NONE);
+        assertNull(first.reason);
+        assertEquals(java.util.Arrays.asList(64, 65), filled(first, 8, 8));
+        assertEquals(RejectionReason.ACCESS, foundationFirst.reserve(entrance).reason());
     }
 
     @Test

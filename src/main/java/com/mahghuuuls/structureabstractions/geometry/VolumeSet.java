@@ -59,6 +59,16 @@ public final class VolumeSet {
         return result;
     }
 
+    /** True when any box of the set holds the position. */
+    public boolean contains(int x, int y, int z) {
+        for (Box box : boxes) {
+            if (box.contains(x, y, z)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean intersects(Box other) {
         for (Box box : boxes) {
             if (box.intersects(other)) {
