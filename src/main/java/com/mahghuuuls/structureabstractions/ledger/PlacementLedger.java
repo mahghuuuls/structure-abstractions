@@ -244,6 +244,22 @@ public final class PlacementLedger {
         changed.run();
     }
 
+    /**
+     * Records that a completed placement's marker was handed to its handler, so it is never handed
+     * off again. Saved with the placement.
+     */
+    public void markerHandedOff(Placement placement, String marker) {
+        if (placements.get(placement.id()) != placement) {
+            throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
+        }
+        if (placement.state() != PlacementState.COMPLETED) {
+            throw new IllegalStateException("placement " + placement.id() + " is " + placement.state() + "; markers are handed off only after"
+                    + " completion");
+        }
+        placement.markerHandedOff(marker);
+        changed.run();
+    }
+
     @Nullable
     public Placement get(long id) {
         return placements.get(id);

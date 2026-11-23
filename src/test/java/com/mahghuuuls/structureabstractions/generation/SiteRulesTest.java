@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +13,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.geometry.Box;
 
 import net.minecraft.util.ResourceLocation;
 
@@ -56,6 +58,18 @@ class SiteRulesTest {
         StructureTypeSpec noCold = StructureTypeSpec.builder().denyBiomeTypes("COLD").build();
         assertFalse(SiteRules.biomeAllowed(noCold, PLAINS, types("PLAINS", "COLD")));
         assertTrue(SiteRules.biomeAllowed(noCold, PLAINS, Collections.<String>emptySet()));
+    }
+
+    @Test
+    void everyNeighbourOfAPopulationAreaBlockLiesInTheFourChunksPopulationKeepsLoaded() {
+        // A chunk is populated only while it and its east, south and south-east neighbours are
+        // loaded, so a block that looks at its neighbours, such as a chest, loads nothing new.
+        for (int chunk = -40; chunk <= 40; chunk++) {
+            int[] area = SiteRules.anchorRange(chunk, 0, 0);
+            assertEquals(Box.POPULATION_AREA_SIZE - 1, area[1] - area[0]);
+            assertEquals(chunk, (area[0] - 1) >> 4, "the west neighbour of the area's first column");
+            assertEquals(chunk + 1, (area[1] + 1) >> 4, "the east neighbour of the area's last column");
+        }
     }
 
     @Test

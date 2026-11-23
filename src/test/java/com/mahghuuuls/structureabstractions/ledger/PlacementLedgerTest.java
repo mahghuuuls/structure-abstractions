@@ -343,6 +343,40 @@ class PlacementLedgerTest {
     }
 
     @Test
+    void handedOffMarkersAreSavedAndOlderEntriesHaveNone() throws Exception {
+        PlacementLedger ledger = ledger();
+        Placement p = ledger.reserve(ruinAt(16, 32)).placement();
+        ledger.setState(p, PlacementState.COMPLETED, "");
+        ledger.markerHandedOff(p, "loot");
+        ledger.markerHandedOff(p, "spawner");
+        ledger.markerHandedOff(p, "loot");
+        assertEquals(java.util.Arrays.asList("loot", "spawner"), new ArrayList<>(p.markersHandedOff()), "each marker once, in order");
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        assertEquals(3, saved.getInteger("format"));
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        assertEquals(java.util.Arrays.asList("loot", "spawner"), new ArrayList<>(loaded.get(p.id()).markersHandedOff()));
+
+        NBTTagCompound entry = saved.getTagList("placements", 10).getCompoundTagAt(0);
+        entry.removeTag("markers");
+        saved.setInteger("format", 2);
+        PlacementLedger old = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, old);
+        assertTrue(old.get(p.id()).markersHandedOff().isEmpty(), "entries saved before format 3 have no handed-off markers");
+
+        int[] changes = {0};
+        PlacementLedger counted = new PlacementLedger(0, ids(), () -> changes[0]++);
+        Placement c = counted.reserve(ruinAt(16, 32)).placement();
+        assertThrows(IllegalStateException.class, () -> counted.markerHandedOff(c, "loot"), "no handoff before completion");
+        assertTrue(c.markersHandedOff().isEmpty());
+        counted.setState(c, PlacementState.COMPLETED, "");
+        int before = changes[0];
+        counted.markerHandedOff(c, "loot");
+        assertEquals(before + 1, changes[0], "a handoff marks the ledger changed, so it is saved");
+        assertThrows(IllegalArgumentException.class, () -> counted.markerHandedOff(p, "loot"), "a placement of another ledger");
+    }
+
+    @Test
     void spacingRulesAreSavedAndOldEntriesGetTheDefault() throws Exception {
         PlacementLedger ledger = ledger();
         ledger.reserve(body(0, 60, 0, SpacingRule.of(12, "layers", new java.util.LinkedHashSet<>(java.util.Arrays.asList("layers", "caves")))));

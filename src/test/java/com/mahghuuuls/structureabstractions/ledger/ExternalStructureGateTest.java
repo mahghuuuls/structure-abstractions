@@ -172,7 +172,7 @@ class ExternalStructureGateTest {
         ledger.decideExternal("rexs", "proceed", envelope(100, 100), Collections.singletonList(Box.ofSize(110, 60, 100, 2, 2, 2)));
         ledger.decideExternal("rexs", "cancel", envelope(2, 2), NO_ENTRANCES);
         NBTTagCompound saved = LedgerCodec.write(ledger);
-        assertEquals(2, saved.getInteger("format"));
+        assertEquals(LedgerCodec.FORMAT, saved.getInteger("format"), "external decisions came with format 2 and stay in every later format");
 
         PlacementLedger loaded = ledger();
         LedgerCodec.read(saved, loaded);

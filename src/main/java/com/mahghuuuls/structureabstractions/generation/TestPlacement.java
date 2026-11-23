@@ -17,26 +17,35 @@ public final class TestPlacement {
     private final RejectionReason reason;
     @Nullable
     private final String notAttempted;
+    @Nullable
+    private final String pausedAt;
 
-    private TestPlacement(Placement placement, RejectionReason reason, String notAttempted) {
+    private TestPlacement(Placement placement, RejectionReason reason, String notAttempted, String pausedAt) {
         this.placement = placement;
         this.reason = reason;
         this.notAttempted = notAttempted;
+        this.pausedAt = pausedAt;
     }
 
-    static TestPlacement placed(Placement placement) {
-        return new TestPlacement(placement, null, null);
+    static TestPlacement placed(Placement placement, @Nullable String pausedAt) {
+        return new TestPlacement(placement, null, null, pausedAt);
     }
 
     static TestPlacement refused(RejectionReason reason) {
-        return new TestPlacement(null, reason, null);
+        return new TestPlacement(null, reason, null, null);
     }
 
     static TestPlacement notAttempted(String why) {
-        return new TestPlacement(null, null, why);
+        return new TestPlacement(null, null, why, null);
     }
 
-    /** The built test placement, or null. */
+    /** The developer pause point the build stopped at, or null when it ran to the end. */
+    @Nullable
+    public String pausedAt() {
+        return pausedAt;
+    }
+
+    /** The reserved test placement, built or paused, or null. */
     @Nullable
     public Placement placement() {
         return placement;

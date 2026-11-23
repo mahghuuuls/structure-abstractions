@@ -106,6 +106,11 @@ public class StructureAbstractionsPilotMod {
             // may dig in, so it can be placed on ground a foundation fixture has changed.
             event.register(id("fixture_open_route"), StructureTypeSpec.builder().template(id("fixture_open_route"))
                     .allowDimensions(0).rotations(Rotation.NONE).chance(0).spacing(0).maxGroundVariation(8).hillsideExcavation(true).build());
+            // The ruin with a loot handler that always throws, for the marker failure rule.
+            event.register(id("fixture_failing_loot"), StructureTypeSpec.builder().template(id("ruin")).allowDimensions(0)
+                    .rotations(Rotation.NONE).chance(0).spacing(0).onMarker("loot", context -> {
+                        throw new IllegalStateException("fixture_failing_loot fails on purpose");
+                    }).build());
             // A surface shrine and a deep dungeon in one spacing group that lets its own members
             // share columns, and the same pair in a group without that exception.
             event.register(id("fixture_shrine"), layer("fixture_shrine", "pilot_layers", true));

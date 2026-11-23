@@ -242,6 +242,53 @@ class DefinitionLoadingTest {
     }
 
     @Test
+    void aContainerAtAMarkerMustBeEmpty() {
+        String[] contents = {"{LootTable:\"minecraft:chests/simple_dungeon\"}", "{Items:[{Slot:0b,id:\"minecraft:coal\",Count:1b}]}", "{Items:[]}"};
+        for (int i = 0; i < contents.length; i++) {
+            FakeEnvironment env = new FakeEnvironment();
+            NBTTagCompound nbt = structure(3, 1, 3, new String[] {"minecraft:stonebrick", "minecraft:chest"}, new int[][] {{0, 0, 0, 0}, {1, 0, 1, 1}});
+            try {
+                nbt.getTagList("blocks", 10).getCompoundTagAt(1).setTag("nbt", net.minecraft.nbt.JsonToNBT.getTagFromJson(contents[i]));
+            } catch (net.minecraft.nbt.NBTException e) {
+                throw new AssertionError(e);
+            }
+            env.template("test:a", nbt);
+            env.sidecar("test:a", "{\"markers\": [{\"name\": \"loot\", \"pos\": [1,0,1]}]}");
+            TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env);
+            String all = String.join("\n", result.problems);
+            if (i < 2) {
+                assertNull(result.template, contents[i]);
+                assertTrue(all.contains("container with content at marker loot"), all);
+            } else {
+                assertNotNull(result.template, "an empty chest at a marker is fine: " + all);
+            }
+        }
+    }
+
+    @Test
+    void entranceRouteCellsOnlyTheWorldCanKeepOpenAreNoted() {
+        // Route (0,1,0)-(2,1,0) over a floor at y 0; the block at (2,1,0) is the template's own.
+        String[] sidecars = {
+            "{\"access\": [{\"route\": [[0,1,0],[2,1,0]]}]}",
+            "{\"access\": [{\"route\": [[0,1,0],[2,1,0]]}], \"clear\": [[[0,1,0],[1,1,0]]]}",
+        };
+        String[] expected = {"has 2 entrance route cell(s) outside its clear spaces and blocks", null};
+        for (int i = 0; i < sidecars.length; i++) {
+            FakeEnvironment env = new FakeEnvironment();
+            env.template("test:a", structure(3, 2, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {1, 0, 0, 0}, {2, 0, 0, 0}, {2, 1, 0, 0}}));
+            env.sidecar("test:a", sidecars[i]);
+            TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env);
+            assertNotNull(result.template, String.join("\n", result.problems));
+            String notes = String.join("\n", result.notes);
+            if (expected[i] == null) {
+                assertFalse(notes.contains("entrance route cell"), notes);
+            } else {
+                assertTrue(notes.contains(expected[i]), notes);
+            }
+        }
+    }
+
+    @Test
     void templatesAreReadByTheirFullResourceLocation() {
         FakeEnvironment env = new FakeEnvironment();
         env.template("moda:ruin", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}}));
@@ -596,7 +643,7 @@ class DefinitionLoadingTest {
 
         @Override
         public boolean hasTileEntity(IBlockState state) {
-            return false;
+            return state.toString().equals("minecraft:chest");
         }
 
         @Override

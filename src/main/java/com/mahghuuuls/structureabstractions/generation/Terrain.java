@@ -44,6 +44,9 @@ interface Terrain {
      */
     int groundBelow(int x, int y, int z, int limit);
 
+    /** True when the position holds air. */
+    boolean isAir(int x, int y, int z);
+
     /** Returned by {@link #groundBelow} when there is no ground in the range. */
     int NONE = Integer.MIN_VALUE + 1;
 

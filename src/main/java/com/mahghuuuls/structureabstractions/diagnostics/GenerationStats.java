@@ -25,6 +25,7 @@ public final class GenerationStats {
     private long approvals;
     private long completions;
     private long suspensions;
+    private long markersHandedOff;
     private long adapterCancellations;
     private long adapterRecords;
     private long clashReports;
@@ -44,6 +45,7 @@ public final class GenerationStats {
         approvals = 0;
         completions = 0;
         suspensions = 0;
+        markersHandedOff = 0;
         adapterCancellations = 0;
         adapterRecords = 0;
         clashReports = 0;
@@ -154,6 +156,15 @@ public final class GenerationStats {
 
     public long suspensions() {
         return suspensions;
+    }
+
+    /** A marker of a generated placement handed to its handler. */
+    public void markerHandedOff() {
+        markersHandedOff++;
+    }
+
+    public long markersHandedOff() {
+        return markersHandedOff;
     }
 
     public long adapterCancellations() {

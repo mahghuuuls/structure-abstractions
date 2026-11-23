@@ -24,6 +24,7 @@ import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartedEvent;
 import net.minecraftforge.fml.common.event.FMLServerAboutToStartEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -101,7 +102,7 @@ public class StructureAbstractionsMod {
         definitions.closeAndLoad(new ForgeDefinitionEnvironment());
         NewTerrainTracker newTerrain = new NewTerrainTracker();
         MinecraftForge.EVENT_BUS.register(newTerrain);
-        planner = new CandidatePlanner(stats, log, new PlacementBuilder(stats), newTerrain);
+        planner = new CandidatePlanner(stats, log, new PlacementBuilder(stats, log, config::developerPausePoints), newTerrain);
         generator = new StructureWorldGenerator(definitions, planner, log);
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
         commands = new CommandRegistration(definitions, planner, stats, log, adapters);
@@ -116,11 +117,28 @@ public class StructureAbstractionsMod {
         }
     }
 
+    /** A world that unloads takes its paused builds with it (pause points only). */
+    @SubscribeEvent
+    public void onWorldUnload(WorldEvent.Unload event) {
+        if (!event.getWorld().isRemote) {
+            planner.builder().forget(event.getWorld());
+        }
+    }
+
+    /** Paused builds go on at the end of a server tick, when an operator asked for it (pause points only). */
+    @SubscribeEvent
+    public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            planner.builder().resumeRequested();
+        }
+    }
+
     /** A new server run starts before its worlds load and generate their spawn areas. */
     @Mod.EventHandler
     public void serverAboutToStart(FMLServerAboutToStartEvent event) {
         stats.reset();
         log.reset();
+        planner.builder().reset();
         // A setting changed by command lasts until the next start, also in single player.
         log.setDetailed(config.detailedLogging());
     }

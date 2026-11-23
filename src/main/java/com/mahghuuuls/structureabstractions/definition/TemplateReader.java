@@ -109,6 +109,8 @@ final class TemplateReader {
         }
         checkDeclarations(id, declarations, bounds, problems);
         problems.addAll(Template.preserveProblems(id, declarations, blocks));
+        checkMarkerContainers(id, declarations, blocks, problems);
+        noteOpenRouteCells(id, declarations, blocks, notes);
         return new Result(problems.isEmpty() ? new Template(id, size[0], size[1], size[2], blocks, declarations) : null, problems, notes);
     }
 
@@ -210,6 +212,56 @@ final class TemplateReader {
             if (!names.add(m.name())) {
                 problems.add("template " + id + " declares marker " + m.name() + " more than once");
             }
+        }
+    }
+
+    /**
+     * A marker's content is filled by its handler after the placement is complete, so the block at a
+     * marker must not bring content of its own: no items and no loot table.
+     */
+    private static void checkMarkerContainers(ResourceLocation id, Declarations d, List<TemplateBlock> blocks, List<String> problems) {
+        for (Marker m : d.markers()) {
+            for (TemplateBlock b : blocks) {
+                if (b.x() != m.x() || b.y() != m.y() || b.z() != m.z()) {
+                    continue;
+                }
+                NBTTagCompound data = b.tileData();
+                if (data != null && (data.hasKey("LootTable") || data.getTagList("Items", Constants.NBT.TAG_COMPOUND).tagCount() > 0)) {
+                    problems.add("template " + id + " has a container with content at marker " + m.name() + " (" + m.x() + "," + m.y() + "," + m.z()
+                            + "); a marker's content comes from its handler after the placement is complete, so the container must be empty");
+                }
+            }
+        }
+    }
+
+    /**
+     * An entrance route cell that lies in no clear space and holds no template block stays as the
+     * world has it, so wherever something grows or lies there the planner refuses the spot with
+     * reason "terrain". Noted so an author can see why such a template places rarely.
+     */
+    private static void noteOpenRouteCells(ResourceLocation id, Declarations d, List<TemplateBlock> blocks, List<String> notes) {
+        Set<String> solid = new HashSet<>();
+        for (TemplateBlock b : blocks) {
+            if (!b.air()) {
+                solid.add(b.x() + "," + b.y() + "," + b.z());
+            }
+        }
+        int open = 0;
+        for (AccessVolume a : d.access()) {
+            Box r = a.route();
+            for (int x = r.minX(); x <= r.maxX(); x++) {
+                for (int y = r.minY(); y <= r.maxY(); y++) {
+                    for (int z = r.minZ(); z <= r.maxZ(); z++) {
+                        if (!d.clear().contains(x, y, z) && !solid.contains(x + "," + y + "," + z)) {
+                            open++;
+                        }
+                    }
+                }
+            }
+        }
+        if (open > 0) {
+            notes.add("template " + id + " has " + open + " entrance route cell(s) outside its clear spaces and blocks; a spot where anything"
+                    + " grows or lies in them is refused with reason terrain, so declare a clear space over the route to place it more often");
         }
     }
 

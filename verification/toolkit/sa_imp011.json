@@ -1,0 +1,337 @@
+{
+  "sa_imp011_m1": {
+    "description": "Run M, session 1, on a copy of the IMP-008 prepared world: ruins #1 at corner 17, 214 and #2 at -35, 325 (north); inspect both; read both loot chests; add a diamond to chest #1 slot 26 (this rolls its loot); read it again; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "gamerule randomTickSpeed 0",
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 17 214 north",
+      {
+        "command": "tp @s -31 120 329",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin -35 325 north",
+      "structureabstractions inspect 1",
+      "structureabstractions inspect 2",
+      "devtool nbt block 19 78 220",
+      "devtool nbt block -33 75 331",
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "replaceitem block 19 78 220 slot.container.26 minecraft:diamond",
+        "delayTicks": 40
+      },
+      "devtool nbt block 19 78 220",
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp011_m3": {
+    "description": "Run M, session 3, after two restarts: read both loot chests and inspect both ruins; then roll chest #2 by adding a diamond to slot 26 and read it; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 60
+      },
+      "devtool nbt block 19 78 220",
+      {
+        "command": "tp @s -31 120 329",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 60
+      },
+      "devtool nbt block -33 75 331",
+      "structureabstractions inspect 1",
+      "structureabstractions inspect 2",
+      {
+        "command": "replaceitem block -33 75 331 slot.container.26 minecraft:diamond",
+        "delayTicks": 10
+      },
+      "devtool nbt block -33 75 331",
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp011_p": {
+    "description": "Run P, pause points on, on a copy of the IMP-008 prepared world: ruin A (#1) at 10, 301: paused before the first block, inspect; resumed to halfway, chest read, a stone put into a staircase cell; resumed twice: suspended. Ruin B (#2) at 28, 163: resumed to before the checks, its chest given a diamond; resumed: suspended. Ruin C (#3) at 61, 328: resumed through every step: completed, chest read. Statistics; save and stop Ruin D (#4) at -24, 142: resumed to before the checks, a loot table set on its chest with blockdata; resumed: suspended. fixture_failing_loot (#5, the ruin with a handler that throws) at -30, 248: resumed through every step: completed, the failure logged, the marker recorded as handed off. Ruin D's chest is read after its suspension. fixture_deep_dungeon (#6, ladders in its entrance shaft) at 55, 261: resumed through every stop: completed.",
+    "stopOnFailure": false,
+    "commands": [
+      "gamerule randomTickSpeed 0",
+      {
+        "command": "tp @s 14 120 305",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 10 301 north",
+      "structureabstractions inspect 1",
+      "devtool inspect block 12 75 307",
+      {
+        "command": "structureabstractions debug resume 1",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions inspect 1",
+        "delayTicks": 10
+      },
+      "devtool nbt block 12 75 307",
+      "setblock 14 78 304 minecraft:stone",
+      {
+        "command": "structureabstractions debug resume 1",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions inspect 1",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions debug resume 1",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions inspect 1",
+        "delayTicks": 10
+      },
+      "devtool nbt block 12 75 307",
+      {
+        "command": "tp @s 32 120 167",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 28 163 north",
+      {
+        "command": "structureabstractions debug resume 2",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions debug resume 2",
+        "delayTicks": 10
+      },
+      {
+        "command": "replaceitem block 30 76 169 slot.container.0 minecraft:diamond",
+        "delayTicks": 10
+      },
+      "structureabstractions inspect 2",
+      {
+        "command": "structureabstractions debug resume 2",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions inspect 2",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 65 120 332",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 61 328 north",
+      {
+        "command": "structureabstractions debug resume all",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions debug resume all",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions debug resume all",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions inspect 3",
+        "delayTicks": 10
+      },
+      "devtool nbt block 63 76 334",
+      {
+        "command": "tp @s -20 120 146",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin -24 142 north",
+      {
+        "command": "structureabstractions debug resume 4",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions debug resume 4",
+        "delayTicks": 10
+      },
+      {
+        "command": "blockdata -22 74 148 {LootTable:\"minecraft:chests/simple_dungeon\"}",
+        "delayTicks": 10
+      },
+      "devtool nbt block -22 74 148",
+      {
+        "command": "structureabstractions debug resume 4",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions inspect 4",
+        "delayTicks": 10
+      },
+      "devtool nbt block -22 74 148",
+      {
+        "command": "tp @s -26 130 252",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:fixture_failing_loot -30 248 north",
+      {
+        "command": "structureabstractions debug resume 5",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions debug resume 5",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions debug resume 5",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions inspect 5",
+        "delayTicks": 10
+      },
+      "devtool nbt block -28 88 254",
+      {
+        "command": "tp @s 59 130 265",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:fixture_deep_dungeon 55 261",
+      {
+        "command": "structureabstractions debug resume 6",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions debug resume 6",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions debug resume 6",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions inspect 6",
+        "delayTicks": 10
+      },
+      "structureabstractions debug resume all",
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp011_g": {
+    "description": "Run G, pause points off, fresh world: the route east along z 216 to x 1024; statistics and locate; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 0 140 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions locate structureabstractionspilot:ruin",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}

@@ -328,6 +328,10 @@ public final class StructureTypeSpec {
             return this;
         }
 
+        /**
+         * Hands the named marker of every completed placement of this type to the handler, once per
+         * placement ({@link MarkerHandler} gives the rules). Markers without a handler are skipped.
+         */
         public Builder onMarker(String marker, MarkerHandler handler) {
             markerHandlers.put(marker, handler);
             return this;

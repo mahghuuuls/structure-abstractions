@@ -1,8 +1,10 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 import javax.annotation.Nullable;
 
@@ -11,11 +13,13 @@ import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.FloorColumn;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
+import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
 import com.mahghuuuls.structureabstractions.definition.TemplateView;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.Candidate;
 import com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit;
@@ -100,8 +104,13 @@ public final class CandidatePlanner {
     public void placeIn(World world, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
         Outcome outcome = evaluate(new WorldTerrain(world, newTerrain), ledger, chunkX, chunkZ, type);
         if (outcome.placement != null) {
-            builder.build(world, ledger, outcome.placement, outcome.template, outcome.foundation);
+            builder.build(world, ledger, outcome.placement, type, outcome.template, outcome.foundation);
         }
+    }
+
+    /** The builder this planner hands its placements to. */
+    public PlacementBuilder builder() {
+        return builder;
     }
 
     Outcome evaluate(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
@@ -193,8 +202,8 @@ public final class CandidatePlanner {
         if (outcome.reason != null) {
             return TestPlacement.refused(outcome.reason);
         }
-        builder.build(world, ledger, outcome.placement, outcome.template, outcome.foundation);
-        return TestPlacement.placed(outcome.placement);
+        PlacementBuilder.Step stop = builder.build(world, ledger, outcome.placement, type, outcome.template, outcome.foundation);
+        return TestPlacement.placed(outcome.placement, stop == PlacementBuilder.Step.FINISHED ? null : stop.label);
     }
 
     /**
@@ -286,7 +295,7 @@ public final class CandidatePlanner {
             return Outcome.rejected(RejectionReason.TERRAIN);
         }
         Foundation foundation = foundation(terrain, view, anchorX, anchorY, anchorZ, spec.foundationDepth());
-        if (foundation == null) {
+        if (foundation == null || !ownEntrancesOpen(terrain, template, view, rotation, anchorX, anchorY, anchorZ)) {
             return Outcome.rejected(RejectionReason.TERRAIN);
         }
 
@@ -301,6 +310,51 @@ public final class CandidatePlanner {
             return Outcome.rejected(result.reason());
         }
         return new Outcome(null, result.placement(), template, null, foundation);
+    }
+
+    /**
+     * True when every cell of the template's own entrance routes will be open after building: it
+     * lies in one of the template's clear spaces, the template writes a block there (a ladder, for
+     * example), or it holds air now. A route that crosses ground, a plant or snow outside the
+     * clear spaces would leave the finished placement's entrance blocked, so the candidate is
+     * refused before anything is written.
+     */
+    static boolean ownEntrancesOpen(Terrain terrain, Template template, TemplateView view, Rotation rotation, int anchorX, int anchorY,
+                                    int anchorZ) {
+        if (view.accessRoutes().isEmpty()) {
+            return true;
+        }
+        VolumeSet clear = view.clear().offset(anchorX, anchorY, anchorZ);
+        List<Box> routes = view.accessRoutesAt(anchorX, anchorY, anchorZ);
+        VolumeSet routeSpace = VolumeSet.of(routes);
+        Set<Long> written = new HashSet<>();
+        TemplateTransform t = template.transform(rotation, anchorX, anchorY, anchorZ);
+        for (TemplateBlock b : template.blocks()) {
+            int x = t.worldX(b.x(), b.z());
+            int y = t.worldY(b.y());
+            int z = t.worldZ(b.x(), b.z());
+            if (!b.air() && routeSpace.contains(x, y, z)) {
+                written.add(posKey(x, y, z));
+            }
+        }
+        for (Box route : routes) {
+            for (int x = route.minX(); x <= route.maxX(); x++) {
+                for (int y = route.minY(); y <= route.maxY(); y++) {
+                    for (int z = route.minZ(); z <= route.maxZ(); z++) {
+                        if (!clear.contains(x, y, z) && !written.contains(posKey(x, y, z))
+                                && !terrain.isAir(x, y, z)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /** One number per block position, for the sets above. */
+    private static long posKey(int x, int y, int z) {
+        return ((long) x & 0x3FFFFFFL) << 38 | ((long) y & 0xFFFL) << 26 | ((long) z & 0x3FFFFFFL);
     }
 
     /**

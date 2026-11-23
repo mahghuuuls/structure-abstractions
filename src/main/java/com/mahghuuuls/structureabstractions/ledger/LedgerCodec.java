@@ -25,9 +25,10 @@ final class LedgerCodec {
 
     /**
      * Format written by this version. A higher saved version is refused rather than misread.
-     * Format 2 adds the external decisions; format 1 has none.
+     * Format 3 adds the markers handed off; format 2 adds the external decisions; format 1 has
+     * neither.
      */
-    static final int FORMAT = 2;
+    static final int FORMAT = 3;
 
     private LedgerCodec() {
     }
@@ -68,6 +69,11 @@ final class LedgerCodec {
             t.setTag("shares", shares);
             t.setBoolean("test", p.test());
             t.setString("state", p.state().name());
+            NBTTagList markers = new NBTTagList();
+            for (String m : p.markersHandedOff()) {
+                markers.appendTag(new NBTTagString(m));
+            }
+            t.setTag("markers", markers);
             t.setString("reason", p.stateReason());
             list.appendTag(t);
         }
@@ -111,10 +117,17 @@ final class LedgerCodec {
             } catch (IllegalArgumentException e) {
                 throw new UnreadableLedgerException("placement " + t.getLong("id") + " has unknown state " + t.getString("state"));
             }
-            into.restore(new Placement(t.getLong("id"), new ResourceLocation(t.getString("type")), new ResourceLocation(t.getString("template")),
-                    t.getInteger("dim"), anchor[0], anchor[1], anchor[2], Rotation.byQuarterTurns(t.getInteger("rotation")),
-                    VolumeSet.of(readBoxes(t, "structure")), VolumeSet.of(readBoxes(t, "terrain")), readBoxes(t, "routes"),
-                    VolumeSet.of(readBoxes(t, "support")), spacing(t, t.getLong("id")), t.getBoolean("test"), state, t.getString("reason")));
+            Placement placement = new Placement(t.getLong("id"), new ResourceLocation(t.getString("type")),
+                    new ResourceLocation(t.getString("template")), t.getInteger("dim"), anchor[0], anchor[1], anchor[2],
+                    Rotation.byQuarterTurns(t.getInteger("rotation")), VolumeSet.of(readBoxes(t, "structure")),
+                    VolumeSet.of(readBoxes(t, "terrain")), readBoxes(t, "routes"), VolumeSet.of(readBoxes(t, "support")),
+                    spacing(t, t.getLong("id")), t.getBoolean("test"), state, t.getString("reason"));
+            // Entries written before format 3 have no list: none of their markers was handed off.
+            NBTTagList markers = t.getTagList("markers", Constants.NBT.TAG_STRING);
+            for (int m = 0; m < markers.tagCount(); m++) {
+                placement.markerHandedOff(markers.getStringTagAt(m));
+            }
+            into.restore(placement);
         }
         NBTTagList externals = root.getTagList("externals", Constants.NBT.TAG_COMPOUND);
         for (int i = 0; i < externals.tagCount(); i++) {

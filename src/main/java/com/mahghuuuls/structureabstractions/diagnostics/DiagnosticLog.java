@@ -13,15 +13,17 @@ import net.minecraft.util.ResourceLocation;
  * The library's one logging policy. Everything the library logs goes through here:
  * <ul>
  * <li>INFO at startup: the structure types loaded and other startup facts;</li>
- * <li>WARN for significant failures: disabled structure types, invalid config values, and later
- * suspensions, clash reports and adapter failures;</li>
+ * <li>WARN for significant failures: disabled structure types, invalid config values, suspended
+ * placements ("Generation failure: ... is suspended"), and later clash reports and adapter
+ * failures;</li>
  * <li>ERROR for a refused structure registration (a consuming mod's mistake), unreadable
- * placement records, and unexpected failures, the last once per structure type per server
- * run;</li>
+ * placement records, and unexpected failures, including a marker handler that throws, the last
+ * two once per structure type per server run;</li>
+ * <li>INFO when a build stops at a developer pause point (tests only);</li>
  * <li>INFO for each line of a reply to an operator's command, so a session can be read back from
  * the log; nothing is logged unless an operator asked;</li>
- * <li>one line per candidate only while detailed logging is on; with it off, no line per
- * candidate or per chunk.</li>
+ * <li>one line per candidate and per marker handoff only while detailed logging is on; with it
+ * off, no line per candidate, per chunk or per placement.</li>
  * </ul>
  */
 public final class DiagnosticLog {
@@ -42,6 +44,7 @@ public final class DiagnosticLog {
 
     private final Sink sink;
     private final Set<ResourceLocation> reportedFailures = new HashSet<>();
+    private final Set<ResourceLocation> reportedMarkerFailures = new HashSet<>();
     private boolean detailed;
 
     public DiagnosticLog(Sink sink, boolean detailed) {
@@ -52,6 +55,7 @@ public final class DiagnosticLog {
     /** Forgets which failures were already logged, so a new server run reports them again. */
     public void reset() {
         reportedFailures.clear();
+        reportedMarkerFailures.clear();
     }
 
     public boolean detailed() {
@@ -70,6 +74,36 @@ public final class DiagnosticLog {
     /** A significant failure an operator must see. */
     public void failure(String message) {
         sink.warn(message);
+    }
+
+    /** A build stopped at a developer pause point. */
+    public void buildPaused(long placementId, ResourceLocation type, String step) {
+        sink.info("Placement #" + placementId + " of " + type + " paused " + step + " (developer pause points); resume it with"
+                + " /structureabstractions debug resume " + placementId);
+    }
+
+    /** A placement that failed a check after its blocks were written; its markers never run. */
+    public void placementSuspended(long placementId, ResourceLocation type, int anchorX, int anchorY, int anchorZ, String reason, String detail) {
+        sink.warn("Generation failure: placement #" + placementId + " of " + type + " at anchor " + anchorX + " " + anchorY + " " + anchorZ
+                + " is suspended (" + reason + "): " + detail + ". Its markers stay inactive.");
+    }
+
+    /** A marker handed to its handler; logged with detailed logging only. */
+    public void markerHandedOff(long placementId, ResourceLocation type, String marker, int x, int y, int z) {
+        if (detailed) {
+            sink.info("placement #" + placementId + " of " + type + " handed marker " + marker + " at " + x + " " + y + " " + z + " to its handler");
+        }
+    }
+
+    /**
+     * A marker handler that threw; the marker counts as handed off and is not called again for that
+     * placement. Logged once per structure type per server run.
+     */
+    public void markerFailed(long placementId, ResourceLocation type, String marker, Throwable cause) {
+        if (reportedMarkerFailures.add(type)) {
+            sink.error("The handler of marker " + marker + " of placement #" + placementId + " of " + type + " failed; it is not called"
+                    + " again for that placement, and later handler failures of this type are not logged", cause);
+        }
     }
 
     /** A structure registration the library refused, such as a duplicate or late registration. */

@@ -88,7 +88,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>>";
     }
 
     @Override
@@ -258,7 +258,9 @@ public final class RootCommand extends CommandBase {
         } else {
             for (Marker m : template.view(p.libraryRotation()).markers()) {
                 lines.add("marker " + m.name() + " at " + xyz(p.anchorX() + m.x(), p.anchorY() + m.y(), p.anchorZ() + m.z())
-                        + " facing " + EnumFacing.byHorizontalIndex(m.facingIndex()).getName());
+                        + " facing " + EnumFacing.byHorizontalIndex(m.facingIndex()).getName()
+                        + (p.markersHandedOff().contains(m.name()) ? ", handed off"
+                                : definitions.get(p.structureType()).spec().markerHandlers().containsKey(m.name()) ? ", not handed off" : ", no handler"));
             }
         }
         return lines;
@@ -323,7 +325,7 @@ public final class RootCommand extends CommandBase {
         }
         lines.add("suspended " + stats.suspensions() + ", unfinished " + unfinished
                 + (notReadable > 0 ? " (" + notReadable + " more approvals in dimensions not loaded or with unreadable records)" : "")
-                + ", adapter cancellations " + stats.adapterCancellations()
+                + ", markers handed off " + stats.markersHandedOff() + ", adapter cancellations " + stats.adapterCancellations()
                 + ", adapter records " + stats.adapterRecords() + ", clash reports " + stats.clashReports()
                 + (stats.earlierRunPlacementsFinished() > 0 ? ", placements from earlier runs finished " + stats.earlierRunPlacementsFinished() : ""));
         lines.add(String.format("checks %.1f ms total, worst %.3f ms; construction %.1f ms total, worst %.3f ms",
@@ -333,8 +335,17 @@ public final class RootCommand extends CommandBase {
 
     /** {@code debug detailed on|off}: per-candidate log lines until the next change or restart. */
     private List<String> debug(String[] args) throws CommandException {
+        if (args.length == 3 && args[1].equals("resume")) {
+            Long id = args[2].equals("all") ? null : (long) parseInt(args[2], 1);
+            List<Long> queued = planner.builder().requestResume(id);
+            if (queued.isEmpty()) {
+                return Collections.singletonList("No paused build " + (id == null ? "" : "#" + id + " ") + "to resume; builds pause only with"
+                        + " developer pause points on.");
+            }
+            return Collections.singletonList("Resuming at the end of this tick: " + queued + ". The log says where each one stops.");
+        }
         if (args.length != 3 || !args[1].equals("detailed") || !(args[2].equals("on") || args[2].equals("off"))) {
-            throw new WrongUsageException("/" + getName() + " debug detailed <on|off>");
+            throw new WrongUsageException("/" + getName() + " debug detailed <on|off> | debug resume <id|all>");
         }
         log.setDetailed(args[2].equals("on"));
         return Collections.singletonList("Detailed logging is " + (log.detailed() ? "on" : "off") + " until the next change or restart.");
@@ -370,8 +381,16 @@ public final class RootCommand extends CommandBase {
             return Collections.singletonList("Refused: " + result.reason().displayName() + ". Nothing was recorded or built.");
         }
         Placement p = result.placement();
-        return Collections.singletonList("Test placement #" + p.id() + " of " + type.id() + " built at anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ())
-                + " rotation " + p.libraryRotation().label() + " in dimension " + p.dimension() + "; it is marked test and reserves its space.");
+        String where = " at anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label() + " in dimension "
+                + p.dimension() + "; it is marked test and reserves its space.";
+        if (result.pausedAt() != null) {
+            return Collections.singletonList("Test placement #" + p.id() + " of " + type.id() + " reserved and paused " + result.pausedAt() + where
+                    + " Resume it with /" + getName() + " debug resume " + p.id() + ".");
+        }
+        if (p.state() == PlacementState.SUSPENDED) {
+            return Collections.singletonList("Test placement #" + p.id() + " of " + type.id() + " built but suspended (" + p.stateReason() + ")" + where);
+        }
+        return Collections.singletonList("Test placement #" + p.id() + " of " + type.id() + " built" + where);
     }
 
     private static Rotation parseRotation(String text) throws CommandException {

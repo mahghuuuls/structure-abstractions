@@ -80,4 +80,41 @@ class DiagnosticLogTest {
         assertEquals("INFO [/structureabstractions stats] eligible chunks 0", lines.get(3));
         assertEquals("ERROR Structure type test:ruin is already registered", lines.get(4), "a refused registration stays an error");
     }
+
+    @Test
+    void markerHandoffsAreLoggedOnlyWhenDetailedAndSuspensionsAlways() {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        DiagnosticLog log = new DiagnosticLog(new DiagnosticLog.Sink() {
+            @Override
+            public void info(String message) {
+                lines.add("INFO " + message);
+            }
+
+            @Override
+            public void warn(String message) {
+                lines.add("WARN " + message);
+            }
+
+            @Override
+            public void error(String message, Throwable cause) {
+                lines.add("ERROR " + message);
+            }
+        }, false);
+        net.minecraft.util.ResourceLocation ruin = new net.minecraft.util.ResourceLocation("test:ruin");
+        log.markerHandedOff(3, ruin, "loot", 1, 2, 3);
+        org.junit.jupiter.api.Assertions.assertTrue(lines.isEmpty());
+        log.setDetailed(true);
+        log.markerHandedOff(3, ruin, "loot", 1, 2, 3);
+        log.placementSuspended(3, ruin, 0, 64, 0, "access obstructed", "stone at 1 65 0");
+        org.junit.jupiter.api.Assertions.assertEquals("INFO placement #3 of test:ruin handed marker loot at 1 2 3 to its handler", lines.get(0));
+        org.junit.jupiter.api.Assertions.assertTrue(lines.get(1).startsWith("WARN Generation failure: placement #3 of test:ruin at anchor 0 64 0 is"
+                + " suspended (access obstructed): stone at 1 65 0."), lines.get(1));
+        log.markerFailed(3, ruin, "loot", new IllegalStateException("broken"));
+        log.markerFailed(4, ruin, "loot", new IllegalStateException("broken"));
+        org.junit.jupiter.api.Assertions.assertEquals(3, lines.size(), "a failing handler is logged once per type per server run");
+        org.junit.jupiter.api.Assertions.assertTrue(lines.get(2).startsWith("ERROR The handler of marker loot of placement #3 of test:ruin failed"));
+        log.reset();
+        log.markerFailed(5, ruin, "loot", new IllegalStateException("broken"));
+        org.junit.jupiter.api.Assertions.assertEquals(4, lines.size(), "and again in the next server run");
+    }
 }

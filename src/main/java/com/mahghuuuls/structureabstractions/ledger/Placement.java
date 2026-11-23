@@ -1,7 +1,9 @@
 package com.mahghuuuls.structureabstractions.ledger;
 
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.mahghuuuls.structureabstractions.api.PlacementView;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
@@ -35,6 +37,7 @@ public final class Placement implements PlacementView {
     private final boolean test;
     private PlacementState state;
     private String stateReason;
+    private final Set<String> markersHandedOff = new LinkedHashSet<>();
 
     Placement(long id, ResourceLocation type, ResourceLocation template, int dimension, int anchorX, int anchorY, int anchorZ,
               Rotation rotation, VolumeSet structureSpace, VolumeSet terrainChangeSpace, List<Box> accessRoutes,
@@ -167,5 +170,14 @@ public final class Placement implements PlacementView {
     void setState(PlacementState newState, String reason) {
         this.state = newState;
         this.stateReason = reason == null ? "" : reason;
+    }
+
+    /** The markers already handed to their handlers, in the order they were handed off. */
+    public Set<String> markersHandedOff() {
+        return Collections.unmodifiableSet(markersHandedOff);
+    }
+
+    void markerHandedOff(String marker) {
+        markersHandedOff.add(marker);
     }
 }

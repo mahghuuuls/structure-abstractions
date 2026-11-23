@@ -65,6 +65,11 @@ final class WorldTerrain implements Terrain {
     }
 
     @Override
+    public boolean isAir(int x, int y, int z) {
+        return world.isAirBlock(new BlockPos(x, y, z));
+    }
+
+    @Override
     public int groundBelow(int x, int y, int z, int limit) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         return GroundRule.groundBelow(at -> {

@@ -75,6 +75,8 @@ class CandidatePlannerTest {
         final Set<Long> notReady = new HashSet<>();
         /** Air positions at or below a column's ground, such as a cave. */
         final Set<String> voids = new HashSet<>();
+        /** Non-air positions above a column's ground that the ground rule passes over, such as tall grass. */
+        final Set<String> plants = new HashSet<>();
 
         static long key(int x, int z) {
             return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
@@ -107,6 +109,13 @@ class CandidatePlannerTest {
             }
             Integer g = ground.get(key(x, z));
             return g == null ? 64 : g;
+        }
+
+        @Override
+        public boolean isAir(int x, int y, int z) {
+            Integer g = ground.get(key(x, z));
+            String at = x + "," + y + "," + z;
+            return !plants.contains(at) && (y > (g == null ? 64 : g) || voids.contains(at));
         }
 
         @Override
@@ -992,6 +1001,47 @@ class CandidatePlannerTest {
                 Rotation.NONE);
         assertNull(under.reason);
         assertEquals(Collections.singletonList(62), filled(under, 8, 8), "filled below the clear space, down to ground at 61");
+    }
+
+    @Test
+    void aCandidateWhoseOwnEntranceWouldStayBlockedIsRefusedBeforeAnythingIsWritten() {
+        // A 3 by 3 floor with an entrance route outside its blocks, one cell above the ground (y 1),
+        // and no clear space over the route.
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int x = 2; x < 5; x++) {
+            for (int z = 0; z < 3; z++) {
+                blocks.add(new TemplateBlock(x, 0, z, null, null, false));
+            }
+        }
+        java.util.function.Function<VolumeSet, Template> withClear = clear -> new Template(new ResourceLocation("test:porch"), 5, 3, 3, blocks,
+                new Declarations(0, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
+                        Collections.singletonList(new AccessVolume(Box.between(0, 1, 1, 1, 2, 1), VolumeSet.of(Box.between(0, 0, 1, 1, 0, 1)))),
+                        clear, VolumeSet.empty(), VolumeSet.empty()));
+        FakeTerrain bump = new FakeTerrain();
+        bump.plants.add("8,65,9");
+        StructureType open = typeOf(withClear.apply(VolumeSet.empty()), StructureTypeSpec.builder().chance(0).spacing(0));
+        assertNull(planner.evaluateTest(new FakeTerrain(), ledger(), open, 8, 8, Rotation.NONE).reason, "an open route on flat ground");
+        assertEquals(RejectionReason.TERRAIN, planner.evaluateTest(bump, ledger(), open, 8, 8, Rotation.NONE).reason,
+                "a plant in the route cell 8 65 9");
+        StructureType cleared = typeOf(withClear.apply(VolumeSet.of(Box.between(0, 1, 1, 1, 2, 1))), StructureTypeSpec.builder().chance(0).spacing(0));
+        assertNull(planner.evaluateTest(bump, ledger(), cleared, 8, 8, Rotation.NONE).reason, "the template's own clear space opens it");
+
+        // A ladder-like template block in route cell (0, 1, 1), turned a quarter: (x, z) becomes
+        // (2 - z, x), so it lands at 9 65 8, and route cell (1, 1, 1) at 9 65 9.
+        List<TemplateBlock> withLadder = new ArrayList<>(blocks);
+        withLadder.add(new TemplateBlock(0, 1, 1, null, null, false));
+        StructureType ladder = typeOf(new Template(new ResourceLocation("test:ladder"), 5, 3, 3, withLadder,
+                new Declarations(0, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
+                        Collections.singletonList(new AccessVolume(Box.between(0, 1, 1, 1, 2, 1), VolumeSet.of(Box.between(0, 0, 1, 1, 0, 1)))),
+                        VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty())), StructureTypeSpec.builder().chance(0).spacing(0));
+        FakeTerrain underLadder = new FakeTerrain();
+        underLadder.plants.add("9,65,8");
+        assertNull(planner.evaluateTest(underLadder, ledger(), ladder, 8, 8, Rotation.CLOCKWISE_90).reason,
+                "the template writes its own block over what grows there");
+        FakeTerrain besideLadder = new FakeTerrain();
+        besideLadder.plants.add("9,65,9");
+        assertEquals(RejectionReason.TERRAIN, planner.evaluateTest(besideLadder, ledger(), ladder, 8, 8, Rotation.CLOCKWISE_90).reason,
+                "the next route cell has no template block");
     }
 
     @Test
