@@ -1,0 +1,117 @@
+package com.mahghuuuls.structureabstractions.generation;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.mahghuuuls.structureabstractions.geometry.Box;
+
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagIntArray;
+import net.minecraft.nbt.NBTTagList;
+
+class VanillaStructureIndexTest {
+
+    private static final int TOP = 255;
+    /**
+     * Stands in for the game's record object, which keys the parsed starts by identity. The tag
+     * itself would not do: its hash code follows its content.
+     */
+    private static final Object OWNER = new Object();
+
+    private static NBTTagIntArray bb(Box b) {
+        return new NBTTagIntArray(new int[] {b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ()});
+    }
+
+    private static NBTTagCompound piece(String id, Box b) {
+        NBTTagCompound t = new NBTTagCompound();
+        t.setString("id", id);
+        t.setTag("BB", bb(b));
+        return t;
+    }
+
+    /** A saved start as the game writes it: id, box of all its pieces, and the pieces. */
+    private static NBTTagCompound start(String id, NBTTagCompound... pieces) {
+        NBTTagCompound t = new NBTTagCompound();
+        t.setString("id", id);
+        NBTTagList children = new NBTTagList();
+        Box all = null;
+        for (NBTTagCompound p : pieces) {
+            children.appendTag(p);
+            int[] c = p.getIntArray("BB");
+            Box b = Box.between(c[0], c[1], c[2], c[3], c[4], c[5]);
+            all = all == null ? b : all.union(b);
+        }
+        t.setTag("BB", bb(all));
+        t.setTag("Children", children);
+        return t;
+    }
+
+    @Test
+    void eachStructureCountsWhereItsPiecesCanWrite() {
+        Box saved = Box.between(10, 64, 10, 15, 70, 15);
+        Box everyHeight = Box.between(10, 0, 10, 15, TOP, 15);
+        Box downToTheBottom = Box.between(10, 0, 10, 15, 70, 15);
+        assertEquals(everyHeight, VanillaStructureIndex.counted("Village", "x", saved, TOP));
+        assertEquals(everyHeight, VanillaStructureIndex.counted("Temple", "x", saved, TOP), "desert and jungle temples, igloos, witch huts");
+        assertEquals(downToTheBottom, VanillaStructureIndex.counted("Monument", "x", saved, TOP));
+        assertEquals(downToTheBottom, VanillaStructureIndex.counted("Fortress", "x", saved, TOP));
+        assertEquals(downToTheBottom, VanillaStructureIndex.counted("Mansion", "x", saved, TOP));
+        assertEquals(Box.between(10, 63, 10, 15, 70, 15), VanillaStructureIndex.counted("Mineshaft", "MSCorridor", saved, TOP),
+                "corridors lay planks one block below their box");
+        // An igloo is built from its saved corner with a turn the game does not save: 7 columns every way, every height.
+        assertEquals(Box.between(3, 0, 3, 17, TOP, 17), VanillaStructureIndex.counted("Temple", "Iglu", saved, TOP));
+        assertEquals(everyHeight, VanillaStructureIndex.counted("Temple", "TeSH", saved, TOP), "a witch hut");
+        assertEquals(saved, VanillaStructureIndex.counted("Stronghold", "x", saved, TOP));
+        assertEquals(saved, VanillaStructureIndex.counted("EndCity", "x", saved, TOP));
+    }
+
+    @Test
+    void piecesAreFoundByTheirCountedBox() {
+        VanillaStructureIndex index = new VanillaStructureIndex();
+        NBTTagCompound villages = new NBTTagCompound();
+        villages.setTag("[0,0]", start("Village", piece("ViSH", Box.between(10, 64, 10, 15, 70, 15)), piece("ViSR", Box.between(16, 64, 10, 40, 66, 12))));
+        // High above the saved box, the village piece still counts.
+        List<VanillaStructureIndex.Piece> high = index.near(OWNER, "Village", villages, Box.between(0, 200, 0, 12, 210, 12), TOP);
+        assertEquals(1, high.size());
+        assertEquals("ViSH", high.get(0).id);
+        assertEquals(Box.between(10, 64, 10, 15, 70, 15), high.get(0).saved);
+        assertEquals(Box.between(10, 0, 10, 15, TOP, 15), high.get(0).counted);
+        assertTrue(high.get(0).toString().startsWith("Village piece ViSH saved "));
+
+        NBTTagCompound mineshafts = new NBTTagCompound();
+        mineshafts.setTag("[3,3]", start("Mineshaft", piece("MSCorridor", Box.between(40, 10, 40, 60, 20, 44))));
+        assertEquals(0, index.near(OWNER, "Mineshaft", mineshafts, Box.between(40, 60, 40, 60, 70, 44), TOP).size(),
+                "a deep mineshaft piece is not near a spot at the surface above it");
+        assertEquals(1, index.near(OWNER, "Mineshaft", mineshafts, Box.between(40, 15, 40, 60, 70, 44), TOP).size());
+        assertEquals(0, index.near(OWNER, "Mineshaft", mineshafts, Box.between(100, 0, 100, 120, TOP, 120), TOP).size(),
+                "a start far away gives nothing");
+    }
+
+    @Test
+    void startsWithoutABoxAreSkipped() {
+        VanillaStructureIndex index = new VanillaStructureIndex();
+        NBTTagCompound features = new NBTTagCompound();
+        NBTTagCompound noBox = new NBTTagCompound();
+        noBox.setString("id", "Temple");
+        features.setTag("[1,1]", noBox);
+        features.setTag("[2,2]", start("Temple", piece("TeDP", Box.between(32, 64, 32, 52, 78, 52))));
+        List<VanillaStructureIndex.Piece> found = index.near(OWNER, "Temple", features, Box.between(0, 0, 0, 100, TOP, 100), TOP);
+        assertEquals(1, found.size());
+        assertEquals("TeDP", found.get(0).id);
+    }
+
+    @Test
+    void aStartTheGameSavesAgainIsReadAgain() {
+        VanillaStructureIndex index = new VanillaStructureIndex();
+        NBTTagCompound features = new NBTTagCompound();
+        features.setTag("[0,0]", start("Mansion", piece("Mansion", Box.between(0, 70, 0, 10, 80, 10))));
+        Box area = Box.between(0, 0, 0, 40, TOP, 40);
+        assertEquals(Box.between(0, 0, 0, 10, 80, 10), index.near(OWNER, "Mansion", features, area, TOP).get(0).counted);
+        features.setTag("[0,0]", start("Mansion", piece("Mansion", Box.between(20, 70, 20, 30, 90, 30))));
+        assertEquals(Box.between(20, 0, 20, 30, 90, 30), index.near(OWNER, "Mansion", features, area, TOP).get(0).counted);
+    }
+}

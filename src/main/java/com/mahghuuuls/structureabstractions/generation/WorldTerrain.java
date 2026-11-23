@@ -1,8 +1,11 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+
+import com.mahghuuuls.structureabstractions.geometry.Box;
 
 import net.minecraft.block.BlockFalling;
 import net.minecraft.block.BlockLog;
@@ -26,10 +29,17 @@ final class WorldTerrain implements Terrain {
 
     private final World world;
     private final NewTerrainTracker tracker;
+    private final VanillaStructureIndex vanilla;
 
-    WorldTerrain(World world, NewTerrainTracker tracker) {
+    WorldTerrain(World world, NewTerrainTracker tracker, VanillaStructureIndex vanilla) {
         this.world = world;
         this.tracker = tracker;
+        this.vanilla = vanilla;
+    }
+
+    @Override
+    public List<VanillaStructureIndex.Piece> vanillaPieces(Box area) {
+        return vanilla.near(world, area);
     }
 
     @Override

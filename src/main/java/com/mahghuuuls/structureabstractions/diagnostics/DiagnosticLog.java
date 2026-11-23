@@ -165,8 +165,15 @@ public final class DiagnosticLog {
     /** A candidate refused by a rule; logged only while detailed logging is on. */
     public void candidateRejected(int chunkX, int chunkZ, ResourceLocation type, @Nullable ResourceLocation template, @Nullable String rotation,
                                   int anchorX, int anchorZ, RejectionReason reason) {
+        candidateRejected(chunkX, chunkZ, type, template, rotation, anchorX, anchorZ, reason, null);
+    }
+
+    /** A candidate refused, with what it met when the rule says (a vanilla piece, for example); detailed logging only. */
+    public void candidateRejected(int chunkX, int chunkZ, ResourceLocation type, @Nullable ResourceLocation template, @Nullable String rotation,
+                                  int anchorX, int anchorZ, RejectionReason reason, @Nullable String detail) {
         if (detailed) {
-            sink.info(candidate(chunkX, chunkZ, type, template, rotation, anchorX, anchorZ) + " rejected: " + reason.displayName());
+            sink.info(candidate(chunkX, chunkZ, type, template, rotation, anchorX, anchorZ) + " rejected: " + reason.displayName()
+                    + (detail == null ? "" : " (" + detail + ")"));
         }
     }
 

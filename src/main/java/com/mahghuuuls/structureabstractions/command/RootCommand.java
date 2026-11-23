@@ -89,7 +89,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>|suspended|resolve <release|retry> <id>>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>>";
     }
 
     @Override
@@ -129,7 +129,7 @@ public final class RootCommand extends CommandBase {
                 lines = testPlace(sender, args);
                 break;
             case "debug":
-                lines = debug(args);
+                lines = debug(sender, args);
                 break;
             case "suspended":
                 lines = suspended(sender);
@@ -343,8 +343,22 @@ public final class RootCommand extends CommandBase {
         return lines;
     }
 
-    /** {@code debug detailed on|off}: per-candidate log lines until the next change or restart. */
-    private List<String> debug(String[] args) throws CommandException {
+    /**
+     * {@code debug detailed on|off}: per-candidate log lines until the next change or restart.
+     * {@code debug resume <id|all>}: paused builds go on. {@code debug vanilla [radius]}: the
+     * vanilla structure pieces near the sender with the boxes the library counts.
+     */
+    private List<String> debug(ICommandSender sender, String[] args) throws CommandException {
+        if ((args.length == 2 || args.length == 3) && args[1].equals("vanilla")) {
+            int radius = args.length == 3 ? parseInt(args[2], 1, 512) : 64;
+            BlockPos at = sender.getPosition();
+            World world = sender.getEntityWorld();
+            Box near = Box.between(at.getX() - radius, 0, at.getZ() - radius, at.getX() + radius, world.getHeight() - 1, at.getZ() + radius);
+            List<String> lines = planner.vanillaPiecesNear(world, near);
+            lines.add(0, lines.size() + " vanilla structure piece(s) in dimension " + world.provider.getDimension() + " within " + radius
+                    + " blocks of " + xyz(at.getX(), at.getY(), at.getZ()) + " (saved box, and the box the library keeps clear of):");
+            return lines;
+        }
         if (args.length == 3 && args[1].equals("resume")) {
             Long id = args[2].equals("all") ? null : (long) parseInt(args[2], 1);
             List<Long> queued = planner.builder().requestResume(id);
@@ -355,7 +369,7 @@ public final class RootCommand extends CommandBase {
             return Collections.singletonList("Resuming at the end of this tick: " + queued + ". The log says where each one stops.");
         }
         if (args.length != 3 || !args[1].equals("detailed") || !(args[2].equals("on") || args[2].equals("off"))) {
-            throw new WrongUsageException("/" + getName() + " debug detailed <on|off> | debug resume <id|all>");
+            throw new WrongUsageException("/" + getName() + " debug detailed <on|off> | debug resume <id|all> | debug vanilla [radius]");
         }
         log.setDetailed(args[2].equals("on"));
         return Collections.singletonList("Detailed logging is " + (log.detailed() ? "on" : "off") + " until the next change or restart.");
@@ -451,7 +465,8 @@ public final class RootCommand extends CommandBase {
             return Collections.singletonList("Not attempted: " + result.notAttempted() + ".");
         }
         if (result.reason() != null) {
-            return Collections.singletonList("Refused: " + result.reason().displayName() + ". Nothing was recorded or built.");
+            return Collections.singletonList("Refused: " + result.reason().displayName() + (result.detail() == null ? "" : " (" + result.detail() + ")")
+                    + ". Nothing was recorded or built.");
         }
         Placement p = result.placement();
         String where = " at anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label() + " in dimension "

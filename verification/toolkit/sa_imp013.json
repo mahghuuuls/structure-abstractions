@@ -1,0 +1,178 @@
+{
+  "sa_imp013_v": {
+    "description": "Run V (fresh world, seed 20261122, ruin chance 1): around the village at x -314 to -232, z -33 to 40 on a ring of radius 96; the village's vanilla pieces listed; a test placement at the village spot -277, 27; a picture from above; a route east along z 0 and back along z 160 for mineshafts; statistics; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s -273 140 3",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s -177 140 3",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s -205 140 71",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s -273 140 99",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s -341 140 71",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s -369 140 3",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s -341 140 -65",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s -273 140 -93",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s -205 140 -65",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s -273 150 3 0 90",
+        "delayTicks": 80
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions debug vanilla 128",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -277 27 north",
+        "delayTicks": 10
+      },
+      {
+        "command": "devtool screenshot imp013_village 5 hide=chat",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s -128 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 0 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 128 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 160",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 160",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 160",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 160",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 160",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 128 140 160",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 0 140 160",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -128 140 160",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp013_pic": {
+    "description": "Pictures, on a copy of a finished run's world with ruin chance 0: spectator mode, 60 blocks above the spot of the control run's ruin #17 (anchor -277 67 27) in the village, looking straight down; one picture without the HUD; stop without saving",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "gamemode 3 @s",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s -273 127 31 0 90",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 160
+      },
+      {
+        "command": "devtool screenshot imp013_top 5 hide=hud",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 60
+      },
+      {
+        "command": "stop",
+        "delayTicks": 0
+      }
+    ]
+  }
+}

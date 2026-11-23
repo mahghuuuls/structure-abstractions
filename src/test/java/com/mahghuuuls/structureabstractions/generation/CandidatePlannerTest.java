@@ -77,6 +77,8 @@ class CandidatePlannerTest {
         final Set<String> voids = new HashSet<>();
         /** Non-air positions above a column's ground that the ground rule passes over, such as tall grass. */
         final Set<String> plants = new HashSet<>();
+        /** Vanilla structure pieces, as the index would return them. */
+        final List<VanillaStructureIndex.Piece> vanilla = new ArrayList<>();
 
         static long key(int x, int z) {
             return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
@@ -149,6 +151,17 @@ class CandidatePlannerTest {
         @Override
         public Set<String> biomeTypes(int x, int z) {
             return Collections.singleton(biome(x, z).equals(PLAINS) ? "PLAINS" : "SANDY");
+        }
+
+        @Override
+        public List<VanillaStructureIndex.Piece> vanillaPieces(Box area) {
+            List<VanillaStructureIndex.Piece> out = new ArrayList<>();
+            for (VanillaStructureIndex.Piece p : vanilla) {
+                if (p.counted.intersects(area)) {
+                    out.add(p);
+                }
+            }
+            return out;
         }
     }
 
@@ -1134,5 +1147,46 @@ class CandidatePlannerTest {
             }
         }
         return out;
+    }
+
+    private static VanillaStructureIndex.Piece village(Box saved) {
+        return new VanillaStructureIndex.Piece("Village", "ViSH", saved, VanillaStructureIndex.counted("Village", "ViSH", saved, 255));
+    }
+
+    @Test
+    void vanillaPiecesAreCheckedAfterTheTerrainAndBeforeTheLedger() {
+        // The test ruin at anchor 8, 8 covers x 8 to 16 and z 8 to 16 on flat ground at 64.
+        FakeTerrain nearVillage = new FakeTerrain();
+        nearVillage.vanilla.add(village(Box.between(20, 64, 8, 28, 70, 16)));
+        PlacementLedger ledger = ledger();
+        CandidatePlanner.Outcome refused = planner.evaluateTest(nearVillage, ledger, type(always()), 8, 8, Rotation.NONE);
+        assertEquals(RejectionReason.VANILLA, refused.reason);
+        assertEquals("Village piece ViSH saved " + Box.between(20, 64, 8, 28, 70, 16) + " counted " + Box.between(20, 0, 8, 28, 255, 16),
+                refused.detail);
+        assertTrue(ledger.all().isEmpty(), "nothing is reserved");
+
+        FakeTerrain fourAway = new FakeTerrain();
+        fourAway.vanilla.add(village(Box.between(21, 64, 8, 28, 70, 16)));
+        assertNull(planner.evaluateTest(fourAway, ledger(), type(always()), 8, 8, Rotation.NONE).reason);
+
+        // A deep piece under the ruin does not refuse it.
+        FakeTerrain overMineshaft = new FakeTerrain();
+        Box corridor = Box.between(8, 20, 8, 16, 30, 16);
+        overMineshaft.vanilla.add(new VanillaStructureIndex.Piece("Mineshaft", "MSCorridor", corridor, corridor));
+        assertNull(planner.evaluateTest(overMineshaft, ledger(), type(always()), 8, 8, Rotation.NONE).reason);
+
+        // The terrain checks come first.
+        FakeTerrain steepNearVillage = new FakeTerrain();
+        everywhere((x, z) -> steepNearVillage.ground.put(FakeTerrain.key(x, z), x % 2 == 0 ? 64 : 67));
+        steepNearVillage.vanilla.add(village(Box.between(20, 64, 8, 28, 70, 16)));
+        assertEquals(RejectionReason.TERRAIN, planner.evaluateTest(steepNearVillage, ledger(), type(always()), 8, 8, Rotation.NONE).reason);
+
+        // The ledger's rules come after.
+        PlacementLedger taken = ledger();
+        taken.reserve(new Candidate(new ResourceLocation("test:other"), new ResourceLocation("test:other"), 0, 8, 0, 8, Rotation.NONE,
+                VolumeSet.of(Box.between(8, 0, 8, 23, 255, 23)), VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(),
+                SpacingRule.of(0, null, Collections.<String>emptySet()), false, com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit.UNLIMITED));
+        assertEquals(RejectionReason.VANILLA, planner.evaluateTest(nearVillage, taken, type(always()), 8, 8, Rotation.NONE).reason);
+        assertEquals(RejectionReason.RESERVED, planner.evaluateTest(new FakeTerrain(), taken, type(always()), 8, 8, Rotation.NONE).reason);
     }
 }

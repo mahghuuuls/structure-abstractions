@@ -1,6 +1,9 @@
 package com.mahghuuuls.structureabstractions.generation;
 
+import java.util.List;
 import java.util.Set;
+
+import com.mahghuuuls.structureabstractions.geometry.Box;
 
 import net.minecraft.util.ResourceLocation;
 
@@ -61,4 +64,7 @@ interface Terrain {
 
     /** The biome's Forge biome dictionary type names, upper case. */
     Set<String> biomeTypes(int x, int z);
+
+    /** The vanilla structure pieces whose counted box meets the area (REQ-018). */
+    List<VanillaStructureIndex.Piece> vanillaPieces(Box area);
 }

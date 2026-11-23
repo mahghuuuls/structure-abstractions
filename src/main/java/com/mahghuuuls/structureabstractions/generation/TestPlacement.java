@@ -19,24 +19,33 @@ public final class TestPlacement {
     private final String notAttempted;
     @Nullable
     private final String pausedAt;
+    @Nullable
+    private final String detail;
 
-    private TestPlacement(Placement placement, RejectionReason reason, String notAttempted, String pausedAt) {
+    private TestPlacement(Placement placement, RejectionReason reason, String notAttempted, String pausedAt, String detail) {
         this.placement = placement;
         this.reason = reason;
         this.notAttempted = notAttempted;
         this.pausedAt = pausedAt;
+        this.detail = detail;
     }
 
     static TestPlacement placed(Placement placement, @Nullable String pausedAt) {
-        return new TestPlacement(placement, null, null, pausedAt);
+        return new TestPlacement(placement, null, null, pausedAt, null);
     }
 
-    static TestPlacement refused(RejectionReason reason) {
-        return new TestPlacement(null, reason, null, null);
+    static TestPlacement refused(RejectionReason reason, @Nullable String detail) {
+        return new TestPlacement(null, reason, null, null, detail);
     }
 
     static TestPlacement notAttempted(String why) {
-        return new TestPlacement(null, null, why, null);
+        return new TestPlacement(null, null, why, null, null);
+    }
+
+    /** What the refusing rule met, when it says (a vanilla piece, for example), or null. */
+    @Nullable
+    public String detail() {
+        return detail;
     }
 
     /** The developer pause point the build stopped at, or null when it ran to the end. */

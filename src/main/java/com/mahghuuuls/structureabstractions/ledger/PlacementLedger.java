@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import javax.annotation.Nullable;
 
@@ -90,6 +91,32 @@ public final class PlacementLedger {
 
     public int dimension() {
         return dimension;
+    }
+
+    /**
+     * Where the candidate's vanilla neighbours can matter: the columns of what it occupies,
+     * changes or protects, widened by the external margin, at the heights it uses.
+     */
+    public static Box vanillaArea(Candidate candidate) {
+        return RegionIndex.widen(candidate.occupied().union(candidate.accessProtection()).bounds(), EXTERNAL_MARGIN);
+    }
+
+    /**
+     * The margin rule for vanilla structure pieces (REQ-018, REQ-026): the first piece whose box,
+     * grown by the external margin in X and Z but not in height, meets what the candidate
+     * occupies, changes or protects; null when none does. A piece that counts at every height is
+     * thus kept the margin away at any height, while a deep piece leaves the surface above it free
+     * (owner decision, IMP-013).
+     */
+    @Nullable
+    public static <T> T nearVanilla(Candidate candidate, List<T> pieces, Function<T, Box> box) {
+        VolumeSet all = candidate.occupied().union(candidate.accessProtection());
+        for (T piece : pieces) {
+            if (all.intersects(RegionIndex.widen(box.apply(piece), EXTERNAL_MARGIN))) {
+                return piece;
+            }
+        }
+        return null;
     }
 
     /**

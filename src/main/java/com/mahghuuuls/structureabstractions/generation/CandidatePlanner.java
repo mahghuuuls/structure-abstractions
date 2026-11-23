@@ -36,7 +36,8 @@ import net.minecraft.world.World;
  * populating chunk during world generation, or at an operator's chosen spot for a test
  * placement. Both use one rule path. The checks run in a fixed order and the first one that
  * fails is the candidate's only rejection reason: chance (generation only), dimension, size,
- * biome, new terrain, liquid, ground variation and height, foundation depth, then the ledger's
+ * biome, new terrain, liquid, ground variation and height, foundation depth and own entrances,
+ * vanilla structure pieces (with the ledger's margin rule), then the ledger's
  * reservation rules.
  * Choices that do not depend on terrain (chance, template, rotation, anchor columns) come from a
  * random source seeded by the world seed, the chunk and the type, so they are the same whatever
@@ -59,13 +60,22 @@ public final class CandidatePlanner {
         @Nullable
         final String notAttempted;
         final Foundation foundation;
+        /** What a refusal met, for the detailed log and the test-placement reply, or null. */
+        @Nullable
+        final String detail;
 
         private Outcome(RejectionReason reason, Placement placement, Template template, String notAttempted, Foundation foundation) {
+            this(reason, placement, template, notAttempted, foundation, null);
+        }
+
+        private Outcome(RejectionReason reason, Placement placement, Template template, String notAttempted, Foundation foundation,
+                        @Nullable String detail) {
             this.reason = reason;
             this.placement = placement;
             this.template = template;
             this.notAttempted = notAttempted;
             this.foundation = foundation;
+            this.detail = detail;
         }
 
         static Outcome noCandidate() {
@@ -80,6 +90,10 @@ public final class CandidatePlanner {
             return new Outcome(reason, null, null, null, Foundation.NONE);
         }
 
+        static Outcome rejected(RejectionReason reason, String detail) {
+            return new Outcome(reason, null, null, null, Foundation.NONE, detail);
+        }
+
         boolean candidate() {
             return reason != null || placement != null;
         }
@@ -89,6 +103,7 @@ public final class CandidatePlanner {
     private final DiagnosticLog log;
     private final PlacementBuilder builder;
     private final NewTerrainTracker newTerrain;
+    private final VanillaStructureIndex vanilla = new VanillaStructureIndex();
 
     public CandidatePlanner(GenerationStats stats, DiagnosticLog log, PlacementBuilder builder, NewTerrainTracker newTerrain) {
         this.stats = stats;
@@ -102,10 +117,22 @@ public final class CandidatePlanner {
      * it at once. Building in the same step is what keeps every write inside the population area.
      */
     public void placeIn(World world, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
-        Outcome outcome = evaluate(new WorldTerrain(world, newTerrain), ledger, chunkX, chunkZ, type);
+        Outcome outcome = evaluate(new WorldTerrain(world, newTerrain, vanilla), ledger, chunkX, chunkZ, type);
         if (outcome.placement != null) {
             builder.build(world, ledger, outcome.placement, type, outcome.template, outcome.foundation);
         }
+    }
+
+    /**
+     * The vanilla structure pieces whose counted box meets the area, one line each: structure,
+     * piece id, saved box and counted box. For {@code debug vanilla}.
+     */
+    public List<String> vanillaPiecesNear(World world, Box area) {
+        List<String> lines = new ArrayList<>();
+        for (VanillaStructureIndex.Piece p : vanilla.near(world, area)) {
+            lines.add(p.toString());
+        }
+        return lines;
     }
 
     /** The builder this planner hands its placements to. */
@@ -144,7 +171,7 @@ public final class CandidatePlanner {
         if (outcome.reason != null) {
             stats.rejected(outcome.reason);
             log.candidateRejected(chunkX, chunkZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
-                    outcome.reason);
+                    outcome.reason, outcome.detail);
         } else {
             stats.approved(terrain.dimension(), outcome.placement.id());
             log.candidateApproved(chunkX, chunkZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
@@ -195,12 +222,12 @@ public final class CandidatePlanner {
      */
     public TestPlacement testPlace(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ,
                                    @Nullable Rotation rotation) {
-        Outcome outcome = evaluateTest(new WorldTerrain(world, newTerrain), ledger, type, anchorX, anchorZ, rotation);
+        Outcome outcome = evaluateTest(new WorldTerrain(world, newTerrain, vanilla), ledger, type, anchorX, anchorZ, rotation);
         if (outcome.notAttempted != null) {
             return TestPlacement.notAttempted(outcome.notAttempted);
         }
         if (outcome.reason != null) {
-            return TestPlacement.refused(outcome.reason);
+            return TestPlacement.refused(outcome.reason, outcome.detail);
         }
         PlacementBuilder.Step stop = builder.build(world, ledger, outcome.placement, type, outcome.template, outcome.foundation);
         return TestPlacement.placed(outcome.placement, stop == PlacementBuilder.Step.FINISHED ? null : stop.label);
@@ -306,6 +333,11 @@ public final class CandidatePlanner {
                 SpacingRule.of(spec.spacing(), spec.spacingGroup(), spec.sharesColumnsWith()), test,
                 OccurrenceLimit.of(spec.occurrenceLimit(), spec.limitScope() == StructureTypeSpec.LimitScope.SAVE))
                 .withBuildRecord(foundation.volume(), template.identity());
+        VanillaStructureIndex.Piece near = PlacementLedger.nearVanilla(candidate, terrain.vanillaPieces(PlacementLedger.vanillaArea(candidate)),
+                p -> p.counted);
+        if (near != null) {
+            return Outcome.rejected(RejectionReason.VANILLA, near.toString());
+        }
         ReserveResult result = ledger.reserve(candidate);
         if (!result.reserved()) {
             return Outcome.rejected(result.reason());
