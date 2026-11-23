@@ -14,12 +14,14 @@ import net.minecraft.util.ResourceLocation;
  * <ul>
  * <li>INFO at startup: the structure types loaded and other startup facts;</li>
  * <li>WARN for significant failures: disabled structure types, invalid config values, suspended
- * placements ("Generation failure: ... is suspended"), and later clash reports and adapter
+ * placements ("Generation failure: ... is suspended"), saved placements of a structure type that
+ * is not registered (once per type per server run), and later clash reports and adapter
  * failures;</li>
  * <li>ERROR for a refused structure registration (a consuming mod's mistake), unreadable
  * placement records, and unexpected failures, including a marker handler that throws, the last
  * two once per structure type per server run;</li>
- * <li>INFO when a build stops at a developer pause point (tests only);</li>
+ * <li>INFO when a build stops at a developer pause point or is recovered after a restart (tests
+ * only);</li>
  * <li>INFO for each line of a reply to an operator's command, so a session can be read back from
  * the log; nothing is logged unless an operator asked;</li>
  * <li>one line per candidate and per marker handoff only while detailed logging is on; with it
@@ -82,7 +84,23 @@ public final class DiagnosticLog {
                 + " /structureabstractions debug resume " + placementId);
     }
 
-    /** A placement that failed a check after its blocks were written; its markers never run. */
+    /**
+     * An unfinished placement whose build passed its check, after a restart or an operator's retry,
+     * and waits at its step again (pause points only).
+     */
+    public void buildChecked(long placementId, ResourceLocation type, String step) {
+        sink.info("Placement #" + placementId + " of " + type + " passed its check and is paused " + step
+                + " again (developer pause points); resume it with /structureabstractions debug resume " + placementId);
+    }
+
+    /** Saved placements of a structure type or template that is not registered now; their records are kept. */
+    public void missingDefinition(ResourceLocation type, int placements, int dimension) {
+        sink.warn("Structure type " + type + ", or the template of some of its placements, is not registered, so " + placements
+                + " placement record(s) in dimension " + dimension + " are kept as they are; unfinished ones are suspended with reason"
+                + " missing definition");
+    }
+
+    /** A placement that failed a check before or after its blocks were written; its markers never run. */
     public void placementSuspended(long placementId, ResourceLocation type, int anchorX, int anchorY, int anchorZ, String reason, String detail) {
         sink.warn("Generation failure: placement #" + placementId + " of " + type + " at anchor " + anchorX + " " + anchorY + " " + anchorZ
                 + " is suspended (" + reason + "): " + detail + ". Its markers stay inactive.");

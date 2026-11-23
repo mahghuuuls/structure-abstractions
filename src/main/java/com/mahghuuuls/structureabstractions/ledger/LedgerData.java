@@ -17,6 +17,12 @@ public final class LedgerData extends WorldSavedData {
     private NBTTagCompound saved = new NBTTagCompound();
     private PlacementLedger ledger;
     private String unreadable;
+    /** Whether {@link Ledgers} has read the file itself this server run. */
+    boolean fileChecked;
+    /** Whether {@link Ledgers} has kept a copy of an unreadable file this server run, and where. */
+    boolean copiedAside;
+    @Nullable
+    String copiedTo;
 
     /** Called by Minecraft's saved-data storage. */
     public LedgerData(String name) {
@@ -60,6 +66,22 @@ public final class LedgerData extends WorldSavedData {
 
     @Nullable
     String unreadableReason() {
-        return unreadable;
+        return unreadable == null ? null : unreadable + (copiedTo == null ? "" : "; a copy is kept as " + copiedTo);
+    }
+
+    /**
+     * Marks the saved data unreadable before it is used, for a file Minecraft could not read at
+     * all; its tags are then never written, so the file is kept as it is.
+     */
+    void markUnreadable(String reason) {
+        if (ledger == null) {
+            unreadable = reason;
+        }
+    }
+
+    /** Never saved while unreadable: nothing marks it changed, and this guard keeps it so. */
+    @Override
+    public boolean isDirty() {
+        return unreadable == null && super.isDirty();
     }
 }

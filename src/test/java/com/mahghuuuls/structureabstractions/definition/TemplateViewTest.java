@@ -175,6 +175,41 @@ class TemplateViewTest {
                         free, free, VolumeSet.empty())));
     }
 
+    @Test
+    void aTemplatesIdentityFollowsItsContent() {
+        assertEquals(template().identity(), template().identity(), "the same content gives the same identity");
+        List<TemplateBlock> blocks = new ArrayList<>(template().blocks());
+        blocks.add(new TemplateBlock(4, 3, 2, null, null, false));
+        Template changed = new Template(new ResourceLocation("test:view"), 9, 4, 5, blocks, template().declarations());
+        org.junit.jupiter.api.Assertions.assertNotEquals(template().identity(), changed.identity(), "one more block, another identity");
+        Template moved = new Template(new ResourceLocation("test:view"), 9, 4, 5, template().blocks(), new Declarations(1, VolumeSet.empty(),
+                template().declarations().markers(), template().declarations().access(), template().declarations().clear(),
+                template().declarations().preserve(), template().declarations().terrainChange()));
+        org.junit.jupiter.api.Assertions.assertNotEquals(template().identity(), moved.identity(), "another ground layer, another identity");
+
+        // Block data: the same entries give the same identity whatever order they were put in.
+        // "Aa" and "BB" share a hash code, so a hash map keeps them in the order they were put in.
+        net.minecraft.nbt.NBTTagCompound ab = new net.minecraft.nbt.NBTTagCompound();
+        ab.setString("Aa", "x");
+        ab.setInteger("BB", 4);
+        net.minecraft.nbt.NBTTagCompound ba = new net.minecraft.nbt.NBTTagCompound();
+        ba.setInteger("BB", 4);
+        ba.setString("Aa", "x");
+        // The two compounds give their keys in different orders, whatever the logging settings.
+        org.junit.jupiter.api.Assertions.assertNotEquals(new java.util.ArrayList<>(ab.getKeySet()), new java.util.ArrayList<>(ba.getKeySet()),
+                "the keys come out in the order they were put in");
+        net.minecraft.nbt.NBTTagCompound other = ab.copy();
+        other.setInteger("BB", 5);
+        assertEquals(withData(ab).identity(), withData(ba).identity());
+        org.junit.jupiter.api.Assertions.assertNotEquals(withData(ab).identity(), withData(other).identity(), "other block data, another identity");
+    }
+
+    private static Template withData(net.minecraft.nbt.NBTTagCompound data) {
+        List<TemplateBlock> blocks = new ArrayList<>(template().blocks());
+        blocks.add(new TemplateBlock(4, 3, 2, null, data, false));
+        return new Template(new ResourceLocation("test:view"), 9, 4, 5, blocks, template().declarations());
+    }
+
     private static java.util.Set<String> floor(TemplateView v) {
         java.util.Set<String> out = new java.util.TreeSet<>();
         for (FloorColumn c : v.floorColumns()) {

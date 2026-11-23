@@ -71,6 +71,11 @@ public class StructureAbstractionsPilotMod {
 
     @SubscribeEvent
     public void registerStructures(StructureRegistrationEvent event) {
+        if ("none".equals(System.getProperty("structureabstractions.pilot.types"))) {
+            // Stands in for the pilot being removed: the library finds saved placements of types
+            // nobody registers.
+            return;
+        }
         StructureTypeSpec.Builder ruin = StructureTypeSpec.builder()
                 .template(id("ruin"))
                 .allowDimensions(0)

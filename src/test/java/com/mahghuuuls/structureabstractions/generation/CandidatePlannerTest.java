@@ -1090,4 +1090,49 @@ class CandidatePlannerTest {
         assertEquals(stats.candidates(), stats.approvals() + stats.totalRejections());
         assertEquals(144, stats.eligibleChunks());
     }
+
+    @Test
+    void theFoundationRebuiltFromARecordIsTheOnePlanned() {
+        // The basement template over a cave and a slope, in every rotation, with a clear space under
+        // one floor column (kept out of the foundation and so out of the rebuilt one too).
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int x = 0; x < 3; x++) {
+            for (int z = 0; z < 4; z++) {
+                blocks.add(new TemplateBlock(x, 0, z, null, null, false));
+                blocks.add(new TemplateBlock(x, 2, z, null, null, false));
+            }
+        }
+        blocks.add(new TemplateBlock(3, 2, 0, null, null, false));
+        Template t = new Template(new ResourceLocation("test:rebuilt"), 4, 3, 4, blocks,
+                new Declarations(2, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
+                        Collections.<AccessVolume>emptyList(), VolumeSet.of(Box.between(3, 1, 0, 3, 1, 0)), VolumeSet.empty(), VolumeSet.empty()));
+        for (Rotation r : Rotation.values()) {
+            FakeTerrain ground = new FakeTerrain();
+            for (int x = 0; x < 30; x++) {
+                for (int z = 0; z < 30; z++) {
+                    ground.ground.put(FakeTerrain.key(x, z), 63 + (x + z) % 2);
+                }
+            }
+            ground.voids.add("9,61,9");
+            ground.voids.add("9,60,9");
+            CandidatePlanner.Outcome o = planner.evaluateTest(ground, ledger(), typeOf(t, StructureTypeSpec.builder().chance(0).spacing(0)), 8, 8, r);
+            assertNull(o.reason, r.label());
+            assertFalse(o.foundation.fills().isEmpty(), r.label());
+            Foundation rebuilt = Foundation.fromRecord(o.placement.foundation(), t.view(r), o.placement.anchorX(), o.placement.anchorY(),
+                    o.placement.anchorZ());
+            assertEquals(t.identity(), o.placement.templateIdentity(), "the record names the template it was planned with");
+            assertEquals(cells(o.foundation), cells(rebuilt), r.label());
+        }
+    }
+
+    /** Every filled cell with the template block above it, as text, sorted. */
+    private static java.util.Set<String> cells(Foundation f) {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        for (Foundation.Fill fill : f.fills()) {
+            for (int y = fill.box.minY(); y <= fill.box.maxY(); y++) {
+                out.add(fill.box.minX() + "," + y + "," + fill.box.minZ() + " under " + fill.bottom.x() + "," + fill.bottom.y() + "," + fill.bottom.z());
+            }
+        }
+        return out;
+    }
 }

@@ -107,6 +107,21 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         return types.get(id);
     }
 
+    /** The registered template of a structure type, or null when the type or the template is not registered. */
+    @Nullable
+    public Template template(ResourceLocation type, ResourceLocation template) {
+        StructureType t = types.get(type);
+        if (t == null) {
+            return null;
+        }
+        for (Template candidate : t.templates()) {
+            if (candidate.id().equals(template)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
     private StructureType load(ResourceLocation id, StructureTypeSpec spec, DefinitionEnvironment env) {
         List<String> reasons = new ArrayList<>();
         checkSpec(spec, reasons);

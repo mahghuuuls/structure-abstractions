@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
+import com.mahghuuuls.structureabstractions.definition.TemplateView;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
@@ -38,6 +39,53 @@ final class Foundation {
 
     List<Fill> fills() {
         return fills;
+    }
+
+    /**
+     * The foundation of a recorded placement, rebuilt from the foundation boxes saved with it: each
+     * cell is filled with the block of the floor column above it, as the planner made it.
+     */
+    static Foundation fromRecord(VolumeSet recordedFoundation, TemplateView view, int anchorX, int anchorY, int anchorZ) {
+        java.util.Map<Long, TemplateBlock> bottoms = new java.util.HashMap<>();
+        for (com.mahghuuuls.structureabstractions.definition.FloorColumn c : view.floorColumns()) {
+            bottoms.put(column(anchorX + c.x(), anchorZ + c.z()), c.bottom());
+        }
+        // Each column's cells, lowest first, so stretches of consecutive cells become one fill.
+        java.util.Map<Long, java.util.TreeSet<Integer>> cells = new java.util.LinkedHashMap<>();
+        for (Box b : recordedFoundation.boxes()) {
+            for (int x = b.minX(); x <= b.maxX(); x++) {
+                for (int z = b.minZ(); z <= b.maxZ(); z++) {
+                    for (int y = b.minY(); y <= b.maxY(); y++) {
+                        if (bottoms.containsKey(column(x, z))) {
+                            cells.computeIfAbsent(column(x, z), k -> new java.util.TreeSet<>()).add(y);
+                        }
+                    }
+                }
+            }
+        }
+        List<Fill> fills = new ArrayList<>();
+        for (java.util.Map.Entry<Long, java.util.TreeSet<Integer>> e : cells.entrySet()) {
+            int x = (int) (e.getKey() >> 32);
+            int z = (int) (long) e.getKey();
+            Integer start = null;
+            Integer last = null;
+            for (int y : e.getValue()) {
+                if (start != null && y != last + 1) {
+                    fills.add(new Fill(Box.between(x, start, z, x, last, z), bottoms.get(e.getKey())));
+                    start = null;
+                }
+                if (start == null) {
+                    start = y;
+                }
+                last = y;
+            }
+            fills.add(new Fill(Box.between(x, start, z, x, last, z), bottoms.get(e.getKey())));
+        }
+        return fills.isEmpty() ? NONE : new Foundation(fills);
+    }
+
+    private static long column(int x, int z) {
+        return ((long) x << 32) | (z & 0xFFFFFFFFL);
     }
 
     /**

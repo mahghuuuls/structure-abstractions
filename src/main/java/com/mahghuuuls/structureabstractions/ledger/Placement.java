@@ -38,6 +38,10 @@ public final class Placement implements PlacementView {
     private PlacementState state;
     private String stateReason;
     private final Set<String> markersHandedOff = new LinkedHashSet<>();
+    private String progress = "";
+    private long fingerprint;
+    private VolumeSet foundation = VolumeSet.empty();
+    private long templateIdentity;
 
     Placement(long id, ResourceLocation type, ResourceLocation template, int dimension, int anchorX, int anchorY, int anchorZ,
               Rotation rotation, VolumeSet structureSpace, VolumeSet terrainChangeSpace, List<Box> accessRoutes,
@@ -179,5 +183,38 @@ public final class Placement implements PlacementView {
 
     void markerHandedOff(String marker) {
         markersHandedOff.add(marker);
+    }
+
+    /**
+     * The build step the placement's construction last stopped at, by name, or empty when none was
+     * recorded: a build that finished in one step, or was cut off without stopping.
+     */
+    public String progress() {
+        return progress;
+    }
+
+    /** A fingerprint of the blocks the remaining build steps will write over, taken when it stopped. */
+    public long fingerprint() {
+        return fingerprint;
+    }
+
+    /** The foundation boxes the planner worked out; they are also part of the terrain-change space. */
+    public VolumeSet foundation() {
+        return foundation;
+    }
+
+    /** The identity of the template the placement was planned with, or 0 when none was recorded. */
+    public long templateIdentity() {
+        return templateIdentity;
+    }
+
+    void setBuildRecord(VolumeSet foundation, long templateIdentity) {
+        this.foundation = foundation;
+        this.templateIdentity = templateIdentity;
+    }
+
+    void setProgress(String step, long fingerprint) {
+        this.progress = step == null ? "" : step;
+        this.fingerprint = fingerprint;
     }
 }

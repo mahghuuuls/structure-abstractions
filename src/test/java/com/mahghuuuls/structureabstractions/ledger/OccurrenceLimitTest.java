@@ -98,13 +98,16 @@ class OccurrenceLimitTest {
     }
 
     @Test
-    void aSlotIsNeverFreed() {
+    void aDemolishedPlacementKeepsItsSlot() {
         PlacementLedger ledger = ledger(0, slots());
         OccurrenceLimit unique = OccurrenceLimit.of(1, false);
         Placement p = ledger.reserve(at(RUIN, 0, 0, unique)).placement();
-        ledger.setState(p, PlacementState.RELEASED, "demolished");
-        assertEquals(RejectionReason.LIMIT, ledger.reserve(at(RUIN, 0, 0, unique)).reason(), "per dimension");
-        assertEquals(RejectionReason.LIMIT, ledger.reserve(at(RUIN, 0, 0, OccurrenceLimit.of(1, true))).reason(), "save-wide");
+        // Its blocks broken: the record stays completed and keeps its slot; only a release frees it.
+        ledger.setState(p, PlacementState.COMPLETED, "");
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> ledger.setState(p, PlacementState.RELEASED, "demolished"),
+                "only an operator's release releases a placement");
+        assertEquals(RejectionReason.LIMIT, ledger.reserve(at(RUIN, 0, 300, unique)).reason(), "per dimension");
+        assertEquals(RejectionReason.LIMIT, ledger.reserve(at(RUIN, 0, 300, OccurrenceLimit.of(1, true))).reason(), "save-wide");
     }
 
     @Test
@@ -178,5 +181,43 @@ class OccurrenceLimitTest {
         assertEquals(3, loaded.taken(RUIN), "a damaged entry is skipped");
         assertEquals(4, loaded.taken(TOWER), "atLeast never lowers");
         assertEquals(2, loaded.next(), "the next id survives too");
+    }
+
+    @Test
+    void anOperatorsReleaseFreesTheSlotAndTheSpaceAndNothingElseDoes() {
+        SaveLedger slots = slots();
+        PlacementLedger ledger = ledger(0, slots);
+        OccurrenceLimit unique = OccurrenceLimit.of(1, true);
+        Placement first = ledger.reserve(at(RUIN, 0, 0, unique)).placement();
+        assertEquals(RejectionReason.LIMIT, ledger.reserve(at(RUIN, 0, 200, unique)).reason());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> ledger.release(first), "only a suspended placement");
+        ledger.setState(first, PlacementState.COMPLETED, "");
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> ledger.release(first), "a completed one keeps its slot");
+        ledger.setState(first, PlacementState.SUSPENDED, "world changed");
+        ledger.release(first);
+        assertEquals(PlacementState.RELEASED, first.state());
+        assertEquals(0, slots.taken(RUIN));
+        assertEquals(0, slots.taken(0, RUIN));
+        assertTrue(ledger.reserve(at(RUIN, 0, 0, unique)).reserved(), "both the slot and the space are free again");
+
+        // A released record does not raise the count again when the records load.
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        SaveLedger fresh = slots();
+        LedgerData data = new LedgerData(LedgerData.NAME);
+        data.readFromNBT(saved);
+        data.ledger(0, ids(), fresh);
+        assertEquals(1, fresh.taken(0, RUIN), "the new placement only");
+
+        // A test placement takes no slot, so its release lowers nothing.
+        SaveLedger other = slots();
+        PlacementLedger tests = ledger(0, other);
+        tests.reserve(at(RUIN, 0, 0, unique));
+        Placement test = tests.reserve(at(RUIN, 0, 300, true, unique, NO_SPACING)).placement();
+        tests.setState(test, PlacementState.SUSPENDED, "world changed");
+        tests.release(test);
+        assertEquals(1, other.taken(RUIN));
+        other.release(0, RUIN);
+        other.release(0, RUIN);
+        assertEquals(0, other.taken(0, RUIN), "a count never goes below zero");
     }
 }

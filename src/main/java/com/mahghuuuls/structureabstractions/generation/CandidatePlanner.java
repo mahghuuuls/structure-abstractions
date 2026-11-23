@@ -304,7 +304,8 @@ public final class CandidatePlanner {
                 view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ).union(foundation.volume()),
                 view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ),
                 SpacingRule.of(spec.spacing(), spec.spacingGroup(), spec.sharesColumnsWith()), test,
-                OccurrenceLimit.of(spec.occurrenceLimit(), spec.limitScope() == StructureTypeSpec.LimitScope.SAVE));
+                OccurrenceLimit.of(spec.occurrenceLimit(), spec.limitScope() == StructureTypeSpec.LimitScope.SAVE))
+                .withBuildRecord(foundation.volume(), template.identity());
         ReserveResult result = ledger.reserve(candidate);
         if (!result.reserved()) {
             return Outcome.rejected(result.reason());

@@ -3,6 +3,8 @@ package com.mahghuuuls.structureabstractions.ledger;
 import java.util.HashMap;
 import java.util.Map;
 
+import javax.annotation.Nullable;
+
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.storage.WorldSavedData;
@@ -10,7 +12,7 @@ import net.minecraft.world.storage.WorldSavedData;
 /**
  * Save-wide library data, kept once per save in the overworld's data folder: the next placement
  * id, and the occurrence counts of each structure type in each dimension, for both limit scopes.
- * A count only grows: a slot is never freed.
+ * A count only grows, except that an operator's release of a suspended placement frees its slot.
  */
 public final class SaveLedger extends WorldSavedData implements PlacementLedger.IdSource, PlacementLedger.SaveSlots {
 
@@ -91,6 +93,29 @@ public final class SaveLedger extends WorldSavedData implements PlacementLedger.
     public void take(int dimension, ResourceLocation type) {
         counts.computeIfAbsent(type, t -> new HashMap<>()).merge(dimension, 1, Integer::sum);
         markDirty();
+    }
+
+    /** Why the counts file cannot be read, or null when it can. */
+    @Nullable
+    String unreadable;
+
+    /** Whether {@link Ledgers} has read the file itself this server run. */
+    boolean fileChecked;
+
+    /** Never saved while unreadable, so the file is kept as it is. */
+    @Override
+    public boolean isDirty() {
+        return unreadable == null && super.isDirty();
+    }
+
+    @Override
+    public void release(int dimension, ResourceLocation type) {
+        Map<Integer, Integer> byDim = counts.get(type);
+        Integer now = byDim == null ? null : byDim.get(dimension);
+        if (now != null && now > 0) {
+            byDim.put(dimension, now - 1);
+            markDirty();
+        }
     }
 
     @Override

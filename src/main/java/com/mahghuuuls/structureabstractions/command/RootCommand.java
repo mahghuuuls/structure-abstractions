@@ -20,6 +20,7 @@ import com.mahghuuuls.structureabstractions.diagnostics.AdapterStatus;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
+import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.TestPlacement;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -88,7 +89,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>|suspended|resolve <release|retry> <id>>";
     }
 
     @Override
@@ -130,6 +131,15 @@ public final class RootCommand extends CommandBase {
             case "debug":
                 lines = debug(args);
                 break;
+            case "suspended":
+                lines = suspended(sender);
+                break;
+            case "resolve":
+                if (!sender.canUseCommand(3, getName())) {
+                    throw new CommandException("Resolving a placement needs operator level 3.");
+                }
+                lines = resolve(sender, args);
+                break;
             default:
                 throw new WrongUsageException(getUsage(sender));
         }
@@ -143,7 +153,7 @@ public final class RootCommand extends CommandBase {
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos targetPos) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "adapters", "externals", "testplace", "debug"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "adapters", "externals", "testplace", "debug", "suspended", "resolve"));
         }
         if (args.length >= 3 && args.length <= 4 && args[0].equals("testplace")) {
             return getTabCompletionCoordinateXZ(args, 2, targetPos);
@@ -351,6 +361,69 @@ public final class RootCommand extends CommandBase {
         return Collections.singletonList("Detailed logging is " + (log.detailed() ? "on" : "off") + " until the next change or restart.");
     }
 
+    /** The suspended placements of the operator's dimension, with their reasons. */
+    private List<String> suspended(ICommandSender sender) {
+        World world = sender.getEntityWorld();
+        PlacementLedger ledger = Ledgers.of(world);
+        if (ledger == null) {
+            return Collections.singletonList("The placement records of dimension " + world.provider.getDimension() + " cannot be read.");
+        }
+        List<String> lines = new ArrayList<>();
+        for (Placement p : ledger.all()) {
+            if (p.state() == PlacementState.SUSPENDED) {
+                lines.add("#" + p.id() + " " + p.structureType() + " at anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + ": " + p.stateReason()
+                        + (p.test() ? " (test)" : ""));
+            }
+        }
+        lines.add(0, lines.size() + " suspended placement(s) in dimension " + world.provider.getDimension()
+                + (lines.isEmpty() ? "." : "; resolve one with /" + getName() + " resolve release|retry <id>:"));
+        return lines;
+    }
+
+    /**
+     * {@code resolve release <id>} frees a suspended placement's space and occurrence slot and
+     * changes no block; {@code resolve retry <id>} lets it go on when the world still holds what its
+     * build expects.
+     */
+    private List<String> resolve(ICommandSender sender, String[] args) throws CommandException {
+        if (args.length != 3 || !(args[1].equals("release") || args[1].equals("retry"))) {
+            throw new WrongUsageException("/" + getName() + " resolve <release|retry> <id>");
+        }
+        World world = sender.getEntityWorld();
+        PlacementLedger ledger = Ledgers.of(world);
+        if (ledger == null) {
+            return Collections.singletonList("The placement records of dimension " + world.provider.getDimension() + " cannot be read.");
+        }
+        Placement p = ledger.get(parseInt(args[2], 1));
+        if (p == null || p.state() != PlacementState.SUSPENDED) {
+            return Collections.singletonList("No suspended placement #" + args[2] + " in dimension " + world.provider.getDimension() + "; see /"
+                    + getName() + " suspended.");
+        }
+        if (args[1].equals("release")) {
+            ledger.release(p);
+            return Collections.singletonList("Placement #" + p.id() + " released: its space and occurrence slot are free; no block was changed.");
+        }
+        Template template = definitions.template(p.structureType(), p.template());
+        if (template == null) {
+            return Collections.singletonList("Placement #" + p.id() + " stays suspended: structure type " + p.structureType() + " or its template is"
+                    + " not registered.");
+        }
+        if (p.progress().isEmpty()) {
+            return Collections.singletonList("Placement #" + p.id() + " stays suspended: its build recorded no step to go on from; release it"
+                    + " instead.");
+        }
+        Box all = template.view(p.libraryRotation()).extent().offset(p.anchorX(), p.anchorY(), p.anchorZ());
+        if (!world.isAreaLoaded(new BlockPos(all.minX(), all.minY(), all.minZ()), new BlockPos(all.maxX(), all.maxY(), all.maxZ()))) {
+            return Collections.singletonList("Placement #" + p.id() + " stays suspended for now: stand near it, so its chunks are loaded, and"
+                    + " retry.");
+        }
+        PlacementBuilder.Step stop = planner.builder().recover(world, ledger, p, definitions.get(p.structureType()), template);
+        if (stop == null) {
+            return Collections.singletonList("Placement #" + p.id() + " stays suspended (" + p.stateReason() + "); the log says why.");
+        }
+        return Collections.singletonList("Placement #" + p.id() + (p.completed() ? " completed." : " goes on: paused " + stop.label + "."));
+    }
+
     /**
      * {@code testplace <type> <x> <z> [rotation]}: x and z are the anchor columns, the rotated
      * template's lowest corner as {@code inspect} shows it, and accept {@code ~}; the height
@@ -403,16 +476,7 @@ public final class RootCommand extends CommandBase {
 
     @Nullable
     private Template template(Placement p) {
-        StructureType type = definitions.get(p.structureType());
-        if (type == null) {
-            return null;
-        }
-        for (Template t : type.templates()) {
-            if (t.id().equals(p.template())) {
-                return t;
-            }
-        }
-        return null;
+        return definitions.template(p.structureType(), p.template());
     }
 
     private static PlacementLedger ledger(World world) throws CommandException {

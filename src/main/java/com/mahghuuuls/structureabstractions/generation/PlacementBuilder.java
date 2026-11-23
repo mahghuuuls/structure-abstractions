@@ -16,6 +16,7 @@ import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
+import com.mahghuuuls.structureabstractions.definition.TemplateView;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -56,8 +57,10 @@ import net.minecraft.world.World;
  * on, the build stops before its first block, halfway through its blocks, and before the checks;
  * an operator queues a paused build with {@link #requestResume}, and the following server tick
  * ends run queued builds to their next stop, a few per tick, once their chunks are loaded. A
- * paused build lives in memory only; when its world unloads or the server restarts, its
- * placement stays unfinished in the ledger.
+ * paused build lives in memory; the step it stopped at and a fingerprint of the cells it will
+ * still write over are saved with its record. Before a build goes on, after a pause, a restart
+ * ({@link #recover}) or an operator's retry, it checks that the world still holds what it
+ * expects, and is suspended with reason "world changed" when it does not.
  */
 public final class PlacementBuilder {
 
@@ -68,24 +71,27 @@ public final class PlacementBuilder {
      */
     private static final int FLAGS = 2 | 16;
 
+    /** The fingerprint of no cells. */
+    private static final long EMPTY_FINGERPRINT = 0xcbf29ce484222325L;
+
     /** Most paused builds run on at one server tick end. */
     private static final int RESUMES_PER_TICK = 4;
 
     /** The named stops of a build, in order. */
-    enum Step {
+    public enum Step {
         BEFORE_FIRST_BLOCK("before the first block"),
         HALFWAY("halfway"),
         BEFORE_CHECKS("before the checks"),
         FINISHED("finished");
 
-        final String label;
+        public final String label;
 
         Step(String label) {
             this.label = label;
         }
     }
 
-    /** One build in progress, with what it needs to go on after a pause. */
+    /** One build in progress, with what it needs to go on after a pause or a restart. */
     private static final class Job {
         final World world;
         final PlacementLedger ledger;
@@ -94,6 +100,12 @@ public final class PlacementBuilder {
         final Template template;
         final Foundation foundation;
         Step next = Step.BEFORE_FIRST_BLOCK;
+        /**
+         * Whether statistics count this build's completion or suspension: world generation only,
+         * and not again for a placement an operator retries, which was counted when it was
+         * suspended.
+         */
+        boolean counted;
         /** The step this build last stopped at; reaching it again means go on. */
         @Nullable
         Step pausedAt;
@@ -106,6 +118,7 @@ public final class PlacementBuilder {
             this.type = type;
             this.template = template;
             this.foundation = foundation;
+            this.counted = !placement.test();
         }
     }
 
@@ -174,9 +187,192 @@ public final class PlacementBuilder {
             }
             queued.remove();
             paused.remove(job.placement.id());
-            run(job);
+            goOn(job);
             ran++;
         }
+    }
+
+    /**
+     * Rebuilds a recorded unfinished placement's build after a restart, or a suspended one's for an
+     * operator's retry, and lets it go on when the world still holds what the build expects: paused
+     * at its recorded step with pause points on, to the end with them off. Nothing is written when
+     * the check fails; the placement is suspended instead.
+     *
+     * @return the step the build stopped at, or null when the placement was suspended
+     */
+    @Nullable
+    public Step recover(World world, PlacementLedger ledger, Placement placement, StructureType type, Template template) {
+        Step step;
+        try {
+            step = placement.progress().isEmpty() ? null : Step.valueOf(placement.progress());
+        } catch (IllegalArgumentException e) {
+            step = null;
+        }
+        TemplateView view = template.view(placement.libraryRotation());
+        Job job = new Job(world, ledger, placement, type, template,
+                Foundation.fromRecord(placement.foundation(), view, placement.anchorX(), placement.anchorY(), placement.anchorZ()));
+        boolean retried = placement.state() == PlacementState.SUSPENDED;
+        if (retried && stats.approvedThisRun(placement.dimension(), placement.id())) {
+            // Counted as suspended in this server run already; a placement from an earlier run is
+            // counted among those finished from earlier runs.
+            job.counted = false;
+        }
+        if (step == null || step == Step.FINISHED) {
+            suspend(job, "interrupted", "its build stopped without recording where it stood, as after a crash or a forced stop");
+            return null;
+        }
+        // 0 means a record without a template identity: none is compared.
+        if (placement.templateIdentity() != 0L && placement.templateIdentity() != template.identity()) {
+            suspend(job, "template changed", "its template " + template.id() + " is not the one it was planned with");
+            return null;
+        }
+        job.next = step;
+        job.pausedAt = step;
+        if (retried) {
+            ledger.setState(placement, step == Step.BEFORE_FIRST_BLOCK ? PlacementState.APPROVED : PlacementState.UNDER_CONSTRUCTION, "");
+        }
+        if (pausePoints.getAsBoolean()) {
+            String changed = changedBlock(job);
+            if (changed != null) {
+                suspend(job, "world changed", changed);
+                return null;
+            }
+            paused.put(placement.id(), job);
+            log.buildChecked(placement.id(), type.id(), step.label);
+            return step;
+        }
+        return goOn(job);
+    }
+
+    /** Checks that the world still holds what the paused build expects, then runs it on. */
+    @Nullable
+    private Step goOn(Job job) {
+        String changed = changedBlock(job);
+        if (changed != null) {
+            suspend(job, "world changed", changed);
+            return null;
+        }
+        Step stop = run(job);
+        return job.placement.state() == PlacementState.SUSPENDED ? null : stop;
+    }
+
+    /**
+     * Where the world no longer holds what the build has written or will write over, as a short
+     * text, or null when it still does: every template block already written is still that block,
+     * every foundation cell already filled holds the foundation block, every clear-space cell that
+     * holds no written template block is air (entrance route cells are left to the access
+     * recheck), and the cells the remaining steps will write over have the fingerprint recorded
+     * when the build stopped.
+     */
+    @Nullable
+    private static String changedBlock(Job job) {
+        Placement p = job.placement;
+        int written = blocksWrittenBefore(job.template, job.next);
+        if (written > 0) {
+            TemplateTransform transform = job.template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
+            java.util.Set<BlockPos> ownBlocks = new java.util.HashSet<>();
+            List<TemplateBlock> blocks = job.template.blocks();
+            for (int i = 0; i < written; i++) {
+                TemplateBlock b = blocks.get(i);
+                if (b.air()) {
+                    continue;
+                }
+                BlockPos at = new BlockPos(transform.worldX(b.x(), b.z()), transform.worldY(b.y()), transform.worldZ(b.x(), b.z()));
+                ownBlocks.add(at);
+                if (job.world.getBlockState(at).getBlock() != b.state().getBlock()) {
+                    return "the template block at " + xyz(at) + " is " + job.world.getBlockState(at).getBlock().getRegistryName() + " now";
+                }
+            }
+            Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
+            for (Foundation.Fill fill : job.foundation.fills()) {
+                net.minecraft.block.Block expected = foundationBlock(fill.bottom, rotation).getBlock();
+                for (int y = fill.box.minY(); y <= fill.box.maxY(); y++) {
+                    BlockPos at = new BlockPos(fill.box.minX(), y, fill.box.minZ());
+                    if (job.world.getBlockState(at).getBlock() != expected) {
+                        return "the foundation block at " + xyz(at) + " is " + job.world.getBlockState(at).getBlock().getRegistryName() + " now";
+                    }
+                }
+            }
+            VolumeSet routes = VolumeSet.of(p.accessRoutes());
+            for (Box box : job.template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes()) {
+                for (BlockPos at : BlockPos.getAllInBox(new BlockPos(box.minX(), box.minY(), box.minZ()), new BlockPos(box.maxX(), box.maxY(), box.maxZ()))) {
+                    if (!ownBlocks.contains(at) && !routes.contains(at.getX(), at.getY(), at.getZ()) && !job.world.isAirBlock(at)) {
+                        return "the cleared cell at " + xyz(at) + " holds " + job.world.getBlockState(at).getBlock().getRegistryName() + " now";
+                    }
+                }
+            }
+        }
+        if (fingerprint(job) != p.fingerprint()) {
+            return "a block the build has still to write over changed";
+        }
+        return null;
+    }
+
+    /**
+     * How many of the template's blocks, in order, are written before the given step: the one rule
+     * for both the writing and the checks.
+     */
+    private static int blocksWrittenBefore(Template template, Step step) {
+        switch (step) {
+            case BEFORE_FIRST_BLOCK:
+                return 0;
+            case HALFWAY:
+                return template.blocks().size() / 2;
+            default:
+                return template.blocks().size();
+        }
+    }
+
+    /**
+     * A fingerprint of the cells the build's remaining steps will write over, taken from the world:
+     * before the first block, every cell of the terrain-change space and every template block
+     * position; halfway, the positions of the template blocks still to write, except clear-space
+     * cells outside the entrance routes (those are checked to be air); before the checks, none.
+     */
+    private static long fingerprint(Job job) {
+        Placement p = job.placement;
+        long h = EMPTY_FINGERPRINT;
+        if (job.next == Step.BEFORE_CHECKS || job.next == Step.FINISHED) {
+            return h;
+        }
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        if (job.next == Step.BEFORE_FIRST_BLOCK) {
+            for (Box box : p.terrainChangeSpace().boxes()) {
+                for (int x = box.minX(); x <= box.maxX(); x++) {
+                    for (int y = box.minY(); y <= box.maxY(); y++) {
+                        for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                            h = mix(h, x, y, z, net.minecraft.block.Block.getStateId(job.world.getBlockState(at.setPos(x, y, z))));
+                        }
+                    }
+                }
+            }
+        }
+        TemplateTransform transform = job.template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
+        VolumeSet clear = job.template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ());
+        VolumeSet routes = VolumeSet.of(p.accessRoutes());
+        List<TemplateBlock> blocks = job.template.blocks();
+        for (int i = blocksWrittenBefore(job.template, job.next); i < blocks.size(); i++) {
+            TemplateBlock b = blocks.get(i);
+            int x = transform.worldX(b.x(), b.z());
+            int y = transform.worldY(b.y());
+            int z = transform.worldZ(b.x(), b.z());
+            if (b.air() || (job.next == Step.HALFWAY && clear.contains(x, y, z) && !routes.contains(x, y, z))) {
+                continue;
+            }
+            h = mix(h, x, y, z, net.minecraft.block.Block.getStateId(job.world.getBlockState(at.setPos(x, y, z))));
+        }
+        return h;
+    }
+
+    private static long mix(long h, int x, int y, int z, int state) {
+        h = (h ^ x) * 0x100000001b3L;
+        h = (h ^ y) * 0x100000001b3L;
+        h = (h ^ z) * 0x100000001b3L;
+        return (h ^ state) * 0x100000001b3L;
+    }
+
+    private static String xyz(BlockPos at) {
+        return at.getX() + " " + at.getY() + " " + at.getZ();
     }
 
     /** Forgets the paused builds of a world that unloads; their placements stay unfinished. */
@@ -197,6 +393,7 @@ public final class PlacementBuilder {
             while (job.next != Step.FINISHED) {
                 if (pausePoints.getAsBoolean() && job.pausedAt != job.next) {
                     job.pausedAt = job.next;
+                    job.ledger.setProgress(job.placement, job.next.name(), fingerprint(job));
                     paused.put(job.placement.id(), job);
                     log.buildPaused(job.placement.id(), job.type.id(), job.next.label);
                     return job.next;
@@ -205,23 +402,23 @@ public final class PlacementBuilder {
                     case BEFORE_FIRST_BLOCK:
                         job.ledger.setState(job.placement, PlacementState.UNDER_CONSTRUCTION, "");
                         clearAndFound(job);
-                        writeBlocks(job, 0, job.template.blocks().size() / 2);
+                        writeBlocks(job, 0, blocksWrittenBefore(job.template, Step.HALFWAY));
                         job.next = Step.HALFWAY;
                         break;
                     case HALFWAY:
-                        writeBlocks(job, job.template.blocks().size() / 2, job.template.blocks().size());
+                        writeBlocks(job, blocksWrittenBefore(job.template, Step.HALFWAY), blocksWrittenBefore(job.template, Step.BEFORE_CHECKS));
                         job.next = Step.BEFORE_CHECKS;
                         break;
                     default:
-                        finish(job);
                         job.next = Step.FINISHED;
+                        finish(job);
                         break;
                 }
             }
             return Step.FINISHED;
         } finally {
             job.nanos += System.nanoTime() - start;
-            if (job.next == Step.FINISHED && !job.placement.test()) {
+            if (job.next == Step.FINISHED && job.counted) {
                 stats.buildTime(job.nanos);
             }
         }
@@ -301,13 +498,17 @@ public final class PlacementBuilder {
             }
         }
         job.ledger.setState(p, PlacementState.COMPLETED, "");
-        if (!p.test()) {
+        if (job.counted) {
             stats.completed(p.dimension(), p.id());
         }
         for (Marker m : markers) {
             MarkerHandler handler = job.type.spec().markerHandlers().get(m.name());
-            if (handler == null || p.markersHandedOff().contains(m.name())) {
+            // The ledger hands each marker off once: the claim is recorded before the handler runs.
+            if (handler == null || !job.ledger.claimMarker(p, m.name())) {
                 continue;
+            }
+            if (job.counted) {
+                stats.markerHandedOff();
             }
             BlockPos at = new BlockPos(m.x(), m.y(), m.z());
             try {
@@ -315,12 +516,6 @@ public final class PlacementBuilder {
                 log.markerHandedOff(p.id(), job.type.id(), m.name(), at.getX(), at.getY(), at.getZ());
             } catch (RuntimeException | LinkageError e) {
                 log.markerFailed(p.id(), job.type.id(), m.name(), e);
-            } finally {
-                // Recorded whether or not the handler finished, so it is never called twice.
-                job.ledger.markerHandedOff(p, m.name());
-                if (!p.test()) {
-                    stats.markerHandedOff();
-                }
             }
         }
     }
@@ -393,8 +588,13 @@ public final class PlacementBuilder {
 
     private void suspend(Job job, String reason, String detail) {
         Placement p = job.placement;
+        if (job.next == Step.FINISHED) {
+            // Suspended by a check after every block was written: a retry starts at the checks,
+            // where nothing is left to write over.
+            job.ledger.setProgress(p, Step.BEFORE_CHECKS.name(), EMPTY_FINGERPRINT);
+        }
         job.ledger.setState(p, PlacementState.SUSPENDED, reason);
-        if (!p.test()) {
+        if (job.counted) {
             stats.suspended(p.dimension(), p.id());
         }
         log.placementSuspended(p.id(), job.type.id(), p.anchorX(), p.anchorY(), p.anchorZ(), reason, detail);

@@ -97,7 +97,8 @@ public final class GenerationStats {
         }
     }
 
-    private boolean approvedThisRun(int dimension, long placementId) {
+    /** Whether the placement was approved in this server run, so its outcome counts in this run's totals. */
+    public boolean approvedThisRun(int dimension, long placementId) {
         Set<Long> ids = approvedThisRun.get(dimension);
         return ids != null && ids.contains(placementId);
     }

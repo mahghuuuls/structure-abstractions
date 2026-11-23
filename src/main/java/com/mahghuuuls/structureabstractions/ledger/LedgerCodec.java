@@ -25,10 +25,11 @@ final class LedgerCodec {
 
     /**
      * Format written by this version. A higher saved version is refused rather than misread.
-     * Format 3 adds the markers handed off; format 2 adds the external decisions; format 1 has
-     * neither.
+     * Format 4 adds the build progress, its fingerprint, the foundation boxes and the template
+     * identity; format 3 adds the markers handed off;
+     * format 2 adds the external decisions; format 1 has none of these.
      */
-    static final int FORMAT = 3;
+    static final int FORMAT = 4;
 
     private LedgerCodec() {
     }
@@ -74,6 +75,12 @@ final class LedgerCodec {
                 markers.appendTag(new NBTTagString(m));
             }
             t.setTag("markers", markers);
+            if (!p.progress().isEmpty()) {
+                t.setString("progress", p.progress());
+                t.setLong("fingerprint", p.fingerprint());
+            }
+            t.setTag("foundation", boxes(p.foundation().boxes()));
+            t.setLong("templateIdentity", p.templateIdentity());
             t.setString("reason", p.stateReason());
             list.appendTag(t);
         }
@@ -127,6 +134,11 @@ final class LedgerCodec {
             for (int m = 0; m < markers.tagCount(); m++) {
                 placement.markerHandedOff(markers.getStringTagAt(m));
             }
+            // Entries written before format 4, or never stopped, have no progress.
+            if (t.hasKey("progress")) {
+                placement.setProgress(t.getString("progress"), t.getLong("fingerprint"));
+            }
+            placement.setBuildRecord(VolumeSet.of(readBoxes(t, "foundation")), t.getLong("templateIdentity"));
             into.restore(placement);
         }
         NBTTagList externals = root.getTagList("externals", Constants.NBT.TAG_COMPOUND);

@@ -126,9 +126,10 @@ class PlacementLedgerTest {
     void releasedPlacementsFreeTheirSpace() {
         PlacementLedger ledger = ledger();
         Placement first = ledger.reserve(ruinAt(0, 0)).placement();
-        ledger.setState(first, PlacementState.RELEASED, "released by test");
+        ledger.setState(first, PlacementState.SUSPENDED, "world changed");
+        ledger.release(first);
         assertTrue(ledger.reserve(ruinAt(2, 2)).reserved());
-        assertEquals("released by test", first.stateReason());
+        assertEquals("released by an operator", first.stateReason());
     }
 
     @Test
@@ -347,12 +348,12 @@ class PlacementLedgerTest {
         PlacementLedger ledger = ledger();
         Placement p = ledger.reserve(ruinAt(16, 32)).placement();
         ledger.setState(p, PlacementState.COMPLETED, "");
-        ledger.markerHandedOff(p, "loot");
-        ledger.markerHandedOff(p, "spawner");
-        ledger.markerHandedOff(p, "loot");
+        assertTrue(ledger.claimMarker(p, "loot"));
+        assertTrue(ledger.claimMarker(p, "spawner"));
+        assertFalse(ledger.claimMarker(p, "loot"), "a marker is handed off once");
         assertEquals(java.util.Arrays.asList("loot", "spawner"), new ArrayList<>(p.markersHandedOff()), "each marker once, in order");
         NBTTagCompound saved = LedgerCodec.write(ledger);
-        assertEquals(3, saved.getInteger("format"));
+        assertTrue(saved.getInteger("format") >= 3, "markers came with format 3 and stay in every later format");
         PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
         LedgerCodec.read(saved, loaded);
         assertEquals(java.util.Arrays.asList("loot", "spawner"), new ArrayList<>(loaded.get(p.id()).markersHandedOff()));
@@ -367,13 +368,15 @@ class PlacementLedgerTest {
         int[] changes = {0};
         PlacementLedger counted = new PlacementLedger(0, ids(), () -> changes[0]++);
         Placement c = counted.reserve(ruinAt(16, 32)).placement();
-        assertThrows(IllegalStateException.class, () -> counted.markerHandedOff(c, "loot"), "no handoff before completion");
+        assertThrows(IllegalStateException.class, () -> counted.claimMarker(c, "loot"), "no handoff before completion");
         assertTrue(c.markersHandedOff().isEmpty());
         counted.setState(c, PlacementState.COMPLETED, "");
         int before = changes[0];
-        counted.markerHandedOff(c, "loot");
+        assertTrue(counted.claimMarker(c, "loot"));
         assertEquals(before + 1, changes[0], "a handoff marks the ledger changed, so it is saved");
-        assertThrows(IllegalArgumentException.class, () -> counted.markerHandedOff(p, "loot"), "a placement of another ledger");
+        assertFalse(counted.claimMarker(c, "loot"));
+        assertEquals(before + 1, changes[0], "a refused claim changes nothing");
+        assertThrows(IllegalArgumentException.class, () -> counted.claimMarker(p, "loot"), "a placement of another ledger");
     }
 
     @Test
@@ -476,5 +479,94 @@ class PlacementLedgerTest {
         SaveLedger reloaded = new SaveLedger(SaveLedger.NAME);
         reloaded.readFromNBT(saved);
         assertEquals(13L, reloaded.next());
+    }
+
+    @Test
+    void progressIsSavedAndOlderEntriesHaveNone() throws Exception {
+        PlacementLedger ledger = ledger();
+        Placement p = ledger.reserve(ruinAt(16, 32)).placement();
+        assertEquals("", p.progress());
+        int[] changes = {0};
+        PlacementLedger counted = new PlacementLedger(0, ids(), () -> changes[0]++);
+        Placement c = counted.reserve(ruinAt(16, 32)).placement();
+        int before = changes[0];
+        counted.setProgress(c, "HALFWAY", 77L);
+        assertEquals(before + 1, changes[0], "progress marks the ledger changed");
+        ledger.setProgress(p, "HALFWAY", -1234567890123L);
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        assertEquals(4, saved.getInteger("format"));
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        assertEquals("HALFWAY", loaded.get(p.id()).progress());
+        assertEquals(-1234567890123L, loaded.get(p.id()).fingerprint());
+
+        NBTTagCompound entry = saved.getTagList("placements", 10).getCompoundTagAt(0);
+        entry.removeTag("progress");
+        saved.setInteger("format", 3);
+        PlacementLedger old = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, old);
+        assertEquals("", old.get(p.id()).progress(), "entries saved before format 4 have no progress");
+        assertEquals(0L, old.get(p.id()).fingerprint(), "and a fingerprint without its progress is not taken");
+    }
+
+    @Test
+    void theBuildRecordIsSaved() throws Exception {
+        PlacementLedger ledger = ledger();
+        VolumeSet foundation = VolumeSet.of(Box.between(3, 62, 4, 3, 63, 6));
+        Placement p = ledger.reserve(ruinAt(0, 0).withBuildRecord(foundation, 987654321L)).placement();
+        assertEquals(foundation, p.foundation());
+        assertEquals(987654321L, p.templateIdentity());
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        assertEquals(foundation, loaded.get(p.id()).foundation());
+        assertEquals(987654321L, loaded.get(p.id()).templateIdentity());
+    }
+
+    @Test
+    void unreadableFilesAreToldApartFromEmptyOnes() throws Exception {
+        java.io.File dir = java.nio.file.Files.createTempDirectory("sa-ledger").toFile();
+        java.io.File missing = new java.io.File(dir, "none.dat");
+        assertNull(Ledgers.unreadableFile(missing), "no file is not an unreadable file");
+        java.io.File good = new java.io.File(dir, "good.dat");
+        try (java.io.OutputStream out = new java.io.FileOutputStream(good)) {
+            net.minecraft.nbt.CompressedStreamTools.writeCompressed(new NBTTagCompound(), out);
+        }
+        assertNull(Ledgers.unreadableFile(good));
+        java.io.File bad = new java.io.File(dir, "bad.dat");
+        java.nio.file.Files.write(bad.toPath(), "this is not a saved placement file".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        assertTrue(Ledgers.unreadableFile(bad).contains("cannot be read"));
+        String copy = Ledgers.copyAside(bad);
+        assertEquals("bad.dat.unreadable", copy);
+        assertTrue(java.util.Arrays.equals(java.nio.file.Files.readAllBytes(bad.toPath()),
+                java.nio.file.Files.readAllBytes(new java.io.File(dir, copy).toPath())), "the copy holds the same bytes; the file is kept");
+        assertEquals("bad.dat.unreadable", Ledgers.copyAside(bad), "the same bytes are copied once");
+        java.nio.file.Files.write(bad.toPath(), "other bytes".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        String second = Ledgers.copyAside(bad);
+        assertTrue(second.startsWith("bad.dat.unreadable-"), "other bytes take another name");
+        assertEquals(second, Ledgers.copyAside(bad), "and are copied once too");
+        SaveLedger counts = new SaveLedger(SaveLedger.NAME);
+        counts.take(0, RUIN);
+        counts.unreadable = "test";
+        assertFalse(counts.isDirty(), "an unreadable counts file is never saved");
+    }
+
+    @Test
+    void unreadableSavedDataIsNeverWrittenOver() {
+        // Data from a newer version of the library: readable as a file, not as records.
+        LedgerData data = new LedgerData(LedgerData.NAME);
+        NBTTagCompound broken = new NBTTagCompound();
+        broken.setInteger("format", LedgerCodec.FORMAT + 1);
+        data.readFromNBT(broken);
+        data.markDirty();
+        assertNull(data.ledger(0, ids(), new SaveLedger(SaveLedger.NAME)));
+        assertFalse(data.isDirty(), "unreadable data is never saved");
+
+        LedgerData empty = new LedgerData(LedgerData.NAME);
+        empty.markUnreadable("the saved placement file cannot be read: test");
+        assertNull(empty.ledger(0, ids(), new SaveLedger(SaveLedger.NAME)), "a file Minecraft could not read gives no ledger, not an empty one");
+        empty.markDirty();
+        assertFalse(empty.isDirty());
+        assertTrue(empty.unreadableReason().contains("cannot be read"));
     }
 }

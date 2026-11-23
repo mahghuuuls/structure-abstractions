@@ -47,6 +47,9 @@ public final class PlacementLedger {
 
         /** Raises the dimension's count for the type to at least the given number. */
         void atLeast(int dimension, ResourceLocation type, int count);
+
+        /** One placement of the type in the dimension released by an operator: its slot is free again. */
+        void release(int dimension, ResourceLocation type);
     }
 
     /** Empty columns kept between library placements and external envelopes (REQ-026). */
@@ -158,6 +161,7 @@ public final class PlacementLedger {
                 candidate.anchorX, candidate.anchorY, candidate.anchorZ, candidate.rotation,
                 candidate.structureSpace, candidate.terrainChangeSpace, candidate.accessRoutes, candidate.accessSupport,
                 candidate.spacing, candidate.test, PlacementState.APPROVED, "");
+        placement.setBuildRecord(candidate.foundation, candidate.templateIdentity);
         add(placement);
         if (takesSlot(placement)) {
             slots.take(dimension, placement.structureType());
@@ -235,20 +239,25 @@ public final class PlacementLedger {
         return result;
     }
 
-    /** Moves a placement to a new state. */
+    /** Moves a placement to a new state; releasing goes through {@link #release} instead. */
     public void setState(Placement placement, PlacementState state, String reason) {
         if (placements.get(placement.id()) != placement) {
             throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
+        }
+        if (state == PlacementState.RELEASED) {
+            throw new IllegalArgumentException("only an operator's release releases a placement; see release");
         }
         placement.setState(state, reason);
         changed.run();
     }
 
     /**
-     * Records that a completed placement's marker was handed to its handler, so it is never handed
-     * off again. Saved with the placement.
+     * Claims a completed placement's marker for its one handoff: true the first time, and the ledger
+     * is marked changed so the claim is saved with it; false when it was claimed before, so its
+     * handler is not called again. Claimed before the handler is called, so a handler that throws is
+     * never called again. After a crash or a forced stop nothing is promised.
      */
-    public void markerHandedOff(Placement placement, String marker) {
+    public boolean claimMarker(Placement placement, String marker) {
         if (placements.get(placement.id()) != placement) {
             throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
         }
@@ -256,7 +265,42 @@ public final class PlacementLedger {
             throw new IllegalStateException("placement " + placement.id() + " is " + placement.state() + "; markers are handed off only after"
                     + " completion");
         }
+        if (placement.markersHandedOff().contains(marker)) {
+            return false;
+        }
         placement.markerHandedOff(marker);
+        changed.run();
+        return true;
+    }
+
+    /**
+     * Records the build step a placement stopped at and the fingerprint of the blocks its remaining
+     * steps will write over, so its construction can be checked and go on after a restart.
+     */
+    public void setProgress(Placement placement, String step, long fingerprint) {
+        if (placements.get(placement.id()) != placement) {
+            throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
+        }
+        placement.setProgress(step, fingerprint);
+        changed.run();
+    }
+
+    /**
+     * An operator's release of a suspended placement: its space and its occurrence slot are free
+     * again; its blocks stay as they are. The only way a count is lowered.
+     */
+    public void release(Placement placement) {
+        if (placements.get(placement.id()) != placement) {
+            throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
+        }
+        if (placement.state() != PlacementState.SUSPENDED) {
+            throw new IllegalStateException("placement " + placement.id() + " is " + placement.state() + "; only a suspended placement is released");
+        }
+        if (takesSlot(placement)) {
+            slots.release(dimension, placement.structureType());
+            recordedSlots.merge(placement.structureType(), -1, Integer::sum);
+        }
+        placement.setState(PlacementState.RELEASED, "released by an operator");
         changed.run();
     }
 
@@ -298,16 +342,19 @@ public final class PlacementLedger {
         return saveWide ? slots.taken(type) : slots.taken(dimension, type);
     }
 
-    /** The one rule for occurrence slots: every placement world generation made takes one, test placements none. */
+    /**
+     * The one rule for occurrence slots: every placement world generation made takes one and keeps
+     * it whatever happens to its blocks, until an operator releases it; test placements take none.
+     */
     private static boolean takesSlot(Placement placement) {
-        return !placement.test();
+        return !placement.test() && placement.state() != PlacementState.RELEASED;
     }
 
     /**
      * Raises this dimension's counts to what its own records show, after they were read: records
      * saved before counts were kept, or a crash between the two files, never leave this
-     * dimension's count lower than its placements. A count is never lowered, so slots of records
-     * lost in a crash stay taken. Dimensions load on demand: until a dimension loads, the
+     * dimension's count lower than its placements. Loading never lowers a count, so slots of records
+     * lost in a crash stay taken; only {@link #release} lowers one. Dimensions load on demand: until a dimension loads, the
      * save-wide count holds what the counts file says for it.
      */
     void syncSlots() {

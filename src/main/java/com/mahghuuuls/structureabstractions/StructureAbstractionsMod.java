@@ -13,9 +13,11 @@ import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.NewTerrainTracker;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
+import com.mahghuuuls.structureabstractions.generation.RecoveryService;
 import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
 import com.mahghuuuls.structureabstractions.integration.AdapterRegistry;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
+import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.FMLCommonHandler;
@@ -46,6 +48,7 @@ public class StructureAbstractionsMod {
     private DefinitionRegistry definitions;
     private StructureWorldGenerator generator;
     private CandidatePlanner planner;
+    private RecoveryService recovery;
     private final GenerationStats stats = new GenerationStats();
     private LibraryConfig config;
     private DiagnosticLog log;
@@ -102,18 +105,29 @@ public class StructureAbstractionsMod {
         definitions.closeAndLoad(new ForgeDefinitionEnvironment());
         NewTerrainTracker newTerrain = new NewTerrainTracker();
         MinecraftForge.EVENT_BUS.register(newTerrain);
-        planner = new CandidatePlanner(stats, log, new PlacementBuilder(stats, log, config::developerPausePoints), newTerrain);
+        PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints);
+        planner = new CandidatePlanner(stats, log, builder, newTerrain);
+        recovery = new RecoveryService(definitions, builder, log);
         generator = new StructureWorldGenerator(definitions, planner, log);
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
         commands = new CommandRegistration(definitions, planner, stats, log, adapters);
         MinecraftForge.EVENT_BUS.register(this);
     }
 
-    /** Opens each server world's placement records as the world loads, so unreadable data is reported at once. */
+    /**
+     * Opens each server world's placement records as the world loads, so unreadable data is
+     * reported at once, and hands its unfinished placements to recovery.
+     */
     @SubscribeEvent
     public void onWorldLoad(WorldEvent.Load event) {
-        if (!event.getWorld().isRemote && Ledgers.of(event.getWorld()) == null) {
+        if (event.getWorld().isRemote) {
+            return;
+        }
+        PlacementLedger ledger = Ledgers.of(event.getWorld());
+        if (ledger == null) {
             log.unreadableRecords(event.getWorld().provider.getDimension(), Ledgers.unreadableReason(event.getWorld()));
+        } else {
+            recovery.worldLoaded(event.getWorld(), ledger);
         }
     }
 
@@ -122,6 +136,7 @@ public class StructureAbstractionsMod {
     public void onWorldUnload(WorldEvent.Unload event) {
         if (!event.getWorld().isRemote) {
             planner.builder().forget(event.getWorld());
+            recovery.forget(event.getWorld());
         }
     }
 
@@ -129,6 +144,7 @@ public class StructureAbstractionsMod {
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
+            recovery.tick(Ledgers::of);
             planner.builder().resumeRequested();
         }
     }
@@ -139,6 +155,7 @@ public class StructureAbstractionsMod {
         stats.reset();
         log.reset();
         planner.builder().reset();
+        recovery.reset();
         // A setting changed by command lasts until the next start, also in single player.
         log.setDetailed(config.detailedLogging());
     }

@@ -29,6 +29,8 @@ public final class Candidate {
     final SpacingRule spacing;
     final boolean test;
     final OccurrenceLimit limit;
+    final VolumeSet foundation;
+    final long templateIdentity;
 
     /**
      * @param structureSpace     world structure space
@@ -65,6 +67,35 @@ public final class Candidate {
         this.spacing = spacing;
         this.test = test;
         this.limit = limit;
+        this.foundation = VolumeSet.empty();
+        this.templateIdentity = 0L;
+    }
+
+    private Candidate(Candidate c, VolumeSet foundation, long templateIdentity) {
+        this.type = c.type;
+        this.template = c.template;
+        this.dimension = c.dimension;
+        this.anchorX = c.anchorX;
+        this.anchorY = c.anchorY;
+        this.anchorZ = c.anchorZ;
+        this.rotation = c.rotation;
+        this.structureSpace = c.structureSpace;
+        this.terrainChangeSpace = c.terrainChangeSpace;
+        this.accessRoutes = c.accessRoutes;
+        this.accessSupport = c.accessSupport;
+        this.spacing = c.spacing;
+        this.test = c.test;
+        this.limit = c.limit;
+        this.foundation = foundation;
+        this.templateIdentity = templateIdentity;
+    }
+
+    /**
+     * The same candidate with what its build needs to go on after a restart: its foundation boxes
+     * (also part of the terrain-change space) and its template's identity.
+     */
+    public Candidate withBuildRecord(VolumeSet foundation, long templateIdentity) {
+        return new Candidate(this, foundation, templateIdentity);
     }
 
     /** Everything the candidate occupies or changes. */

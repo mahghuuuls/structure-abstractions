@@ -1,0 +1,676 @@
+{
+  "sa_imp012_r1": {
+    "description": "Run R session 1 (pause points on, random ticks off, a copy of the IMP-008 prepared world): ruin #1 at 17, 214 resumed to halfway; #2 at -35, 325 left before its first block; #3 at 10, 301 resumed to halfway and a gold block set at 17 78 308, a floor cell its second half writes; #4 at 28, 163 completed; #5 at 61, 328 resumed to halfway and a stone set in its cleared cell 63 81 330; fixture_deep_dungeon #6 at 55, 261 resumed to halfway and a stone set at 62 82 268, an entrance-route cell inside a clear space where its second half writes a ladder; inspect all; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "gamerule randomTickSpeed 0",
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 17 214 north",
+      {
+        "command": "structureabstractions debug resume 1",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions inspect 1",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s -31 120 329",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin -35 325 north",
+      {
+        "command": "tp @s 14 120 305",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 10 301 north",
+      {
+        "command": "structureabstractions debug resume 3",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool inspect block 17 78 308",
+        "delayTicks": 10
+      },
+      "setblock 17 78 308 minecraft:gold_block",
+      "devtool inspect block 17 78 308",
+      {
+        "command": "tp @s 32 120 167",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 28 163 north",
+      {
+        "command": "structureabstractions debug resume 4",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions debug resume 4",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions debug resume 4",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions inspect 4",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 65 120 332",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 61 328 north",
+      {
+        "command": "structureabstractions debug resume 5",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool inspect block 63 81 330",
+        "delayTicks": 10
+      },
+      "setblock 63 81 330 minecraft:stone",
+      "devtool inspect block 63 81 330",
+      {
+        "command": "tp @s 59 120 265",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:fixture_deep_dungeon 55 261",
+      {
+        "command": "structureabstractions debug resume 6",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool inspect block 62 82 268",
+        "delayTicks": 10
+      },
+      "setblock 62 82 268 minecraft:stone",
+      "devtool inspect block 62 82 268",
+      "structureabstractions inspect 1",
+      "structureabstractions inspect 2",
+      "structureabstractions inspect 3",
+      "structureabstractions inspect 4",
+      "structureabstractions inspect 5",
+      "structureabstractions inspect 6",
+      "structureabstractions suspended",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp012_r2": {
+    "description": "Run R session 2, after a restart: the chunks of every ruin loaded so recovery checks them; inspect all; #3's gold block and #5's stone read; retries; #5's stone removed and #5 retried and resumed to the end; #1 resumed to the end; #6's stone at 62 82 268 removed and #6 retried and resumed to the end; #4's floor corner 28 79 163 broken; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s -31 120 329",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 14 120 305",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 65 120 332",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 59 120 265",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions inspect 1",
+      "structureabstractions inspect 2",
+      "structureabstractions inspect 3",
+      "structureabstractions inspect 4",
+      "structureabstractions inspect 5",
+      "structureabstractions inspect 6",
+      "structureabstractions suspended",
+      "devtool inspect block 62 82 268",
+      {
+        "command": "tp @s 14 120 305",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "devtool inspect block 17 78 308",
+      "structureabstractions resolve retry 3",
+      {
+        "command": "tp @s 65 120 332",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "devtool inspect block 63 81 330",
+      "structureabstractions resolve retry 5",
+      "setblock 63 81 330 minecraft:air",
+      "structureabstractions resolve retry 5",
+      {
+        "command": "structureabstractions debug resume 5",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions debug resume 5",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions inspect 5",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions debug resume 1",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions debug resume 1",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions inspect 1",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 59 120 265",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "devtool inspect block 62 82 268",
+      "setblock 62 82 268 minecraft:air",
+      "devtool inspect block 62 82 268",
+      "structureabstractions resolve retry 6",
+      "structureabstractions inspect 6",
+      {
+        "command": "structureabstractions debug resume 6",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions debug resume 6",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions inspect 6",
+        "delayTicks": 10
+      },
+      "devtool inspect block 62 82 268",
+      {
+        "command": "tp @s 32 120 167",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "devtool inspect block 28 79 163",
+      "setblock 28 79 163 minecraft:air",
+      "devtool inspect block 28 79 163",
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp012_r3": {
+    "description": "Run R session 3, after a restart: #4's broken floor corner read again; inspect all; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 32 120 167",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "devtool inspect block 28 79 163",
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions inspect 1",
+      "structureabstractions inspect 2",
+      "structureabstractions inspect 3",
+      "structureabstractions inspect 4",
+      "structureabstractions inspect 5",
+      "structureabstractions inspect 6",
+      "structureabstractions suspended",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp012_r4": {
+    "description": "Run R session 4, the pilot registering no types: suspended and inspect list every record; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions suspended",
+      "structureabstractions inspect 1",
+      "structureabstractions inspect 2",
+      "structureabstractions inspect 3",
+      "structureabstractions inspect 4",
+      "structureabstractions inspect 5",
+      "structureabstractions inspect 6",
+      "structureabstractions types",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp012_f1": {
+    "description": "Run F session 1 (pause points on, random ticks off, a copy of the prepared world): ruin #1 at 17, 276 turned east, resumed to halfway, its template block 21 86 276 broken; ruin #2 at 42, 153 (north, a foundation under its west edge) resumed to halfway, its foundation cell 42 80 156 broken; ruin #3 at 17, 214 suspended content before completion (a loot table set before the checks); ruin #4 at -30, 248 paused halfway; inspect; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      "gamerule randomTickSpeed 0",
+      {
+        "command": "tp @s 21 120 280",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 17 276 east",
+      {
+        "command": "structureabstractions debug resume 1",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions inspect 1",
+        "delayTicks": 10
+      },
+      "devtool inspect block 21 86 276",
+      "setblock 21 86 276 minecraft:air",
+      "devtool inspect block 21 86 276",
+      {
+        "command": "tp @s 46 120 157",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 42 153 north",
+      {
+        "command": "structureabstractions debug resume 2",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions inspect 2",
+        "delayTicks": 10
+      },
+      "devtool inspect block 42 80 156",
+      "setblock 42 80 156 minecraft:air",
+      "devtool inspect block 42 80 156",
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin 17 214 north",
+      {
+        "command": "structureabstractions debug resume 3",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions debug resume 3",
+        "delayTicks": 10
+      },
+      {
+        "command": "blockdata 19 78 220 {LootTable:\"minecraft:chests/simple_dungeon\"}",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions debug resume 3",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions inspect 3",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s -26 120 252",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions testplace structureabstractionspilot:ruin -30 248 north",
+      {
+        "command": "structureabstractions debug resume 4",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions inspect 4",
+        "delayTicks": 10
+      },
+      "structureabstractions inspect 1",
+      "structureabstractions inspect 2",
+      "structureabstractions inspect 3",
+      "structureabstractions inspect 4",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp012_f2": {
+    "description": "Run F session 2, after a restart: recovery checks ruins #1, #2 and #4; inspect; suspended; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 21 120 280",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 46 120 157",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s -26 120 252",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions inspect 1",
+      "structureabstractions inspect 2",
+      "structureabstractions inspect 3",
+      "structureabstractions inspect 4",
+      "structureabstractions suspended",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp012_f3": {
+    "description": "Run F session 3, pause points off: ruin #4 recovered at tick end and built to the end; both broken cells set back to stone brick and both ruins retried, which builds them to the end; ruin #3's chest replaced by an empty one and #3 retried; inspect; statistics; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s -26 120 252",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions inspect 4",
+      {
+        "command": "tp @s 21 120 280",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "setblock 21 86 276 minecraft:stonebrick",
+      "structureabstractions resolve retry 1",
+      "structureabstractions inspect 1",
+      {
+        "command": "tp @s 46 120 157",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "setblock 42 80 156 minecraft:stonebrick",
+      "structureabstractions resolve retry 2",
+      "structureabstractions inspect 2",
+      "devtool inspect block 42 80 156",
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "setblock 19 78 220 minecraft:chest 5",
+      "devtool nbt block 19 78 220",
+      "structureabstractions resolve retry 3",
+      "structureabstractions inspect 3",
+      "devtool nbt block 19 78 220",
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp012_l1": {
+    "description": "Run L session 1 (pause points on, fresh world, ruin chance 0.5, limit 1): the route east along z 216 to x 1024; the paused placement resumed (it waits for its chunks); inspect 1; statistics; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 0 140 216",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 128 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 216",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions debug resume all",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions inspect 1",
+        "delayTicks": 20
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp012_c": {
+    "description": "Run C (a copy of run L's world with one unreadable saved-data file, ruin chance 0.5): the route east along z 900 to x 1024; statistics; suspended; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 0 140 900",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 128 140 900",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 900",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 900",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 900",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 900",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 900",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 900",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 900",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 100
+      },
+      "structureabstractions suspended",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}

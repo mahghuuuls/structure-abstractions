@@ -123,7 +123,8 @@ class ExternalStructureGateTest {
         Placement p = ledger.reserve(body(0, 0, false)).placement();
         assertEquals(Decision.CANCEL, ledger.decideExternal("rexs", "a", envelope(2, 2), NO_ENTRANCES).decision);
         assertTrue(ledger.externalsAt(3, 60, 3).isEmpty());
-        ledger.setState(p, PlacementState.RELEASED, "test");
+        ledger.setState(p, PlacementState.SUSPENDED, "test");
+        ledger.release(p);
         assertTrue(ledger.reserve(body(0, 0, false)).reserved(), "nothing external keeps the spot");
     }
 
