@@ -182,8 +182,8 @@ class AdapterActivationTest {
     }
 
     @Test
-    void theShippedCatalogHasRexsAndDungeons2WithTheirPinnedBuilds() {
-        assertEquals(2, AdapterCatalog.all().size());
+    void theShippedCatalogHasItsAdaptersWithTheirPinnedBuilds() {
+        assertEquals(3, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
@@ -194,8 +194,22 @@ class AdapterActivationTest {
         assertEquals("dungeons2", dungeons.targetModId());
         assertTrue(dungeons.verifiedSha256().contains("d18667902b76c8261c27a48392cc365a9a2d95d05c9ed59a5407e675e45cdcc2"));
         assertEquals(dungeons, AdapterCatalog.byMixinConfig("mixins.structureabstractions.dungeons2.json"));
+        assertEquals("Structures generated before the adapter was active are unknown to the library", rexs.limits());
+        assertEquals("Structures generated before the adapter was active are unknown to the library", dungeons.limits());
+        Adapter aw2 = AdapterCatalog.all().get(2);
+        assertEquals("Structures generated before the adapter was active are unknown to the library; towns included; "
+                + "Ancient Warfare 2's own forced chunk generation remains; a rare liquid cascade can pass the recorded envelope", aw2.limits());
+        for (Adapter a : AdapterCatalog.all()) {
+            assertEquals("Prevent", a.libraryFirst(), a.id());
+            assertEquals("Avoid", a.externalFirst(), a.id());
+        }
+        assertEquals("ancientwarfare", aw2.id());
+        assertEquals("ancientwarfarestructure", aw2.targetModId());
+        assertTrue(aw2.verifiedSha256().contains("978df201769377420f0585820437dd6a99140ebc54ea0e9efbbac894b43e7754"));
+        assertEquals(aw2, AdapterCatalog.byMixinConfig("mixins.structureabstractions.ancientwarfare.json"));
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
-        assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json"),
+        assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json",
+                "mixins.structureabstractions.ancientwarfare.json"),
                 new LateMixinLoader().getMixinConfigs());
     }
 

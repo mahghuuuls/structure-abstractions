@@ -145,6 +145,9 @@ class PackageDependencyTest {
         assertRejected(MAIN, ROOT + ".integration.rexs", "import " + ROOT + ".ledger.PlacementLedger;");
         assertRejected(MAIN, ROOT + ".integration.dungeons2", "import " + ROOT + ".ledger.ExternalStructureGate;");
         assertAccepted(MAIN, ROOT + ".integration.dungeons2", "import " + ROOT + ".integration.AdapterHook;");
+        assertRejected(MAIN, ROOT + ".integration.ancientwarfare", "import " + ROOT + ".ledger.ExternalStructureGate;");
+        assertAccepted(MAIN, ROOT + ".mixin.ancientwarfare", "import " + ROOT + ".integration.ancientwarfare.AncientWarfareHooks;");
+        assertRejected(MAIN, ROOT + ".mixin.ancientwarfare", "import " + ROOT + ".integration.dungeons2.DungeonsHooks;");
     }
 
     @Test
@@ -170,7 +173,7 @@ class PackageDependencyTest {
 
     @Test
     void nothingDependsOnCommands() {
-        for (String top : Arrays.asList("geometry", "config", "api", "definition", "diagnostics", "ledger", "generation", "clash", "integration", "mixin.rexs", "mixin.dungeons2")) {
+        for (String top : Arrays.asList("geometry", "config", "api", "definition", "diagnostics", "ledger", "generation", "clash", "integration", "mixin.rexs", "mixin.dungeons2", "mixin.ancientwarfare")) {
             assertRejected(MAIN, ROOT + "." + top, "import " + ROOT + ".command.RootCommand;");
         }
     }

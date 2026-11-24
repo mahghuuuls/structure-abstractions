@@ -1,0 +1,847 @@
+{
+  "sa_imp019_writes1": {
+    "description": "REQ-065 by direct observation and REQ-063, part 1 of 4: Ancient Warfare 2 structures forced at sites -3000 600, -2744 600, -2488 600, -2232 600, -1976 600, -1720 600, -1464 600, -1208 600 (templates and faces in turn), the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 96 blocks; Ancient Warfare 2's own world generation off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -3000 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 NorskaGuardTower -3000 600 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2744 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 MinossianRuinedHouse3 -2744 600 east",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2488 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 CovenWitchHouse1 -2488 600 south",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2232 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 NorskaFeastingHall -2232 600 west",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1976 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 DwarfHouse -1976 600 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1720 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 DwarfSmithy -1720 600 east",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1464 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 DwarfWatchtower -1464 600 south",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1208 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 EmpireBarn -1208 600 west",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp019_writes2": {
+    "description": "REQ-065 by direct observation and REQ-063, part 2 of 4: Ancient Warfare 2 structures forced at sites -952 600, -696 600, -440 600, -184 600, 72 600, 328 600, 584 600, 840 600 (templates and faces in turn), the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 96 blocks; Ancient Warfare 2's own world generation off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -952 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 EmpireCowBarn -952 600 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -696 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 EmpireBorderTower -696 600 east",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -440 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 NoggGuardTowerSmall -440 600 south",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -184 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 NorskaHouse -184 600 west",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 72 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 NorskaBlacksmithsSmall 72 600 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 328 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 OrcRaidersGeneric 328 600 east",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 584 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 SmugglerTraderSmallHouse 584 600 south",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 840 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 GuardiansBeachHut 840 600 west",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp019_writes3": {
+    "description": "REQ-065 by direct observation and REQ-063, part 3 of 4: Ancient Warfare 2 structures forced at sites -3000 1112, -2744 1112, -2488 1112, -2232 1112, -1976 1112, -1720 1112, -1464 1112, -1208 1112 (templates and faces in turn), the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 96 blocks; Ancient Warfare 2's own world generation off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -3000 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 NorskaGuardTower -3000 1112 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2744 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 MinossianRuinedHouse3 -2744 1112 east",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2488 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 CovenWitchHouse1 -2488 1112 south",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2232 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 NorskaFeastingHall -2232 1112 west",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1976 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 DwarfHouse -1976 1112 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1720 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 DwarfSmithy -1720 1112 east",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1464 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 DwarfWatchtower -1464 1112 south",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1208 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 EmpireBarn -1208 1112 west",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp019_writes4": {
+    "description": "REQ-065 by direct observation and REQ-063, part 4 of 4: Ancient Warfare 2 structures forced at sites -952 1112, -696 1112, -440 1112, -184 1112, 72 1112, 328 1112, 584 1112, 840 1112 (templates and faces in turn), the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 96 blocks; Ancient Warfare 2's own world generation off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -952 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 EmpireCowBarn -952 1112 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -696 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 EmpireBorderTower -696 1112 east",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -440 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 NoggGuardTowerSmall -440 1112 south",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -184 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 NorskaHouse -184 1112 west",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 72 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 NorskaBlacksmithsSmall 72 1112 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 328 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 OrcRaidersGeneric 328 1112 east",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 584 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 SmugglerTraderSmallHouse 584 1112 south",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 840 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotaw2 GuardiansBeachHut 840 1112 west",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp019_fixa1": {
+    "description": "Fixtures, session 1 on a fresh world: the player walks a 3 by 3 grid 64 blocks apart around -184, 600, so the chunks around the library-first site exist; test ruins at corners [(-200, 616), (-185, 616), (-170, 600), (-209, 600), (-200, 578), (-170, 578)] (north; each one the ground accepts is built), outside the Ancient Warfare 2 box and its border, inside its envelope; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -248 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -248 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -248 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -120 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -120 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -120 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -200 616 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -185 616 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -170 600 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -209 600 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -200 578 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -170 578 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp019_fixa2": {
+    "description": "Fixtures, session 2 after a restart: library first, NorskaHouse forced at -184, 600 (west) next to the ruin (expected cancelled, 0 writes); external first, NoggGuardTowerSmall forced at -440, 600 (south) (expected recorded); each followed by the decisions within 96 blocks; statistics; adapter status; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -184 120 600",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotaw2 NorskaHouse -184 600 west",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -440 120 600",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotaw2 NoggGuardTowerSmall -440 600 south",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 96",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp019_route": {
+    "description": "Natural generation, Ancient Warfare 2's own world generation on: the player teleports from x 0 to x 4096 along z 1600 in steps of 128, 100 ticks apart, so Ancient Warfare 2 places structures and towns by itself; then statistics and adapter status; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 0 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 256 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 384 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 512 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 640 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 768 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 896 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1152 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1280 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1408 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1536 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1664 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1792 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2048 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2176 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2304 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2432 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2560 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2688 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2816 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2944 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3072 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3200 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3328 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3456 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3584 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3712 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3840 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3968 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 4096 120 1600",
+        "delayTicks": 100
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp019_routelist": {
+    "description": "Natural generation, after the route: the decisions within 1024 blocks of x 1024 and of x 3072 on z 1600",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions externals 1024",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 3072 120 1600",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions externals 1024",
+        "delayTicks": 40
+      }
+    ]
+  },
+  "sa_imp019_town": {
+    "description": "A town, Ancient Warfare 2's own world generation off: Ancient Warfare 2's town attempt from 0, 1312 (it searches the area and picks the template itself), built at once with the world listener on; then the decisions within 512 blocks; statistics",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 0 120 1312",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotaw2town 0 1312",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 512",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp019_towncancel": {
+    "description": "Library first for a town, Ancient Warfare 2's own world generation off: test ruins at corners [(125, 1316), (140, 1300), (150, 1340), (-55, 1316), (-45, 1340), (130, 1420), (-50, 1220)] (each one the ground accepts is built; inside the envelope recorded for town@47,1319), then Ancient Warfare 2's town attempt from 0, 1312 with the world listener on; then the decisions within 512 blocks; statistics",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 129 120 1320",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 125 1316 north",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 144 120 1304",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 140 1300 north",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 154 120 1344",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 150 1340 north",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -51 120 1320",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -55 1316 north",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -41 120 1344",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -45 1340 north",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 134 120 1424",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 130 1420 north",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -46 120 1224",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -50 1220 north",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 0 120 1312",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotaw2town 0 1312",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 512",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp019_fixb": {
+    "description": "Fixtures, session 3 after a restart, written by the pick script from the envelope recorded for NoggGuardTowerSmall@-440, in session fixa2 (Ancient Warfare 2) [-472, 0, 582, -393, 255, 647]: test ruins with corners -479, -484, -488 at z 610 (overlap; 3 empty columns; 7 empty columns)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -482 120 614",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -479 610 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -484 610 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -488 610 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  }
+}

@@ -50,6 +50,9 @@ dependencies {
     // gottschcore 1.15.1, CurseForge file 9262990.
     compileOnly rfg.deobf('curse.maven:dungeons2-273362:9263148')
     compileOnly rfg.deobf('curse.maven:gottschcore-272450:9262990')
+    // Ancient Warfare 2: Tweaked 2.9.20, CurseForge project 890591, file 6353366, SHA-256
+    // 978df201769377420f0585820437dd6a99140ebc54ea0e9efbbac894b43e7754.
+    compileOnly rfg.deobf('curse.maven:ancient-warfare-2-tweaked-890591:6353366')
 
     // Example - Dependency descriptor:
     // 'com.google.code.gson:gson:2.8.6' << group: com.google.code.gson, name:gson, version:2.8.6

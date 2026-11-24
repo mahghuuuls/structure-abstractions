@@ -6,6 +6,7 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.integration.ancientwarfare.AncientWarfareAdapter;
 import com.mahghuuuls.structureabstractions.integration.dungeons2.DungeonsAdapter;
 import com.mahghuuuls.structureabstractions.integration.rexs.RexsAdapter;
 
@@ -14,7 +15,8 @@ public final class AdapterCatalog {
 
     private static final List<Adapter> ALL = Collections.unmodifiableList(Arrays.asList(
             RexsAdapter.ADAPTER,
-            DungeonsAdapter.ADAPTER));
+            DungeonsAdapter.ADAPTER,
+            AncientWarfareAdapter.ADAPTER));
 
     private AdapterCatalog() {
     }

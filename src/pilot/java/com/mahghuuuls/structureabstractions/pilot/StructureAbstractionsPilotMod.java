@@ -51,7 +51,9 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * its structures there, called by reflection, so adapter tests can force an external structure;
  * when Dungeons2 is installed, {@code /pilotdungeons2 <x> <z>} does the same with a Dungeons2
  * dungeon planned at that site, and {@code /pilotdungeons2queue <x> <z>} adds a site to
- * Dungeons2's own queue. The pilot keeps no compile dependency on either mod.
+ * Dungeons2's own queue; when Ancient Warfare 2 is installed, {@code /pilotaw2 <template> <x> <z> [face]}
+ * places and builds one of its structures and {@code /pilotaw2town <x> <z>} lets it place and build a
+ * town. The pilot keeps no compile dependency on these mods.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -243,12 +245,28 @@ public class StructureAbstractionsPilotMod {
                 int vertical = Math.max(planned[1] - pos.getY(), pos.getY() - planned[4]);
                 if (side > 0 || vertical > 0) {
                     beyond++;
+                    // The innermost method of the external mod that made the write, and the innermost game
+                    // method that is not plain world or chunk code (such as a chunk's population).
                     String writer = "unknown";
+                    String game = null;
                     for (StackTraceElement frame : new Throwable().getStackTrace()) {
-                        if (frame.getClassName().startsWith("com.someguyssoftware.")) {
-                            writer = frame.getClassName().substring(frame.getClassName().lastIndexOf('.') + 1) + "." + frame.getMethodName() + ":" + frame.getLineNumber();
-                            break;
+                        String c = frame.getClassName();
+                        String name = c.substring(c.lastIndexOf('.') + 1) + "." + frame.getMethodName() + ":" + frame.getLineNumber();
+                        if (c.startsWith("com.mahghuuuls.") || c.startsWith("java.") || c.startsWith("jdk.") || c.startsWith("sun.")) {
+                            continue;
                         }
+                        if (c.startsWith("net.minecraft.") || c.startsWith("net.minecraftforge.")) {
+                            String simple = c.substring(c.lastIndexOf('.') + 1);
+                            if (game == null && !simple.equals("World") && !simple.equals("WorldServer") && !simple.equals("Chunk")) {
+                                game = name;
+                            }
+                            continue;
+                        }
+                        writer = name;
+                        break;
+                    }
+                    if (game != null) {
+                        writer = writer + " via " + game;
                     }
                     if (writer.equals("unknown")) {
                         writer = "unknown (" + newState.getBlock().getRegistryName() + ")";
@@ -430,27 +448,9 @@ public class StructureAbstractionsPilotMod {
             int z = parseInt(args[1]);
             int cx = x >> 4;
             int cz = z >> 4;
-            for (int dx = -LOAD_RADIUS; dx <= LOAD_RADIUS; dx++) {
-                for (int dz = -LOAD_RADIUS; dz <= LOAD_RADIUS; dz++) {
-                    world.getChunk(cx + dx, cz + dz);
-                }
-            }
-            int populated = 0;
-            int total = 0;
-            for (int dx = -COUNT_RADIUS; dx <= COUNT_RADIUS; dx++) {
-                for (int dz = -COUNT_RADIUS; dz <= COUNT_RADIUS; dz++) {
-                    net.minecraft.world.chunk.Chunk chunk = world.getChunkProvider().getLoadedChunk(cx + dx, cz + dz);
-                    total++;
-                    if (chunk != null) {
-                        // The game counts a chunk as populated only once a player was near it and
-                        // it was ticked; this gives the inner chunks that tick, as a player would.
-                        chunk.onTick(false);
-                    }
-                    if (chunk != null && chunk.isPopulated()) {
-                        populated++;
-                    }
-                }
-            }
+            int[] counts = loadAndTick(world, cx, cz, LOAD_RADIUS, COUNT_RADIUS);
+            int populated = counts[0];
+            int total = counts[1];
             boolean planned;
             WriteRecorder writes = new WriteRecorder();
             world.addEventListener(writes);
@@ -492,6 +492,201 @@ public class StructureAbstractionsPilotMod {
                 box[i] = i < 3 ? Math.min(room, rooms) : Math.max(room, rooms);
             }
             return box;
+        }
+    }
+
+    /**
+     * Loads the chunks within the load radius of a chunk, so those within one chunk less get
+     * their terrain populated, and ticks those once, as the game ticks chunks near a player: only
+     * then does the game count them as populated. Returns how many of them count as populated,
+     * and how many there are.
+     */
+    private static int[] loadAndTick(World world, int cx, int cz, int loadRadius, int countRadius) {
+        for (int dx = -loadRadius; dx <= loadRadius; dx++) {
+            for (int dz = -loadRadius; dz <= loadRadius; dz++) {
+                world.getChunk(cx + dx, cz + dz);
+            }
+        }
+        int populated = 0;
+        int total = 0;
+        for (int dx = -countRadius; dx <= countRadius; dx++) {
+            for (int dz = -countRadius; dz <= countRadius; dz++) {
+                net.minecraft.world.chunk.Chunk chunk = world.getChunkProvider().getLoadedChunk(cx + dx, cz + dz);
+                total++;
+                if (chunk != null) {
+                    chunk.onTick(false);
+                }
+                if (chunk != null && chunk.isPopulated()) {
+                    populated++;
+                }
+            }
+        }
+        return new int[] {populated, total};
+    }
+
+    /**
+     * Places one Ancient Warfare 2 structure through Ancient Warfare 2's own placement attempt
+     * (its height, its own checks, its validation) and, when it is placed, builds every queued
+     * Ancient Warfare 2 structure at once; for adapter tests only. Loads and ticks the 15 by 15
+     * chunks around the spot first, as the Dungeons2 command does.
+     */
+    private static final class AncientWarfareFixtureCommand extends CommandBase {
+        private static final int LOAD_RADIUS = 7;
+        private static final int COUNT_RADIUS = LOAD_RADIUS - 1;
+
+        @Override
+        public String getName() {
+            return "pilotaw2";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotaw2 <template> <x> <z> [north|east|south|west]";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 3) {
+                throw new CommandException(getUsage(sender));
+            }
+            World world = sender.getEntityWorld();
+            String name = args[0];
+            int x = parseInt(args[1]);
+            int z = parseInt(args[2]);
+            net.minecraft.util.EnumFacing face = net.minecraft.util.EnumFacing.byName(args.length > 3 ? args[3] : "north");
+            if (face == null || face.getAxis() == net.minecraft.util.EnumFacing.Axis.Y) {
+                throw new CommandException(getUsage(sender));
+            }
+            int[] counts = loadAndTick(world, x >> 4, z >> 4, LOAD_RADIUS, COUNT_RADIUS);
+            boolean generated;
+            // Reported as false when nothing was placed: then there was nothing to build.
+            boolean emptied = false;
+            int y;
+            WriteRecorder writes = new WriteRecorder();
+            try {
+                String root = "net.shadowmage.ancientwarfare.structure.";
+                Class<?> generatorClass = Class.forName(root + "worldgen.WorldStructureGenerator");
+                Class<?> templateClass = Class.forName(root + "template.StructureTemplate");
+                Class<?> mapClass = Class.forName(root + "gamedata.StructureMap");
+                Class<?> bbClass = Class.forName(root + "template.build.StructureBB");
+                java.util.Optional<?> found = (java.util.Optional<?>) Class.forName(root + "template.StructureTemplateManager")
+                        .getMethod("getTemplate", String.class).invoke(null, name);
+                if (!found.isPresent()) {
+                    throw new CommandException("pilot aw2: no template " + name);
+                }
+                Object template = found.get();
+                Object generator = generatorClass.getField("INSTANCE").get(null);
+                y = (Integer) generatorClass.getMethod("getTargetY", World.class, int.class, int.class, boolean.class).invoke(null, world, x, z, false) + 1;
+                // Where Ancient Warfare 2 will put it: its own height adjustment, as in its placement attempt.
+                Object size = templateClass.getMethod("getSize").invoke(template);
+                Object offset = templateClass.getMethod("getOffset").invoke(template);
+                Object bb = bbClass.getConstructor(BlockPos.class, net.minecraft.util.EnumFacing.class, net.minecraft.util.math.Vec3i.class,
+                        net.minecraft.util.math.Vec3i.class).newInstance(new BlockPos(x, y, z), face, size, offset);
+                Object validator = templateClass.getMethod("getValidationSettings").invoke(template);
+                int adjusted = (Integer) validator.getClass().getMethod("getAdjustedSpawnY", World.class, int.class, int.class, int.class,
+                        net.minecraft.util.EnumFacing.class, templateClass, bbClass).invoke(validator, world, x, y, z, face, template, bb);
+                BlockPos min = (BlockPos) bbClass.getField("min").get(bb);
+                BlockPos max = (BlockPos) bbClass.getField("max").get(bb);
+                writes.planned = new int[] {min.getX(), min.getY() + adjusted - y, min.getZ(), max.getX(), max.getY() + adjusted - y, max.getZ()};
+                Object map = Class.forName("net.shadowmage.ancientwarfare.core.gamedata.AWGameData").getField("INSTANCE").get(null).getClass()
+                        .getMethod("getPerWorldData", World.class, Class.class)
+                        .invoke(Class.forName("net.shadowmage.ancientwarfare.core.gamedata.AWGameData").getField("INSTANCE").get(null), world, mapClass);
+                java.lang.reflect.Method attempt = generatorClass.getDeclaredMethod("attemptStructureGenerationAt", World.class, BlockPos.class,
+                        net.minecraft.util.EnumFacing.class, templateClass, mapClass);
+                attempt.setAccessible(true);
+                world.addEventListener(writes);
+                try {
+                    generated = (Boolean) attempt.invoke(generator, world, new BlockPos(x, y, z), face, template, map);
+                    if (generated) {
+                        emptied = buildQueuedAncientWarfare();
+                    }
+                } finally {
+                    world.removeEventListener(writes);
+                }
+                y = adjusted;
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw new CommandException("pilot aw2 failed: " + e.getCause());
+            } catch (ReflectiveOperationException | ClassCastException e) {
+                throw new CommandException("pilot aw2 failed: " + e);
+            }
+            int cx = x >> 4;
+            int cz = z >> 4;
+            sender.sendMessage(new TextComponentString("pilot aw2 " + name + " at " + x + " " + y + " " + z + ": generated " + generated + "; "
+                    + writes.describe() + "; chunks populated " + counts[0] + "/" + counts[1] + " in [" + (cx - COUNT_RADIUS) * 16 + ","
+                    + (cz - COUNT_RADIUS) * 16 + " -> " + ((cx + COUNT_RADIUS + 1) * 16 - 1) + "," + ((cz + COUNT_RADIUS + 1) * 16 - 1) + "]"
+                    + writes.edges() + writes.beyond() + "; queues emptied " + emptied));
+        }
+    }
+
+    /**
+     * Runs Ancient Warfare 2's build step, which it otherwise runs on later server ticks, until
+     * both of its structure queues are empty. Returns whether they emptied within 200 steps.
+     */
+    private static boolean buildQueuedAncientWarfare() throws ReflectiveOperationException {
+        Object handler = Class.forName("net.shadowmage.ancientwarfare.structure.worldgen.WorldGenTickHandler").getField("INSTANCE").get(null);
+        java.lang.reflect.Method build = handler.getClass().getDeclaredMethod("genStructures");
+        java.lang.reflect.Field queued = handler.getClass().getDeclaredField("structuresToGen");
+        java.lang.reflect.Field fresh = handler.getClass().getDeclaredField("newStructureGenTickets");
+        build.setAccessible(true);
+        queued.setAccessible(true);
+        fresh.setAccessible(true);
+        for (int i = 0; i < 200; i++) {
+            build.invoke(handler);
+            if (((java.util.List<?>) queued.get(handler)).isEmpty() && ((java.util.List<?>) fresh.get(handler)).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Lets Ancient Warfare 2 look for a town around a spot through its own town attempt (its area
+     * search, its template choice) and, when it places one, builds it and every queued part at
+     * once; for adapter tests only. Towns are large, so it loads and ticks the 29 by 29 chunks
+     * around the spot first.
+     */
+    private static final class AncientWarfareTownCommand extends CommandBase {
+        private static final int LOAD_RADIUS = 14;
+        private static final int COUNT_RADIUS = LOAD_RADIUS - 1;
+
+        @Override
+        public String getName() {
+            return "pilotaw2town";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotaw2town <x> <z>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 2) {
+                throw new CommandException(getUsage(sender));
+            }
+            World world = sender.getEntityWorld();
+            int x = parseInt(args[0]);
+            int z = parseInt(args[1]);
+            int cx = x >> 4;
+            int cz = z >> 4;
+            int[] counts = loadAndTick(world, cx, cz, LOAD_RADIUS, COUNT_RADIUS);
+            WriteRecorder writes = new WriteRecorder();
+            boolean emptied;
+            world.addEventListener(writes);
+            try {
+                Object towns = Class.forName("net.shadowmage.ancientwarfare.structure.town.WorldTownGenerator").getField("INSTANCE").get(null);
+                towns.getClass().getMethod("attemptGeneration", World.class, int.class, int.class).invoke(towns, world, x, z);
+                emptied = buildQueuedAncientWarfare();
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw new CommandException("pilot aw2town failed: " + e.getCause());
+            } catch (ReflectiveOperationException | ClassCastException e) {
+                throw new CommandException("pilot aw2town failed: " + e);
+            } finally {
+                world.removeEventListener(writes);
+            }
+            sender.sendMessage(new TextComponentString("pilot aw2town at " + x + " " + z + ": " + writes.describe() + "; chunks populated "
+                    + counts[0] + "/" + counts[1] + " in [" + (cx - COUNT_RADIUS) * 16 + "," + (cz - COUNT_RADIUS) * 16 + " -> "
+                    + ((cx + COUNT_RADIUS + 1) * 16 - 1) + "," + ((cz + COUNT_RADIUS + 1) * 16 - 1) + "]" + writes.edges() + "; queues emptied " + emptied));
         }
     }
 
@@ -538,6 +733,10 @@ public class StructureAbstractionsPilotMod {
         if (Loader.isModLoaded("dungeons2")) {
             event.registerServerCommand(new DungeonsFixtureCommand());
             event.registerServerCommand(new DungeonsQueueCommand());
+        }
+        if (Loader.isModLoaded("ancientwarfarestructure")) {
+            event.registerServerCommand(new AncientWarfareFixtureCommand());
+            event.registerServerCommand(new AncientWarfareTownCommand());
         }
         if ("late".equals(SA_COMMAND)) {
             // Stands in for another mod that owns /sa, registered after the library's commands.

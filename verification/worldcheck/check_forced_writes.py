@@ -18,6 +18,14 @@ around it were all populated and its recorded envelope lies well inside them.
   to spare on every side; Dungeons2 writes with flag 2 or 3. Key site@<x>,64,<z>;entrance@<x>,<y>,<z>
   (the entrance part comes from the plan, so the check takes the one record whose key starts with
   the site part).
+- "/pilotaw2" replies "pilot aw2 <template> at <x> <y> <z>: generated <true|false>; writes <n> within
+  [box]; chunks populated <p>/<t> in [x1,z1 -> x2,z2]", with the position Ancient Warfare 2 placed it
+  at. Observed as for Dungeons2 (all chunks populated, 2 chunks to spare); Ancient Warfare 2 writes
+  with flag 2 or 3. Key <template>@<x>,<y>,<z>. A placed structure counts as observed only when the
+  reply also says "queues emptied true" (the pilot built everything Ancient Warfare 2 queued).
+- "/pilotaw2town" replies "pilot aw2town at <x> <z>: writes <n> within [box]; chunks populated <p>/<t> in
+  [x1,z1 -> x2,z2]"; Ancient Warfare 2 chose the town's place itself, so the check takes the one
+  town record (key town@...) in the log; it counts as generated when it wrote blocks.
 
 The library's "/structureabstractions externals" reply lists each recorded envelope. Every
 structure that generated must have a recorded envelope under its key, and the box of its writes
@@ -29,6 +37,8 @@ import sys
 
 REXS = re.compile(r"pilot rexs (\S+) at (-?\d+) (-?\d+) (-?\d+): generate returned (true|false); writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated around (\d+)/25")
 DUNGEONS = re.compile(r"pilot dungeons2 at (-?\d+) (-?\d+): planned (true|false); writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
+AW2 = re.compile(r"pilot aw2 (\S+) at (-?\d+) (-?\d+) (-?\d+): generated (true|false); writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
+AW2TOWN = re.compile(r"pilot aw2town at (-?\d+) (-?\d+): writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
 ENVELOPE = re.compile(r"external (\S+) (\S+) recorded envelope \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\]")
 SPARE = 32
 
@@ -48,6 +58,19 @@ def forced(line):
         box = [int(v) for v in m.groups()[4:10]] if m.group(5) else None
         square = [int(v) for v in m.groups()[12:16]]
         return ("dungeons2", "site@%s,64,%s" % (x, z), m.group(3) == "true", int(m.group(4)), box, m.group(11) == m.group(12), square, SPARE)
+    m = AW2.search(line)
+    if m:
+        name, x, y, z = m.group(1), m.group(2), m.group(3), m.group(4)
+        box = [int(v) for v in m.groups()[6:12]] if m.group(7) else None
+        square = [int(v) for v in m.groups()[14:18]]
+        full = m.group(13) == m.group(14) and "queues emptied true" in line
+        return ("ancientwarfare", "%s@%s,%s,%s" % (name, x, y, z), m.group(5) == "true", int(m.group(6)), box, full, square, SPARE)
+    m = AW2TOWN.search(line)
+    if m:
+        box = [int(v) for v in m.groups()[3:9]] if m.group(4) else None
+        square = [int(v) for v in m.groups()[11:15]]
+        full = m.group(10) == m.group(11) and "queues emptied true" in line
+        return ("ancientwarfare", "town@", int(m.group(3)) > 0, int(m.group(3)), box, full, square, SPARE)
     return None
 
 
@@ -72,6 +95,9 @@ def main():
                     problems.append("%s %s wrote %d blocks but did not generate" % (adapter, key, n))
                 continue
             env = envelopes.get((adapter, key))
+            if env is None and key == "town@":
+                found = [v for (a, k), v in envelopes.items() if a == adapter and k.startswith("town@")]
+                env = found[0] if len(found) == 1 else None
             if env is None and adapter == "dungeons2":
                 found = [v for (a, k), v in envelopes.items() if a == adapter and (k == key or k.startswith(key + ";"))]
                 env = found[0] if len(found) == 1 else None
