@@ -1,9 +1,11 @@
 package com.mahghuuuls.structureabstractions.definition;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -13,16 +15,22 @@ import java.io.InputStream;
 import java.io.StringReader;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.CompressedStreamTools;
@@ -523,6 +531,295 @@ class DefinitionLoadingTest {
 
     private static com.mahghuuuls.structureabstractions.geometry.VolumeSet VolumeSetOf(Box box) {
         return com.mahghuuuls.structureabstractions.geometry.VolumeSet.of(box);
+    }
+
+    // Authoring: capture, declare, validate.
+
+    private static VolumeSet one(Box b) {
+        return VolumeSet.of(b);
+    }
+
+    @Test
+    void theSidecarWriterWritesWhatTheReaderReads() {
+        Declarations d = new Declarations(2, one(Box.between(0, 0, 0, 8, 7, 8)),
+                Arrays.asList(new Marker("loot", 2, 1, 6, 3), new Marker("door", 4, 1, 0, 0)),
+                Arrays.asList(new AccessVolume(Box.between(4, 5, 0, 4, 6, 2), one(Box.between(4, 4, 0, 4, 4, 2))),
+                        new AccessVolume(Box.between(0, 1, 0, 0, 2, 0), VolumeSet.empty())),
+                VolumeSet.of(Box.between(0, 5, 0, 8, 7, 8), Box.between(4, 4, 3, 4, 4, 5)), one(Box.between(1, 1, 1, 1, 1, 1)),
+                one(Box.between(0, 0, 0, 0, 0, 0)));
+        List<String> problems = new ArrayList<>();
+        Declarations back = SidecarReader.read(new StringReader(SidecarWriter.write(d)), problems);
+        assertEquals(2, back.clear().boxes().size());
+        assertEquals(new ArrayList<String>(), problems);
+        assertEquals(2, back.groundLevel());
+        assertEquals(d.structureSpace(), back.structureSpace());
+        assertEquals(d.clear(), back.clear());
+        assertEquals(d.preserve(), back.preserve());
+        assertEquals(d.terrainChange(), back.terrainChange());
+        assertEquals(2, back.markers().size());
+        for (int i = 0; i < 2; i++) {
+            Marker a = d.markers().get(i);
+            Marker b = back.markers().get(i);
+            assertEquals(a.name() + a.x() + a.y() + a.z() + a.facingIndex(), b.name() + b.x() + b.y() + b.z() + b.facingIndex());
+        }
+        assertEquals(2, back.access().size());
+        for (int i = 0; i < 2; i++) {
+            assertEquals(d.access().get(i).route(), back.access().get(i).route());
+            assertEquals(d.access().get(i).support(), back.access().get(i).support());
+        }
+
+        String empty = SidecarWriter.write(Declarations.none());
+        assertTrue(empty.contains("\"format\": 1") && !empty.contains("markers") && !empty.contains("ground_level"), empty);
+        Declarations none = SidecarReader.read(new StringReader(empty), problems);
+        assertEquals(new ArrayList<String>(), problems);
+        assertEquals(0, none.groundLevel());
+        assertTrue(none.markers().isEmpty() && none.access().isEmpty() && none.clear().isEmpty());
+    }
+
+    @Test
+    void declarationsAreAddedAndRemovedOneByOne() {
+        Declarations d = Declarations.none()
+                .withMarker(new Marker("loot", 1, 1, 1, 2))
+                .withMarker(new Marker("door", 2, 1, 0, 0))
+                .withAccess(new AccessVolume(Box.between(3, 1, 0, 3, 2, 0), VolumeSet.empty()))
+                .withAccess(new AccessVolume(Box.between(0, 1, 3, 0, 2, 3), one(Box.between(0, 0, 3, 0, 0, 3))))
+                .withSpace(Declarations.Space.CLEAR, Box.between(1, 1, 1, 2, 2, 2))
+                .withSpace(Declarations.Space.CLEAR, Box.between(4, 1, 4, 5, 2, 5))
+                .withSpace(Declarations.Space.PRESERVE, Box.between(0, 0, 0, 0, 0, 0))
+                .withSpace(Declarations.Space.TERRAIN_CHANGE, Box.between(6, 0, 6, 6, 0, 6))
+                .withSpace(Declarations.Space.STRUCTURE_SPACE, Box.between(0, 0, 0, 6, 3, 6))
+                .withGroundLevel(2);
+        assertEquals(2, d.groundLevel());
+        assertEquals(Arrays.asList("loot", "door"), Arrays.asList(d.markers().get(0).name(), d.markers().get(1).name()));
+        assertEquals(2, d.access().size());
+        assertEquals(VolumeSet.of(Box.between(1, 1, 1, 2, 2, 2), Box.between(4, 1, 4, 5, 2, 5)), d.clear());
+        assertEquals(one(Box.between(0, 0, 0, 0, 0, 0)), d.preserve());
+        assertEquals(one(Box.between(6, 0, 6, 6, 0, 6)), d.terrainChange());
+        assertEquals(one(Box.between(0, 0, 0, 6, 3, 6)), d.structureSpace());
+
+        // A marker of the same name replaces the earlier one in its place.
+        assertTrue(d.hasMarker("loot"));
+        Declarations moved = d.withMarker(new Marker("loot", 5, 1, 5, 3));
+        assertEquals(2, moved.markers().size());
+        assertEquals("loot" + 5 + 3, moved.markers().get(0).name() + moved.markers().get(0).x() + moved.markers().get(0).facingIndex());
+
+        assertEquals(Collections.singletonList("door"), Collections.singletonList(d.withoutMarker("loot").markers().get(0).name()));
+        assertNull(d.withoutMarker("none"));
+        assertEquals(Box.between(0, 1, 3, 0, 2, 3), d.withoutAccess(0).access().get(0).route());
+        assertNull(d.withoutAccess(2));
+        assertNull(d.withoutAccess(-1));
+        assertEquals(one(Box.between(1, 1, 1, 2, 2, 2)), d.withoutSpace(Declarations.Space.CLEAR, 1).clear());
+        assertNull(d.withoutSpace(Declarations.Space.PRESERVE, 1));
+        assertTrue(d.withoutSpace(Declarations.Space.STRUCTURE_SPACE, 0).structureSpace().isEmpty());
+        assertEquals(d.clear(), d.withoutSpace(Declarations.Space.PRESERVE, 0).clear(), "other kinds are kept");
+
+        assertEquals(Declarations.Space.TERRAIN_CHANGE, Declarations.Space.byKey("terrain_change"));
+        assertNull(Declarations.Space.byKey("marker"));
+        assertEquals(2, Marker.facingIndexOf("North"));
+        assertEquals(-1, Marker.facingIndexOf("up"));
+        assertEquals("east", new Marker("m", 0, 0, 0, 3).facingName());
+    }
+
+    @Test
+    void captureLimitsAndItemsLeftInBlockData() {
+        assertNull(Exports.sizeRefusal(Box.between(0, 0, 0, 31, 255, 31), 256));
+        assertNotNull(Exports.sizeRefusal(Box.between(0, 0, 0, 32, 10, 0), 256));
+        assertNotNull(Exports.sizeRefusal(Box.between(0, 0, 0, 0, 10, 32), 256));
+        assertNotNull(Exports.sizeRefusal(Box.between(0, -1, 0, 0, 10, 0), 256));
+        assertNotNull(Exports.sizeRefusal(Box.between(0, 0, 0, 0, 256, 0), 256));
+
+        NBTTagCompound t = structure(2, 1, 1, new String[] {"minecraft:jukebox", "minecraft:chest"}, new int[][] {{0, 0, 0, 0}, {1, 0, 0, 1}});
+        NBTTagList blocks = t.getTagList("blocks", 10);
+        NBTTagCompound record = new NBTTagCompound();
+        record.setString("id", "minecraft:record_13");
+        record.setByte("Count", (byte) 1);
+        NBTTagCompound jukebox = new NBTTagCompound();
+        jukebox.setTag("RecordItem", record);
+        blocks.getCompoundTagAt(0).setTag("nbt", jukebox);
+        NBTTagCompound modded = new NBTTagCompound();
+        NBTTagCompound inventory = new NBTTagCompound();
+        NBTTagList stacks = new NBTTagList();
+        stacks.appendTag(record.copy());
+        inventory.setTag("Stacks", stacks);
+        modded.setTag("Inventory", inventory);
+        blocks.getCompoundTagAt(1).setTag("nbt", modded);
+
+        assertEquals(1, Exports.removeContents(t), "a jukebox's record is a container's contents");
+        assertFalse(t.getTagList("blocks", 10).getCompoundTagAt(0).getCompoundTag("nbt").hasKey("RecordItem"));
+        assertEquals(Collections.singletonList("1,0,0"), Exports.itemsKept(t), "an item under a key of a mod's own is reported");
+
+        // A block entity's own id and a count field of its own are not an item.
+        NBTTagCompound counter = new NBTTagCompound();
+        counter.setString("id", "somemod:counter");
+        counter.setInteger("Count", 4);
+        NBTTagCompound one = structure(1, 1, 1, new String[] {"minecraft:chest"}, new int[][] {{0, 0, 0, 0}});
+        one.getTagList("blocks", 10).getCompoundTagAt(0).setTag("nbt", counter);
+        assertEquals(Collections.<String>emptyList(), Exports.itemsKept(one));
+    }
+
+    @Test
+    void savingAndEditingAnExport(@TempDir Path dir) throws Exception {
+        Exports exports = Exports.inServerFolder(dir.toFile());
+        assertEquals(new java.io.File(dir.toFile(), "structureabstractions/exports"), exports.folder());
+        Exports.CaptureInfo info = new Exports.CaptureInfo(10, 60, 10, 3, 2, 3, 0);
+        Exports.Captured first = new Exports.Captured(structure(3, 2, 3, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}), 0,
+                Collections.<String>emptyList(), 0, null, false);
+        assertFalse(exports.save("ruin", first, info, false), "a new export gets an empty sidecar");
+        assertTrue(exports.sidecar("ruin").isFile());
+        Exports.ExportException exists = org.junit.jupiter.api.Assertions.assertThrows(Exports.ExportException.class,
+                () -> exports.save("ruin", first, info, false));
+        assertTrue(exists.getMessage().contains("add replace"), exists.getMessage());
+
+        // An existing export is refused before the world is read: no world is given here.
+        Exports.ExportException early = org.junit.jupiter.api.Assertions.assertThrows(Exports.ExportException.class,
+                () -> exports.captureAndSave("ruin", null, Box.between(0, 0, 0, 2, 1, 2), false, false));
+        assertTrue(early.getMessage().contains("add replace"), early.getMessage());
+
+        exports.saveDeclarations("ruin", exports.declarations("ruin").withMarker(new Marker("loot", 1, 0, 1, 2)));
+        assertTrue(exports.save("ruin", first, info, true), "replace keeps the sidecar");
+        assertTrue(exports.declarations("ruin").hasMarker("loot"));
+
+        assertEquals(60, exports.captureInfo("ruin", 0).originY);
+        Exports.ExportException elsewhere = org.junit.jupiter.api.Assertions.assertThrows(Exports.ExportException.class,
+                () -> exports.captureInfo("ruin", -1));
+        assertTrue(elsewhere.getMessage().contains("dimension 0"), elsewhere.getMessage());
+        org.junit.jupiter.api.Assertions.assertThrows(Exports.ExportException.class, () -> exports.captureInfo("missing", 0));
+        assertEquals(5, info.toTemplateY(65));
+
+        Files.write(exports.sidecar("ruin").toPath(), "{\"markrs\": []}".getBytes(StandardCharsets.UTF_8));
+        Exports.ExportException unreadable = org.junit.jupiter.api.Assertions.assertThrows(Exports.ExportException.class,
+                () -> exports.declarations("ruin"));
+        assertTrue(unreadable.getMessage().contains("unknown key"), unreadable.getMessage());
+    }
+
+    @Test
+    void captureWithoutContentsEmptiesContainersAndKeepsOtherData() {
+        NBTTagCompound t = structure(2, 1, 1, new String[] {"minecraft:chest", "minecraft:furnace"}, new int[][] {{0, 0, 0, 0}, {1, 0, 0, 1}});
+        NBTTagList blocks = t.getTagList("blocks", 10);
+        NBTTagCompound chest = new NBTTagCompound();
+        NBTTagList items = new NBTTagList();
+        NBTTagCompound diamond = new NBTTagCompound();
+        diamond.setString("id", "minecraft:diamond");
+        items.appendTag(diamond);
+        chest.setTag("Items", items);
+        chest.setString("LootTable", "minecraft:chests/simple_dungeon");
+        chest.setLong("LootTableSeed", 5);
+        chest.setString("CustomName", "Kept");
+        blocks.getCompoundTagAt(0).setTag("nbt", chest);
+        NBTTagCompound furnace = new NBTTagCompound();
+        furnace.setShort("BurnTime", (short) 7);
+        blocks.getCompoundTagAt(1).setTag("nbt", furnace);
+
+        assertEquals(1, Exports.removeContents(t));
+        NBTTagCompound after = t.getTagList("blocks", 10).getCompoundTagAt(0).getCompoundTag("nbt");
+        assertFalse(after.hasKey("Items"));
+        assertFalse(after.hasKey("LootTable"));
+        assertFalse(after.hasKey("LootTableSeed"));
+        assertEquals("Kept", after.getString("CustomName"));
+        assertEquals(7, t.getTagList("blocks", 10).getCompoundTagAt(1).getCompoundTag("nbt").getShort("BurnTime"));
+        assertEquals(0, Exports.removeContents(t), "nothing is left to remove");
+    }
+
+    @Test
+    void exportNamesAndPositions() {
+        assertTrue(Exports.validName("ruin_a"));
+        assertTrue(Exports.validName("ruin-2.b"));
+        assertFalse(Exports.validName("Ruin"));
+        assertFalse(Exports.validName("../x"));
+        assertFalse(Exports.validName("a/b"));
+        assertFalse(Exports.validName(""));
+        assertFalse(Exports.validName(".hidden"));
+        StringBuilder long65 = new StringBuilder();
+        for (int i = 0; i < 65; i++) {
+            long65.append('a');
+        }
+        assertFalse(Exports.validName(long65.toString()));
+        assertEquals(new ResourceLocation("exports:ruin_a"), Exports.id("ruin_a"));
+
+        Exports.CaptureInfo info = new Exports.CaptureInfo(100, 64, -20, 9, 5, 9, 0);
+        assertArrayEquals(new int[] {2, 1, 6}, info.toTemplate(102, 65, -14));
+        assertEquals(Box.between(0, 0, 0, 8, 4, 8), info.size);
+        assertEquals(Box.between(4, 5, 0, 4, 6, 2), info.toTemplate(Box.between(104, 69, -20, 104, 70, -18)));
+    }
+
+    @Test
+    void anExportIsCheckedByTheSameReaderAsAModsTemplate(@TempDir Path dir) throws IOException {
+        Exports exports = new Exports(dir.resolve("exports").toFile());
+        FakeEnvironment game = new FakeEnvironment();
+        // A file next to the export folder, which the folder must not serve.
+        new Exports(dir.toFile()).writeTemplate("ruin_a", structure(3, 2, 3, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}));
+        exports.writeTemplate("ruin_a", structure(3, 2, 3, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}));
+        exports.writeSidecar("ruin_a", new Declarations(0, VolumeSet.empty(), Collections.singletonList(new Marker("loot", 1, 0, 1, 2)),
+                Collections.singletonList(new AccessVolume(Box.between(1, 1, 0, 1, 1, 0), VolumeSet.empty())), VolumeSet.empty(),
+                VolumeSet.empty(), VolumeSet.empty()));
+        DefinitionRegistry.TemplateCheck ok = DefinitionRegistry.checkTemplate(Exports.id("ruin_a"), exports.environment(game));
+        assertEquals(new ArrayList<String>(), ok.problems);
+        assertNotNull(ok.template);
+        assertEquals("loot", ok.template.declarations().markers().get(0).name());
+        assertEquals(Box.between(1, 1, 0, 1, 1, 0), ok.template.declarations().access().get(0).route());
+
+        // An access volume outside the template is named.
+        exports.writeSidecar("ruin_a", new Declarations(0, VolumeSet.empty(), Collections.<Marker>emptyList(),
+                Collections.singletonList(new AccessVolume(Box.between(1, 1, 0, 1, 1, 5), VolumeSet.empty())), VolumeSet.empty(),
+                VolumeSet.empty(), VolumeSet.empty()));
+        DefinitionRegistry.TemplateCheck bad = DefinitionRegistry.checkTemplate(Exports.id("ruin_a"), exports.environment(game));
+        assertNull(bad.template);
+        assertEquals(1, bad.problems.size());
+        assertTrue(bad.problems.get(0).contains("access route " + Box.between(1, 1, 0, 1, 1, 5) + " is outside the template"), bad.problems.get(0));
+
+        // The export folder serves its own files and nothing else.
+        assertNull(exports.environment(game).open("assets/minecraft/structures/ruin_a.nbt"));
+        assertNull(exports.environment(game).open("assets/exports/structures/../ruin_a.nbt"));
+        assertNull(exports.environment(game).open("assets/exports/structures/missing.nbt"));
+
+        exports.writeInfo("ruin_a", new Exports.CaptureInfo(100, 64, -20, 3, 2, 3, -1));
+        Exports.CaptureInfo info = exports.readInfo("ruin_a");
+        assertNotNull(info);
+        assertArrayEquals(new int[] {100, 64, -20}, new int[] {info.originX, info.originY, info.originZ});
+        assertEquals(Box.between(0, 0, 0, 2, 1, 2), info.size);
+        assertEquals(-1, info.dimension);
+        Files.write(exports.info("ruin_a").toPath(), "not json".getBytes(StandardCharsets.UTF_8));
+        assertNull(exports.readInfo("ruin_a"));
+        assertNull(exports.readInfo("missing"));
+
+        // An export wider than a population area is refused as registration would refuse it.
+        exports.writeTemplate("wide", structure(17, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}, {16, 0, 0, 0}}));
+        DefinitionRegistry.TemplateCheck wide = DefinitionRegistry.checkTemplate(Exports.id("wide"), exports.environment(game));
+        assertNull(wide.template);
+        assertTrue(wide.problems.get(0).contains("17 by 1 columns"), wide.problems.toString());
+    }
+
+    @Test
+    void validatingATypeChecksItAgainAndChangesNothing() {
+        RecordingReport report = new RecordingReport();
+        FakeEnvironment env = new FakeEnvironment();
+        env.template("test:good", structure(2, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}));
+        DefinitionRegistry r = new DefinitionRegistry(report);
+        // Chance 0 makes the registry report an INFO line, which validate must keep to itself.
+        r.register(new ResourceLocation("test:good"), StructureTypeSpec.builder().template(new ResourceLocation("test:good")).chance(0).build());
+        r.register(new ResourceLocation("test:bad"), StructureTypeSpec.builder().template(new ResourceLocation("test:missing")).build());
+        r.register(new ResourceLocation("test:odd"), StructureTypeSpec.builder().template(new ResourceLocation("test:good")).chance(2).build());
+        r.closeAndLoad(env);
+        StructureType badAsLoaded = r.get(new ResourceLocation("test:bad"));
+        int warns = report.warns.size();
+        int infos = report.infos.size();
+
+        DefinitionRegistry.TypeCheck good = r.validate(new ResourceLocation("test:good"), env);
+        assertEquals(new ArrayList<String>(), good.problems);
+        assertTrue(good.warnings.get(0).contains("chance 0"), good.warnings.toString());
+        List<String> problems = r.validate(new ResourceLocation("test:bad"), env).problems;
+        assertEquals(1, problems.size(), problems.toString());
+        assertTrue(problems.get(0).contains("not found"), problems.get(0));
+        assertEquals(Collections.singletonList("chance 2.0 is outside 0 to 1"), r.validate(new ResourceLocation("test:odd"), env).problems);
+        assertNull(r.validate(new ResourceLocation("test:none"), env));
+        assertEquals(warns, report.warns.size(), "validate reports nothing through the registry's own report");
+        assertEquals(infos, report.infos.size());
+
+        // A template added after loading is checked as it is now; the registered type stays as loaded.
+        env.template("test:missing", structure(2, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}));
+        assertEquals(new ArrayList<String>(), r.validate(new ResourceLocation("test:bad"), env).problems);
+        assertSame(badAsLoaded, r.get(new ResourceLocation("test:bad")));
+        assertFalse(r.get(new ResourceLocation("test:bad")).enabled());
     }
 
     /** blocks: {x, y, z, palette index}. */

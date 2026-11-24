@@ -70,7 +70,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         for (Map.Entry<ResourceLocation, StructureTypeSpec> entry : registered.entrySet()) {
             StructureType type;
             try {
-                type = load(entry.getKey(), entry.getValue(), env);
+                type = load(entry.getKey(), entry.getValue(), env, report);
             } catch (RuntimeException | LinkageError e) {
                 // Another mod's block code can fail in unexpected ways; that disables only this type.
                 type = new StructureType(entry.getKey(), entry.getValue(), Collections.<Template>emptyList(),
@@ -122,10 +122,87 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         return null;
     }
 
-    private StructureType load(ResourceLocation id, StructureTypeSpec spec, DefinitionEnvironment env) {
+    /** What checking one template found: the template when usable, its problems and its notes. */
+    public static final class TemplateCheck {
+        @Nullable
+        public final Template template;
+        public final List<String> problems;
+        public final List<String> notes;
+
+        TemplateCheck(@Nullable Template template, List<String> problems, List<String> notes) {
+            this.template = template;
+            this.problems = problems;
+            this.notes = notes;
+        }
+    }
+
+    /**
+     * Loads and checks one template exactly as registration does, the population-area size
+     * included, without registering anything. Registration itself uses this check.
+     */
+    public static TemplateCheck checkTemplate(ResourceLocation id, DefinitionEnvironment env) {
+        TemplateReader.Result result = TemplateReader.load(id, env);
+        List<String> problems = new ArrayList<>(result.problems);
+        if (result.template != null) {
+            checkSize(result.template, problems);
+        }
+        return new TemplateCheck(problems.isEmpty() ? result.template : null, problems, result.notes);
+    }
+
+    /** What checking a registered structure type again found: its problems and its warnings. */
+    public static final class TypeCheck {
+        public final List<String> problems;
+        public final List<String> warnings;
+
+        TypeCheck(List<String> problems, List<String> warnings) {
+            this.problems = problems;
+            this.warnings = warnings;
+        }
+    }
+
+    /**
+     * Checks a registered structure type again as registration did, each of its templates
+     * included, with the templates as they are now, and changes nothing: the registered type
+     * stays as it was loaded, and the findings go to the result, not to the registry's report.
+     *
+     * @return the findings, or null when no type of that id was registered
+     */
+    @Nullable
+    public TypeCheck validate(ResourceLocation id, DefinitionEnvironment env) {
+        StructureTypeSpec spec = registered.get(id);
+        if (spec == null) {
+            return null;
+        }
+        List<String> warnings = new ArrayList<>();
+        Report collect = new Report() {
+            @Override
+            public void info(String message) {
+                warnings.add(message);
+            }
+
+            @Override
+            public void warn(String message) {
+                warnings.add(message);
+            }
+
+            @Override
+            public void error(String message) {
+                warnings.add(message);
+            }
+        };
+        List<String> problems;
+        try {
+            problems = load(id, spec, env, collect).disabledReasons();
+        } catch (RuntimeException | LinkageError e) {
+            problems = Collections.singletonList("loading failed: " + e);
+        }
+        return new TypeCheck(problems, warnings);
+    }
+
+    private static StructureType load(ResourceLocation id, StructureTypeSpec spec, DefinitionEnvironment env, Report report) {
         List<String> reasons = new ArrayList<>();
         checkSpec(spec, reasons);
-        warnUnknownNames(id, spec, env);
+        warnUnknownNames(id, spec, env, report);
 
         Set<Rotation> rotations = EnumSet.noneOf(Rotation.class);
         for (net.minecraft.util.Rotation r : spec.rotations()) {
@@ -134,18 +211,17 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
         List<Template> templates = new ArrayList<>();
         for (ResourceLocation templateId : spec.templates()) {
-            TemplateReader.Result result = TemplateReader.load(templateId, env);
-            reasons.addAll(result.problems);
-            for (String note : result.notes) {
+            TemplateCheck check = checkTemplate(templateId, env);
+            reasons.addAll(check.problems);
+            for (String note : check.notes) {
                 report.warn("Structure type " + id + ": " + note);
             }
-            if (result.template != null) {
-                checkSize(result.template, reasons);
-                templates.add(result.template);
+            if (check.template != null) {
+                templates.add(check.template);
             }
         }
         if (reasons.isEmpty()) {
-            warnMarkerHandlers(id, spec, templates);
+            warnMarkerHandlers(id, spec, templates, report);
             if (spec.chance() == 0) {
                 report.info("Structure type " + id + " has chance 0, so it generates only through test placement.");
             }
@@ -188,7 +264,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
     }
 
-    private void warnUnknownNames(ResourceLocation id, StructureTypeSpec spec, DefinitionEnvironment env) {
+    private static void warnUnknownNames(ResourceLocation id, StructureTypeSpec spec, DefinitionEnvironment env, Report report) {
         Set<ResourceLocation> biomes = new LinkedHashSet<>(spec.allowedBiomes());
         biomes.addAll(spec.deniedBiomes());
         for (ResourceLocation biome : biomes) {
@@ -218,7 +294,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
     }
 
-    private void warnMarkerHandlers(ResourceLocation id, StructureTypeSpec spec, List<Template> templates) {
+    private static void warnMarkerHandlers(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, Report report) {
         Set<String> declared = new LinkedHashSet<>();
         for (Template t : templates) {
             for (Marker m : t.declarations().markers()) {

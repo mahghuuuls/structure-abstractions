@@ -1,10 +1,23 @@
 package com.mahghuuuls.structureabstractions.definition;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
 /**
  * A named position and horizontal facing: in template positions as declared, or turned and
  * relative to the anchor in a {@link TemplateView}. Immutable.
  */
 public final class Marker {
+
+    /** Facing names in Minecraft's order, the index of each being its facing index. */
+    public static final List<String> FACING_NAMES = Collections.unmodifiableList(Arrays.asList("south", "west", "north", "east"));
+
+    /** The facing index of a name such as {@code north}, in any case, or -1 when it is not a horizontal facing. */
+    public static int facingIndexOf(String name) {
+        return FACING_NAMES.indexOf(name.toLowerCase(Locale.ROOT));
+    }
 
     private final String name;
     private final int x;
@@ -41,5 +54,10 @@ public final class Marker {
 
     public int facingIndex() {
         return facingIndex;
+    }
+
+    /** The facing as a name: south, west, north or east. */
+    public String facingName() {
+        return FACING_NAMES.get(facingIndex);
     }
 }

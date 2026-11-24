@@ -45,9 +45,12 @@ import net.minecraftforge.common.DimensionManager;
 
 /**
  * {@code /structureabstractions}: operator commands to list structure types, locate and inspect
- * placements, show statistics, and test-place a structure type. Every reply line also goes to the
- * server log, so a session's findings can be read back from the log. No command loads or
- * generates terrain; only {@code testplace} changes anything, through the planner's own rules.
+ * placements, show statistics, test-place a structure type, resolve suspended placements, and
+ * capture, declare and validate templates. Every reply line also goes to the server log, so a
+ * session's findings can be read back from the log. No command loads or generates terrain;
+ * {@code testplace}, {@code debug resume} and {@code resolve} change the world only through the
+ * planner's and builder's own rules, and {@code capture} and {@code declare} write files in the
+ * export folder only.
  */
 public final class RootCommand extends CommandBase {
 
@@ -62,6 +65,7 @@ public final class RootCommand extends CommandBase {
     private final DiagnosticLog log;
     private final AdapterStatus adapters;
     private final boolean withAlias;
+    private final AuthoringCommands authoring;
 
     /**
      * @param withAlias whether to register {@value #ALIAS} as an alias; false when another mod
@@ -75,6 +79,7 @@ public final class RootCommand extends CommandBase {
         this.stats = stats;
         this.log = log;
         this.withAlias = withAlias;
+        this.authoring = new AuthoringCommands(definitions);
     }
 
     @Override
@@ -89,7 +94,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
     }
 
     @Override
@@ -134,6 +139,15 @@ public final class RootCommand extends CommandBase {
             case "suspended":
                 lines = suspended(sender);
                 break;
+            case "capture":
+                lines = authoring.capture(server, sender, args);
+                break;
+            case "declare":
+                lines = authoring.declare(server, sender, args);
+                break;
+            case "validate":
+                lines = authoring.validate(server, args);
+                break;
             case "resolve":
                 if (!sender.canUseCommand(3, getName())) {
                     throw new CommandException("Resolving a placement needs operator level 3.");
@@ -153,7 +167,7 @@ public final class RootCommand extends CommandBase {
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos targetPos) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "adapters", "externals", "testplace", "debug", "suspended", "resolve"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "adapters", "externals", "testplace", "debug", "suspended", "resolve", "capture", "declare", "validate"));
         }
         if (args.length >= 3 && args.length <= 4 && args[0].equals("testplace")) {
             return getTabCompletionCoordinateXZ(args, 2, targetPos);

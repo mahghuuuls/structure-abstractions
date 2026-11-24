@@ -122,6 +122,10 @@ public class StructureAbstractionsPilotMod {
             event.register(id("fixture_deep_dungeon"), layer("fixture_deep_dungeon", "pilot_layers", true));
             event.register(id("fixture_shrine_plain"), layer("fixture_shrine", "pilot_plain", false));
             event.register(id("fixture_deep_dungeon_plain"), layer("fixture_deep_dungeon", "pilot_plain", false));
+            // A ruin captured and declared with the library's own authoring commands in a development run,
+            // copied here from the server's export folder.
+            event.register(id("fixture_captured"), StructureTypeSpec.builder().template(id("fixture_captured")).allowDimensions(0)
+                    .rotations(Rotation.NONE).chance(0).spacing(0).onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
         }
 
         if (INVALID_FIXTURES) {

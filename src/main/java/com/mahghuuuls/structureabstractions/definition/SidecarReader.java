@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -41,11 +40,11 @@ import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 final class SidecarReader {
 
     private static final Set<String> KEYS = new HashSet<>(Arrays.asList(
-            "format", "ground_level", "structure_space", "markers", "access", "clear", "preserve", "terrain_change"));
+            "format", "ground_level", Declarations.Space.STRUCTURE_SPACE.key(), "markers", "access", Declarations.Space.CLEAR.key(),
+            Declarations.Space.PRESERVE.key(), Declarations.Space.TERRAIN_CHANGE.key()));
 
     /** The sidecar format this library reads. A higher number was written for a newer library. */
     static final int FORMAT = 1;
-    private static final List<String> FACINGS = Arrays.asList("south", "west", "north", "east");
 
     private SidecarReader() {
     }
@@ -123,9 +122,9 @@ final class SidecarReader {
                     problems.add("marker " + name + " facing must be north, south, east or west");
                     continue;
                 }
-                facing = f.getAsString().toLowerCase(Locale.ROOT);
+                facing = f.getAsString();
             }
-            int facingIndex = FACINGS.indexOf(facing);
+            int facingIndex = Marker.facingIndexOf(facing);
             if (facingIndex < 0) {
                 problems.add("marker " + name + " has facing \"" + facing + "\"; use north, south, east or west");
                 continue;

@@ -1,0 +1,81 @@
+{
+  "sa_imp015_a1": {
+    "description": "Run A session 1 (a copy of the IMP-008 prepared world, fixtures on): a 7 by 4 by 7 stone brick room in the sky at 40 150 40 with a doorway, a chest of 3 diamonds and a pig; captured without contents (sa_ruin_a) and with contents (sa_ruin_b, corners given the other way round); a second capture over sa_ruin_a refused; a loot marker declared and declared again elsewhere (it replaces the first); an access volume with support, a clear space, a preserve space (then removed) and the ground level declared (layer 1, then back to 0); validate; validate of fixture_captured while its template is missing; an access volume outside the template declared; validate again; that access volume removed; sa_ruin_b captured again with contents and replace; validate of the pilot ruin as a type and as a template; validate of an unknown type; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 43 160 30",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "fill 40 150 40 46 153 46 minecraft:stonebrick 0 hollow",
+      "setblock 43 151 40 minecraft:air",
+      "setblock 43 152 40 minecraft:air",
+      "setblock 42 151 42 minecraft:chest 3 replace {Items:[{Slot:0b,id:\"minecraft:diamond\",Count:3b}]}",
+      "summon minecraft:pig 44.5 151 44.5 {NoAI:1b}",
+      {
+        "command": "devtool nbt block 42 151 42",
+        "delayTicks": 5
+      },
+      "structureabstractions capture sa_ruin_a 40 150 40 46 153 46",
+      "structureabstractions capture sa_ruin_b 46 153 46 40 150 40 contents",
+      "structureabstractions capture sa_ruin_a 40 150 40 46 153 46",
+      "structureabstractions declare sa_ruin_a marker loot 42 151 43 north",
+      "structureabstractions declare sa_ruin_a marker loot 42 151 42 south",
+      "structureabstractions declare sa_ruin_a access 43 151 40 43 152 40 43 150 40 43 150 40",
+      "structureabstractions declare sa_ruin_a clear 41 151 40 45 152 45",
+      "structureabstractions declare sa_ruin_a preserve 44 152 44 44 152 44",
+      "structureabstractions declare sa_ruin_a remove preserve 1",
+      "structureabstractions declare sa_ruin_a ground_level 151",
+      "structureabstractions declare sa_ruin_a ground_level 150",
+      "structureabstractions validate export sa_ruin_a",
+      "structureabstractions validate type structureabstractionspilot:fixture_captured",
+      "structureabstractions declare sa_ruin_a access 43 151 30 43 152 30",
+      "structureabstractions validate export sa_ruin_a",
+      "structureabstractions declare sa_ruin_a remove access 2",
+      "structureabstractions capture sa_ruin_b 40 150 40 46 153 46 contents replace",
+      "structureabstractions validate type structureabstractionspilot:ruin",
+      "structureabstractions validate template structureabstractionspilot:ruin",
+      "structureabstractions validate type structureabstractionspilot:fixture_bad_missing",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp015_a2": {
+    "description": "Run A session 2 (the captured template copied into the pilot as fixture_captured): validate the type; test-place it at 17, 214; inspect it; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 21 120 218",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      "structureabstractions validate type structureabstractionspilot:fixture_captured",
+      "structureabstractions testplace structureabstractionspilot:fixture_captured 17 214 north",
+      {
+        "command": "structureabstractions inspect 1",
+        "delayTicks": 10
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}
