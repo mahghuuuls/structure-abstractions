@@ -1,0 +1,15 @@
+{
+  "package": "com.mahghuuuls.structureabstractions.mixin.dungeons2",
+  "refmap": "mixins.structureabstractions.refmap.json",
+  "required": false,
+  "minVersion": "0.8",
+  "compatibilityLevel": "JAVA_8",
+  "target": "@env(DEFAULT)",
+  "mixins": [
+    "DungeonGenerationJobAccessor",
+    "DungeonGenerationJobMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

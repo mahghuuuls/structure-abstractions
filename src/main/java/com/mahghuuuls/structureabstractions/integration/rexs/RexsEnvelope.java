@@ -1,5 +1,7 @@
 package com.mahghuuuls.structureabstractions.integration.rexs;
 
+import javax.annotation.Nullable;
+
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
 /**
@@ -19,8 +21,14 @@ final class RexsEnvelope {
 
     /**
      * @param quarterTurns the template's clockwise rotation in quarter turns, 0 to 3
+     * @return null for a template with no size in some axis: it places no block, and Rex's
+     *         fills no foundation under it, since its foundation walk covers the template's area
      */
+    @Nullable
     static Box of(int x, int y, int z, int sizeX, int sizeY, int sizeZ, int quarterTurns) {
+        if (sizeX < 1 || sizeY < 1 || sizeZ < 1) {
+            return null;
+        }
         int ex = sizeX - 1;
         int ez = sizeZ - 1;
         Box template;

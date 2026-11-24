@@ -45,6 +45,11 @@ dependencies {
     // bundled, committed or declared. Rex's Additional Structures 2.5.0, CurseForge file 3636518,
     // SHA-256 e67d245d68db8c8e292f08ee078ad1e5190ae292d014833784142849de499694.
     compileOnly rfg.deobf('curse.maven:additional-structures-297680:3636518')
+    // Dungeons2 2.1.0, CurseForge file 9263148, SHA-256
+    // d18667902b76c8261c27a48392cc365a9a2d95d05c9ed59a5407e675e45cdcc2, with the library it needs,
+    // gottschcore 1.15.1, CurseForge file 9262990.
+    compileOnly rfg.deobf('curse.maven:dungeons2-273362:9263148')
+    compileOnly rfg.deobf('curse.maven:gottschcore-272450:9262990')
 
     // Example - Dependency descriptor:
     // 'com.google.code.gson:gson:2.8.6' << group: com.google.code.gson, name:gson, version:2.8.6

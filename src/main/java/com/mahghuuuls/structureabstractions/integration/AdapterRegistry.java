@@ -16,10 +16,11 @@ import com.mahghuuuls.structureabstractions.ledger.ExternalStructureGate;
 
 /**
  * The adapters' state for this start, and the one place their hooks report to. At startup it
- * logs one INFO line per adapter: active, or off with the reason (REQ-060). A hook asks
- * {@link #active} before it acts, reports each gate decision through {@link #decided}, and
- * reports any error through {@link #failed}, which turns that adapter off for the rest of the
- * start with one WARN line, so the supported mod goes on unchanged.
+ * logs one INFO line per adapter: active, or off with the reason (REQ-060). Adapter hooks reach
+ * it only through {@link AdapterHook}, which asks {@link #active} before it acts, reports each
+ * gate decision through {@link #decided}, and reports any error through {@link #failed}, which
+ * turns that adapter off for the rest of the start with one WARN line, so the supported mod goes
+ * on unchanged.
  */
 public final class AdapterRegistry implements AdapterStatus {
 
@@ -79,17 +80,17 @@ public final class AdapterRegistry implements AdapterStatus {
     }
 
     /**
-     * Called first inside a hook's guard; throws when the developer switch names this adapter,
+     * Called first inside the hook's guard; throws when the developer switch names this adapter,
      * so the error path can be tested on a real build.
      */
-    public static void checkDeveloperFailure(String adapter) {
+    static void checkDeveloperFailure(String adapter) {
         if (adapter.equals(System.getProperty(FAIL_PROPERTY))) {
             throw new IllegalStateException("forced failure of adapter " + adapter + " by -D" + FAIL_PROPERTY);
         }
     }
 
     /** A gate decision a hook received; counted and logged only when this call made it. */
-    public static void decided(String adapter, String key, ExternalStructureGate.Result result) {
+    static void decided(String adapter, String key, ExternalStructureGate.Result result) {
         AdapterRegistry r = current;
         if (r == null || !result.first) {
             return;
@@ -108,7 +109,7 @@ public final class AdapterRegistry implements AdapterStatus {
      *
      * @param input what the hook was handling, such as the structure and its position
      */
-    public static void failed(String adapter, String input, Throwable cause) {
+    static void failed(String adapter, String input, Throwable cause) {
         AdapterRegistry r = current;
         if (r == null) {
             return;

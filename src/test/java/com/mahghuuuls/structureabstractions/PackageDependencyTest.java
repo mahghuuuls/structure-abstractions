@@ -120,6 +120,7 @@ class PackageDependencyTest {
         assertRejected(MAIN, ROOT + ".generation", "import com.llamalad7.mixinextras.injector.wrapoperation.Operation;");
         assertAccepted(MAIN, ROOT + ".integration", "import zone.rong.mixinbooter.ILateMixinLoader;");
         assertAccepted(MAIN, ROOT + ".mixin.rexs", "import org.spongepowered.asm.mixin.Mixin;");
+        assertAccepted(MAIN, ROOT + ".mixin.dungeons2", "import org.spongepowered.asm.mixin.gen.Accessor;");
     }
 
     @Test
@@ -138,8 +139,12 @@ class PackageDependencyTest {
 
     @Test
     void adaptersReachTheLedgerOnlyThroughTheGate() {
-        assertAccepted(MAIN, ROOT + ".integration.rexs", "import " + ROOT + ".ledger.ExternalStructureGate;");
+        assertAccepted(MAIN, ROOT + ".integration", "import " + ROOT + ".ledger.ExternalStructureGate;");
+        assertRejected(MAIN, ROOT + ".integration", "import " + ROOT + ".ledger.PlacementLedger;");
+        assertRejected(MAIN, ROOT + ".integration.rexs", "import " + ROOT + ".ledger.ExternalStructureGate;");
         assertRejected(MAIN, ROOT + ".integration.rexs", "import " + ROOT + ".ledger.PlacementLedger;");
+        assertRejected(MAIN, ROOT + ".integration.dungeons2", "import " + ROOT + ".ledger.ExternalStructureGate;");
+        assertAccepted(MAIN, ROOT + ".integration.dungeons2", "import " + ROOT + ".integration.AdapterHook;");
     }
 
     @Test
@@ -152,6 +157,10 @@ class PackageDependencyTest {
         assertAccepted(MAIN, ROOT + ".integration.rexs", "import " + ROOT + ".integration.AdapterRegistry;");
         assertAccepted(MAIN, ROOT + ".integration.rexs", "import " + ROOT + ".integration.*;");
         assertRejected(MAIN, ROOT + ".mixin.rexs", "import " + ROOT + ".integration.*;");
+        assertRejected(MAIN, ROOT + ".integration.dungeons2", "import " + ROOT + ".integration.rexs.RexsEnvelope;");
+        assertRejected(MAIN, ROOT + ".mixin.dungeons2", "import " + ROOT + ".integration.rexs.RexsHooks;");
+        assertRejected(MAIN, ROOT + ".mixin.dungeons2", "import " + ROOT + ".mixin.rexs.StructureGeneratorMixin;");
+        assertAccepted(MAIN, ROOT + ".mixin.dungeons2", "import " + ROOT + ".integration.dungeons2.DungeonsHooks;");
     }
 
     @Test
@@ -161,7 +170,7 @@ class PackageDependencyTest {
 
     @Test
     void nothingDependsOnCommands() {
-        for (String top : Arrays.asList("geometry", "config", "api", "definition", "diagnostics", "ledger", "generation", "clash", "integration", "mixin.rexs")) {
+        for (String top : Arrays.asList("geometry", "config", "api", "definition", "diagnostics", "ledger", "generation", "clash", "integration", "mixin.rexs", "mixin.dungeons2")) {
             assertRejected(MAIN, ROOT + "." + top, "import " + ROOT + ".command.RootCommand;");
         }
     }

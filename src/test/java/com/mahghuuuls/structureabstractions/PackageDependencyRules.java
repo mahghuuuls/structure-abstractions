@@ -26,7 +26,8 @@ import java.util.regex.Pattern;
  * deliberate design change: the configuration package uses nothing else in the mod; diagnostics
  * uses only the API and the configuration; of the root-package classes only the generated
  * {@code Tags} constants may be used outside the root package, and never by geometry or the
- * pilot; root wiring may use the shared integration package but not an adapter's own package.
+ * pilot; root wiring may use the shared integration package but not an adapter's own package;
+ * an adapter's own package reaches the ledger only through the shared integration package.
  */
 final class PackageDependencyRules {
 
@@ -162,6 +163,8 @@ final class PackageDependencyRules {
         }
         if (top.equals("mixin") && (sub == null || targetSub == null || !targetSub.equals(sub))) {
             problems.add(filePackage + " may use only its own adapter's integration package");
+        } else if (top.equals("integration") && target.equals("ledger") && sub != null) {
+            problems.add(filePackage + " is an adapter package; it reaches the ledger only through " + ROOT + ".integration.AdapterHook");
         } else if (top.equals("integration") && target.equals("ledger") && !"ExternalStructureGate".equals(targetType)) {
             problems.add(filePackage + " uses the ledger other than through " + ROOT + ".ledger.ExternalStructureGate");
         }

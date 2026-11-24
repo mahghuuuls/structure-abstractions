@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.integration.rexs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.junit.jupiter.api.Test;
 
@@ -34,5 +35,13 @@ class RexsEnvelopeTest {
     @Test
     void oneBlockTemplate() {
         assertEquals(Box.between(5, -10, 5, 5, 0, 5), RexsEnvelope.of(5, 0, 5, 1, 1, 1, 0));
+    }
+
+    @Test
+    void anEmptyTemplateHasNoEnvelope() {
+        assertNull(RexsEnvelope.of(100, 64, 200, 0, 0, 0, 0));
+        assertNull(RexsEnvelope.of(100, 64, 200, 7, 0, 3, 1));
+        assertNull(RexsEnvelope.of(100, 64, 200, 0, 5, 3, 2));
+        assertNull(RexsEnvelope.of(100, 64, 200, 7, 5, 0, 3));
     }
 }

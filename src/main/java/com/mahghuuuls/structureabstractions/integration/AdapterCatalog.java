@@ -1,16 +1,20 @@
 package com.mahghuuuls.structureabstractions.integration;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.integration.dungeons2.DungeonsAdapter;
 import com.mahghuuuls.structureabstractions.integration.rexs.RexsAdapter;
 
 /** Every adapter this release ships, in a fixed order. A new adapter adds one line here. */
 public final class AdapterCatalog {
 
-    private static final List<Adapter> ALL = Collections.singletonList(RexsAdapter.ADAPTER);
+    private static final List<Adapter> ALL = Collections.unmodifiableList(Arrays.asList(
+            RexsAdapter.ADAPTER,
+            DungeonsAdapter.ADAPTER));
 
     private AdapterCatalog() {
     }

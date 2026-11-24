@@ -1,0 +1,857 @@
+{
+  "sa_imp018_fixa1": {
+    "description": "Fixtures, session 1 on a fresh world: the player walks a 3 by 3 grid 64 blocks apart around -184, 600, so the chunks around the library-first site exist; a test placement of the pilot ruin at corner -188, 596 (north); save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -248 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -248 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -248 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -120 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -120 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -120 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -188 596 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp018_fixa2": {
+    "description": "Fixtures, session 2 after a restart: library first, a Dungeons2 dungeon planned at site -184, 600 over the ruin (expected cancelled, 0 writes); external first, a dungeon planned at site -440, 600 (expected recorded); each followed by the decisions within 64 blocks; externals; stats; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -184 120 600",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotdungeons2 -184 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -440 120 600",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotdungeons2 -440 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp018_writes1": {
+    "description": "REQ-065 by direct observation and REQ-063, part 1 of 4: Dungeons2 dungeons planned at the sites -3000 600, -2744 600, -2488 600, -2232 600, -1976 600, -1720 600, -1464 600, -1208 600, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 64 blocks; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -3000 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -3000 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2744 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -2744 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2488 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -2488 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2232 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -2232 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1976 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -1976 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1720 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -1720 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1464 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -1464 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1208 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -1208 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp018_writes2": {
+    "description": "REQ-065 by direct observation and REQ-063, part 2 of 4: Dungeons2 dungeons planned at the sites -952 600, -696 600, -440 600, -184 600, 72 600, 328 600, 584 600, 840 600, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 64 blocks; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -952 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -952 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -696 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -696 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -440 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -440 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -184 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -184 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 72 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 72 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 328 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 328 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 584 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 584 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 840 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 840 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp018_writes3": {
+    "description": "REQ-065 by direct observation and REQ-063, part 3 of 4: Dungeons2 dungeons planned at the sites -3000 1112, -2744 1112, -2488 1112, -2232 1112, -1976 1112, -1720 1112, -1464 1112, -1208 1112, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 64 blocks; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -3000 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -3000 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2744 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -2744 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2488 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -2488 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2232 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -2232 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1976 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -1976 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1720 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -1720 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1464 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -1464 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1208 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -1208 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp018_writes4": {
+    "description": "REQ-065 by direct observation and REQ-063, part 4 of 4: Dungeons2 dungeons planned at the sites -952 1112, -696 1112, -440 1112, -184 1112, 72 1112, 328 1112, 584 1112, 840 1112, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 64 blocks; then statistics and adapter status; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -952 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -952 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -696 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -696 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -440 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -440 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -184 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 -184 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 72 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 72 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 328 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 328 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 584 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 584 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 840 120 1112",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdungeons2 840 1112",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp018_route": {
+    "description": "Natural planning, session 1 on a fresh world: the player teleports from x 0 to x 4096 along z 1600 in steps of 128, 100 ticks apart, so Dungeons2 queues sites by itself; then decisions, statistics and adapter status; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 0 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 256 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 384 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 512 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 640 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 768 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 896 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1152 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1280 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1408 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1536 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1664 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1792 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2048 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2176 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2304 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2432 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2560 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2688 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2816 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2944 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3072 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3200 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3328 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3456 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3584 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3712 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3840 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3968 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 4096 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 1024",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp018_queue_cancel": {
+    "description": "Natural planning, library first, on a fresh world: the player walks a 3 by 3 grid 64 blocks apart around -184, 600 and stands there; a test ruin at corner -188, 596; then site -184, 600 is added to Dungeons2's own queue, which plans it on a later tick by itself; then the decisions and statistics",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -248 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -248 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -248 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -120 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -120 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -120 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -184 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -188 596 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotdungeons2queue -184 600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 200
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp018_fixb": {
+    "description": "Fixtures, session 3 after a restart, written by the pick script from the envelope recorded for site@-440,64,600 in session fixa2 [-470, 11, 571, -409, 71, 629]: test ruins with corners -477, -482, -486 at z 596 (overlap; 3 empty columns; 7 empty columns)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -480 120 600",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -477 596 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -482 596 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -486 596 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp018_natural": {
+    "description": "Natural planning, external first, after a restart, written by the pick script from the sites Dungeons2 queued in the route session (queued [(3223, 1591)], already planned []): the player walks a 3 by 3 grid 64 blocks apart around site 3223, 1591 and stands in its chunk while Dungeons2's own queue plans and builds it; then the decisions, inspect underground at the site, test ruins at corners [(3219, 1587), (3203, 1587), (3235, 1587), (3219, 1571), (3219, 1603)] over the recorded dungeon, statistics",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 3159 120 1527",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 3159 120 1591",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 3159 120 1655",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 3223 120 1527",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 3223 120 1591",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 3223 120 1655",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 3287 120 1527",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 3287 120 1591",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 3287 120 1655",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 3223 120 1591",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 128",
+        "delayTicks": 1200
+      },
+      {
+        "command": "tp @s 3223 60 1591",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions inspect",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 3223 120 1591",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 3219 1587 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 3203 1587 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 3235 1587 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 3219 1571 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 3219 1603 north",
+        "delayTicks": 20
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  }
+}

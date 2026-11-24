@@ -3,23 +3,52 @@
 Usage (from the repository root):
   python verification/worldcheck/check_forced_writes.py <server log> <client log>
 
-The pilot's test-only command "/pilotrexs" builds one Rex's structure while a world listener
-notes every block the world reports as changed, and replies "pilot rexs <name> at <x> <y> <z>:
-generate returned <true|false>; writes <n> within [box]; chunks populated around <p>/25". The
-world reports a change only with flag 2 and only in a populated chunk (World.markAndNotifyBlock),
-so a structure counts as observed only when all 25 chunks of the 5 by 5 square around its
-position were populated and its recorded envelope lies inside that square; Rex's writes with
-flag 2 or 3 (template placement, data blocks, foundation).
+The pilot's test-only commands build one external structure while a world listener notes every
+block the world reports as changed. The world reports a change only with flag 2 and only in a
+populated chunk (World.markAndNotifyBlock), so a structure counts as observed only when the chunks
+around it were all populated and its recorded envelope lies well inside them.
+
+- "/pilotrexs" replies "pilot rexs <name> at <x> <y> <z>: generate returned <true|false>; writes
+  <n> within [box]; chunks populated around <p>/25". It is observed when all 25 chunks of the 5 by
+  5 square around its position were populated and its envelope lies inside that square; Rex's
+  writes with flag 2 or 3 (template placement, data blocks, foundation). Key <name>@<x>,<y>,<z>.
+- "/pilotdungeons2" replies "pilot dungeons2 at <x> <z>: planned <true|false>; writes <n> within
+  [box]; chunks populated <p>/<t> in [x1,z1 -> x2,z2]". It is observed when all <t> chunks of
+  that square were populated and its envelope lies inside the square with 2 chunks (32 blocks)
+  to spare on every side; Dungeons2 writes with flag 2 or 3. Key site@<x>,64,<z>;entrance@<x>,<y>,<z>
+  (the entrance part comes from the plan, so the check takes the one record whose key starts with
+  the site part).
+
 The library's "/structureabstractions externals" reply lists each recorded envelope. Every
-structure that generated must have a recorded envelope under the key <name>@<x>,<y>,<z>, and the
-box of its writes must lie inside that envelope. A structure without full observation, or
-with no writes reported, does not count. Exit code 1 on any miss, or when fewer than 10 structures were observed.
+structure that generated must have a recorded envelope under its key, and the box of its writes
+must lie inside that envelope. A structure without full observation, or with no writes
+reported, does not count. Exit code 1 on any miss, or when fewer than 10 structures were observed.
 """
 import re
 import sys
 
-PILOT = re.compile(r"pilot rexs (\S+) at (-?\d+) (-?\d+) (-?\d+): generate returned (true|false); writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated around (\d+)/25")
-ENVELOPE = re.compile(r"external rexs (\S+) recorded envelope \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\]")
+REXS = re.compile(r"pilot rexs (\S+) at (-?\d+) (-?\d+) (-?\d+): generate returned (true|false); writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated around (\d+)/25")
+DUNGEONS = re.compile(r"pilot dungeons2 at (-?\d+) (-?\d+): planned (true|false); writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
+ENVELOPE = re.compile(r"external (\S+) (\S+) recorded envelope \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\]")
+SPARE = 32
+
+
+def forced(line):
+    """(adapter, key, generated, writes, write box or None, fully populated, square [x1, z1, x2, z2], spare) or None."""
+    m = REXS.search(line)
+    if m:
+        name, x, y, z = m.group(1), m.group(2), m.group(3), m.group(4)
+        cx, cz = int(x) >> 4, int(z) >> 4
+        square = [(cx - 2) * 16, (cz - 2) * 16, (cx + 3) * 16 - 1, (cz + 3) * 16 - 1]
+        box = [int(v) for v in m.groups()[6:12]] if m.group(7) else None
+        return ("rexs", "%s@%s,%s,%s" % (name, x, y, z), m.group(5) == "true", int(m.group(6)), box, int(m.group(13)) == 25, square, 0)
+    m = DUNGEONS.search(line)
+    if m:
+        x, z = m.group(1), m.group(2)
+        box = [int(v) for v in m.groups()[4:10]] if m.group(5) else None
+        square = [int(v) for v in m.groups()[12:16]]
+        return ("dungeons2", "site@%s,64,%s" % (x, z), m.group(3) == "true", int(m.group(4)), box, m.group(11) == m.group(12), square, SPARE)
+    return None
 
 
 def main():
@@ -28,39 +57,39 @@ def main():
         for line in f:
             m = ENVELOPE.search(line)
             if m:
-                envelopes[m.group(1)] = [int(v) for v in m.groups()[1:]]
+                envelopes[(m.group(1), m.group(2))] = [int(v) for v in m.groups()[2:]]
     generated = 0
     problems = []
     with open(sys.argv[2], encoding="utf-8", errors="replace") as f:
         for line in f:
-            m = PILOT.search(line)
-            if not m:
+            r = forced(line)
+            if not r:
                 continue
-            name, x, y, z, ok, n = m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), int(m.group(6))
-            key = "%s@%s,%s,%s" % (name, x, y, z)
-            if ok != "true":
-                print("NOT GENERATED %s (writes %d)" % (key, n))
+            adapter, key, ok, n, writes, full, square, spare = r
+            if not ok:
+                print("NOT GENERATED %s %s (writes %d)" % (adapter, key, n))
                 if n:
-                    problems.append("%s wrote %d blocks but did not generate" % (key, n))
+                    problems.append("%s %s wrote %d blocks but did not generate" % (adapter, key, n))
                 continue
-            env = envelopes.get(key)
+            env = envelopes.get((adapter, key))
+            if env is None and adapter == "dungeons2":
+                found = [v for (a, k), v in envelopes.items() if a == adapter and (k == key or k.startswith(key + ";"))]
+                env = found[0] if len(found) == 1 else None
             if env is None:
-                problems.append("%s generated but has no recorded envelope" % key)
+                problems.append("%s %s generated but has no recorded envelope" % (adapter, key))
                 continue
-            populated = int(m.group(13))
-            cx, cz = int(x) >> 4, int(z) >> 4
-            square = [(cx - 2) * 16, (cz - 2) * 16, (cx + 3) * 16 - 1, (cz + 3) * 16 - 1]
-            in_square = square[0] <= env[0] and env[3] <= square[2] and square[1] <= env[2] and env[5] <= square[3]
-            if n == 0 or populated != 25 or not in_square:
-                print("NOT FULLY OBSERVED %s: %d writes, %d/25 chunks populated, envelope %s inside the square: %s" % (key, n, populated, env, in_square))
+            in_square = (square[0] + spare <= env[0] and env[3] <= square[2] - spare
+                         and square[1] + spare <= env[2] and env[5] <= square[3] - spare)
+            if n == 0 or not full or not in_square:
+                print("NOT FULLY OBSERVED %s %s: %d writes, all chunks populated: %s, envelope %s inside the square %s with %d to spare: %s"
+                      % (adapter, key, n, full, env, square, spare, in_square))
                 continue
             generated += 1
-            writes = [int(v) for v in m.groups()[6:12]]
             inside = (env[0] <= writes[0] and env[1] <= writes[1] and env[2] <= writes[2]
                       and writes[3] <= env[3] and writes[4] <= env[4] and writes[5] <= env[5])
-            print("%s %s: %d writes within %s, envelope %s" % ("INSIDE" if inside else "OUTSIDE", key, n, writes, env))
+            print("%s %s %s: %d writes within %s, envelope %s" % ("INSIDE" if inside else "OUTSIDE", adapter, key, n, writes, env))
             if not inside:
-                problems.append("%s wrote outside its envelope" % key)
+                problems.append("%s %s wrote outside its envelope" % (adapter, key))
     if generated < 10:
         problems.append("only %d structures observed" % generated)
     for p in problems:

@@ -49,7 +49,9 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * it, standing in for another mod that owns that name. When Rex's Additional Structures is
  * installed, {@code /pilotrexs <template> <x> <z> [y]} makes Rex's own generator build one of
  * its structures there, called by reflection, so adapter tests can force an external structure;
- * the pilot keeps no compile dependency on Rex's.
+ * when Dungeons2 is installed, {@code /pilotdungeons2 <x> <z>} does the same with a Dungeons2
+ * dungeon planned at that site, and {@code /pilotdungeons2queue <x> <z>} adds a site to
+ * Dungeons2's own queue. The pilot keeps no compile dependency on either mod.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -201,6 +203,14 @@ public class StructureAbstractionsPilotMod {
         private int count;
         private int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
         private int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        /** The first write that reached each side: west, down, north, east, up, south. */
+        private final String[] edges = new String[6];
+        /** When set: the box the external mod planned, as min x, y, z, max x, y, z. */
+        @javax.annotation.Nullable
+        private int[] planned;
+        private int beyond;
+        /** For writes outside the planned box: the method that made them, its count and farthest reach sideways and up or down. */
+        private final java.util.Map<String, int[]> beyondBy = new java.util.TreeMap<>();
 
         @Override
         public void notifyBlockUpdate(World world, BlockPos pos, net.minecraft.block.state.IBlockState oldState,
@@ -209,12 +219,72 @@ public class StructureAbstractionsPilotMod {
                 return;
             }
             count++;
+            String write = pos.getX() + "," + pos.getY() + "," + pos.getZ() + " " + newState.getBlock().getRegistryName();
+            if (pos.getX() < minX) {
+                edges[0] = write;
+            }
+            if (pos.getY() < minY) {
+                edges[1] = write;
+            }
+            if (pos.getZ() < minZ) {
+                edges[2] = write;
+            }
+            if (pos.getX() > maxX) {
+                edges[3] = write;
+            }
+            if (pos.getY() > maxY) {
+                edges[4] = write;
+            }
+            if (pos.getZ() > maxZ) {
+                edges[5] = write;
+            }
+            if (planned != null) {
+                int side = Math.max(Math.max(planned[0] - pos.getX(), pos.getX() - planned[3]), Math.max(planned[2] - pos.getZ(), pos.getZ() - planned[5]));
+                int vertical = Math.max(planned[1] - pos.getY(), pos.getY() - planned[4]);
+                if (side > 0 || vertical > 0) {
+                    beyond++;
+                    String writer = "unknown";
+                    for (StackTraceElement frame : new Throwable().getStackTrace()) {
+                        if (frame.getClassName().startsWith("com.someguyssoftware.")) {
+                            writer = frame.getClassName().substring(frame.getClassName().lastIndexOf('.') + 1) + "." + frame.getMethodName() + ":" + frame.getLineNumber();
+                            break;
+                        }
+                    }
+                    if (writer.equals("unknown")) {
+                        writer = "unknown (" + newState.getBlock().getRegistryName() + ")";
+                    }
+                    int[] w = beyondBy.computeIfAbsent(writer, k -> new int[3]);
+                    w[0]++;
+                    w[1] = Math.max(w[1], side);
+                    w[2] = Math.max(w[2], vertical);
+                }
+            }
             minX = Math.min(minX, pos.getX());
             minY = Math.min(minY, pos.getY());
             minZ = Math.min(minZ, pos.getZ());
             maxX = Math.max(maxX, pos.getX());
             maxY = Math.max(maxY, pos.getY());
             maxZ = Math.max(maxZ, pos.getZ());
+        }
+
+        /** The writes outside the planned box and the methods that made them. */
+        String beyond() {
+            if (planned == null) {
+                return "";
+            }
+            StringBuilder b = new StringBuilder("; planned box [" + planned[0] + "," + planned[1] + "," + planned[2] + " -> "
+                    + planned[3] + "," + planned[4] + "," + planned[5] + "]; writes beyond it " + beyond);
+            for (java.util.Map.Entry<String, int[]> e : beyondBy.entrySet()) {
+                b.append("; ").append(e.getKey()).append(" ").append(e.getValue()[0]).append(" writes, sideways up to ")
+                        .append(e.getValue()[1]).append(", up or down up to ").append(e.getValue()[2]);
+            }
+            return b.toString();
+        }
+
+        /** The first write that reached each side of the box, for finding what wrote there. */
+        String edges() {
+            return count == 0 ? "" : "; edge writes west " + edges[0] + ", down " + edges[1] + ", north " + edges[2]
+                    + ", east " + edges[3] + ", up " + edges[4] + ", south " + edges[5];
         }
 
         String describe() {
@@ -327,10 +397,147 @@ public class StructureAbstractionsPilotMod {
         }
     }
 
+    /**
+     * Plans one Dungeons2 dungeon at a site through Dungeons2's own planner and, when it plans
+     * one, builds it at once; for adapter tests only. It first loads the 15 by 15 chunks around
+     * the site's chunk, so the 13 by 13 inside them get their terrain populated, and ticks those
+     * once, as the game ticks chunks near a player: only then does the game count them as
+     * populated. The world reports a block change to listeners only in a populated chunk,
+     * Dungeons2 plans only where its chunks count as populated, and it plans within 48 blocks of
+     * the site (plus the walls and the entrance doorway), so every write lies well inside them.
+     */
+    private static final class DungeonsFixtureCommand extends CommandBase {
+        private static final int LOAD_RADIUS = 7;
+        private static final int COUNT_RADIUS = LOAD_RADIUS - 1;
+
+        @Override
+        public String getName() {
+            return "pilotdungeons2";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotdungeons2 <x> <z>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 2) {
+                throw new CommandException(getUsage(sender));
+            }
+            World world = sender.getEntityWorld();
+            int x = parseInt(args[0]);
+            int z = parseInt(args[1]);
+            int cx = x >> 4;
+            int cz = z >> 4;
+            for (int dx = -LOAD_RADIUS; dx <= LOAD_RADIUS; dx++) {
+                for (int dz = -LOAD_RADIUS; dz <= LOAD_RADIUS; dz++) {
+                    world.getChunk(cx + dx, cz + dz);
+                }
+            }
+            int populated = 0;
+            int total = 0;
+            for (int dx = -COUNT_RADIUS; dx <= COUNT_RADIUS; dx++) {
+                for (int dz = -COUNT_RADIUS; dz <= COUNT_RADIUS; dz++) {
+                    net.minecraft.world.chunk.Chunk chunk = world.getChunkProvider().getLoadedChunk(cx + dx, cz + dz);
+                    total++;
+                    if (chunk != null) {
+                        // The game counts a chunk as populated only once a player was near it and
+                        // it was ticked; this gives the inner chunks that tick, as a player would.
+                        chunk.onTick(false);
+                    }
+                    if (chunk != null && chunk.isPopulated()) {
+                        populated++;
+                    }
+                }
+            }
+            boolean planned;
+            WriteRecorder writes = new WriteRecorder();
+            world.addEventListener(writes);
+            try {
+                Class<?> job = Class.forName("com.someguyssoftware.dungeons2.generator.DungeonGenerationJob");
+                Class<?> coords = Class.forName("com.someguyssoftware.gottschcore.positional.ICoords");
+                Object site = Class.forName("com.someguyssoftware.gottschcore.positional.Coords")
+                        .getConstructor(int.class, int.class, int.class).newInstance(x, 64, z);
+                Object plan = job.getMethod("plan", World.class, coords).invoke(null, world, site);
+                planned = plan != null;
+                if (planned) {
+                    writes.planned = plannedBox(job, plan);
+                    job.getMethod("finish").invoke(plan);
+                    job.getMethod("complete").invoke(plan);
+                }
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw new CommandException("pilot dungeons2 failed: " + e.getCause());
+            } catch (ReflectiveOperationException e) {
+                throw new CommandException("pilot dungeons2 failed: " + e);
+            } finally {
+                world.removeEventListener(writes);
+            }
+            sender.sendMessage(new TextComponentString("pilot dungeons2 at " + x + " " + z + ": planned " + planned + "; " + writes.describe()
+                    + "; chunks populated " + populated + "/" + total + " in [" + (cx - COUNT_RADIUS) * 16 + "," + (cz - COUNT_RADIUS) * 16
+                    + " -> " + ((cx + COUNT_RADIUS + 1) * 16 - 1) + "," + ((cz + COUNT_RADIUS + 1) * 16 - 1) + "]" + writes.edges() + writes.beyond()));
+        }
+
+        /** The box of the plan's rooms and its entrance room, read from the job by reflection. */
+        private static int[] plannedBox(Class<?> job, Object plan) throws ReflectiveOperationException {
+            java.lang.reflect.Field field = job.getDeclaredField("dungeon");
+            field.setAccessible(true);
+            Object dungeon = field.get(plan);
+            Object entrance = dungeon.getClass().getMethod("getEntrance").invoke(dungeon);
+            String[] names = {"getMinX", "getMinY", "getMinZ", "getMaxX", "getMaxY", "getMaxZ"};
+            int[] box = new int[6];
+            for (int i = 0; i < 6; i++) {
+                int room = ((Number) entrance.getClass().getMethod(names[i]).invoke(entrance)).intValue();
+                int rooms = ((Number) dungeon.getClass().getMethod(names[i]).invoke(dungeon)).intValue();
+                box[i] = i < 3 ? Math.min(room, rooms) : Math.max(room, rooms);
+            }
+            return box;
+        }
+    }
+
+    /**
+     * Adds a site to Dungeons2's own queue, as its world generator does when a chunk is
+     * populated; Dungeons2 then plans it on a later tick, near a player, by itself. For adapter
+     * tests that need a library placement in place before Dungeons2 plans.
+     */
+    private static final class DungeonsQueueCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotdungeons2queue";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotdungeons2queue <x> <z>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 2) {
+                throw new CommandException(getUsage(sender));
+            }
+            int x = parseInt(args[0]);
+            int z = parseInt(args[1]);
+            try {
+                Class<?> coords = Class.forName("com.someguyssoftware.gottschcore.positional.ICoords");
+                Object site = Class.forName("com.someguyssoftware.gottschcore.positional.Coords")
+                        .getConstructor(int.class, int.class, int.class).newInstance(x, 64, z);
+                Class.forName("com.someguyssoftware.dungeons2.worldgen.DungeonGenQueue").getMethod("add", coords).invoke(null, site);
+            } catch (ReflectiveOperationException e) {
+                throw new CommandException("pilot dungeons2 queue failed: " + e);
+            }
+            sender.sendMessage(new TextComponentString("pilot dungeons2 queued site " + x + " 64 " + z));
+        }
+    }
+
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
         if (Loader.isModLoaded("additionalstructures")) {
             event.registerServerCommand(new RexsFixtureCommand());
+        }
+        if (Loader.isModLoaded("dungeons2")) {
+            event.registerServerCommand(new DungeonsFixtureCommand());
+            event.registerServerCommand(new DungeonsQueueCommand());
         }
         if ("late".equals(SA_COMMAND)) {
             // Stands in for another mod that owns /sa, registered after the library's commands.

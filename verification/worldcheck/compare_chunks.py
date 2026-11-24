@@ -1,10 +1,10 @@
 """Compares the blocks of chosen chunks in two saved copies of a world, reading the files directly.
 
 Usage (from the repository root):
-  python verification/worldcheck/compare_chunks.py <world before> <world after> [--ignore-leaf-decay] [--box x1,y1,z1,x2,y2,z2] <cx,cz> [<cx,cz> ...]
+  python verification/worldcheck/compare_chunks.py <world before> <world after> [--ignore-leaf-decay] [--box x1,y1,z1,x2,y2,z2] [--all] <cx,cz> [<cx,cz> ...]
 
 For each chunk, compares block ids, block metadata and tile entities section by section and
-prints every changed position (up to 20 per chunk). Tile entities are compared with all their
+prints every changed position (up to 20 per chunk, or all of them with --all). Tile entities are compared with all their
 saved data. With --box it also counts the changes inside that inclusive box, for information.
 With --ignore-leaf-decay a leaf block (ids 18 and 161) whose only change is its "check decay"
 bit (metadata 8) does not count: the game sets and clears that bit by itself as leaves tick, so
@@ -61,6 +61,10 @@ def main():
     if args and args[0] == "--box":
         box = [int(v) for v in args[1].split(",")]
         args = args[2:]
+    limit = 20
+    if args and args[0] == "--all":
+        limit = None
+        args = args[1:]
     failed = False
     in_box_total = 0
     for arg in args:
@@ -77,7 +81,7 @@ def main():
             if decay:
                 print("chunk %d,%d: %d leaf blocks changed only their check-decay bit (not counted)" % (cx, cz, len(decay)))
         tile_changed = tiles(before[(cx, cz)]) != tiles(after[(cx, cz)])
-        for k in changed[:20]:
+        for k in changed[:limit]:
             print("chunk %d,%d block %d %d %d: %s -> %s" % (cx, cz, cx * 16 + k[0], k[1], cz * 16 + k[2], a.get(k, (0, 0)), b.get(k, (0, 0))))
         print("chunk %d,%d: %d blocks compared, %d changed, tile entities %s" % (
             cx, cz, len(set(a) | set(b)), len(changed), "changed" if tile_changed else "unchanged"))

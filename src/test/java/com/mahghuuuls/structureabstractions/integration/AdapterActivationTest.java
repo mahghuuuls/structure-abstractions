@@ -182,15 +182,21 @@ class AdapterActivationTest {
     }
 
     @Test
-    void theShippedCatalogHasRexsWithItsPinnedBuild() {
-        assertEquals(1, AdapterCatalog.all().size());
+    void theShippedCatalogHasRexsAndDungeons2WithTheirPinnedBuilds() {
+        assertEquals(2, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
         assertTrue(rexs.verifiedSha256().contains("e67d245d68db8c8e292f08ee078ad1e5190ae292d014833784142849de499694"));
         assertEquals(rexs, AdapterCatalog.byMixinConfig("mixins.structureabstractions.rexs.json"));
+        Adapter dungeons = AdapterCatalog.all().get(1);
+        assertEquals("dungeons2", dungeons.id());
+        assertEquals("dungeons2", dungeons.targetModId());
+        assertTrue(dungeons.verifiedSha256().contains("d18667902b76c8261c27a48392cc365a9a2d95d05c9ed59a5407e675e45cdcc2"));
+        assertEquals(dungeons, AdapterCatalog.byMixinConfig("mixins.structureabstractions.dungeons2.json"));
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
-        assertEquals(java.util.Collections.singletonList("mixins.structureabstractions.rexs.json"), new LateMixinLoader().getMixinConfigs());
+        assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json"),
+                new LateMixinLoader().getMixinConfigs());
     }
 
     private static ExternalStructureGate.Result resultOf(ExternalStructureGate.Decision decision, boolean first) {

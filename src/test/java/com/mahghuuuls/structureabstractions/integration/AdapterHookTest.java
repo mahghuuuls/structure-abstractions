@@ -1,0 +1,148 @@
+package com.mahghuuuls.structureabstractions.integration;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
+import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.ledger.ExternalStructureGate;
+
+/** The steps every adapter hook takes, with a stand-in for the gate. */
+class AdapterHookTest {
+
+    @TempDir
+    Path dir;
+
+    private final List<String> warn = new ArrayList<>();
+    private final List<String> asked = new ArrayList<>();
+    private final GenerationStats stats = new GenerationStats();
+    private final DiagnosticLog log = new DiagnosticLog(new DiagnosticLog.Sink() {
+        @Override
+        public void info(String message) {
+        }
+
+        @Override
+        public void warn(String message) {
+            warn.add(message);
+        }
+
+        @Override
+        public void error(String message, Throwable cause) {
+            warn.add(message);
+        }
+
+        @Override
+        public void warn(String message, Throwable cause) {
+            warn.add(message);
+        }
+    }, false);
+    private final AdapterHook.Request request = new AdapterHook.Request("site@1,64,2", Box.between(0, 0, 0, 4, 4, 4),
+            Collections.singletonList(Box.between(1, 0, 1, 2, 1, 2)));
+
+    @BeforeEach
+    void activeTestAdapter() throws IOException {
+        Path p = dir.resolve("good.jar");
+        Files.write(p, "good".getBytes(StandardCharsets.UTF_8));
+        File jar = p.toFile();
+        Adapter a = new Adapter("test", "Test Mod", "testmod", "mixins.test.json", "Prevent", "Avoid", "none", VerifiedBuilds.sha256(jar));
+        AdapterActivation.Environment env = new AdapterActivation.Environment() {
+            @Override
+            public File targetSource(String modId) {
+                return jar;
+            }
+
+            @Override
+            public boolean switchedOn(String adapter) {
+                return true;
+            }
+        };
+        AdapterActivation.atLateLoad(a, env);
+        AdapterRegistry registry = new AdapterRegistry(log, stats);
+        registry.load(Collections.singletonList(a), env);
+        registry.makeCurrentForTests();
+    }
+
+    @AfterEach
+    void forget() {
+        AdapterActivation.clearForTests();
+        AdapterRegistry.clearCurrentForTests();
+        System.clearProperty(AdapterRegistry.FAIL_PROPERTY);
+    }
+
+    private AdapterHook.Decider answering(ExternalStructureGate.Decision decision) {
+        return (adapter, key, envelope, entrances) -> {
+            asked.add(adapter + " " + key + " " + envelope + " " + entrances);
+            return result(decision, true);
+        };
+    }
+
+    @Test
+    void aCancelDecisionCancelsAndIsCounted() {
+        assertTrue(AdapterHook.cancel("test", () -> "camp", () -> request, () -> answering(ExternalStructureGate.Decision.CANCEL)));
+        assertEquals(Collections.singletonList("test site@1,64,2 [0,0,0 -> 4,4,4] [[1,0,1 -> 2,1,2]]"), asked);
+        assertEquals(1, stats.adapterCancellations());
+    }
+
+    @Test
+    void aProceedDecisionLetsTheStructureGenerateAndIsCounted() {
+        assertFalse(AdapterHook.cancel("test", () -> "camp", () -> request, () -> answering(ExternalStructureGate.Decision.PROCEED)));
+        assertEquals(1, stats.adapterRecords());
+    }
+
+    @Test
+    void nothingIsAskedForAnInactiveAdapterNoRequestOrNoReadableRecords() {
+        assertFalse(AdapterHook.cancel("other", () -> "camp", () -> request, () -> answering(ExternalStructureGate.Decision.CANCEL)));
+        assertFalse(AdapterHook.cancel("test", () -> "camp", () -> null, () -> answering(ExternalStructureGate.Decision.CANCEL)));
+        assertFalse(AdapterHook.cancel("test", () -> "camp", () -> request, () -> null));
+        assertTrue(asked.isEmpty());
+        assertTrue(AdapterRegistry.active("test"));
+    }
+
+    @Test
+    void anErrorTurnsTheAdapterOffAndLetsTheStructureGenerate() {
+        assertFalse(AdapterHook.cancel("test", () -> "camp at 1 2 3", () -> {
+            throw new IllegalStateException("no room bounds");
+        }, () -> answering(ExternalStructureGate.Decision.CANCEL)));
+        assertFalse(AdapterRegistry.active("test"));
+        assertEquals(1, warn.size());
+        assertTrue(warn.get(0).contains("camp at 1 2 3"), warn.get(0));
+        assertFalse(AdapterHook.cancel("test", () -> "camp", () -> request, () -> answering(ExternalStructureGate.Decision.CANCEL)),
+                "an adapter turned off asks nothing more");
+        assertTrue(asked.isEmpty());
+    }
+
+    @Test
+    void theDeveloperSwitchFailsInsideTheGuard() {
+        System.setProperty(AdapterRegistry.FAIL_PROPERTY, "test");
+        assertFalse(AdapterHook.cancel("test", () -> "camp", () -> request, () -> answering(ExternalStructureGate.Decision.CANCEL)));
+        assertFalse(AdapterRegistry.active("test"));
+        assertTrue(asked.isEmpty());
+    }
+
+    private static ExternalStructureGate.Result result(ExternalStructureGate.Decision decision, boolean first) {
+        try {
+            java.lang.reflect.Constructor<ExternalStructureGate.Result> c =
+                    ExternalStructureGate.Result.class.getDeclaredConstructor(ExternalStructureGate.Decision.class, boolean.class);
+            c.setAccessible(true);
+            return c.newInstance(decision, first);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+}
