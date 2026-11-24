@@ -128,6 +128,16 @@ class AdapterHookTest {
     }
 
     @Test
+    void aWorldThatCannotBeReadTurnsTheAdapterOff() {
+        assertFalse(AdapterHook.cancel(() -> {
+            throw new IllegalStateException("an unknown world editor");
+        }, "test", () -> "castle in chunk 1 2", () -> request));
+        assertFalse(AdapterRegistry.active("test"));
+        assertEquals(1, warn.size());
+        assertTrue(warn.get(0).contains("castle in chunk 1 2"), warn.get(0));
+    }
+
+    @Test
     void theDeveloperSwitchFailsInsideTheGuard() {
         System.setProperty(AdapterRegistry.FAIL_PROPERTY, "test");
         assertFalse(AdapterHook.cancel("test", () -> "camp", () -> request, () -> answering(ExternalStructureGate.Decision.CANCEL)));

@@ -59,11 +59,21 @@ public final class AdapterHook {
      * @param input what the hook is handling, for the WARN line if it fails, such as the structure and its position
      */
     public static boolean cancel(World world, String adapter, Supplier<String> input, Translation translation) {
-        if (world.isRemote) {
-            return false;
-        }
+        return cancel(() -> world, adapter, input, translation);
+    }
+
+    /**
+     * The same, for a hook that has to read the world out of its mod's data: reading it is inside
+     * the guard, so an error there also turns the adapter off and lets the structure generate.
+     */
+    public static boolean cancel(Supplier<World> world, String adapter, Supplier<String> input, Translation translation) {
         return cancel(adapter, input, translation, () -> {
-            ExternalStructureGate gate = ExternalStructureGate.of(world);
+            World w = world.get();
+            if (w.isRemote) {
+                // A client world places nothing for the library to protect.
+                return null;
+            }
+            ExternalStructureGate gate = ExternalStructureGate.of(w);
             return gate == null ? null : gate::decide;
         });
     }
@@ -76,7 +86,7 @@ public final class AdapterHook {
             AdapterRegistry.checkDeveloperFailure(adapter);
             Decider decider = gate.get();
             if (decider == null) {
-                // The placement records cannot be read: the library approves nothing here, so it has nothing to protect.
+                // A client world, or placement records that cannot be read: the library approves nothing here, so it has nothing to protect.
                 return false;
             }
             Request request = translation.request();

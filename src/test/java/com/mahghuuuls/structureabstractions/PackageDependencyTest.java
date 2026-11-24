@@ -148,6 +148,10 @@ class PackageDependencyTest {
         assertRejected(MAIN, ROOT + ".integration.ancientwarfare", "import " + ROOT + ".ledger.ExternalStructureGate;");
         assertAccepted(MAIN, ROOT + ".mixin.ancientwarfare", "import " + ROOT + ".integration.ancientwarfare.AncientWarfareHooks;");
         assertRejected(MAIN, ROOT + ".mixin.ancientwarfare", "import " + ROOT + ".integration.dungeons2.DungeonsHooks;");
+        assertRejected(MAIN, ROOT + ".integration.castle", "import " + ROOT + ".ledger.ExternalStructureGate;");
+        assertAccepted(MAIN, ROOT + ".integration.castle", "import " + ROOT + ".integration.AdapterHook;");
+        assertAccepted(MAIN, ROOT + ".mixin.castle", "import " + ROOT + ".integration.castle.CastleHooks;");
+        assertRejected(MAIN, ROOT + ".mixin.castle", "import " + ROOT + ".integration.ancientwarfare.AncientWarfareHooks;");
     }
 
     @Test

@@ -183,7 +183,7 @@ class AdapterActivationTest {
 
     @Test
     void theShippedCatalogHasItsAdaptersWithTheirPinnedBuilds() {
-        assertEquals(3, AdapterCatalog.all().size());
+        assertEquals(4, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
@@ -207,9 +207,17 @@ class AdapterActivationTest {
         assertEquals("ancientwarfarestructure", aw2.targetModId());
         assertTrue(aw2.verifiedSha256().contains("978df201769377420f0585820437dd6a99140ebc54ea0e9efbbac894b43e7754"));
         assertEquals(aw2, AdapterCatalog.byMixinConfig("mixins.structureabstractions.ancientwarfare.json"));
+        Adapter castle = AdapterCatalog.all().get(3);
+        assertEquals("castle", castle.id());
+        assertEquals("castle_dungeons", castle.targetModId());
+        assertTrue(castle.verifiedSha256().contains("5c8cce266eeff4727fac61a2be2ff5f3d9629ed0257cc56f939d57d157c8836d"));
+        assertEquals(castle, AdapterCatalog.byMixinConfig("mixins.structureabstractions.castle.json"));
+        assertEquals("Structures generated before the adapter was active are unknown to the library; "
+                + "Castle Dungeons' own reach into chunks up to 2 away remains; "
+                + "a rare chain of breaking plants can pass the recorded envelope", castle.limits());
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
         assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json",
-                "mixins.structureabstractions.ancientwarfare.json"),
+                "mixins.structureabstractions.ancientwarfare.json", "mixins.structureabstractions.castle.json"),
                 new LateMixinLoader().getMixinConfigs());
     }
 

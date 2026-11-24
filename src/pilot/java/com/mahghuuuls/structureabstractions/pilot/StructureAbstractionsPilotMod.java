@@ -53,7 +53,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * dungeon planned at that site, and {@code /pilotdungeons2queue <x> <z>} adds a site to
  * Dungeons2's own queue; when Ancient Warfare 2 is installed, {@code /pilotaw2 <template> <x> <z> [face]}
  * places and builds one of its structures and {@code /pilotaw2town <x> <z>} lets it place and build a
- * town. The pilot keeps no compile dependency on these mods.
+ * town; when Castle Dungeons is installed, {@code /pilotcastle <x> <z>} lets it lay out and build a
+ * castle in that chunk. The pilot keeps no compile dependency on these mods.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -640,6 +641,95 @@ public class StructureAbstractionsPilotMod {
     }
 
     /**
+     * Lets Castle Dungeons lay out and build a castle in the chunk of a spot, through its own
+     * generator (its random spot, size, theme and ground checks); for adapter tests only. Castle
+     * Dungeons builds in one chunk of each section, picked from the world seed, so the command
+     * passes a seed value that picks this chunk, and for the call it sets the generator to
+     * the reference modpack's configuration (the test runtimes turn natural castles off in theirs). Loads and
+     * ticks the 15 by 15 chunks around the chunk first, as the Dungeons2 command does.
+     */
+    private static final class CastleFixtureCommand extends CommandBase {
+        private static final int LOAD_RADIUS = 7;
+        private static final int COUNT_RADIUS = LOAD_RADIUS - 1;
+        /** The reference modpack's {@code config/castle_dungeons/config.cfg}, in the order of {@code Generator.setConfig}. */
+        private static final int[] TESTPACK = {128, 16, 16, 15, 8, 6};
+        private static final String[] FIELDS = {"MAX_Y", "MIN_Y", "MAX_FOUNDATION_THICKNESS", "SECTION_SIZE", "MAX_CASTLE_SIZE", "MIN_CASTLE_SIZE"};
+
+        @Override
+        public String getName() {
+            return "pilotcastle";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotcastle <x> <z> [x1 y1 z1 x2 y2 z2]";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 2) {
+                throw new CommandException(getUsage(sender));
+            }
+            World world = sender.getEntityWorld();
+            int cx = parseInt(args[0]) >> 4;
+            int cz = parseInt(args[1]) >> 4;
+            int[] counts = loadAndTick(world, cx, cz, LOAD_RADIUS, COUNT_RADIUS);
+            WriteRecorder writes = new WriteRecorder();
+            if (args.length >= 8) {
+                // A box to trace writes beyond, for a probe: the writer of each write outside it is reported.
+                writes.planned = new int[6];
+                for (int i = 0; i < 6; i++) {
+                    writes.planned[i] = parseInt(args[2 + i]);
+                }
+            }
+            long seed;
+            try {
+                Object mod = Loader.instance().getIndexedModList().get("castle_dungeons").getMod();
+                java.lang.reflect.Field field = mod.getClass().getDeclaredField("generator");
+                field.setAccessible(true);
+                Object generator = field.get(mod);
+                Class<?> base = Class.forName("net.puffish.castle.builder.Generator");
+                int[] saved = new int[FIELDS.length];
+                for (int i = 0; i < FIELDS.length; i++) {
+                    java.lang.reflect.Field f = base.getDeclaredField(FIELDS[i]);
+                    f.setAccessible(true);
+                    saved[i] = f.getInt(generator);
+                }
+                java.lang.reflect.Method configure = base.getMethod("setConfig", int.class, int.class, int.class, int.class, int.class, int.class);
+                java.lang.reflect.Method check = base.getDeclaredMethod("checkChunk", long.class, int.class, int.class);
+                check.setAccessible(true);
+                configure.invoke(generator, TESTPACK[0], TESTPACK[1], TESTPACK[2], TESTPACK[3], TESTPACK[4], TESTPACK[5]);
+                try {
+                    seed = 0;
+                    while (!(Boolean) check.invoke(generator, seed, cx, cz)) {
+                        seed++;
+                    }
+                    java.util.Random random = new java.util.Random(cx * 341873128712L + cz * 132897987541L);
+                    Class<?> editorType = Class.forName("net.puffish.castle.builder.WorldEditor");
+                    Object editor = Class.forName("net.puffish.castle.ForgeWorldEditor")
+                            .getConstructor(mod.getClass(), World.class, java.util.Random.class).newInstance(mod, world, random);
+                    java.lang.reflect.Method generate = base.getMethod("generate", java.util.Random.class, int.class, int.class, long.class, editorType);
+                    world.addEventListener(writes);
+                    try {
+                        generate.invoke(generator, random, cx, cz, seed, editor);
+                    } finally {
+                        world.removeEventListener(writes);
+                    }
+                } finally {
+                    configure.invoke(generator, saved[0], saved[1], saved[2], saved[3], saved[4], saved[5]);
+                }
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw new CommandException("pilot castle failed: " + e.getCause());
+            } catch (ReflectiveOperationException e) {
+                throw new CommandException("pilot castle failed: " + e);
+            }
+            sender.sendMessage(new TextComponentString("pilot castle at chunk " + cx + " " + cz + ": seed value " + seed + "; " + writes.describe()
+                    + "; chunks populated " + counts[0] + "/" + counts[1] + " in [" + (cx - COUNT_RADIUS) * 16 + "," + (cz - COUNT_RADIUS) * 16
+                    + " -> " + ((cx + COUNT_RADIUS + 1) * 16 - 1) + "," + ((cz + COUNT_RADIUS + 1) * 16 - 1) + "]" + writes.edges() + writes.beyond()));
+        }
+    }
+
+    /**
      * Lets Ancient Warfare 2 look for a town around a spot through its own town attempt (its area
      * search, its template choice) and, when it places one, builds it and every queued part at
      * once; for adapter tests only. Towns are large, so it loads and ticks the 29 by 29 chunks
@@ -737,6 +827,9 @@ public class StructureAbstractionsPilotMod {
         if (Loader.isModLoaded("ancientwarfarestructure")) {
             event.registerServerCommand(new AncientWarfareFixtureCommand());
             event.registerServerCommand(new AncientWarfareTownCommand());
+        }
+        if (Loader.isModLoaded("castle_dungeons")) {
+            event.registerServerCommand(new CastleFixtureCommand());
         }
         if ("late".equals(SA_COMMAND)) {
             // Stands in for another mod that owns /sa, registered after the library's commands.
