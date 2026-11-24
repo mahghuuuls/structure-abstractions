@@ -494,7 +494,7 @@ class PlacementLedgerTest {
         assertEquals(before + 1, changes[0], "progress marks the ledger changed");
         ledger.setProgress(p, "HALFWAY", -1234567890123L);
         NBTTagCompound saved = LedgerCodec.write(ledger);
-        assertEquals(4, saved.getInteger("format"));
+        assertEquals(LedgerCodec.FORMAT, saved.getInteger("format"));
         PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
         LedgerCodec.read(saved, loaded);
         assertEquals("HALFWAY", loaded.get(p.id()).progress());
@@ -507,6 +507,74 @@ class PlacementLedgerTest {
         LedgerCodec.read(saved, old);
         assertEquals("", old.get(p.id()).progress(), "entries saved before format 4 have no progress");
         assertEquals(0L, old.get(p.id()).fingerprint(), "and a fingerprint without its progress is not taken");
+    }
+
+    @Test
+    void theClashWatchIsSavedAndOlderEntriesHaveNone() throws Exception {
+        PlacementLedger ledger = ledger();
+        Placement p = ledger.reserve(ruinAt(16, 32)).placement();
+        assertNull(p.clash());
+        int[] changes = {0};
+        PlacementLedger counted = new PlacementLedger(0, ids(), () -> changes[0]++);
+        Placement c = counted.reserve(ruinAt(16, 32)).placement();
+        int before = changes[0];
+        counted.setClash(c, ClashRecord.watching(new int[] {1, 2}, new int[] {9}, new int[0]));
+        assertEquals(before + 1, changes[0], "a clash record marks the ledger changed");
+
+        ClashRecord watching = ClashRecord.watching(new int[] {16, 32, 17, -5}, new int[] {123, -456}, new int[] {16, 70, 32});
+        ledger.setClash(p, watching);
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        ClashRecord back = loaded.get(p.id()).clash();
+        assertEquals(watching, back);
+        assertEquals(17, back.columnX(1));
+        assertEquals(-5, back.columnZ(1));
+        assertEquals(-456, back.hash(1));
+        assertEquals(1, back.excludedCount());
+        assertEquals(70, back.excluded(0, 1));
+        assertEquals(2, back.totalColumns());
+
+        // An ended watch keeps only its outcome.
+        ClashRecord changed = watching.changed(1, 17, -5);
+        assertEquals(0, changed.columnCount());
+        assertEquals(0, changed.excludedCount());
+        assertEquals(2, changed.totalColumns());
+        ledger.setClash(p, changed);
+        saved = LedgerCodec.write(ledger);
+        loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        assertEquals(changed, loaded.get(p.id()).clash());
+        assertEquals(ClashRecord.State.CHANGED, loaded.get(p.id()).clash().state());
+        assertEquals(1, loaded.get(p.id()).clash().changedColumns());
+        assertEquals(17, loaded.get(p.id()).clash().firstX());
+        ClashRecord clean = watching.clean();
+        assertEquals(ClashRecord.State.CLEAN, clean.state());
+        assertEquals(0, clean.columnCount());
+        assertEquals(2, clean.totalColumns());
+
+        NBTTagCompound entry = saved.getTagList("placements", 10).getCompoundTagAt(0);
+        entry.removeTag("clash");
+        saved.setInteger("format", 4);
+        PlacementLedger old = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, old);
+        assertNull(old.get(p.id()).clash(), "entries saved before format 5 were never watched");
+
+        NBTTagCompound broken = saved;
+        entry.setTag("clash", new NBTTagCompound());
+        entry.getCompoundTag("clash").setString("state", "LOOKING");
+        assertThrows(LedgerCodec.UnreadableLedgerException.class, () -> LedgerCodec.read(broken, new PlacementLedger(0, ids(), () -> { })));
+        entry.getCompoundTag("clash").setString("state", "WATCHING");
+        assertThrows(LedgerCodec.UnreadableLedgerException.class, () -> LedgerCodec.read(broken, new PlacementLedger(0, ids(), () -> { })),
+                "a watch without columns");
+        entry.getCompoundTag("clash").setIntArray("columns", new int[] {1, 2, 3, 4});
+        entry.getCompoundTag("clash").setIntArray("hashes", new int[] {5});
+        assertThrows(LedgerCodec.UnreadableLedgerException.class, () -> LedgerCodec.read(broken, new PlacementLedger(0, ids(), () -> { })),
+                "two columns need two hashes");
+        entry.getCompoundTag("clash").setIntArray("hashes", new int[] {5, 6});
+        entry.getCompoundTag("clash").setIntArray("excluded", new int[] {1, 2});
+        assertThrows(LedgerCodec.UnreadableLedgerException.class, () -> LedgerCodec.read(broken, new PlacementLedger(0, ids(), () -> { })),
+                "a left-out cell needs three coordinates");
     }
 
     @Test

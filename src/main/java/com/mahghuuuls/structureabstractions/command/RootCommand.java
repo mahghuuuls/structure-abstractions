@@ -27,6 +27,7 @@ import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.ledger.ExternalRecord;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
+import com.mahghuuuls.structureabstractions.ledger.ClashRecord;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 import com.mahghuuuls.structureabstractions.ledger.PlacementState;
 
@@ -94,7 +95,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
     }
 
     @Override
@@ -139,6 +140,9 @@ public final class RootCommand extends CommandBase {
             case "suspended":
                 lines = suspended(sender);
                 break;
+            case "clashes":
+                lines = clashes(sender);
+                break;
             case "capture":
                 lines = authoring.capture(server, sender, args);
                 break;
@@ -167,7 +171,7 @@ public final class RootCommand extends CommandBase {
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos targetPos) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "adapters", "externals", "testplace", "debug", "suspended", "resolve", "capture", "declare", "validate"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "adapters", "externals", "testplace", "debug", "suspended", "resolve", "clashes", "capture", "declare", "validate"));
         }
         if (args.length >= 3 && args.length <= 4 && args[0].equals("testplace")) {
             return getTabCompletionCoordinateXZ(args, 2, targetPos);
@@ -322,6 +326,35 @@ public final class RootCommand extends CommandBase {
     private static String external(ExternalRecord e) {
         return "external " + e.adapter() + " " + e.key() + " " + (e.holdsSpace() ? "recorded" : "cancelled") + " envelope " + e.envelope()
                 + (e.entrances().isEmpty() ? "" : " entrances " + e.entrances());
+    }
+
+    /** The placements of the sender's dimension reported changed by later world generation, and how many are still watched. */
+    private List<String> clashes(ICommandSender sender) throws CommandException {
+        World world = sender.getEntityWorld();
+        PlacementLedger ledger = ledger(world);
+        List<String> lines = new ArrayList<>();
+        int watched = 0;
+        for (Placement p : ledger.all()) {
+            ClashRecord c = p.clash();
+            if (c == null) {
+                continue;
+            }
+            if (c.state() == ClashRecord.State.WATCHING) {
+                watched++;
+            } else if (c.state() == ClashRecord.State.CHANGED) {
+                lines.add("#" + p.id() + " " + p.structureType() + " at anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + ": changed by later"
+                        + " world generation, " + c.changedColumns() + " of " + c.totalColumns() + " columns (first at " + c.firstX() + " "
+                        + c.firstZ() + ")");
+            }
+        }
+        int reported = lines.size();
+        if (reported > MAX_LINES) {
+            lines.subList(MAX_LINES, reported).clear();
+            lines.add("and " + (reported - MAX_LINES) + " more; inspect <id> shows each placement.");
+        }
+        lines.add(0, reported + " placement(s) in dimension " + world.provider.getDimension() + " reported changed by later world"
+                + " generation; " + watched + " still watched.");
+        return lines;
     }
 
     private List<String> stats() {

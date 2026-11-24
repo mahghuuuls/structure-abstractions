@@ -312,6 +312,15 @@ public final class PlacementLedger {
         changed.run();
     }
 
+    /** Records the clash monitor's state for a completed placement, so a watch survives a restart. */
+    public void setClash(Placement placement, ClashRecord clash) {
+        if (placements.get(placement.id()) != placement) {
+            throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
+        }
+        placement.setClash(clash);
+        changed.run();
+    }
+
     /**
      * An operator's release of a suspended placement: its space and its occurrence slot are free
      * again; its blocks stay as they are. The only way a count is lowered.

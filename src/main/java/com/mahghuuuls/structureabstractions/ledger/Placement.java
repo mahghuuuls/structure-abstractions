@@ -5,6 +5,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import javax.annotation.Nullable;
+
 import com.mahghuuuls.structureabstractions.api.PlacementView;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -42,6 +44,8 @@ public final class Placement implements PlacementView {
     private long fingerprint;
     private VolumeSet foundation = VolumeSet.empty();
     private long templateIdentity;
+    @Nullable
+    private ClashRecord clash;
 
     Placement(long id, ResourceLocation type, ResourceLocation template, int dimension, int anchorX, int anchorY, int anchorZ,
               Rotation rotation, VolumeSet structureSpace, VolumeSet terrainChangeSpace, List<Box> accessRoutes,
@@ -206,6 +210,16 @@ public final class Placement implements PlacementView {
     /** The identity of the template the placement was planned with, or 0 when none was recorded. */
     public long templateIdentity() {
         return templateIdentity;
+    }
+
+    /** The clash monitor's record of this placement, or null when it was never watched. */
+    @Nullable
+    public ClashRecord clash() {
+        return clash;
+    }
+
+    void setClash(@Nullable ClashRecord clash) {
+        this.clash = clash;
     }
 
     void setBuildRecord(VolumeSet foundation, long templateIdentity) {

@@ -130,12 +130,21 @@ public final class PlacementBuilder {
 
     /**
      * @param pausePoints whether the developer pause points are on; read at each step
+     * @param completion  told about each placement once it is complete and its markers are handed off
      */
-    public PlacementBuilder(GenerationStats stats, DiagnosticLog log, BooleanSupplier pausePoints) {
+    public PlacementBuilder(GenerationStats stats, DiagnosticLog log, BooleanSupplier pausePoints, Completion completion) {
         this.stats = stats;
         this.log = log;
         this.pausePoints = pausePoints;
+        this.completion = completion;
     }
+
+    /** Told about each placement once it is complete and its markers are handed off (the clash monitor). */
+    public interface Completion {
+        void completed(World world, PlacementLedger ledger, Placement placement);
+    }
+
+    private final Completion completion;
 
     /**
      * Builds and finishes the placement, or with pause points on, builds it up to its first stop.
@@ -221,8 +230,7 @@ public final class PlacementBuilder {
             suspend(job, "interrupted", "its build stopped without recording where it stood, as after a crash or a forced stop");
             return null;
         }
-        // 0 means a record without a template identity: none is compared.
-        if (placement.templateIdentity() != 0L && placement.templateIdentity() != template.identity()) {
+        if (!BuiltBlocks.sameTemplate(template, placement)) {
             suspend(job, "template changed", "its template " + template.id() + " is not the one it was planned with");
             return null;
         }
@@ -518,6 +526,7 @@ public final class PlacementBuilder {
                 log.markerFailed(p.id(), job.type.id(), m.name(), e);
             }
         }
+        completion.completed(job.world, job.ledger, p);
     }
 
     /** The template's markers turned and moved to the placement's anchor. */

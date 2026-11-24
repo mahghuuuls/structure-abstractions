@@ -25,11 +25,11 @@ final class LedgerCodec {
 
     /**
      * Format written by this version. A higher saved version is refused rather than misread.
-     * Format 4 adds the build progress, its fingerprint, the foundation boxes and the template
+     * Format 5 adds the clash monitor's record of a completed placement; format 4 adds the build progress, its fingerprint, the foundation boxes and the template
      * identity; format 3 adds the markers handed off;
      * format 2 adds the external decisions; format 1 has none of these.
      */
-    static final int FORMAT = 4;
+    static final int FORMAT = 5;
 
     private LedgerCodec() {
     }
@@ -81,6 +81,18 @@ final class LedgerCodec {
             }
             t.setTag("foundation", boxes(p.foundation().boxes()));
             t.setLong("templateIdentity", p.templateIdentity());
+            if (p.clash() != null) {
+                ClashRecord c = p.clash();
+                NBTTagCompound clash = new NBTTagCompound();
+                clash.setString("state", c.state().name());
+                clash.setIntArray("columns", c.columns());
+                clash.setIntArray("hashes", c.hashes());
+                clash.setIntArray("excluded", c.excluded());
+                clash.setInteger("total", c.totalColumns());
+                clash.setInteger("changed", c.changedColumns());
+                clash.setIntArray("first", new int[] {c.firstX(), c.firstZ()});
+                t.setTag("clash", clash);
+            }
             t.setString("reason", p.stateReason());
             list.appendTag(t);
         }
@@ -139,6 +151,10 @@ final class LedgerCodec {
                 placement.setProgress(t.getString("progress"), t.getLong("fingerprint"));
             }
             placement.setBuildRecord(VolumeSet.of(readBoxes(t, "foundation")), t.getLong("templateIdentity"));
+            // Entries written before format 5, or never watched, have no clash record.
+            if (t.hasKey("clash", Constants.NBT.TAG_COMPOUND)) {
+                placement.setClash(clash(t.getCompoundTag("clash"), t.getLong("id")));
+            }
             into.restore(placement);
         }
         NBTTagList externals = root.getTagList("externals", Constants.NBT.TAG_COMPOUND);
@@ -198,5 +214,21 @@ final class LedgerCodec {
             result.add(Box.between(v[0], v[1], v[2], v[3], v[4], v[5]));
         }
         return result;
+    }
+
+    private static ClashRecord clash(NBTTagCompound c, long id) throws UnreadableLedgerException {
+        ClashRecord.State state;
+        try {
+            state = ClashRecord.State.valueOf(c.getString("state"));
+        } catch (IllegalArgumentException e) {
+            throw new UnreadableLedgerException("placement " + id + " has unknown clash state " + c.getString("state"));
+        }
+        int[] first = c.getIntArray("first");
+        try {
+            return new ClashRecord(state, c.getIntArray("columns"), c.getIntArray("hashes"), c.getIntArray("excluded"), c.getInteger("total"),
+                    c.getInteger("changed"), first.length == 2 ? first[0] : 0, first.length == 2 ? first[1] : 0);
+        } catch (IllegalArgumentException e) {
+            throw new UnreadableLedgerException("placement " + id + " has an incomplete clash record: " + e.getMessage());
+        }
     }
 }

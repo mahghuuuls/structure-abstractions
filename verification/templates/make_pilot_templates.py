@@ -210,6 +210,10 @@ def fixtures():
         "access": [{"route": [[7, 1, 7], [7, 13, 7]], "support": []}],
         "clear": [[[1, 1, 1], [7, 4, 7]], [[7, 5, 7], [7, 13, 7]]],
     })
+    # A stone slab with one sand block above an empty cell: the sand falls as soon as it is placed,
+    # a natural change the clash check must not report.
+    write_structure("fixture_sand", (3, 3, 3), stone + [("minecraft:sand", {})],
+                    [((x, 0, z), 0) for x in range(3) for z in range(3)] + [((1, 2, 1), 1)])
     write_structure("fixture_no_blocks", (3, 1, 3), stone, [])
     write_structure("fixture_bad_property", (3, 1, 3), [("minecraft:stonebrick", {"variant": "not_a_variant"}),
                                                        ("minecraft:stonebrick", {"colour": "red"})],

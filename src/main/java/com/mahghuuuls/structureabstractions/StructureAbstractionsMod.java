@@ -1,15 +1,20 @@
 package com.mahghuuuls.structureabstractions;
 
+import java.util.Arrays;
+
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
+import com.mahghuuuls.structureabstractions.clash.ClashMonitor;
 import com.mahghuuuls.structureabstractions.command.CommandRegistration;
 import com.mahghuuuls.structureabstractions.config.LibraryConfig;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.ForgeDefinitionEnvironment;
+import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
+import com.mahghuuuls.structureabstractions.generation.BuiltBlocks;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.NewTerrainTracker;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
@@ -49,6 +54,7 @@ public class StructureAbstractionsMod {
     private StructureWorldGenerator generator;
     private CandidatePlanner planner;
     private RecoveryService recovery;
+    private ClashMonitor clash;
     private final GenerationStats stats = new GenerationStats();
     private LibraryConfig config;
     private DiagnosticLog log;
@@ -105,11 +111,17 @@ public class StructureAbstractionsMod {
         definitions.closeAndLoad(new ForgeDefinitionEnvironment());
         NewTerrainTracker newTerrain = new NewTerrainTracker();
         MinecraftForge.EVENT_BUS.register(newTerrain);
-        PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints);
+        clash = new ClashMonitor(config::clashReports, stats, log, Ledgers::of, p -> {
+            Template t = definitions.template(p.structureType(), p.template());
+            return t == null || !BuiltBlocks.sameTemplate(t, p) ? null : BuiltBlocks.of(t, p);
+        });
+        PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, clash::completed);
         planner = new CandidatePlanner(stats, log, builder, newTerrain);
         recovery = new RecoveryService(definitions, builder, log);
         generator = new StructureWorldGenerator(definitions, planner, log);
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
+        // The highest weight runs last, after every other generator of the same chunk.
+        GameRegistry.registerWorldGenerator(clash, Integer.MAX_VALUE);
         commands = new CommandRegistration(definitions, planner, stats, log, adapters);
         MinecraftForge.EVENT_BUS.register(this);
     }
@@ -128,6 +140,7 @@ public class StructureAbstractionsMod {
             log.unreadableRecords(event.getWorld().provider.getDimension(), Ledgers.unreadableReason(event.getWorld()));
         } else {
             recovery.worldLoaded(event.getWorld(), ledger);
+            clash.worldLoaded(event.getWorld(), ledger);
         }
     }
 
@@ -137,6 +150,7 @@ public class StructureAbstractionsMod {
         if (!event.getWorld().isRemote) {
             planner.builder().forget(event.getWorld());
             recovery.forget(event.getWorld());
+            clash.forget(event.getWorld());
         }
     }
 
@@ -146,6 +160,7 @@ public class StructureAbstractionsMod {
         if (event.phase == TickEvent.Phase.END) {
             recovery.tick(Ledgers::of);
             planner.builder().resumeRequested();
+            clash.tick(Arrays.asList(FMLCommonHandler.instance().getMinecraftServerInstance().worlds));
         }
     }
 
@@ -156,6 +171,7 @@ public class StructureAbstractionsMod {
         log.reset();
         planner.builder().reset();
         recovery.reset();
+        clash.reset();
         // A setting changed by command lasts until the next start, also in single player.
         log.setDetailed(config.detailedLogging());
     }

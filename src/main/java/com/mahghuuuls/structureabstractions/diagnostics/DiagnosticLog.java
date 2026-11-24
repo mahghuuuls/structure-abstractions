@@ -106,6 +106,32 @@ public final class DiagnosticLog {
                 + " is suspended (" + reason + "): " + detail + ". Its markers stay inactive.");
     }
 
+    /**
+     * A completed placement whose placed blocks were changed by later world generation, after the
+     * natural-change filter. Always a WARN. Names no other mod and promises no prevention.
+     */
+    public void clashReported(long placementId, ResourceLocation type, int anchorX, int anchorY, int anchorZ, int changedColumns, int columns,
+                              int firstX, int firstZ) {
+        sink.warn("Structure placement #" + placementId + " of " + type + " at anchor " + anchorX + " " + anchorY + " " + anchorZ
+                + " was changed by later world generation: " + changedColumns + " of its " + columns + " columns no longer hold what the"
+                + " library built (first at " + firstX + " " + firstZ + "). The library cannot tell which generator did it.");
+    }
+
+    /** A clash check that found only natural changes or changes of a block's state; detailed logging only. */
+    public void clashNaturalOnly(long placementId, ResourceLocation type, int columns) {
+        if (detailed) {
+            sink.info("clash check of placement #" + placementId + " of " + type + ": " + columns + " column(s) changed only naturally"
+                    + " (falling blocks, fluids, leaves, snow, plants or soil) or in a block's state; not a clash");
+        }
+    }
+
+    /** A clash watch that ended without a counted change; detailed logging only. */
+    public void clashWatchEnded(long placementId, ResourceLocation type, String why) {
+        if (detailed) {
+            sink.info("clash watch of placement #" + placementId + " of " + type + " ended clean: " + why);
+        }
+    }
+
     /** A marker handed to its handler; logged with detailed logging only. */
     public void markerHandedOff(long placementId, ResourceLocation type, String marker, int x, int y, int z) {
         if (detailed) {

@@ -25,6 +25,7 @@ import net.minecraftforge.fml.common.Loader;
 import net.minecraft.world.storage.loot.LootTableList;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.registry.GameRegistry;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerAboutToStartEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
@@ -60,6 +61,8 @@ public class StructureAbstractionsPilotMod {
     private static final boolean TESTPLACE_FIXTURES = "testplace".equals(System.getProperty("structureabstractions.pilot.fixtures"));
     /** "late": a command named sa, registered after the library's; "early": a command with the alias sa, registered before it. */
     private static final String SA_COMMAND = System.getProperty("structureabstractions.pilot.sacommand", "");
+    /** Test only: a generator that writes into every fourth ruin, and a ruin type whose sand falls by itself. */
+    private static final boolean CLASH = "true".equals(System.getProperty("structureabstractions.pilot.clash"));
     private static final boolean NORTH_ONLY = "north".equals(System.getProperty("structureabstractions.pilot.rotations"));
 
     private StructureRegistrationEvent keptEvent;
@@ -67,6 +70,10 @@ public class StructureAbstractionsPilotMod {
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         MinecraftForge.EVENT_BUS.register(this);
+        if (CLASH) {
+            // Between the library's builder (a low weight) and its clash check (the highest weight).
+            GameRegistry.registerWorldGenerator(new ClashingGenerator(), 1000);
+        }
     }
 
     @SubscribeEvent
@@ -94,6 +101,9 @@ public class StructureAbstractionsPilotMod {
                     ? StructureTypeSpec.LimitScope.DIMENSION : StructureTypeSpec.LimitScope.SAVE);
         }
         event.register(id("ruin"), ruin.build());
+        if (CLASH) {
+            event.register(id("clash_sand"), StructureTypeSpec.builder().template(id("fixture_sand")).allowDimensions(0).chance(0.3).build());
+        }
 
         if (TESTPLACE_FIXTURES) {
             // Placed only by /structureabstractions testplace: its entrance route reaches past its
@@ -147,6 +157,7 @@ public class StructureAbstractionsPilotMod {
     /** Stands in for another mod's command that has the alias sa and was registered before the library's. */
     @Mod.EventHandler
     public void serverAboutToStart(FMLServerAboutToStartEvent event) {
+        ClashingGenerator.reset();
         if ("early".equals(SA_COMMAND)) {
             ((CommandHandler) event.getServer().getCommandManager()).registerCommand(new PilotCommand("pilotcmd", Collections.singletonList("sa")));
         }
@@ -334,6 +345,9 @@ public class StructureAbstractionsPilotMod {
         TileEntity tile = context.world().getTileEntity(context.pos());
         if (tile instanceof TileEntityChest) {
             ((TileEntityChest) tile).setLootTable(LootTableList.CHESTS_SIMPLE_DUNGEON, context.world().rand.nextLong());
+        }
+        if (CLASH) {
+            ClashingGenerator.consider(context.world(), context.placementId(), context.pos());
         }
     }
 

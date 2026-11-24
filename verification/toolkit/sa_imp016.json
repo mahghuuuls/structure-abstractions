@@ -1,0 +1,160 @@
+{
+  "sa_imp016_w1": {
+    "description": "Run W session 1 (fresh world, seed 20261122, ruin chance 0.5, pilot clash test on): a route east along z 0 to x 1024 and back along z 192; clashes; statistics; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 0 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 128 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 0",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1024 140 192",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 896 140 192",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 768 140 192",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 640 140 192",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 512 140 192",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 384 140 192",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 256 140 192",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 128 140 192",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 0 140 192",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions clashes",
+        "delayTicks": 100
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp016_w2": {
+    "description": "Run W session 2, after a restart: ruin #35 (chest at -214 67 398): the player, in creative mode, stands on its chest, faces it and breaks it with one left click; ruin #105 (chest at 146 67 352): the player stands 64 blocks east, outside every chunk it touches, then the floor block under its chest is broken; wait; inspect both; clashes; statistics; save and stop",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "gamemode 1 @s",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s -213.5 68 398.5 0 90",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      {
+        "command": "devtool inspect block -214 67 398",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool client face block -214 67 398 up wait=done",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool client attack wait=done",
+        "delayTicks": 0
+      },
+      {
+        "command": "devtool inspect block -214 67 398",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 210 140 352",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 100
+      },
+      {
+        "command": "devtool inspect block 146 66 352",
+        "delayTicks": 0
+      },
+      "setblock 146 66 352 minecraft:air",
+      {
+        "command": "devtool inspect block 146 66 352",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s ~ ~ ~",
+        "delayTicks": 300
+      },
+      "structureabstractions inspect 35",
+      "structureabstractions inspect 105",
+      "structureabstractions clashes",
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "stop",
+        "delayTicks": 20
+      }
+    ]
+  }
+}
