@@ -30,6 +30,12 @@ around it were all populated and its recorded envelope lies well inside them.
   chunks populated <p>/<t> in [x1,z1 -> x2,z2]". Observed as for Dungeons2 (all chunks populated,
   2 chunks to spare); Castle Dungeons writes with flag 3. Key castle@<cx>,<cz>; it counts as
   generated when it wrote blocks.
+- "/pilotcqr" replies "pilot cqr <dungeon> at <x> <z>: writes <n> within [box]; chunks populated <p>/<t>
+  in [x1,z1 -> x2,z2]". The writes come from comparing every block of that square before and after
+  the build (Chocolate Quest Repoured writes most blocks straight into chunk storage), so they cover
+  all of the square. Observed as for Dungeons2 (all chunks populated, 2 chunks to spare). Key
+  <dungeon>@<x>,<y>,<z> at Chocolate Quest Repoured's own position for it, so the check takes the one
+  record of that dungeon within 32 blocks of the spot; it counts as generated when it wrote blocks.
 
 The library's "/structureabstractions externals" reply lists each recorded envelope. Every
 structure that generated must have a recorded envelope under its key, and the box of its writes
@@ -44,6 +50,7 @@ DUNGEONS = re.compile(r"pilot dungeons2 at (-?\d+) (-?\d+): planned (true|false)
 AW2 = re.compile(r"pilot aw2 (\S+) at (-?\d+) (-?\d+) (-?\d+): generated (true|false); writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
 AW2TOWN = re.compile(r"pilot aw2town at (-?\d+) (-?\d+): writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
 CASTLE = re.compile(r"pilot castle at chunk (-?\d+) (-?\d+): seed value \d+; writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
+CQR = re.compile(r"pilot cqr (\S+) at (-?\d+) (-?\d+): writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
 ENVELOPE = re.compile(r"external (\S+) (\S+) recorded envelope \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\]")
 SPARE = 32
 
@@ -81,6 +88,11 @@ def forced(line):
         box = [int(v) for v in m.groups()[3:9]] if m.group(4) else None
         square = [int(v) for v in m.groups()[11:15]]
         return ("castle", "castle@%s,%s" % (m.group(1), m.group(2)), int(m.group(3)) > 0, int(m.group(3)), box, m.group(10) == m.group(11), square, SPARE)
+    m = CQR.search(line)
+    if m:
+        box = [int(v) for v in m.groups()[4:10]] if m.group(5) else None
+        square = [int(v) for v in m.groups()[12:16]]
+        return ("chocolatequest", "cqr:%s:%s:%s" % (m.group(1), m.group(2), m.group(3)), int(m.group(4)) > 0, int(m.group(4)), box, m.group(11) == m.group(12), square, SPARE)
     return None
 
 
@@ -107,6 +119,14 @@ def main():
             env = envelopes.get((adapter, key))
             if env is None and key == "town@":
                 found = [v for (a, k), v in envelopes.items() if a == adapter and k.startswith("town@")]
+                env = found[0] if len(found) == 1 else None
+            if env is None and key.startswith("cqr:"):
+                _, name, sx, sz = key.split(":")
+                found = []
+                for (a, k), v in envelopes.items():
+                    km = re.match(r"(.+)@(-?\d+),(-?\d+),(-?\d+)$", k)
+                    if a == adapter and km and km.group(1) == name.replace(" ", "_") and abs(int(km.group(2)) - int(sx)) <= 32 and abs(int(km.group(4)) - int(sz)) <= 32:
+                        found.append(v)
                 env = found[0] if len(found) == 1 else None
             if env is None and adapter == "dungeons2":
                 found = [v for (a, k), v in envelopes.items() if a == adapter and (k == key or k.startswith(key + ";"))]

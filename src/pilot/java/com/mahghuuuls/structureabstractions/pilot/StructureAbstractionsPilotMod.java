@@ -54,7 +54,9 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * Dungeons2's own queue; when Ancient Warfare 2 is installed, {@code /pilotaw2 <template> <x> <z> [face]}
  * places and builds one of its structures and {@code /pilotaw2town <x> <z>} lets it place and build a
  * town; when Castle Dungeons is installed, {@code /pilotcastle <x> <z>} lets it lay out and build a
- * castle in that chunk. The pilot keeps no compile dependency on these mods.
+ * castle in that chunk; when Chocolate Quest Repoured is installed, {@code /pilotcqr <dungeon> <x> <z>}
+ * lets it build one of its dungeons there and finds its writes by comparing the area before and
+ * after. The pilot keeps no compile dependency on these mods.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -730,6 +732,155 @@ public class StructureAbstractionsPilotMod {
     }
 
     /**
+     * Every block state of a square of loaded chunks, saved so a later comparison finds what changed
+     * in between, however it was written: Chocolate Quest Repoured writes most blocks straight into
+     * chunk storage, which a world listener does not see.
+     */
+    private static final class Snapshot {
+        private final int cx;
+        private final int cz;
+        private final int radius;
+        private final char[][] states;
+
+        Snapshot(World world, int cx, int cz, int radius) {
+            this.cx = cx;
+            this.cz = cz;
+            this.radius = radius;
+            int side = radius * 2 + 1;
+            states = new char[side * side][];
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    net.minecraft.world.chunk.Chunk chunk = world.getChunkProvider().getLoadedChunk(cx + dx, cz + dz);
+                    if (chunk == null) {
+                        continue;
+                    }
+                    char[] column = new char[16 * 256 * 16];
+                    for (int i = 0; i < column.length; i++) {
+                        column[i] = (char) net.minecraft.block.Block.getStateId(chunk.getBlockState(i & 15, i >> 8, (i >> 4) & 15));
+                    }
+                    states[(dx + radius) * side + dz + radius] = column;
+                }
+            }
+        }
+
+        /**
+         * Reports every block that differs now to the recorder, as a write of its new state; within
+         * one command every change comes from the build. Changes outside the box, when one is given,
+         * are also listed (the first 30) with their old and new states.
+         */
+        void compareInto(World world, WriteRecorder writes, @javax.annotation.Nullable int[] box, StringBuilder outside) {
+            int listed = 0;
+            int side = radius * 2 + 1;
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    char[] column = states[(dx + radius) * side + dz + radius];
+                    net.minecraft.world.chunk.Chunk chunk = world.getChunkProvider().getLoadedChunk(cx + dx, cz + dz);
+                    if (column == null || chunk == null) {
+                        continue;
+                    }
+                    for (int i = 0; i < column.length; i++) {
+                        int x = i & 15;
+                        int y = i >> 8;
+                        int z = (i >> 4) & 15;
+                        net.minecraft.block.state.IBlockState now = chunk.getBlockState(x, y, z);
+                        int id = net.minecraft.block.Block.getStateId(now);
+                        if (id != column[i]) {
+                            net.minecraft.block.state.IBlockState old = net.minecraft.block.Block.getStateById(column[i]);
+                            BlockPos pos = new BlockPos(((cx + dx) << 4) + x, y, ((cz + dz) << 4) + z);
+                            writes.notifyBlockUpdate(world, pos, old, now, 3);
+                            if (box != null && (pos.getX() < box[0] || pos.getY() < box[1] || pos.getZ() < box[2]
+                                    || pos.getX() > box[3] || pos.getY() > box[4] || pos.getZ() > box[5])) {
+                                if (listed++ < 30) {
+                                    outside.append("; ").append(pos.getX()).append(',').append(pos.getY()).append(',').append(pos.getZ()).append(' ')
+                                            .append(old).append(" -> ").append(now);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (box != null) {
+                outside.insert(0, "; outside [" + box[0] + "," + box[1] + "," + box[2] + " -> " + box[3] + "," + box[4] + "," + box[5] + "]: " + listed);
+            }
+        }
+    }
+
+    /**
+     * Lets Chocolate Quest Repoured build one of its dungeons at a spot, through the dungeon's own
+     * generation (its height choice and its plan), for adapter tests only; {@code /pilotcqr list}
+     * names the dungeons it has loaded. The test runtimes turn its threaded preparation off, so the
+     * dungeon is built within the command. Loads and ticks the 25 by 25 chunks around the spot,
+     * saves the 23 by 23 in the middle, and reports what changed there; with a box after the spot,
+     * it also lists the changes outside the box.
+     */
+    private static final class ChocolateQuestFixtureCommand extends CommandBase {
+        private static final int LOAD_RADIUS = 12;
+        private static final int COUNT_RADIUS = LOAD_RADIUS - 1;
+
+        @Override
+        public String getName() {
+            return "pilotcqr";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotcqr <dungeon> <x> <z> [x1 y1 z1 x2 y2 z2] | /pilotcqr list";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            try {
+                Class<?> registryType = Class.forName("team.cqr.cqrepoured.world.structure.generation.DungeonRegistry");
+                Object registry = registryType.getMethod("getInstance").invoke(null);
+                if (args.length == 1 && "list".equals(args[0])) {
+                    StringBuilder names = new StringBuilder("pilot cqr dungeons:");
+                    for (Object d : (java.util.Collection<?>) registryType.getMethod("getDungeons").invoke(registry)) {
+                        names.append(' ').append(d);
+                    }
+                    sender.sendMessage(new TextComponentString(names.toString()));
+                    return;
+                }
+                if (args.length < 3) {
+                    throw new CommandException(getUsage(sender));
+                }
+                World world = sender.getEntityWorld();
+                String name = args[0];
+                int x = parseInt(args[1]);
+                int z = parseInt(args[2]);
+                Object dungeon = registryType.getMethod("getDungeon", String.class).invoke(registry, name);
+                if (dungeon == null) {
+                    throw new CommandException("pilot cqr: no dungeon named " + name);
+                }
+                int cx = x >> 4;
+                int cz = z >> 4;
+                int[] counts = loadAndTick(world, cx, cz, LOAD_RADIUS, COUNT_RADIUS);
+                Class<?> spawnType = Class.forName("team.cqr.cqrepoured.world.structure.generation.DungeonDataManager$DungeonSpawnType");
+                Object generation = spawnType.getField("DUNGEON_GENERATION").get(null);
+                java.lang.reflect.Method generate = dungeon.getClass().getMethod("generate", World.class, int.class, int.class, java.util.Random.class, spawnType);
+                Snapshot before = new Snapshot(world, cx, cz, COUNT_RADIUS);
+                generate.invoke(dungeon, world, x, z, new java.util.Random(x * 341873128712L + z * 132897987541L), generation);
+                WriteRecorder writes = new WriteRecorder();
+                int[] box = null;
+                if (args.length >= 9) {
+                    box = new int[6];
+                    for (int i = 0; i < 6; i++) {
+                        box[i] = parseInt(args[3 + i]);
+                    }
+                }
+                StringBuilder outside = new StringBuilder();
+                before.compareInto(world, writes, box, outside);
+                sender.sendMessage(new TextComponentString("pilot cqr " + name + " at " + x + " " + z + ": " + writes.describe()
+                        + "; chunks populated " + counts[0] + "/" + counts[1] + " in [" + (cx - COUNT_RADIUS) * 16 + "," + (cz - COUNT_RADIUS) * 16
+                        + " -> " + ((cx + COUNT_RADIUS + 1) * 16 - 1) + "," + ((cz + COUNT_RADIUS + 1) * 16 - 1) + "]" + writes.edges() + outside));
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw new CommandException("pilot cqr failed: " + e.getCause());
+            } catch (ReflectiveOperationException e) {
+                throw new CommandException("pilot cqr failed: " + e);
+            }
+        }
+    }
+
+    /**
      * Lets Ancient Warfare 2 look for a town around a spot through its own town attempt (its area
      * search, its template choice) and, when it places one, builds it and every queued part at
      * once; for adapter tests only. Towns are large, so it loads and ticks the 29 by 29 chunks
@@ -830,6 +981,9 @@ public class StructureAbstractionsPilotMod {
         }
         if (Loader.isModLoaded("castle_dungeons")) {
             event.registerServerCommand(new CastleFixtureCommand());
+        }
+        if (Loader.isModLoaded("cqrepoured")) {
+            event.registerServerCommand(new ChocolateQuestFixtureCommand());
         }
         if ("late".equals(SA_COMMAND)) {
             // Stands in for another mod that owns /sa, registered after the library's commands.

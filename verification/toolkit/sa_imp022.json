@@ -1,0 +1,1259 @@
+{
+  "sa_imp022_writes1": {
+    "description": "REQ-065 by direct observation and REQ-063, part 1 of 4: Chocolate Quest Repoured dungeons forced at Outpost -6000 600, StrongholdLinearSnow -5488 600, Taverns -4976 600, RandomizedCastle -4464 600, ShipLarge -3952 600, Island -3440 600, ShipSmall -2928 600, Volcano -2416 600 (the overworld dungeon types in turn), the player teleported to each first; each reports what changed in the 23 by 23 chunks around it (a before and after comparison) and the populated chunks, then the recorded envelopes within 256 blocks; no natural dungeons near the sites; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -6000 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Outpost -6000 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -5488 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr StrongholdLinearSnow -5488 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4976 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Taverns -4976 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4464 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr RandomizedCastle -4464 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3952 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr ShipLarge -3952 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3440 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Island -3440 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2928 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr ShipSmall -2928 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2416 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Volcano -2416 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp022_writes2": {
+    "description": "REQ-065 by direct observation and REQ-063, part 2 of 4: Chocolate Quest Repoured dungeons forced at OutpostSnow -1904 600, Airship -1392 600, StrongholdLinearDesert -880 600, Castle -368 600, CastleSnow 144 600, CastleFloating 656 600, RandomizedCastleSnow 1168 600, VegetatedCave 1680 600 (the overworld dungeon types in turn), the player teleported to each first; each reports what changed in the 23 by 23 chunks around it (a before and after comparison) and the populated chunks, then the recorded envelopes within 256 blocks; no natural dungeons near the sites; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -1904 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr OutpostSnow -1904 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1392 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Airship -1392 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -880 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr StrongholdLinearDesert -880 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Castle -368 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 144 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr CastleSnow 144 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 656 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr CastleFloating 656 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1168 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr RandomizedCastleSnow 1168 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1680 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr VegetatedCave 1680 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp022_writes3": {
+    "description": "REQ-065 by direct observation and REQ-063, part 3 of 4: Chocolate Quest Repoured dungeons forced at Outpost -6000 1624, StrongholdLinearSnow -5488 1624, Taverns -4976 1624, RandomizedCastle -4464 1624, ShipLarge -3952 1624, Island -3440 1624, ShipSmall -2928 1624, Volcano -2416 1624 (the overworld dungeon types in turn), the player teleported to each first; each reports what changed in the 23 by 23 chunks around it (a before and after comparison) and the populated chunks, then the recorded envelopes within 256 blocks; no natural dungeons near the sites; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -6000 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Outpost -6000 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -5488 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr StrongholdLinearSnow -5488 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4976 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Taverns -4976 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4464 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr RandomizedCastle -4464 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3952 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr ShipLarge -3952 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3440 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Island -3440 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2928 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr ShipSmall -2928 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2416 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Volcano -2416 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp022_writes4": {
+    "description": "REQ-065 by direct observation and REQ-063, part 4 of 4: Chocolate Quest Repoured dungeons forced at OutpostSnow -1904 1624, Airship -1392 1624, StrongholdLinearDesert -880 1624, Castle -368 1624, CastleSnow 144 1624, CastleFloating 656 1624, RandomizedCastleSnow 1168 1624, VegetatedCave 1680 1624 (the overworld dungeon types in turn), the player teleported to each first; each reports what changed in the 23 by 23 chunks around it (a before and after comparison) and the populated chunks, then the recorded envelopes within 256 blocks; no natural dungeons near the sites; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -1904 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr OutpostSnow -1904 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1392 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Airship -1392 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -880 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr StrongholdLinearDesert -880 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -368 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Castle -368 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 144 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr CastleSnow 144 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 656 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr CastleFloating 656 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1168 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr RandomizedCastleSnow 1168 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1680 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr VegetatedCave 1680 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp022_fixa1": {
+    "description": "Fixtures, session 1 on a fresh world: the player walks a 3 by 3 grid 64 blocks apart around -368, 600, so the chunks around the library-first site exist; test ruins at corners [(-390, 580), (-370, 590), (-350, 610), (-380, 620), (-345, 575), (-360, 600)] (north; each one the ground accepts is built), inside the envelope Castle had there in the writes session; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -432 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -390 580 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -370 590 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -350 610 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -380 620 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -345 575 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -360 600 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp022_fixa2": {
+    "description": "Fixtures, session 2 after a restart: library first, Castle forced at -368, 600 next to the ruin (expected cancelled, 0 writes); external first, Castle forced at -368, 1624 (expected recorded); each followed by the decisions within 256 blocks; statistics; adapter status; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotcqr Castle -368 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -368 150 1624",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotcqr Castle -368 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp022_wall": {
+    "description": "The Wall band: the player walks along z -7992 (inside the band) from x -96 to 96, then along z -7900, so CQR builds Wall pieces there by itself; the decisions within 256 blocks (the band and the pieces); test ruins with corners at 0, -7996 (in the band) and 0, -7900 (about 100 blocks south of it, control); statistics; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -96 150 -7992",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s -32 150 -7992",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 32 150 -7992",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 96 150 -7992",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s -32 150 -7900",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 32 150 -7900",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 0 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 0 -7996 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 0 150 -7900",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 0 -7900 north",
+        "delayTicks": 40
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp022_light1": {
+    "description": "REQ-065 with CQR's instant light updates on (its write path through the world), part 1 of 2: Outpost -6000 600, StrongholdLinearSnow -5488 600, Taverns -4976 600, RandomizedCastle -4464 600, ShipLarge -3952 600, Island -3440 600, ShipSmall -2928 600, the player teleported to each first; each reports what changed in the 23 by 23 chunks around it, then the recorded envelopes within 256 blocks",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -6000 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Outpost -6000 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -5488 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr StrongholdLinearSnow -5488 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4976 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Taverns -4976 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4464 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr RandomizedCastle -4464 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3952 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr ShipLarge -3952 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3440 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Island -3440 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2928 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr ShipSmall -2928 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp022_light2": {
+    "description": "REQ-065 with CQR's instant light updates on (its write path through the world), part 2 of 2: OutpostSnow -1904 600, Airship -1392 600, StrongholdLinearDesert -880 600, Castle -368 600, CastleSnow 144 600, CastleFloating 656 600, RandomizedCastleSnow 1168 600, the player teleported to each first; each reports what changed in the 23 by 23 chunks around it, then the recorded envelopes within 256 blocks",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -1904 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr OutpostSnow -1904 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1392 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Airship -1392 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -880 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr StrongholdLinearDesert -880 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr Castle -368 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 144 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr CastleSnow 144 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 656 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr CastleFloating 656 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1168 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotcqr RandomizedCastleSnow 1168 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp022_wallgone": {
+    "description": "The band alone, after a restart with CQR's wall off (on the Wall session's world): at x [-1000, -600, 600, 1000, 1500, 2500] on the Wall's row, where no Wall piece exists and none is built now, the decisions within 64 blocks (only the band), a test ruin with its corner at x, -7996 (in the band), one at x + 16, -7979 (6 blocks south of the Wall's row, 1 empty column from the band) and a control at x, -7900; statistics; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -1048 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -952 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -1000 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -1000 -7996 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -984 -7979 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s -1000 150 -7900",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -1000 -7900 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s -648 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -552 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -600 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -600 -7996 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -584 -7979 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s -600 150 -7900",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -600 -7900 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 552 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 648 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 600 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 600 -7996 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 616 -7979 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 600 150 -7900",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 600 -7900 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 952 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1048 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1000 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1000 -7996 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1016 -7979 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 1000 150 -7900",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1000 -7900 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 1452 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1548 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 1500 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1500 -7996 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1516 -7979 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 1500 150 -7900",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1500 -7900 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 2452 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2548 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s 2500 150 -7992",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 2500 -7996 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 2516 -7979 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 2500 150 -7900",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 2500 -7900 north",
+        "delayTicks": 40
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp022_route": {
+    "description": "Natural generation with TestPACK's CQR config: the player teleports from x 0 to x 4096 along z 1600 in steps of 128, 100 ticks apart, so CQR places dungeons by itself; then statistics and adapter status; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 0 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 128 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 256 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 384 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 512 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 640 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 768 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 896 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1024 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1152 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1280 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1408 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1536 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1664 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1792 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1920 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2048 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2176 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2304 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2432 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2560 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2688 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2816 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2944 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3072 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3200 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3328 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3456 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3584 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3712 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3840 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3968 150 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 4096 150 1600",
+        "delayTicks": 100
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp022_routelist": {
+    "description": "Natural generation, after the route: the decisions within 1024 blocks of x 1024 and of x 3072 on z 1600",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 1024 150 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions externals 1024",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 3072 150 1600",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions externals 1024",
+        "delayTicks": 40
+      }
+    ]
+  },
+  "sa_imp022_fixb": {
+    "description": "Fixtures, session 3 after a restart, written by the pick script from the envelope recorded for Castle@-368, in session fixa2 (Chocolate Quest Repoured) [-404, 0, 1580, -317, 255, 1667]: test ruins with corners -411, -416, -420 (west) and -318, -313, -309 (east) in each of the rows z [1595, 1619, 1643] (overlap; 3 empty columns; 7 empty columns)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -414 120 1623",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -411 1595 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -416 1595 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -420 1595 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -411 1619 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -416 1619 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -420 1619 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -411 1643 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -416 1643 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -420 1643 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "tp @s -307 120 1623",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -318 1595 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -313 1595 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -309 1595 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -318 1619 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -313 1619 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -309 1619 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -318 1643 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -313 1643 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -309 1643 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  }
+}

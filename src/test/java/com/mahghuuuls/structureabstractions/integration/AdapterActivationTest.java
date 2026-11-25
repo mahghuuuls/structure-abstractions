@@ -183,7 +183,7 @@ class AdapterActivationTest {
 
     @Test
     void theShippedCatalogHasItsAdaptersWithTheirPinnedBuilds() {
-        assertEquals(4, AdapterCatalog.all().size());
+        assertEquals(5, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
@@ -215,9 +215,19 @@ class AdapterActivationTest {
         assertEquals("Structures generated before the adapter was active are unknown to the library; "
                 + "Castle Dungeons' own reach into chunks up to 2 away remains; "
                 + "a rare chain of breaking plants can pass the recorded envelope", castle.limits());
+        Adapter cqr = AdapterCatalog.all().get(4);
+        assertEquals("chocolatequest", cqr.id());
+        assertEquals("cqrepoured", cqr.targetModId());
+        assertTrue(cqr.verifiedSha256().contains("5b924094259574e291499a6416f4f4d12baeb264abac4c15b599155cc78ba9ea"));
+        assertEquals(cqr, AdapterCatalog.byMixinConfig("mixins.structureabstractions.chocolatequest.json"));
+        assertEquals("Structures generated before the adapter was active are unknown to the library; "
+                + "dungeons placed with CQR's dungeon placer item or import command are unknown to the library; "
+                + "the Wall in the North's row and 4 blocks on each side are reserved from the first start with the wall on, and stay reserved; "
+                + "a rare chain of breaking plants can pass the recorded envelope", cqr.limits());
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
         assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json",
-                "mixins.structureabstractions.ancientwarfare.json", "mixins.structureabstractions.castle.json"),
+                "mixins.structureabstractions.ancientwarfare.json", "mixins.structureabstractions.castle.json",
+                "mixins.structureabstractions.chocolatequest.json"),
                 new LateMixinLoader().getMixinConfigs());
     }
 
