@@ -56,7 +56,10 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * town; when Castle Dungeons is installed, {@code /pilotcastle <x> <z>} lets it lay out and build a
  * castle in that chunk; when Chocolate Quest Repoured is installed, {@code /pilotcqr <dungeon> <x> <z>}
  * lets it build one of its dungeons there and finds its writes by comparing the area before and
- * after. The pilot keeps no compile dependency on these mods.
+ * after; when Doomlike Dungeons is installed, {@code /pilotdld <x> <z>} lets it build the dungeon
+ * centered in that chunk, and {@code /pilotdldpart <x> <z> <part x> <part z>} only that dungeon's
+ * part in the chunk of the second spot, the way its world generation does. The pilot keeps no
+ * compile dependency on these mods.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -881,6 +884,101 @@ public class StructureAbstractionsPilotMod {
     }
 
     /**
+     * Lets Doomlike Dungeons plan and build the dungeon centered in the chunk of a spot, through its
+     * own builder (its plan from the world seed, that chunk and the theme it picks for the biome), every part
+     * at once; for adapter tests only. Loads and ticks the 23 by 23 chunks around the chunk first,
+     * so the 21 by 21 in the middle count as populated, and reports the writes the world listener
+     * saw.
+     */
+    private static final class DoomlikeFixtureCommand extends CommandBase {
+        private static final int LOAD_RADIUS = 11;
+        private static final int COUNT_RADIUS = LOAD_RADIUS - 1;
+
+        @Override
+        public String getName() {
+            return "pilotdld";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotdld <x> <z>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 2) {
+                throw new CommandException(getUsage(sender));
+            }
+            World world = sender.getEntityWorld();
+            int cx = parseInt(args[0]) >> 4;
+            int cz = parseInt(args[1]) >> 4;
+            int[] counts = loadAndTick(world, cx, cz, LOAD_RADIUS, COUNT_RADIUS);
+            WriteRecorder writes = new WriteRecorder();
+            world.addEventListener(writes);
+            try {
+                Class.forName("jaredbgreat.dldungeons.builder.Builder").getMethod("placeDungeon", int.class, int.class, World.class)
+                        .invoke(null, cx, cz, world);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw new CommandException("pilot dld failed: " + e.getCause());
+            } catch (ReflectiveOperationException e) {
+                throw new CommandException("pilot dld failed: " + e);
+            } finally {
+                world.removeEventListener(writes);
+            }
+            sender.sendMessage(new TextComponentString("pilot dld at chunk " + cx + " " + cz + ": " + writes.describe()
+                    + "; chunks populated " + counts[0] + "/" + counts[1] + " in [" + (cx - COUNT_RADIUS) * 16 + "," + (cz - COUNT_RADIUS) * 16
+                    + " -> " + ((cx + COUNT_RADIUS + 1) * 16 - 1) + "," + ((cz + COUNT_RADIUS + 1) * 16 - 1) + "]" + writes.edges()));
+        }
+    }
+
+    /**
+     * Lets Doomlike Dungeons build one chunk's part of the dungeon centered in the chunk of a spot,
+     * through the path its world generation takes (its cached plan, made again after a restart);
+     * for adapter tests only. Loads and ticks the 7 by 7 chunks around the part's chunk first and
+     * reports the writes the world listener saw.
+     */
+    private static final class DoomlikePartCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotdldpart";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotdldpart <x> <z> <part x> <part z>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 4) {
+                throw new CommandException(getUsage(sender));
+            }
+            World world = sender.getEntityWorld();
+            int cx = parseInt(args[0]) >> 4;
+            int cz = parseInt(args[1]) >> 4;
+            int px = parseInt(args[2]) >> 4;
+            int pz = parseInt(args[3]) >> 4;
+            int[] counts = loadAndTick(world, px, pz, 3, 2);
+            WriteRecorder writes = new WriteRecorder();
+            world.addEventListener(writes);
+            try {
+                Class<?> coords = Class.forName("jaredbgreat.dldungeons.util.cache.Coords");
+                Object center = coords.getConstructor(int.class, int.class, int.class).newInstance(cx, cz, world.provider.getDimension());
+                Class.forName("jaredbgreat.dldungeons.builder.Builder").getMethod("buildDungeonChunk", int.class, int.class, coords, World.class)
+                        .invoke(null, px, pz, center, world);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw new CommandException("pilot dld part failed: " + e.getCause());
+            } catch (ReflectiveOperationException e) {
+                throw new CommandException("pilot dld part failed: " + e);
+            } finally {
+                world.removeEventListener(writes);
+            }
+            sender.sendMessage(new TextComponentString("pilot dld part of chunk " + cx + " " + cz + " in chunk " + px + " " + pz + ": "
+                    + writes.describe() + "; chunks populated " + counts[0] + "/" + counts[1]));
+        }
+    }
+
+    /**
      * Lets Ancient Warfare 2 look for a town around a spot through its own town attempt (its area
      * search, its template choice) and, when it places one, builds it and every queued part at
      * once; for adapter tests only. Towns are large, so it loads and ticks the 29 by 29 chunks
@@ -984,6 +1082,10 @@ public class StructureAbstractionsPilotMod {
         }
         if (Loader.isModLoaded("cqrepoured")) {
             event.registerServerCommand(new ChocolateQuestFixtureCommand());
+        }
+        if (Loader.isModLoaded("dldungeonsjbg")) {
+            event.registerServerCommand(new DoomlikeFixtureCommand());
+            event.registerServerCommand(new DoomlikePartCommand());
         }
         if ("late".equals(SA_COMMAND)) {
             // Stands in for another mod that owns /sa, registered after the library's commands.

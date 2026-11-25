@@ -183,7 +183,7 @@ class AdapterActivationTest {
 
     @Test
     void theShippedCatalogHasItsAdaptersWithTheirPinnedBuilds() {
-        assertEquals(5, AdapterCatalog.all().size());
+        assertEquals(6, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
@@ -224,10 +224,19 @@ class AdapterActivationTest {
                 + "dungeons placed with CQR's dungeon placer item or import command are unknown to the library; "
                 + "the Wall in the North's row and 4 blocks on each side are reserved from the first start with the wall on, and stay reserved; "
                 + "a rare chain of breaking plants can pass the recorded envelope", cqr.limits());
+        Adapter dld = AdapterCatalog.all().get(5);
+        assertEquals("doomlike", dld.id());
+        assertEquals("dldungeonsjbg", dld.targetModId());
+        assertTrue(dld.verifiedSha256().contains("ee9b54c35280c5d9ee70ac50e0c47d5bff51d4c2ac0c10240e2ce54824a9d9c6"));
+        assertEquals(dld, AdapterCatalog.byMixinConfig("mixins.structureabstractions.doomlike.json"));
+        assertEquals("Structures generated before the adapter was active are unknown to the library; "
+                + "a dungeon's parts built before the adapter was active stay; "
+                + "a dungeon that Doomlike Dungeons plans again after a restart is decided again, and its parts built under the earlier plan stay; "
+                + "a rare chain of breaking plants or liquid cascade can pass the recorded envelope", dld.limits());
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
         assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json",
                 "mixins.structureabstractions.ancientwarfare.json", "mixins.structureabstractions.castle.json",
-                "mixins.structureabstractions.chocolatequest.json"),
+                "mixins.structureabstractions.chocolatequest.json", "mixins.structureabstractions.doomlike.json"),
                 new LateMixinLoader().getMixinConfigs());
     }
 

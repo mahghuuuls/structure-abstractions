@@ -59,6 +59,9 @@ dependencies {
     // Chocolate Quest Repoured 2.8.0B, CurseForge project 303422, file 7237428, SHA-256
     // 5b924094259574e291499a6416f4f4d12baeb264abac4c15b599155cc78ba9ea.
     compileOnly rfg.deobf('curse.maven:chocolate-quest-repoured-303422:7237428')
+    // Doomlike Dungeons 1.14.17, CurseForge project 74246, file 8122642, SHA-256
+    // ee9b54c35280c5d9ee70ac50e0c47d5bff51d4c2ac0c10240e2ce54824a9d9c6.
+    compileOnly rfg.deobf('curse.maven:doomlike-dungeons-74246:8122642')
 
     // Example - Dependency descriptor:
     // 'com.google.code.gson:gson:2.8.6' << group: com.google.code.gson, name:gson, version:2.8.6

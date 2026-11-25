@@ -1,0 +1,879 @@
+{
+  "sa_imp023_writes1": {
+    "description": "REQ-065 by direct observation and REQ-063, part 1 of 4: Doomlike Dungeons dungeons forced centered in the chunks of -6000 600, -5488 600, -4976 600, -4464 600, -3952 600, -3440 600, -2928 600, -2416 600, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 256 blocks; natural dungeons off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -6000 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -6000 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -5488 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -5488 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4976 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -4976 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4464 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -4464 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3952 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -3952 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3440 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -3440 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2928 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -2928 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2416 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -2416 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp023_writes2": {
+    "description": "REQ-065 by direct observation and REQ-063, part 2 of 4: Doomlike Dungeons dungeons forced centered in the chunks of -1904 600, -1392 600, -880 600, -368 600, 144 600, 656 600, 1168 600, 1680 600, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 256 blocks; natural dungeons off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -1904 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -1904 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1392 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -1392 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -880 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -880 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -368 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -368 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 144 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld 144 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 656 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld 656 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1168 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld 1168 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1680 120 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld 1680 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp023_writes3": {
+    "description": "REQ-065 by direct observation and REQ-063, part 3 of 4: Doomlike Dungeons dungeons forced centered in the chunks of -6000 1624, -5488 1624, -4976 1624, -4464 1624, -3952 1624, -3440 1624, -2928 1624, -2416 1624, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 256 blocks; natural dungeons off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -6000 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -6000 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -5488 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -5488 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4976 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -4976 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4464 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -4464 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3952 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -3952 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3440 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -3440 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2928 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -2928 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2416 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -2416 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp023_writes4": {
+    "description": "REQ-065 by direct observation and REQ-063, part 4 of 4: Doomlike Dungeons dungeons forced centered in the chunks of -1904 1624, -1392 1624, -880 1624, -368 1624, 144 1624, 656 1624, 1168 1624, 1680 1624, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 256 blocks; natural dungeons off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -1904 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -1904 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1392 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -1392 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -880 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -880 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -368 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld -368 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 144 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld 144 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 656 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld 656 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1168 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld 1168 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1680 120 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotdld 1680 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp023_fixa1": {
+    "description": "Fixtures, session 1 on a fresh world: the player walks a 3 by 3 grid 64 blocks apart around -368, 600, so the chunks around the library-first site exist; test ruins at corners [(-380, 600), (-360, 590), (-340, 610), (-400, 560), (-320, 640), (-350, 650)] (north; each one the ground accepts is built), inside the envelope the dungeon centered in that chunk had in the writes session; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -432 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 120 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 120 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 120 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -380 600 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -360 590 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -340 610 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -400 560 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -320 640 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -350 650 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp023_fixa2": {
+    "description": "Fixtures, session 2 after a restart: library first, the dungeon centered in the chunk of -368, 600 next to the ruin (expected cancelled, 0 writes); external first, the dungeon centered in the chunk of -624, 600 (expected recorded); each followed by the decisions within 96 blocks; statistics; adapter status; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -368 120 600",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotdld -368 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -624 120 600",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotdld -624 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp023_parts1": {
+    "description": "Parts, session 1 on a fresh world: test ruins at corners [(-380, 600), (-360, 590), (-340, 610), (-400, 560), (-320, 640), (-350, 650)] (each one the ground accepts is built) inside dungeon P's area (centered in the chunk of -368, 600); P's part in the chunk of -368, 600 (expected cancelled, 0 writes); dungeon Q's part in the chunk of -880, 600 (expected recorded, writes); the decisions within 256 blocks of each; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -432 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -380 600 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -360 590 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -340 610 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -400 560 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -320 640 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -350 650 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotdldpart -368 600 -368 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s -880 150 600",
+        "delayTicks": 40
+      },
+      {
+        "command": "pilotdldpart -880 600 -880 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp023_parts2": {
+    "description": "Parts, session 2 after a restart (Doomlike plans again and may pick another theme): P's part in the chunk of -336, 600 (expected 0 writes, whether the plan's key is the first one with its saved cancel or a new one decided against the ruins); a test ruin at -880, 600 inside Q's recorded area (expected refused, external); Q's part in the chunk of -848, 600 (expected writes); the decisions within 256 blocks of each; statistics; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -336 150 600",
+        "delayTicks": 40
+      },
+      {
+        "command": "pilotdldpart -368 600 -336 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s -880 150 600",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -884 596 north",
+        "delayTicks": 40
+      },
+      {
+        "command": "pilotdldpart -880 600 -848 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp023_route": {
+    "description": "Natural generation with TestPACK's Doomlike Dungeons config: the player teleports from x 0 to x 4096 along z 1600 in steps of 128, 100 ticks apart, so Doomlike Dungeons builds dungeons by itself; then statistics and adapter status; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 0 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 256 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 384 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 512 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 640 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 768 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 896 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1152 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1280 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1408 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1536 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1664 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1792 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2048 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2176 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2304 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2432 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2560 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2688 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2816 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2944 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3072 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3200 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3328 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3456 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3584 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3712 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3840 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 3968 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 4096 120 1600",
+        "delayTicks": 100
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp023_routelist": {
+    "description": "Natural generation, after the route: the decisions within 1024 blocks of x 1024 and of x 3072 on z 1600",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions externals 1024",
+        "delayTicks": 40
+      },
+      {
+        "command": "tp @s 3072 120 1600",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions externals 1024",
+        "delayTicks": 40
+      }
+    ]
+  },
+  "sa_imp023_fixb": {
+    "description": "Fixtures, session 3 after a restart, written by the pick script from the envelope recorded for dungeon@-39,37; in session fixa2 (Doomlike Dungeons) [-723, 0, 493, -494, 255, 722]: test ruins with corners -730, -735, -739 at z 603 (overlap; 3 empty columns; 7 empty columns)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -733 120 607",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -730 603 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -735 603 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -739 603 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  }
+}

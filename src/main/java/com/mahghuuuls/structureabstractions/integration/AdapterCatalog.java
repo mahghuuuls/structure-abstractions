@@ -9,6 +9,7 @@ import javax.annotation.Nullable;
 import com.mahghuuuls.structureabstractions.integration.ancientwarfare.AncientWarfareAdapter;
 import com.mahghuuuls.structureabstractions.integration.castle.CastleAdapter;
 import com.mahghuuuls.structureabstractions.integration.chocolatequest.ChocolateQuestAdapter;
+import com.mahghuuuls.structureabstractions.integration.doomlike.DoomlikeAdapter;
 import com.mahghuuuls.structureabstractions.integration.dungeons2.DungeonsAdapter;
 import com.mahghuuuls.structureabstractions.integration.rexs.RexsAdapter;
 
@@ -20,7 +21,8 @@ public final class AdapterCatalog {
             DungeonsAdapter.ADAPTER,
             AncientWarfareAdapter.ADAPTER,
             CastleAdapter.ADAPTER,
-            ChocolateQuestAdapter.ADAPTER));
+            ChocolateQuestAdapter.ADAPTER,
+            DoomlikeAdapter.ADAPTER));
 
     private AdapterCatalog() {
     }
