@@ -58,8 +58,10 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * lets it build one of its dungeons there and finds its writes by comparing the area before and
  * after; when Doomlike Dungeons is installed, {@code /pilotdld <x> <z>} lets it build the dungeon
  * centered in that chunk, and {@code /pilotdldpart <x> <z> <part x> <part z>} only that dungeon's
- * part in the chunk of the second spot, the way its world generation does. The pilot keeps no
- * compile dependency on these mods.
+ * part in the chunk of the second spot, the way its world generation does; when Recurrent
+ * Complex is installed, {@code /pilotrc <structure> <x> <z>} lets it generate one of its
+ * structures centered there, the way its natural generation does. The pilot keeps no compile
+ * dependency on these mods.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -219,6 +221,8 @@ public class StructureAbstractionsPilotMod {
         private int beyond;
         /** For writes outside the planned box: the method that made them, its count and farthest reach sideways and up or down. */
         private final java.util.Map<String, int[]> beyondBy = new java.util.TreeMap<>();
+        /** Every written column, by x, its z values in order. */
+        private final java.util.TreeMap<Integer, java.util.TreeSet<Integer>> columns = new java.util.TreeMap<>();
 
         @Override
         public void notifyBlockUpdate(World world, BlockPos pos, net.minecraft.block.state.IBlockState oldState,
@@ -227,6 +231,7 @@ public class StructureAbstractionsPilotMod {
                 return;
             }
             count++;
+            columns.computeIfAbsent(pos.getX(), k -> new java.util.TreeSet<>()).add(pos.getZ());
             String write = pos.getX() + "," + pos.getY() + "," + pos.getZ() + " " + newState.getBlock().getRegistryName();
             if (pos.getX() < minX) {
                 edges[0] = write;
@@ -313,6 +318,34 @@ public class StructureAbstractionsPilotMod {
 
         String describe() {
             return count == 0 ? "writes 0" : "writes " + count + " within [" + minX + "," + minY + "," + minZ + " -> " + maxX + "," + maxY + "," + maxZ + "]";
+        }
+
+        /** The written columns, as {@code x:z1-z2,z3;...}: for each x, its runs of z. */
+        String columns() {
+            StringBuilder b = new StringBuilder();
+            for (java.util.Map.Entry<Integer, java.util.TreeSet<Integer>> e : columns.entrySet()) {
+                if (b.length() > 0) {
+                    b.append(';');
+                }
+                b.append(e.getKey()).append(':');
+                Integer start = null;
+                Integer last = null;
+                boolean first = true;
+                for (int z : e.getValue()) {
+                    if (start != null && z == last + 1) {
+                        last = z;
+                        continue;
+                    }
+                    if (start != null) {
+                        b.append(first ? "" : ",").append(start.equals(last) ? "" + start : start + "-" + last);
+                        first = false;
+                    }
+                    start = z;
+                    last = z;
+                }
+                b.append(first ? "" : ",").append(start.equals(last) ? "" + start : start + "-" + last);
+            }
+            return b.toString();
         }
 
         @Override
@@ -1064,6 +1097,123 @@ public class StructureAbstractionsPilotMod {
         }
     }
 
+    /**
+     * Lets Recurrent Complex generate one of its structures centered on a spot, the way its natural
+     * generation does (suggested first, then built one population cell at a time; the cells
+     * around are populated first, so it completes them at once); for adapter tests only. With
+     * {@code first} it builds it the way its own command does: all at once, without suggesting it.
+     * Called by reflection. Replies with the result, the structure's box, the writes the world
+     * listener saw, and, in a second line, every written column.
+     */
+    private static final class RecurrentComplexFixtureCommand extends CommandBase {
+        private static final int LOAD_RADIUS = 7;
+        private static final int COUNT_RADIUS = LOAD_RADIUS - 1;
+        private static final String RC = "ivorius.reccomplex.world.gen.feature.";
+
+        @Override
+        public String getName() {
+            return "pilotrc";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotrc <structure> <x> <z> [first]";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 3) {
+                throw new CommandException(getUsage(sender));
+            }
+            String name = args[0];
+            int x = parseInt(args[1]);
+            int z = parseInt(args[2]);
+            boolean suggest = !(args.length > 3 && "first".equals(args[3]));
+            World world = sender.getEntityWorld();
+            // The population cell that holds the spot: a chunk shifted by 8, as Recurrent Complex's own.
+            int cx = (x - 8) >> 4;
+            int cz = (z - 8) >> 4;
+            int[] counts = loadAndTick(world, cx, cz, LOAD_RADIUS, COUNT_RADIUS);
+            WriteRecorder writes = new WriteRecorder();
+            String result;
+            String box = "";
+            world.addEventListener(writes);
+            try {
+                Class<?> registryClass = Class.forName(RC + "structure.StructureRegistry");
+                Object structure = registryClass.getMethod("get", String.class).invoke(registryClass.getField("INSTANCE").get(null), name);
+                if (structure == null) {
+                    throw new CommandException("pilot rc: no structure " + name);
+                }
+                Class<?> structureClass = Class.forName(RC + "structure.Structure");
+                Object type = null;
+                for (String t : new String[] {"NaturalGeneration", "VanillaDecorationGeneration", "GenerationType"}) {
+                    java.util.List<?> types = (java.util.List<?>) structureClass.getMethod("generationTypes", Class.class)
+                            .invoke(structure, Class.forName(RC + "structure.generic.generation." + t));
+                    if (!types.isEmpty()) {
+                        type = types.get(0);
+                        break;
+                    }
+                }
+                if (type == null) {
+                    throw new CommandException("pilot rc: " + name + " has no generation type");
+                }
+                Class<?> typeClass = Class.forName(RC + "structure.generic.generation.GenerationType");
+                Class<?> placerClass = Class.forName(RC + "structure.Placer");
+                Class<?> surfaceClass = Class.forName("ivorius.ivtoolkit.blocks.BlockSurfacePos");
+                Class<?> maturityClass = Class.forName(RC + "structure.context.StructureSpawnContext$GenerateMaturity");
+                Class<?> generatorClass = Class.forName(RC + "StructureGenerator");
+                Object g = generatorClass.getConstructor(structureClass).newInstance(structure);
+                g = generatorClass.getMethod("world", net.minecraft.world.WorldServer.class).invoke(g, world);
+                g = generatorClass.getMethod("generationInfo", typeClass).invoke(g, type);
+                g = generatorClass.getMethod("seed", Long.class).invoke(g, new Random(x * 341873128712L + z * 132897987541L).nextLong());
+                @SuppressWarnings({"unchecked", "rawtypes"})
+                Object maturity = Enum.valueOf((Class) maturityClass, suggest ? "SUGGEST" : "FIRST");
+                g = generatorClass.getMethod("maturity", maturityClass).invoke(g, maturity);
+                Object surface = surfaceClass.getMethod("from", BlockPos.class).invoke(null, new BlockPos(x, 0, z));
+                g = generatorClass.getMethod("randomPosition", surfaceClass, placerClass).invoke(g, surface, type.getClass().getMethod("placer").invoke(type));
+                g = generatorClass.getMethod("fromCenter", boolean.class).invoke(g, true);
+                if (suggest) {
+                    g = generatorClass.getMethod("partially", boolean.class, net.minecraft.util.math.ChunkPos.class).invoke(g, true, new net.minecraft.util.math.ChunkPos(cx, cz));
+                }
+                Object r = generatorClass.getMethod("generate").invoke(g);
+                boolean ok = (Boolean) r.getClass().getMethod("succeeded").invoke(r);
+                result = ok ? "generated" : "failed " + failure(r);
+                try {
+                    Object sight = r.getClass().getField("sight").get(r);
+                    net.minecraft.world.gen.structure.StructureBoundingBox bb =
+                            (net.minecraft.world.gen.structure.StructureBoundingBox) sight.getClass().getMethod("getBoundingBox").invoke(sight);
+                    box = "; structure box [" + bb.minX + "," + bb.minY + "," + bb.minZ + " -> " + bb.maxX + "," + bb.maxY + "," + bb.maxZ + "]";
+                } catch (NoSuchFieldException e) {
+                    // Not a new structure: nothing more to say.
+                }
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw new CommandException("pilot rc failed: " + e.getCause());
+            } catch (ReflectiveOperationException e) {
+                throw new CommandException("pilot rc failed: " + e);
+            } finally {
+                world.removeEventListener(writes);
+            }
+            sender.sendMessage(new TextComponentString("pilot rc " + name + " at " + x + " " + z + ": " + result + box + "; " + writes.describe()
+                    + "; chunks populated " + counts[0] + "/" + counts[1] + " in [" + (cx - COUNT_RADIUS) * 16 + "," + (cz - COUNT_RADIUS) * 16
+                    + " -> " + ((cx + COUNT_RADIUS + 1) * 16 - 1) + "," + ((cz + COUNT_RADIUS + 1) * 16 - 1) + "]" + writes.edges()));
+            sender.sendMessage(new TextComponentString("pilot rc columns " + name + " at " + x + " " + z + ": " + writes.columns()));
+        }
+
+        /** The name Recurrent Complex gives a failure (placement, outOfBounds, structureOverlap, cancel), or its class. */
+        private static String failure(Object r) {
+            for (java.lang.reflect.Field f : r.getClass().getFields()) {
+                try {
+                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) && f.get(null) == r) {
+                        return f.getName();
+                    }
+                } catch (IllegalAccessException e) {
+                    // Not a named failure.
+                }
+            }
+            return r.getClass().getSimpleName();
+        }
+    }
+
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
         if (Loader.isModLoaded("additionalstructures")) {
@@ -1086,6 +1236,9 @@ public class StructureAbstractionsPilotMod {
         if (Loader.isModLoaded("dldungeonsjbg")) {
             event.registerServerCommand(new DoomlikeFixtureCommand());
             event.registerServerCommand(new DoomlikePartCommand());
+        }
+        if (Loader.isModLoaded("reccomplex")) {
+            event.registerServerCommand(new RecurrentComplexFixtureCommand());
         }
         if ("late".equals(SA_COMMAND)) {
             // Stands in for another mod that owns /sa, registered after the library's commands.

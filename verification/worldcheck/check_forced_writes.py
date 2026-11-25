@@ -42,6 +42,16 @@ around it were all populated and its recorded envelope lies well inside them.
   Dungeons, so the check takes the one record whose key starts with dungeon@<cx>,<cz>; or, from logs made
   before the key named the plan, is exactly dungeon@<cx>,<cz>); it counts as
   generated when it wrote blocks.
+- "/pilotrc" replies "pilot rc <structure> at <x> <z>: generated; structure box [box]; writes <n> within
+  [box]; chunks populated <p>/<t> in [x1,z1 -> x2,z2]" (or "failed <reason>"), then a second line
+  "pilot rc columns <structure> at <x> <z>: <x>:<z1>-<z2>,...;..." with every written column. Observed as
+  for Dungeons2 (all chunks populated, 2 chunks to spare). Key <structure>@<x>,<y>,<z> at the structure
+  box's lower corner. Recurrent Complex records its child structures under keys of their own, so the
+  check takes the columns: every written column must lie inside the structure's own envelope or inside
+  another Recurrent Complex envelope recorded within the populated square (its children); all
+  Recurrent Complex envelopes cover the full height. Forced runtimes turn Recurrent Complex's own
+  generation off, so the only records in that square are the forced structure's. The line also
+  says whether the structure's own envelope alone covers every written column.
 
 The library's "/structureabstractions externals" reply lists each recorded envelope. Every
 structure that generated must have a recorded envelope under its key, and the box of its writes
@@ -58,6 +68,9 @@ AW2TOWN = re.compile(r"pilot aw2town at (-?\d+) (-?\d+): writes (\d+)(?: within 
 CASTLE = re.compile(r"pilot castle at chunk (-?\d+) (-?\d+): seed value \d+; writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
 CQR = re.compile(r"pilot cqr (\S+) at (-?\d+) (-?\d+): writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
 DLD = re.compile(r"pilot dld at chunk (-?\d+) (-?\d+): writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
+RC = re.compile(r"pilot rc (\S+) at (-?\d+) (-?\d+): (generated|failed [^;]*)(?:; structure box \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
+RC_COLUMNS = re.compile(r"pilot rc columns (\S+) at (-?\d+) (-?\d+): (\S*)")
+RUN = re.compile(r"^(-?\d+)(?:-(-?\d+))?$")
 ENVELOPE = re.compile(r"external (\S+) (\S+) recorded envelope \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\]")
 SPARE = 32
 
@@ -100,12 +113,36 @@ def forced(line):
         box = [int(v) for v in m.groups()[3:9]] if m.group(4) else None
         square = [int(v) for v in m.groups()[11:15]]
         return ("doomlike", "dungeon@%s,%s;" % (m.group(1), m.group(2)), int(m.group(3)) > 0, int(m.group(3)), box, m.group(10) == m.group(11), square, SPARE)
+    m = RC.search(line)
+    if m:
+        name, x, z = m.group(1), m.group(2), m.group(3)
+        key = "%s@%s,%s,%s" % (name.replace(" ", "_").replace(";", "_"), m.group(5), m.group(6), m.group(7)) if m.group(5) else name + "@?"
+        box = [int(v) for v in m.groups()[11:17]] if m.group(12) else None
+        square = [int(v) for v in m.groups()[19:23]]
+        return ("recurrentcomplex", key, m.group(4) == "generated", int(m.group(11)), box, m.group(18) == m.group(19), square, SPARE,
+                (name, x, z))
     m = CQR.search(line)
     if m:
         box = [int(v) for v in m.groups()[4:10]] if m.group(5) else None
         square = [int(v) for v in m.groups()[12:16]]
         return ("chocolatequest", "cqr:%s:%s:%s" % (m.group(1), m.group(2), m.group(3)), int(m.group(4)) > 0, int(m.group(4)), box, m.group(11) == m.group(12), square, SPARE)
     return None
+
+
+def columns_of(text):
+    """The (x, z) columns of a "pilot rc columns" line."""
+    result = []
+    for part in text.split(";"):
+        if not part:
+            continue
+        x, runs = part.split(":")
+        for run in runs.split(","):
+            m = RUN.match(run)
+            lo = int(m.group(1))
+            hi = int(m.group(2)) if m.group(2) else lo
+            for z in range(lo, hi + 1):
+                result.append((int(x), z))
+    return result
 
 
 def main():
@@ -115,6 +152,12 @@ def main():
             m = ENVELOPE.search(line)
             if m:
                 envelopes[(m.group(1), m.group(2))] = [int(v) for v in m.groups()[2:]]
+    rc_columns = {}
+    with open(sys.argv[2], encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = RC_COLUMNS.search(line)
+            if m:
+                rc_columns[(m.group(1), m.group(2), m.group(3))] = m.group(4)
     generated = 0
     problems = []
     with open(sys.argv[2], encoding="utf-8", errors="replace") as f:
@@ -122,7 +165,7 @@ def main():
             r = forced(line)
             if not r:
                 continue
-            adapter, key, ok, n, writes, full, square, spare = r
+            adapter, key, ok, n, writes, full, square, spare = r[:8]
             if not ok:
                 print("NOT GENERATED %s %s (writes %d)" % (adapter, key, n))
                 if n:
@@ -156,6 +199,21 @@ def main():
                       % (adapter, key, n, full, env, square, spare, in_square))
                 continue
             generated += 1
+            if adapter == "recurrentcomplex":
+                cols = columns_of(rc_columns.get(r[8], ""))
+                others = [v for (a, k), v in envelopes.items() if a == adapter and k != key
+                          and v[0] <= square[2] and square[0] <= v[3] and v[2] <= square[3] and square[1] <= v[5]]
+                own = [c for c in cols if env[0] <= c[0] <= env[3] and env[2] <= c[1] <= env[5]]
+                rest = [c for c in cols if not (env[0] <= c[0] <= env[3] and env[2] <= c[1] <= env[5])]
+                outside = [c for c in rest if not any(v[0] <= c[0] <= v[3] and v[2] <= c[1] <= v[5] for v in others)]
+                heights = env[1] <= writes[1] and writes[4] <= env[4]
+                ok_cols = len(cols) > 0 and not outside and heights
+                print("%s %s %s: %d writes within %s, envelope %s; columns %d, inside its own envelope %d, inside %d other recorded envelopes %d, outside %d; own envelope alone covers all: %s%s"
+                      % ("INSIDE" if ok_cols else "OUTSIDE", adapter, key, n, writes, env, len(cols), len(own), len(others),
+                         len(rest) - len(outside), len(outside), len(own) == len(cols), (" e.g. %s" % outside[:5]) if outside else ""))
+                if not ok_cols:
+                    problems.append("%s %s wrote outside its envelopes%s" % (adapter, key, "" if cols else " (no columns line)"))
+                continue
             inside = (env[0] <= writes[0] and env[1] <= writes[1] and env[2] <= writes[2]
                       and writes[3] <= env[3] and writes[4] <= env[4] and writes[5] <= env[5])
             print("%s %s %s: %d writes within %s, envelope %s" % ("INSIDE" if inside else "OUTSIDE", adapter, key, n, writes, env))

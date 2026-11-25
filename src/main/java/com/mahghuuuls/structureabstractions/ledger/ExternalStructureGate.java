@@ -61,4 +61,24 @@ public final class ExternalStructureGate {
     public Result decide(String adapter, String key, Box envelope, List<Box> entrances) {
         return ledger.decideExternal(adapter, key, envelope, entrances);
     }
+
+    /**
+     * Records an external structure its mod builds without asking first, so it cannot be
+     * cancelled: the first call for a key records the envelope and answers proceed, also where it
+     * meets a library placement; later calls get the saved answer. Library candidates then keep
+     * away from it as from any recorded external structure.
+     */
+    public Result record(String adapter, String key, Box envelope, List<Box> entrances) {
+        return ledger.recordExternal(adapter, key, envelope, entrances);
+    }
+
+    /**
+     * Checks a small external feature that is not recorded, as vanilla trees are not: cancel when
+     * it would meet a library placement as {@link #decide} would cancel it, proceed otherwise.
+     * Nothing is saved, so library candidates do not keep away from it, and only a cancel is a
+     * decision to report ({@link Result#first} true).
+     */
+    public Result check(String adapter, String key, Box envelope, List<Box> entrances) {
+        return ledger.checkExternal(adapter, key, envelope, entrances);
+    }
 }

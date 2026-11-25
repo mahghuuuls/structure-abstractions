@@ -9,9 +9,11 @@ import javax.annotation.Nullable;
 /**
  * Decides whether each adapter is on, in one place (ARC-007). With a Mixin runtime, the late
  * Mixin loader asks before it queues an adapter's Mixins and the answer is kept; without one,
- * nothing asks and the adapter reports the runtime as missing. The reasons, first match wins:
- * the supported mod is not installed; the adapter is switched off in the config file; there is
- * no Mixin runtime; the installed build is not a verified build. Otherwise the adapter is active.
+ * nothing asks and an adapter that needs Mixins reports the runtime as missing. The reasons,
+ * first match wins: the supported mod is not installed; the adapter is switched off in the
+ * config file; the adapter needs Mixins and there is no Mixin runtime; the installed build is not
+ * a verified build. Otherwise the adapter is active. An adapter without Mixins is decided at
+ * startup.
  */
 public final class AdapterActivation {
 
@@ -60,7 +62,7 @@ public final class AdapterActivation {
         if (!env.switchedOn(adapter.id())) {
             return DISABLED;
         }
-        if (!mixinRuntime) {
+        if (!mixinRuntime && adapter.mixinConfig() != null) {
             return NO_MIXIN_RUNTIME;
         }
         return VerifiedBuilds.verified(adapter, source) ? ACTIVE : UNVERIFIED;

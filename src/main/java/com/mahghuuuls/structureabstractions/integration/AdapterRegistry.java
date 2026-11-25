@@ -63,6 +63,14 @@ public final class AdapterRegistry implements AdapterStatus {
         for (Adapter adapter : catalog) {
             adapters.add(adapter);
             String state = AdapterActivation.atStartup(adapter, env);
+            if (AdapterActivation.ACTIVE.equals(state) && adapter.startEvents() != null) {
+                try {
+                    adapter.startEvents().run();
+                } catch (RuntimeException | LinkageError e) {
+                    // Never stop the game from loading: the adapter stays off and says why.
+                    state = "off: failed: " + e;
+                }
+            }
             states.put(adapter.id(), state);
             String line = "Adapter " + adapter.id() + " (" + adapter.mod() + "): " + state;
             if (AdapterActivation.UNVERIFIED.equals(state)) {

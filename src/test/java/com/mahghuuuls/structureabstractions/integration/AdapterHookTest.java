@@ -86,7 +86,7 @@ class AdapterHookTest {
     }
 
     private AdapterHook.Decider answering(ExternalStructureGate.Decision decision) {
-        return (adapter, key, envelope, entrances) -> {
+        return (call, adapter, key, envelope, entrances) -> {
             asked.add(adapter + " " + key + " " + envelope + " " + entrances);
             return result(decision, true);
         };
@@ -97,6 +97,27 @@ class AdapterHookTest {
         assertTrue(AdapterHook.cancel("test", () -> "camp", () -> request, () -> answering(ExternalStructureGate.Decision.CANCEL)));
         assertEquals(Collections.singletonList("test site@1,64,2 [0,0,0 -> 4,4,4] [[1,0,1 -> 2,1,2]]"), asked);
         assertEquals(1, stats.adapterCancellations());
+    }
+
+    @Test
+    void aSmallFeatureIsOnlyCheckedAndNeverRecorded() {
+        List<AdapterHook.Call> calls = new ArrayList<>();
+        AdapterHook.Request tree = AdapterHook.Request.small("tree@1,64,2", Box.between(0, 0, 0, 4, 4, 4));
+        assertTrue(AdapterHook.run("test", () -> "tree", () -> tree, AdapterHook.Call.DECIDE, () -> (call, adapter, key, envelope, entrances) -> {
+            calls.add(call);
+            return result(ExternalStructureGate.Decision.CANCEL, true);
+        }), "a clash cancels it");
+        assertFalse(AdapterHook.run("test", () -> "tree", () -> tree, AdapterHook.Call.RECORD, () -> (call, adapter, key, envelope, entrances) -> {
+            calls.add(call);
+            return result(ExternalStructureGate.Decision.PROCEED, true);
+        }), "it is never recorded");
+        assertFalse(AdapterHook.run("test", () -> "camp", () -> request, AdapterHook.Call.RECORD, () -> (call, adapter, key, envelope, entrances) -> {
+            calls.add(call);
+            return result(ExternalStructureGate.Decision.PROCEED, true);
+        }));
+        assertEquals(java.util.Arrays.asList(AdapterHook.Call.CHECK, AdapterHook.Call.RECORD), calls);
+        assertEquals(1, stats.adapterCancellations());
+        assertEquals(1, stats.adapterRecords());
     }
 
     @Test

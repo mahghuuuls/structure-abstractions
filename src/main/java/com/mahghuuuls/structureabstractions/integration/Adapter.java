@@ -5,9 +5,12 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+import javax.annotation.Nullable;
+
 /**
  * What the library knows about one shipped adapter: the mod it serves, the exact builds it was
- * tested against, its Mixin configuration and the promise it makes to operators (REQ-064).
+ * tested against, how it hooks in (a Mixin configuration, or event handlers it starts when it is
+ * active) and the promise it makes to operators.
  */
 public final class Adapter {
 
@@ -15,7 +18,10 @@ public final class Adapter {
     private final String mod;
     private final String targetModId;
     private final Set<String> verifiedSha256;
+    @Nullable
     private final String mixinConfig;
+    @Nullable
+    private final Runnable startEvents;
     private final String libraryFirst;
     private final String externalFirst;
     private final String limits;
@@ -29,10 +35,27 @@ public final class Adapter {
      */
     public Adapter(String id, String mod, String targetModId, String mixinConfig, String libraryFirst, String externalFirst,
                    String limits, String... verifiedSha256) {
+        this(id, mod, targetModId, mixinConfig, null, libraryFirst, externalFirst, limits, verifiedSha256);
+    }
+
+    /**
+     * An adapter that needs no Mixin: its supported mod posts events it can act on.
+     *
+     * @param startEvents registers the adapter's event handlers; run once, only when the adapter
+     *                    is active, so the supported mod's classes load only then
+     */
+    public Adapter(String id, String mod, String targetModId, Runnable startEvents, String libraryFirst, String externalFirst,
+                   String limits, String... verifiedSha256) {
+        this(id, mod, targetModId, null, startEvents, libraryFirst, externalFirst, limits, verifiedSha256);
+    }
+
+    private Adapter(String id, String mod, String targetModId, @Nullable String mixinConfig, @Nullable Runnable startEvents,
+                    String libraryFirst, String externalFirst, String limits, String[] verifiedSha256) {
         this.id = id;
         this.mod = mod;
         this.targetModId = targetModId;
         this.mixinConfig = mixinConfig;
+        this.startEvents = startEvents;
         this.libraryFirst = libraryFirst;
         this.externalFirst = externalFirst;
         this.limits = limits;
@@ -55,8 +78,16 @@ public final class Adapter {
         return verifiedSha256;
     }
 
+    /** The adapter's Mixin configuration, or null when it needs no Mixin. */
+    @Nullable
     public String mixinConfig() {
         return mixinConfig;
+    }
+
+    /** Registers the adapter's event handlers, or null when it has none. */
+    @Nullable
+    public Runnable startEvents() {
+        return startEvents;
     }
 
     public String libraryFirst() {

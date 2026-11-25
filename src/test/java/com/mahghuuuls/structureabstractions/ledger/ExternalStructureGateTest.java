@@ -84,6 +84,42 @@ class ExternalStructureGateTest {
     }
 
     @Test
+    void aRecordOnlyCallRecordsEvenOverALibraryPlacementAndKeepsEarlierDecisions() {
+        PlacementLedger ledger = ledger();
+        assertTrue(ledger.reserve(body(0, 0, false)).reserved()); // x 0..8
+        Result r = ledger.recordExternal("rc", "child", envelope(2, 2), NO_ENTRANCES);
+        assertEquals(Decision.PROCEED, r.decision, "it cannot be cancelled, so it is recorded");
+        assertTrue(r.first);
+        assertEquals(1, ledger.externalsAt(3, 55, 3).size(), "it holds its space");
+
+        assertEquals(Decision.CANCEL, ledger.decideExternal("rc", "suggested", envelope(12, 0), NO_ENTRANCES).decision);
+        Result again = ledger.recordExternal("rc", "suggested", envelope(12, 0), NO_ENTRANCES);
+        assertEquals(Decision.CANCEL, again.decision, "a structure decided before keeps its answer");
+        assertFalse(again.first);
+
+        assertEquals(Decision.PROCEED, ledger.decideExternal("rc", "far", envelope(40, 0), NO_ENTRANCES).decision);
+        int before = changes;
+        assertFalse(ledger.recordExternal("rc", "far", envelope(40, 0), NO_ENTRANCES).first);
+        assertEquals(before, changes, "a saved answer changes nothing");
+    }
+
+    @Test
+    void aCheckCancelsOnAClashAndRecordsNothing() {
+        PlacementLedger ledger = ledger();
+        assertTrue(ledger.reserve(body(0, 0, false)).reserved()); // x 0..8
+        int before = changes;
+        Result clash = ledger.checkExternal("rc", "tree@12", envelope(12, 0), NO_ENTRANCES);
+        assertEquals(Decision.CANCEL, clash.decision, "3 empty columns, as decide would cancel");
+        assertTrue(clash.first, "a cancel is reported");
+        Result free = ledger.checkExternal("rc", "tree@13", envelope(13, 0), NO_ENTRANCES);
+        assertEquals(Decision.PROCEED, free.decision);
+        assertFalse(free.first, "a proceed records nothing to report");
+        assertEquals(before, changes, "nothing saved");
+        assertTrue(ledger.externals().isEmpty());
+        assertTrue(ledger.reserve(body(18, 0, false)).reserved(), "library candidates do not keep away from it");
+    }
+
+    @Test
     void aTestPlacementIsALibraryReservationToo() {
         PlacementLedger ledger = ledger();
         assertTrue(ledger.reserve(body(0, 0, true)).reserved());

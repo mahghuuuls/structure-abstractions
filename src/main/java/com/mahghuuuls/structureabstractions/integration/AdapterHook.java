@@ -24,6 +24,7 @@ public final class AdapterHook {
         final String key;
         final Box envelope;
         final List<Box> entrances;
+        final boolean small;
 
         /**
          * @param key       stable for this structure across calls and restarts
@@ -31,9 +32,23 @@ public final class AdapterHook {
          * @param entrances known entrance approaches to keep free, or an empty list
          */
         public Request(String key, Box envelope, List<Box> entrances) {
+            this(key, envelope, entrances, false);
+        }
+
+        private Request(String key, Box envelope, List<Box> entrances, boolean small) {
             this.key = key;
             this.envelope = envelope;
             this.entrances = Collections.unmodifiableList(entrances);
+            this.small = small;
+        }
+
+        /**
+         * A small feature its mod grows in place of vanilla nature, such as a tree: it is cancelled
+         * only where it would meet a library placement ({@link ExternalStructureGate#check}) and is
+         * never recorded, as vanilla trees are not.
+         */
+        public static Request small(String key, Box envelope) {
+            return new Request(key, envelope, Collections.<Box>emptyList(), true);
         }
     }
 
@@ -44,17 +59,28 @@ public final class AdapterHook {
         Request request();
     }
 
-    /** The gate's decision call; a test can stand in for it. */
+    /** Which gate call a hook makes. */
+    enum Call {
+        /** {@link ExternalStructureGate#decide}: cancel or record. */
+        DECIDE,
+        /** {@link ExternalStructureGate#record}: record, never cancel. */
+        RECORD,
+        /** {@link ExternalStructureGate#check}: cancel on a clash, never record. */
+        CHECK
+    }
+
+    /** The gate's calls; a test can stand in for them. */
     @FunctionalInterface
     interface Decider {
-        ExternalStructureGate.Result decide(String adapter, String key, Box envelope, List<Box> entrances);
+        ExternalStructureGate.Result decide(Call call, String adapter, String key, Box envelope, List<Box> entrances);
     }
 
     private AdapterHook() {
     }
 
     /**
-     * Returns true when the external structure must not generate.
+     * Returns true when the external structure must not generate. A small feature
+     * ({@link Request#small}) is only checked.
      *
      * @param input what the hook is handling, for the WARN line if it fails, such as the structure and its position
      */
@@ -67,18 +93,49 @@ public final class AdapterHook {
      * the guard, so an error there also turns the adapter off and lets the structure generate.
      */
     public static boolean cancel(Supplier<World> world, String adapter, Supplier<String> input, Translation translation) {
-        return cancel(adapter, input, translation, () -> {
+        return run(adapter, input, translation, Call.DECIDE, gate(world));
+    }
+
+    /**
+     * Records an external structure its mod builds without asking first, so it cannot be
+     * cancelled ({@link ExternalStructureGate#record}). The same steps as {@link #cancel}: only
+     * while the adapter is active, the decision reported, and any error turns the adapter off. A
+     * small feature ({@link Request#small}) is not recorded.
+     */
+    public static void record(World world, String adapter, Supplier<String> input, Translation translation) {
+        run(adapter, input, translation, Call.RECORD, gate(() -> world));
+    }
+
+    private static Supplier<Decider> gate(Supplier<World> world) {
+        return () -> {
             World w = world.get();
             if (w.isRemote) {
                 // A client world places nothing for the library to protect.
                 return null;
             }
             ExternalStructureGate gate = ExternalStructureGate.of(w);
-            return gate == null ? null : gate::decide;
-        });
+            if (gate == null) {
+                return null;
+            }
+            return (call, adapter, key, envelope, entrances) -> {
+                switch (call) {
+                    case RECORD:
+                        return gate.record(adapter, key, envelope, entrances);
+                    case CHECK:
+                        return gate.check(adapter, key, envelope, entrances);
+                    default:
+                        return gate.decide(adapter, key, envelope, entrances);
+                }
+            };
+        };
     }
 
+    /** {@link #cancel} with a stand-in for the gate. */
     static boolean cancel(String adapter, Supplier<String> input, Translation translation, Supplier<Decider> gate) {
+        return run(adapter, input, translation, Call.DECIDE, gate);
+    }
+
+    static boolean run(String adapter, Supplier<String> input, Translation translation, Call call, Supplier<Decider> gate) {
         if (!AdapterRegistry.active(adapter)) {
             return false;
         }
@@ -93,7 +150,10 @@ public final class AdapterHook {
             if (request == null) {
                 return false;
             }
-            ExternalStructureGate.Result result = decider.decide(adapter, request.key, request.envelope, request.entrances);
+            if (request.small && call == Call.RECORD) {
+                return false;
+            }
+            ExternalStructureGate.Result result = decider.decide(request.small ? Call.CHECK : call, adapter, request.key, request.envelope, request.entrances);
             AdapterRegistry.decided(adapter, request.key, result);
             return result.decision == ExternalStructureGate.Decision.CANCEL;
         } catch (RuntimeException | LinkageError e) {

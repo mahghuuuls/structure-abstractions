@@ -229,17 +229,48 @@ public final class PlacementLedger {
         if (saved != null) {
             return new ExternalStructureGate.Result(saved.decision(), false);
         }
-        ExternalStructureGate.Decision decision = ExternalStructureGate.Decision.PROCEED;
-        ExternalRecord probe = new ExternalRecord(adapter, key, decision, envelope, entrances);
-        for (Placement p : placementIndex.near(RegionIndex.widen(probe.bounds(), EXTERNAL_MARGIN))) {
-            if (p.holdsSpace() && probe.tooClose(p.everything(), EXTERNAL_MARGIN)) {
-                decision = ExternalStructureGate.Decision.CANCEL;
-                break;
-            }
-        }
+        ExternalStructureGate.Decision decision = meetsLibrary(adapter, key, envelope, entrances)
+                ? ExternalStructureGate.Decision.CANCEL : ExternalStructureGate.Decision.PROCEED;
         addExternal(new ExternalRecord(adapter, key, decision, envelope, entrances));
         changed.run();
         return new ExternalStructureGate.Result(decision, true);
+    }
+
+    /**
+     * Checks a small external feature that is not recorded, as vanilla trees are not: cancel when
+     * its envelope, with the external margin, or an entrance approach meets anything a library
+     * placement occupies, changes or protects; otherwise proceed. Nothing is saved, so only a
+     * cancel is a decision to report ({@code first} true); a proceed has {@code first} false.
+     */
+    ExternalStructureGate.Result checkExternal(String adapter, String key, Box envelope, List<Box> entrances) {
+        return meetsLibrary(adapter, key, envelope, entrances)
+                ? new ExternalStructureGate.Result(ExternalStructureGate.Decision.CANCEL, true)
+                : new ExternalStructureGate.Result(ExternalStructureGate.Decision.PROCEED, false);
+    }
+
+    private boolean meetsLibrary(String adapter, String key, Box envelope, List<Box> entrances) {
+        ExternalRecord probe = new ExternalRecord(adapter, key, ExternalStructureGate.Decision.PROCEED, envelope, entrances);
+        for (Placement p : placementIndex.near(RegionIndex.widen(probe.bounds(), EXTERNAL_MARGIN))) {
+            if (p.holdsSpace() && probe.tooClose(p.everything(), EXTERNAL_MARGIN)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Records an external structure its mod cannot cancel: the saved answer when this adapter and
+     * key were decided before; otherwise the envelope is recorded and the answer is proceed, even
+     * where it meets a library placement (the clash monitor reports that clash after the build).
+     */
+    ExternalStructureGate.Result recordExternal(String adapter, String key, Box envelope, List<Box> entrances) {
+        ExternalRecord saved = externals.get(ExternalRecord.id(adapter, key));
+        if (saved != null) {
+            return new ExternalStructureGate.Result(saved.decision(), false);
+        }
+        addExternal(new ExternalRecord(adapter, key, ExternalStructureGate.Decision.PROCEED, envelope, entrances));
+        changed.run();
+        return new ExternalStructureGate.Result(ExternalStructureGate.Decision.PROCEED, true);
     }
 
     /** Every external decision in this dimension, in the order they were made. */

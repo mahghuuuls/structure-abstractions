@@ -1,0 +1,1014 @@
+{
+  "sa_imp020_status": {
+    "description": "Adapter status and promise row, then statistics",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "structureabstractions adapters",
+        "delayTicks": 5
+      },
+      "structureabstractions stats"
+    ]
+  },
+  "sa_imp020_probe": {
+    "description": "Probe: two Recurrent Complex structures forced, one simple (DesertHut at 2000, 2000) and one maze with child structures (StoneMaze at 2512, 2000), each followed by the recorded envelopes within 256 blocks; statistics",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 2000 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc DesertHut 2000 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 2512 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc StoneMaze 2512 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      "structureabstractions stats"
+    ]
+  },
+  "sa_imp020_writes1": {
+    "description": "REQ-065 by direct observation and REQ-063, part 1 of 3: Recurrent Complex structures forced through its natural path at DesertHut -6000 600, SmallWoodenCottage -5488 600, OldWatchtower -4976 600, SmallOutpost -4464 600, PirateHideout -3952 600, SpiderPit -3440 600, WitchPillars -2928 600, BrickHenge -2416 600, the player teleported to each first; each reports its writes, its written columns and the populated chunks around it, then the recorded envelopes within 256 blocks; Recurrent Complex's own generation off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -6000 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc DesertHut -6000 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -5488 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc SmallWoodenCottage -5488 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4976 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc OldWatchtower -4976 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4464 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc SmallOutpost -4464 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3952 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc PirateHideout -3952 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3440 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc SpiderPit -3440 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2928 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc WitchPillars -2928 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2416 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc BrickHenge -2416 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_writes2": {
+    "description": "REQ-065 by direct observation and REQ-063, part 2 of 3: Recurrent Complex structures forced through its natural path at UndergroundCrypt -1904 600, SmallAbandonedMine -1392 600, ForestBeacon -880 600, AbandonedWoodTower -368 600, StoneMaze -6000 1624, StoneMazeBig -5488 1624, MesoMazePagoda -4976 1624, SnakeTemple -4464 1624, the player teleported to each first; each reports its writes, its written columns and the populated chunks around it, then the recorded envelopes within 256 blocks; Recurrent Complex's own generation off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -1904 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc UndergroundCrypt -1904 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1392 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc SmallAbandonedMine -1392 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -880 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc ForestBeacon -880 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc AbandonedWoodTower -368 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -6000 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc StoneMaze -6000 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -5488 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc StoneMazeBig -5488 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4976 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc MesoMazePagoda -4976 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4464 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc SnakeTemple -4464 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_writes3": {
+    "description": "REQ-065 by direct observation and REQ-063, part 3 of 3: Recurrent Complex structures forced through its natural path at SmallFortRuins -3952 1624, ElvenPond -3440 1624, MeteorSite -2928 1624, WellShrine -2416 1624, LonePillars -1904 1624, SmallPyramid -1392 1624, StoneMazeSmall -880 1624, PeacefulCrypt -368 1624, the player teleported to each first; each reports its writes, its written columns and the populated chunks around it, then the recorded envelopes within 256 blocks; Recurrent Complex's own generation off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -3952 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc SmallFortRuins -3952 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3440 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc ElvenPond -3440 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2928 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc MeteorSite -2928 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2416 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc WellShrine -2416 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1904 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc LonePillars -1904 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1392 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc SmallPyramid -1392 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -880 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc StoneMazeSmall -880 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -368 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotrc PeacefulCrypt -368 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_fixa1": {
+    "description": "Fixtures, session 1 on a fresh world: the player walks a 3 by 3 grid 64 blocks apart around -368, 600, so the chunks around the library-first site exist; test ruins at corners [(-380, 595), (-370, 600), (-360, 590), (-375, 605), (-355, 600)] (north; each one the ground accepts is built) inside the envelope AbandonedWoodTower had in the writes session; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -432 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -380 595 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -370 600 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -360 590 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -375 605 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -355 600 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_fixa2": {
+    "description": "Fixtures, session 2 after a restart: library first, AbandonedWoodTower forced centered at -368, 600 next to the ruins (expected cancelled, 0 writes); external first, PirateHideout forced centered at -3952, 600 (expected recorded); each followed by the decisions within 256 blocks; statistics; adapter status; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotrc AbandonedWoodTower -368 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3952 150 600",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc PirateHideout -3952 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_fixc": {
+    "description": "Record only, on a fresh world: test ruins at corners [(-6004, 596), (-6008, 592), (-6000, 600)] (each one the ground accepts is built; the first is enough); then DesertHut built centered at -6000, 600 the way Recurrent Complex's own command builds, all at once and without suggesting it first, over them (expected: recorded, not cancelled, built); the decisions within 64 blocks; the clash list; statistics; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -6064 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6064 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6064 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6000 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6000 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6000 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -5936 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -5936 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -5936 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6000 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -6004 596 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -6008 592 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -6000 600 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc DesertHut -6000 600 first",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 64",
+        "delayTicks": 5
+      },
+      {
+        "command": "structureabstractions clashes",
+        "delayTicks": 200
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_fixd": {
+    "description": "Record only with the player away, on a fresh world: the player walks a 3 by 3 grid 64 blocks apart around -6000, 600 so its chunks exist, then waits 800 blocks south; test ruins at corners [(-6004, 596), (-6008, 592), (-6000, 600)] (the first is enough); DesertHut built centered at -6000, 600 without suggesting it, over them; after 200 ticks the clash list, the decisions within 64 blocks of the site seen from the player, statistics; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -6064 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6064 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6064 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6000 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6000 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6000 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -5936 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -5936 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -5936 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -6000 150 1400",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -6004 596 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -6008 592 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -6000 600 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc DesertHut -6000 600 first",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions clashes",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_fixt": {
+    "description": "Trees, on a fresh world: the player walks a 3 by 3 grid 64 blocks apart around -368, 600; a test ruin at -380, 595; BirchTree1 forced centered next to the ruin at [(-376, 611), (-364, 599), (-388, 599)] (expected checked and cancelled where the ground takes it, 0 writes, not recorded), then at [(-376, 618), (-382, 618)], 15 to 17 blocks south of the ruin (expected built and not recorded with a tree's small area; cancelled if trees had the cell-wide area), then at [(-376, 699), (-356, 699), (-396, 699)], about 100 blocks south (expected built, not recorded); the decisions within 256 blocks; statistics; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -432 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -380 595 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotrc BirchTree1 -376 611",
+        "delayTicks": 40
+      },
+      {
+        "command": "pilotrc BirchTree1 -364 599",
+        "delayTicks": 40
+      },
+      {
+        "command": "pilotrc BirchTree1 -388 599",
+        "delayTicks": 40
+      },
+      {
+        "command": "pilotrc BirchTree1 -376 618",
+        "delayTicks": 40
+      },
+      {
+        "command": "pilotrc BirchTree1 -382 618",
+        "delayTicks": 40
+      },
+      {
+        "command": "pilotrc BirchTree1 -376 699",
+        "delayTicks": 40
+      },
+      {
+        "command": "pilotrc BirchTree1 -356 699",
+        "delayTicks": 40
+      },
+      {
+        "command": "pilotrc BirchTree1 -396 699",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_clash1": {
+    "description": "Clash, session 1 on a fresh world with the pilot ruin's chance 1: the player teleports from x 20000 to x 21024 along z 20000 in steps of 128, 100 ticks apart, so ruins generate by themselves; then from x 20512, z 20000 the completed ruins nearest first and the clash watch count; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 20000 150 20000",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 20128 150 20000",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 20256 150 20000",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 20384 150 20000",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 20512 150 20000",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 20640 150 20000",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 20768 150 20000",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 20896 150 20000",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 21024 150 20000",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 20512 150 20000",
+        "delayTicks": 40
+      },
+      {
+        "command": "structureabstractions locate structureabstractionspilot:ruin",
+        "delayTicks": 5
+      },
+      {
+        "command": "structureabstractions clashes",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_clash2": {
+    "description": "Clash, session 2 after a restart, written by the pick script from the ruins listed in session clash1: the player waits 3000 blocks west; the clash count; DesertHut built centered on ruins #38 at 20686 19955, #7 at -366 381, #14 at -308 400, #6 at -372 339, #3 at -381 286, #13 at -308 355, #19 at -222 400, #18 at -260 349 (the eight farthest from spawn) without suggesting it, as Recurrent Complex's own command builds (expected recorded, not cancelled, and each reported as a clash); the clash list after 100 ticks; statistics; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 17000 150 20000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions clashes",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotrc DesertHut 20686 19955 first",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc DesertHut -366 381 first",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc DesertHut -308 400 first",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc DesertHut -372 339 first",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc DesertHut -381 286 first",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc DesertHut -308 355 first",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc DesertHut -222 400 first",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotrc DesertHut -260 349 first",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions clashes",
+        "delayTicks": 100
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_fixb": {
+    "description": "Fixtures, session 3 after a restart, written by the pick script from the envelope recorded for PirateHideout@ in session fixa2 (Recurrent Complex) [-3976, 0, 581, -3929, 255, 618]: test ruins with corners -3983, -3988, -3992 at z 595 (overlap; 3 empty columns; 7 empty columns)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -3986 120 599",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3983 595 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3988 595 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3992 595 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_route": {
+    "description": "Natural generation with TestPACK's Recurrent Complex config: the player teleports from x 0 to x 2048 along z 1600 in steps of 128, 100 ticks apart, so Recurrent Complex generates by itself; then statistics and adapter status; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 0 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 256 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 384 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 512 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 640 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 768 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 896 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1152 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1280 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1408 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1536 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1664 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1792 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2048 120 1600",
+        "delayTicks": 100
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp020_routelist": {
+    "description": "Natural generation, after the route: the decisions within 160 blocks of eight points along it (x 128 to 1920 every 256, z 1600); each listing shows at most 50",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 160",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 384 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 160",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 640 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 160",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 896 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 160",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 1152 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 160",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 1408 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 160",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 1664 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 160",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 160",
+        "delayTicks": 10
+      }
+    ]
+  }
+}

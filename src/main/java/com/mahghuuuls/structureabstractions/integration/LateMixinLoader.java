@@ -21,7 +21,9 @@ public final class LateMixinLoader implements ILateMixinLoader {
     public List<String> getMixinConfigs() {
         List<String> configs = new ArrayList<>();
         for (Adapter a : AdapterCatalog.all()) {
-            configs.add(a.mixinConfig());
+            if (a.mixinConfig() != null) {
+                configs.add(a.mixinConfig());
+            }
         }
         return configs;
     }

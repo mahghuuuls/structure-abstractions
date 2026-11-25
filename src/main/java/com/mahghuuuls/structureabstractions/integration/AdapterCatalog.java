@@ -11,6 +11,7 @@ import com.mahghuuuls.structureabstractions.integration.castle.CastleAdapter;
 import com.mahghuuuls.structureabstractions.integration.chocolatequest.ChocolateQuestAdapter;
 import com.mahghuuuls.structureabstractions.integration.doomlike.DoomlikeAdapter;
 import com.mahghuuuls.structureabstractions.integration.dungeons2.DungeonsAdapter;
+import com.mahghuuuls.structureabstractions.integration.recurrentcomplex.RecurrentComplexAdapter;
 import com.mahghuuuls.structureabstractions.integration.rexs.RexsAdapter;
 
 /** Every adapter this release ships, in a fixed order. A new adapter adds one line here. */
@@ -22,7 +23,8 @@ public final class AdapterCatalog {
             AncientWarfareAdapter.ADAPTER,
             CastleAdapter.ADAPTER,
             ChocolateQuestAdapter.ADAPTER,
-            DoomlikeAdapter.ADAPTER));
+            DoomlikeAdapter.ADAPTER,
+            RecurrentComplexAdapter.ADAPTER));
 
     private AdapterCatalog() {
     }
@@ -34,7 +36,7 @@ public final class AdapterCatalog {
     @Nullable
     static Adapter byMixinConfig(String config) {
         for (Adapter a : ALL) {
-            if (a.mixinConfig().equals(config)) {
+            if (config.equals(a.mixinConfig())) {
                 return a;
             }
         }

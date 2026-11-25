@@ -101,6 +101,36 @@ class AdapterActivationTest {
     }
 
     @Test
+    void anAdapterWithoutMixinsNeedsNoMixinRuntimeAndStartsItsEventsWhenActive() throws IOException {
+        File good = jar("good");
+        File changed = jar("changed");
+        int[] started = new int[1];
+        Adapter e = new Adapter("events", "Test Mod", "testmod", () -> started[0]++, "Prevent", "Avoid", "none",
+                VerifiedBuilds.sha256(good));
+        assertEquals(AdapterActivation.ACTIVE, AdapterActivation.decide(e, env(good, true), false));
+        assertEquals(AdapterActivation.UNVERIFIED, AdapterActivation.decide(e, env(changed, true), false));
+        assertEquals(AdapterActivation.DISABLED, AdapterActivation.decide(e, env(good, false), false));
+        assertEquals(AdapterActivation.ACTIVE, AdapterActivation.atStartup(e, env(good, true)), "nothing asks at late load");
+
+        new AdapterRegistry(log, new GenerationStats()).load(java.util.Arrays.asList(e), env(changed, true));
+        assertEquals(0, started[0], "an unverified build starts nothing");
+        AdapterRegistry registry = new AdapterRegistry(log, new GenerationStats());
+        registry.load(java.util.Arrays.asList(e), env(good, true));
+        registry.makeCurrentForTests();
+        assertEquals(1, started[0]);
+        assertTrue(AdapterRegistry.active("events"));
+
+        Adapter broken = new Adapter("broken", "Test Mod", "testmod", () -> {
+            throw new IllegalStateException("boom");
+        }, "Prevent", "Avoid", "none", VerifiedBuilds.sha256(good));
+        AdapterRegistry r2 = new AdapterRegistry(log, new GenerationStats());
+        r2.load(java.util.Arrays.asList(broken), env(good, true));
+        r2.makeCurrentForTests();
+        assertFalse(AdapterRegistry.active("broken"));
+        assertEquals("off: failed: java.lang.IllegalStateException: boom", r2.rows().get(0).state);
+    }
+
+    @Test
     void theLateLoadersAnswerIsKeptForStartup() throws IOException {
         File good = jar("good");
         Adapter a = adapterFor(good);
@@ -183,7 +213,7 @@ class AdapterActivationTest {
 
     @Test
     void theShippedCatalogHasItsAdaptersWithTheirPinnedBuilds() {
-        assertEquals(6, AdapterCatalog.all().size());
+        assertEquals(7, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
@@ -233,6 +263,19 @@ class AdapterActivationTest {
                 + "a dungeon's parts built before the adapter was active stay; "
                 + "a dungeon that Doomlike Dungeons plans again after a restart is decided again, and its parts built under the earlier plan stay; "
                 + "a rare chain of breaking plants or liquid cascade can pass the recorded envelope", dld.limits());
+        Adapter rc = AdapterCatalog.all().get(6);
+        assertEquals("recurrentcomplex", rc.id());
+        assertEquals("reccomplex", rc.targetModId());
+        assertTrue(rc.verifiedSha256().contains("f0019fd07cfea901c2e52da75064d24195d23ce730cee2d1c4789fb6473a8819"));
+        assertNull(rc.mixinConfig(), "it needs no Mixin");
+        assertTrue(rc.startEvents() != null, "it starts event handlers instead");
+        assertEquals("Prevent", rc.libraryFirst());
+        assertEquals("Avoid", rc.externalFirst());
+        assertEquals("Structures generated before the adapter was active are unknown to the library; "
+                + "static and child structures cannot be cancelled: they are recorded, and reported when they hit a library placement; "
+                + "trees, big mushrooms and cacti it grows in place of vanilla ones are not recorded, like vanilla ones, and are cancelled only where their box and reach would meet a library placement, so a chain of leaves they clear can, rarely, reach one; "
+                + "parts a structure's world scripts build without a name are not seen, and commands they run can change blocks outside the recorded envelope; "
+                + "a structure built at once, not chunk by chunk (such as by a command), can clear a chain of floating leaves or logs past its envelope", rc.limits());
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
         assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json",
                 "mixins.structureabstractions.ancientwarfare.json", "mixins.structureabstractions.castle.json",
