@@ -1,0 +1,12 @@
+[{
+	"modid": "structureabstractionsmeter",
+	"name": "Structure Abstractions Meter",
+	"version": "1.0.0",
+	"mcversion": "1.12.2",
+	"description": "Test-only server tick meter for Structure Abstractions test runs. Not for release.",
+	"authorList": ["mahghuuuls"],
+	"credits": "",
+	"url": "",
+	"updateJSON": "",
+	"logoFile": ""
+}]

@@ -1,0 +1,604 @@
+{
+  "sa_imp025_route": {
+    "description": "The route forward: the meter reset, then the player teleports from x 0 to x 2048 along z 1600 in steps of 128, 100 ticks apart; then statistics, the meter report and a save",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "sameter reset",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 0 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 256 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 384 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 512 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 640 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 768 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 896 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1152 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1280 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1408 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1536 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1664 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1792 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2048 120 1600",
+        "delayTicks": 100
+      },
+      "structureabstractions stats",
+      {
+        "command": "sameter report",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp025_back": {
+    "description": "The route backward: the meter reset, then the player teleports from x 2048 to x 0 along z 1600 in steps of 128, 100 ticks apart; then statistics, the meter report and a save",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "sameter reset",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 2048 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1792 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1664 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1536 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1408 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1280 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1152 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 896 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 768 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 640 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 512 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 384 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 256 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 0 120 1600",
+        "delayTicks": 100
+      },
+      "structureabstractions stats",
+      {
+        "command": "sameter report",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp025_route_off": {
+    "description": "The route forward without the library: as sa_imp025_route, without the library's statistics",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "sameter reset",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp @s 0 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 256 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 384 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 512 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 640 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 768 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 896 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1152 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1280 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1408 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1536 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1664 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1792 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2048 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "sameter report",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp025_slow": {
+    "description": "The chunk-count route: x 0 to 2048 along z 1600 in steps of 128, 300 ticks apart, so the whole view loads at every step; then statistics, the meter report and a save",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 0 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 256 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 384 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 512 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 640 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 768 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 896 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1152 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1280 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1408 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1536 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1664 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1792 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 2048 120 1600",
+        "delayTicks": 300
+      },
+      "structureabstractions stats",
+      {
+        "command": "sameter report",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp025_slow_off": {
+    "description": "The chunk-count route without the library: as sa_imp025_slow, without the library's statistics",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 0 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 256 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 384 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 512 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 640 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 768 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 896 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1152 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1280 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1408 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1536 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1664 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1792 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "tp @s 2048 120 1600",
+        "delayTicks": 300
+      },
+      {
+        "command": "sameter report",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp025_control": {
+    "description": "Control for the meter's chunk count: the pilot builds a Rex's grave at 3000, 3000 after loading the chunks around it, then the meter report",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "pilotrexs grave_ 3000 3000",
+        "delayTicks": 20
+      },
+      {
+        "command": "sameter report",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp025_two": {
+    "description": "Two players at once from opposite ends: in each step SaTester moves east from x 0 and SaTesterB west from x 2048 along z 1600, both in the same tick, 128 blocks a step, 100 ticks apart, until they have swapped ends; then the player list, statistics, the meter report, a save and a chat line that tells the second client's session the route is over",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "sameter reset",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 0 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 2048 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 128 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 1920 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 256 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 1792 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 384 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 1664 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 512 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 1536 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 640 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 1408 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 768 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 1280 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 896 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 1152 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 1024 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 1024 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 1152 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 896 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 1280 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 768 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 1408 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 640 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 1536 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 512 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 1664 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 384 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 1792 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 256 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 1920 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 128 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "tp SaTester 2048 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp SaTesterB 0 120 1600",
+        "delayTicks": 0
+      },
+      {
+        "command": "list",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      {
+        "command": "sameter report",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      },
+      {
+        "command": "say imp025 two-player route done",
+        "delayTicks": 5
+      }
+    ]
+  }
+}

@@ -24,25 +24,59 @@ def pilotJar = tasks.register('pilotJar', Jar) {
 // Script plugins cannot import plugin classes, so take the task type from the plugin's own class loader.
 def reobfJarType = tasks.named('reobfJar').get().class.classLoader.loadClass('com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar')
 
-def reobfPilotJar = tasks.register('reobfPilotJar', reobfJarType) {
-    group = 'build'
-    description = 'Builds the obfuscated jar of the test-only pilot mod for packaged test runtimes.'
-    def mainReobf = tasks.named('reobfJar').get()
-    mcVersion.set(mainReobf.mcVersion)
-    srg.set(mainReobf.srg)
-    fieldCsv.set(mainReobf.fieldCsv)
-    methodCsv.set(mainReobf.methodCsv)
-    exceptorCfg.set(mainReobf.exceptorCfg)
-    recompMcJar.set(mainReobf.recompMcJar)
-    referenceClasspath.from(mainReobf.referenceClasspath)
-    referenceClasspath.from(sourceSets.main.output)
-    inputJar.set(pilotJar.flatMap { it.archiveFile })
-    archiveBaseName.set('structureabstractions-pilot')
-    archiveClassifier.set('')
-    destinationDirectory.set(pilotLibs)
+// The obfuscated jar of a test-only mod, with the same mappings as the release jar.
+def registerTestReobf = { String name, String what, def devJar, String baseName, def libs, boolean seesLibrary ->
+    tasks.register(name, reobfJarType) {
+        group = 'build'
+        description = "Builds the obfuscated jar of the test-only ${what} for packaged test runtimes."
+        def mainReobf = tasks.named('reobfJar').get()
+        mcVersion.set(mainReobf.mcVersion)
+        srg.set(mainReobf.srg)
+        fieldCsv.set(mainReobf.fieldCsv)
+        methodCsv.set(mainReobf.methodCsv)
+        exceptorCfg.set(mainReobf.exceptorCfg)
+        recompMcJar.set(mainReobf.recompMcJar)
+        referenceClasspath.from(mainReobf.referenceClasspath)
+        if (seesLibrary) {
+            referenceClasspath.from(sourceSets.main.output)
+        }
+        inputJar.set(devJar.flatMap { it.archiveFile })
+        archiveBaseName.set(baseName)
+        archiveClassifier.set('')
+        destinationDirectory.set(libs)
+    }
 }
 
+def reobfPilotJar = registerTestReobf('reobfPilotJar', 'pilot mod', pilotJar, 'structureabstractions-pilot', pilotLibs, true)
+
 tasks.named('assemble').configure { dependsOn reobfPilotJar }
+
+// Test-only tick meter. It depends on nothing, not even the library, so a test runtime can time
+// the same route with and without the library. Built into build/meter-libs, never published.
+sourceSets {
+    meter {
+        compileClasspath += sourceSets.main.compileClasspath
+    }
+}
+
+def meterLibs = layout.buildDirectory.dir('meter-libs')
+
+def meterJar = tasks.register('meterJar', Jar) {
+    group = 'build'
+    description = 'Builds the development (deobfuscated) jar of the test-only tick meter.'
+    archiveBaseName.set('structureabstractions-meter')
+    archiveClassifier.set('dev')
+    destinationDirectory.set(meterLibs)
+    from sourceSets.meter.output
+}
+
+def reobfMeterJar = registerTestReobf('reobfMeterJar', 'tick meter', meterJar, 'structureabstractions-meter', meterLibs, false)
+
+tasks.named('assemble').configure { dependsOn reobfMeterJar }
+
+// The unit tests see the meter's plain classes (its stack check and percentiles).
+sourceSets.test.compileClasspath += sourceSets.meter.output
+sourceSets.test.runtimeClasspath += sourceSets.meter.output
 
 // Development runs load the pilot mod from its development jar, the same way they load the library.
 ['runClient', 'runServer'].each { taskName ->
