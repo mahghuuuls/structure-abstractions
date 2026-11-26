@@ -27,6 +27,16 @@ final class RegionIndex<T> {
         }
     }
 
+    /** Takes the entry out of every region the same bounds filed it under. */
+    void remove(T entry, Box bounds) {
+        for (long key : keys(bounds)) {
+            List<T> list = regions.get(key);
+            if (list != null) {
+                list.removeIf(e -> e == entry);
+            }
+        }
+    }
+
     Collection<T> near(Box area) {
         Set<T> result = new LinkedHashSet<>();
         for (long key : keys(area)) {

@@ -213,7 +213,7 @@ class AdapterActivationTest {
 
     @Test
     void theShippedCatalogHasItsAdaptersWithTheirPinnedBuilds() {
-        assertEquals(7, AdapterCatalog.all().size());
+        assertEquals(8, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
@@ -276,10 +276,24 @@ class AdapterActivationTest {
                 + "trees, big mushrooms and cacti it grows in place of vanilla ones are not recorded, like vanilla ones, and are cancelled only where their box and reach would meet a library placement, so a chain of leaves they clear can, rarely, reach one; "
                 + "parts a structure's world scripts build without a name are not seen, and commands they run can change blocks outside the recorded envelope; "
                 + "a structure built at once, not chunk by chunk (such as by a command), can clear a chain of floating leaves or logs past its envelope", rc.limits());
+        Adapter iaf = AdapterCatalog.all().get(7);
+        assertEquals("iceandfire", iaf.id());
+        assertEquals("iceandfire", iaf.targetModId());
+        assertTrue(iaf.verifiedSha256().contains("17f2f99ad9f99cf5be1c171a1b37d5ce70b454d7cca10c9c4891e9a8550b7d1a"));
+        assertEquals(iaf, AdapterCatalog.byMixinConfig("mixins.structureabstractions.iceandfire.json"));
+        assertEquals("Prevent", iaf.libraryFirst());
+        assertEquals("Avoid", iaf.externalFirst());
+        assertEquals("Structures generated before the adapter was active are unknown to the library; "
+                + "dragon dens and myrmex hives are decided on their largest possible size, so many are cancelled near library placements; "
+                + "a myrmex hive holds its largest possible size while it builds, then only what it built, and an entrance tunnel climbing more than 64 blocks can pass that largest size; "
+                + "Ice and Fire's structure locator can still point at a dragon den, myrmex hive or pixie village the library cancelled; "
+                + "a rare liquid flow or chain of reacting blocks can pass the recorded envelope; "
+                + "dragons breaking blocks later is not generation and is not covered", iaf.limits());
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
         assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json",
                 "mixins.structureabstractions.ancientwarfare.json", "mixins.structureabstractions.castle.json",
-                "mixins.structureabstractions.chocolatequest.json", "mixins.structureabstractions.doomlike.json"),
+                "mixins.structureabstractions.chocolatequest.json", "mixins.structureabstractions.doomlike.json",
+                "mixins.structureabstractions.iceandfire.json"),
                 new LateMixinLoader().getMixinConfigs());
     }
 

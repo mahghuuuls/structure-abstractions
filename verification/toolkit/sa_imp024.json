@@ -1,0 +1,982 @@
+{
+  "sa_imp024_status": {
+    "description": "Adapter status and promise row, then statistics",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "structureabstractions adapters",
+        "delayTicks": 5
+      },
+      "structureabstractions stats"
+    ]
+  },
+  "sa_imp024_probe": {
+    "description": "Probe: one structure of each forced Ice and Fire family, 640 blocks apart along z 2000 from x 2000, each followed by the recorded envelopes within 320 blocks; statistics",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 2000 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf fire_dragon_den 2000 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 2640 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf ice_dragon_den 2640 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 3280 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf lightning_dragon_den 3280 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 3920 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf fire_dragon_roost 3920 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 4560 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf ice_dragon_roost 4560 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 5200 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf lightning_dragon_roost 5200 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 5840 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf hydra_cave 5840 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 6480 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf mausoleum 6480 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 7120 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf pixie_village 7120 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 7760 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf jungle_myrmex_hive 7760 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 8400 150 2000",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf desert_myrmex_hive 8400 2000",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 898 150 1345",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf graveyard 898 1345",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      "structureabstractions stats"
+    ]
+  },
+  "sa_imp024_writes1": {
+    "description": "REQ-065 by direct observation and REQ-063, part 1 of 4: Ice and Fire structures forced through their own generators at fire_dragon_den -6000 600, ice_dragon_den -5360 600, lightning_dragon_den -4720 600, fire_dragon_den -4080 600, ice_dragon_den -3440 600, lightning_dragon_den -2800 600, fire_dragon_roost -2160 600, ice_dragon_roost -1520 600, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 320 blocks; Ice and Fire's own structures off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -6000 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf fire_dragon_den -6000 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -5360 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf ice_dragon_den -5360 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4720 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf lightning_dragon_den -4720 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4080 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf fire_dragon_den -4080 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3440 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf ice_dragon_den -3440 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2800 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf lightning_dragon_den -2800 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2160 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf fire_dragon_roost -2160 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1520 150 600",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf ice_dragon_roost -1520 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp024_writes2": {
+    "description": "REQ-065 by direct observation and REQ-063, part 2 of 4: Ice and Fire structures forced through their own generators at lightning_dragon_roost -6000 1624, fire_dragon_roost -5360 1624, ice_dragon_roost -4720 1624, lightning_dragon_roost -4080 1624, hydra_cave -3440 1624, hydra_cave -2800 1624, hydra_cave -2160 1624, mausoleum -1520 1624, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 320 blocks; Ice and Fire's own structures off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -6000 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf lightning_dragon_roost -6000 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -5360 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf fire_dragon_roost -5360 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4720 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf ice_dragon_roost -4720 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4080 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf lightning_dragon_roost -4080 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3440 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf hydra_cave -3440 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2800 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf hydra_cave -2800 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2160 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf hydra_cave -2160 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -1520 150 1624",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf mausoleum -1520 1624",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp024_writes3": {
+    "description": "REQ-065 by direct observation and REQ-063, part 3 of 4: Ice and Fire structures forced through their own generators at mausoleum -6000 2648, mausoleum -5360 2648, pixie_village -4720 2648, pixie_village -4080 2648, jungle_myrmex_hive -3440 2648, desert_myrmex_hive -2800 2648, graveyard 1873 1522, graveyard 1906 1505, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 320 blocks; Ice and Fire's own structures off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -6000 150 2648",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf mausoleum -6000 2648",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -5360 150 2648",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf mausoleum -5360 2648",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4720 150 2648",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf pixie_village -4720 2648",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -4080 150 2648",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf pixie_village -4080 2648",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3440 150 2648",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf jungle_myrmex_hive -3440 2648",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -2800 150 2648",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf desert_myrmex_hive -2800 2648",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1873 150 1522",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf graveyard 1873 1522",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1906 150 1505",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf graveyard 1906 1505",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp024_writes4": {
+    "description": "REQ-065 by direct observation and REQ-063, part 4 of 4: Ice and Fire structures forced through their own generators at graveyard 2030 1503, graveyard 1410 1311, graveyard 1422 1265, graveyard 1230 2625, graveyard 1102 2625, graveyard 910 2511, the player teleported to each first; each reports its writes and the populated chunks around it, then the recorded envelopes within 320 blocks; Ice and Fire's own structures off; no library placements (pilot chance 0)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 2030 150 1503",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf graveyard 2030 1503",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1410 150 1311",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf graveyard 1410 1311",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1422 150 1265",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf graveyard 1422 1265",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1230 150 2625",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf graveyard 1230 2625",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1102 150 2625",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf graveyard 1102 2625",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 910 150 2511",
+        "delayTicks": 10
+      },
+      {
+        "command": "pilotiaf graveyard 910 2511",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp024_fixa1": {
+    "description": "Fixtures, session 1 on a fresh world: the player walks a 3 by 3 grid 64 blocks apart around -368, 600; test ruins at corners [(-380, 595), (-370, 600), (-360, 590), (-375, 605), (-355, 600)]; then, from 1000, 590, test ruins at corners [(977, 580), (1041, 580)], 9 blocks east of two chunk centers where Ice and Fire's search built a graveyard on this seed (north; each one the ground accepts is built); save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -432 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -432 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 536",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -304 150 664",
+        "delayTicks": 60
+      },
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 60
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -380 595 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -370 600 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -360 590 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -375 605 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -355 600 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "tp @s 1000 150 590",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 977 580 north",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 1041 580 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp024_fixa2": {
+    "description": "Fixtures, session 2 after a restart: library first, fire_dragon_den at -368 600, hydra_cave at -350 620, pixie_village at -390 620, fire_dragon_roost at -340 640, ice_dragon_roost at -400 640, mausoleum at -330 600, jungle_myrmex_hive at -218 600, hydra_cave at -366 612, hydra_cave at -362 608, hydra_cave at -370 614, graveyard at 968 584, graveyard at 1032 584 (each expected cancelled where it finds a site, 0 writes, nothing recorded for it); external first, fire_dragon_den -3952 600 (expected recorded); the decisions within 320 blocks of the ruins at -368, 600 and of those at 1000, 590; statistics; adapter status; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -368 150 600",
+        "delayTicks": 0
+      },
+      {
+        "command": "pilotiaf fire_dragon_den -368 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotiaf hydra_cave -350 620",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotiaf pixie_village -390 620",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotiaf fire_dragon_roost -340 640",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotiaf ice_dragon_roost -400 640",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotiaf mausoleum -330 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotiaf jungle_myrmex_hive -218 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotiaf hydra_cave -366 612",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotiaf hydra_cave -362 608",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotiaf hydra_cave -370 614",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotiaf graveyard 968 584",
+        "delayTicks": 100
+      },
+      {
+        "command": "pilotiaf graveyard 1032 584",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1000 150 590",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s -3952 150 600",
+        "delayTicks": 20
+      },
+      {
+        "command": "pilotiaf fire_dragon_den -3952 600",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 5
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp024_fixb": {
+    "description": "Fixtures, session 3 after a restart, written by the pick script from the envelope recorded for fire_dragon_den@ in session fixa2 (Ice and Fire) [-4010, 0, 542, -3919, 255, 658]: on each side, test ruins at corners west [(-4017, 596), (-4022, 596), (-4026, 596)]; east [(-3920, 596), (-3915, 596), (-3911, 596)]; north [(-3969, 535), (-3969, 530), (-3969, 526)]; south [(-3969, 657), (-3969, 662), (-3969, 666)] (overlap; 3 empty columns; 7 empty columns)",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s -4020 120 600",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -4017 596 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -4022 596 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -4026 596 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "tp @s -3909 120 600",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3920 596 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3915 596 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3911 596 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "tp @s -3965 120 532",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3969 535 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3969 530 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3969 526 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "tp @s -3965 120 668",
+        "delayTicks": 0
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3969 657 north",
+        "delayTicks": 100
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3969 662 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin -3969 666 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 256",
+        "delayTicks": 10
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp024_route": {
+    "description": "Natural generation with TestPACK's Ice and Fire config: the player teleports from x 0 to x 2048 along z 1600 in steps of 128, 100 ticks apart, so Ice and Fire generates by itself; then statistics and adapter status; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 0 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 256 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 384 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 512 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 640 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 768 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 896 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1152 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1280 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1408 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1536 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1664 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1792 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 100
+      },
+      {
+        "command": "tp @s 2048 120 1600",
+        "delayTicks": 100
+      },
+      "structureabstractions stats",
+      "structureabstractions adapters",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp024_routelist": {
+    "description": "Natural generation, after the route: the decisions within 320 blocks of five points along it (x 128 to 1920, z 1600)",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "tp @s 128 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 576 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 1024 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 1472 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 10
+      },
+      {
+        "command": "tp @s 1920 120 1600",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 10
+      }
+    ]
+  },
+  "sa_imp024_search": {
+    "description": "Natural generation through Ice and Fire's own structure search, after the route: the player in creative mode starts the search for a graveyard, then for a mausoleum (each makes the chunks it generates try that family through Ice and Fire's own world generation, then moves the player to the first one built); after each, the decisions within 320 blocks; statistics; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "gamemode 1 @s",
+        "delayTicks": 5
+      },
+      {
+        "command": "pilotiafsearch graveyard",
+        "delayTicks": 10
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 1200
+      },
+      {
+        "command": "pilotiafsearch mausoleum",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions externals 320",
+        "delayTicks": 1200
+      },
+      "structureabstractions stats",
+      {
+        "command": "save-all",
+        "delayTicks": 10
+      }
+    ]
+  }
+}

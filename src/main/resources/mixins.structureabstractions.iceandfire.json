@@ -1,0 +1,20 @@
+{
+  "package": "com.mahghuuuls.structureabstractions.mixin.iceandfire",
+  "refmap": "mixins.structureabstractions.refmap.json",
+  "required": false,
+  "minVersion": "0.8",
+  "compatibilityLevel": "JAVA_8",
+  "target": "@env(DEFAULT)",
+  "mixins": [
+    "DragonCaveMixin",
+    "DragonRoostsMixin",
+    "HydraCaveMixin",
+    "MausoleumMixin",
+    "MyrmexHiveMixin",
+    "PixieVillageMixin",
+    "WorldGenEventsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

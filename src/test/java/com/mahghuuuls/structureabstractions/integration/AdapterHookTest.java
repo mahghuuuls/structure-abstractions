@@ -100,9 +100,9 @@ class AdapterHookTest {
     }
 
     @Test
-    void aSmallFeatureIsOnlyCheckedAndNeverRecorded() {
+    void aCheckOnlyRequestIsOnlyCheckedAndNeverRecordedOrReplaced() {
         List<AdapterHook.Call> calls = new ArrayList<>();
-        AdapterHook.Request tree = AdapterHook.Request.small("tree@1,64,2", Box.between(0, 0, 0, 4, 4, 4));
+        AdapterHook.Request tree = AdapterHook.Request.checkOnly("tree@1,64,2", Box.between(0, 0, 0, 4, 4, 4));
         assertTrue(AdapterHook.run("test", () -> "tree", () -> tree, AdapterHook.Call.DECIDE, () -> (call, adapter, key, envelope, entrances) -> {
             calls.add(call);
             return result(ExternalStructureGate.Decision.CANCEL, true);
@@ -111,6 +111,10 @@ class AdapterHookTest {
             calls.add(call);
             return result(ExternalStructureGate.Decision.PROCEED, true);
         }), "it is never recorded");
+        assertFalse(AdapterHook.run("test", () -> "tree", () -> tree, AdapterHook.Call.REPLACE, () -> (call, adapter, key, envelope, entrances) -> {
+            calls.add(call);
+            return result(ExternalStructureGate.Decision.PROCEED, true);
+        }), "it is never replaced");
         assertFalse(AdapterHook.run("test", () -> "camp", () -> request, AdapterHook.Call.RECORD, () -> (call, adapter, key, envelope, entrances) -> {
             calls.add(call);
             return result(ExternalStructureGate.Decision.PROCEED, true);
@@ -118,6 +122,20 @@ class AdapterHookTest {
         assertEquals(java.util.Arrays.asList(AdapterHook.Call.CHECK, AdapterHook.Call.RECORD), calls);
         assertEquals(1, stats.adapterCancellations());
         assertEquals(1, stats.adapterRecords());
+    }
+
+    @Test
+    void aReplaceAsksTheGateOnceNeverCancelsAndIsNotCountedAsADecision() {
+        List<AdapterHook.Call> calls = new ArrayList<>();
+        assertFalse(AdapterHook.run("test", () -> "hive", () -> request, AdapterHook.Call.REPLACE, () -> (call, adapter, key, envelope, entrances) -> {
+            calls.add(call);
+            asked.add(key + " " + envelope);
+            return result(ExternalStructureGate.Decision.CANCEL, true);
+        }), "a structure already built is never cancelled");
+        assertEquals(Collections.singletonList(AdapterHook.Call.REPLACE), calls);
+        assertEquals(Collections.singletonList("site@1,64,2 [0,0,0 -> 4,4,4]"), asked);
+        assertEquals(0, stats.adapterCancellations());
+        assertEquals(0, stats.adapterRecords());
     }
 
     @Test

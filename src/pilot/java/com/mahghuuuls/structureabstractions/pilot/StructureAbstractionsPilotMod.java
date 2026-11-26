@@ -60,8 +60,10 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * centered in that chunk, and {@code /pilotdldpart <x> <z> <part x> <part z>} only that dungeon's
  * part in the chunk of the second spot, the way its world generation does; when Recurrent
  * Complex is installed, {@code /pilotrc <structure> <x> <z>} lets it generate one of its
- * structures centered there, the way its natural generation does. The pilot keeps no compile
- * dependency on these mods.
+ * structures centered there, the way its natural generation does; when Ice and Fire is installed,
+ * {@code /pilotiaf <family> <x> <z>} lets one of its generators build that family's structure
+ * there, and {@code /pilotiafsearch <structure>} starts its own structure search. The pilot keeps
+ * no compile dependency on these mods.
  */
 @Mod(modid = StructureAbstractionsPilotMod.MOD_ID, name = "Structure Abstractions Pilot", version = "1.0.0",
         dependencies = "required-after:structureabstractions", acceptableRemoteVersions = "*")
@@ -1214,6 +1216,197 @@ public class StructureAbstractionsPilotMod {
         }
     }
 
+    /**
+     * Lets one Ice and Fire generator build its structure at a spot, called by reflection; for
+     * adapter tests only. Families: fire_dragon_den, ice_dragon_den, lightning_dragon_den (at y
+     * 30), fire_dragon_roost, ice_dragon_roost, lightning_dragon_roost, hydra_cave, mausoleum,
+     * pixie_village (at the surface), jungle_myrmex_hive and desert_myrmex_hive (20 blocks under the
+     * lowest surface, at least 15). A mausoleum builds only on dry, even ground, so it is tried at
+     * spots 16 blocks apart, up to 48 from the given one, nearest first, until one builds; a try that
+     * finds no site writes nothing. A graveyard has no generator of its own: graveyard runs Ice and
+     * Fire's own chunk generator once for the chunk holding the spot, with every other structure,
+     * ore and spawn of Ice and Fire off and a graveyard chance of 1 for that call only (Ice and
+     * Fire builds one only in a plains biome, on even ground, centered on the chunk's center; its
+     * snowy, hot and jungle biomes can also get a lily there). Loads and ticks the chunks
+     * around the spot first (hives: 29 by 29, others: 15 by 15) and replies with what the generator
+     * returned (for a graveyard: whether it wrote blocks), the writes and every written column.
+     */
+    private static final class IceAndFireFixtureCommand extends CommandBase {
+        private static final String GEN = "com.github.alexthe666.iceandfire.world.gen.";
+
+        @Override
+        public String getName() {
+            return "pilotiaf";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotiaf <family> <x> <z>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 3) {
+                throw new CommandException(getUsage(sender));
+            }
+            String family = args[0];
+            int x = parseInt(args[1]);
+            int z = parseInt(args[2]);
+            World world = sender.getEntityWorld();
+            boolean hive = family.endsWith("_myrmex_hive");
+            int load = hive ? 14 : 7;
+            int[] counts = loadAndTick(world, x >> 4, z >> 4, load, load - 1);
+            Random rand = new Random(x * 341873128712L + z * 132897987541L);
+            BlockPos surface = world.getHeight(new BlockPos(x, 0, z));
+            WriteRecorder writes = new WriteRecorder();
+            List<Object[]> tries = new java.util.ArrayList<>();
+            try {
+                if (family.equals("graveyard")) {
+                    tries.add(new Object[] {(java.util.function.BooleanSupplier) () -> graveyardChunk(world, x >> 4, z >> 4, writes),
+                            world.getHeight(new BlockPos((x >> 4) * 16 + 8, 0, (z >> 4) * 16 + 8))});
+                } else if (family.endsWith("_dragon_den")) {
+                    tries.add(new Object[] {Class.forName(GEN + "WorldGen" + capital(family.replace("_dragon_den", "")) + "DragonCave").getConstructor().newInstance(),
+                            new BlockPos(x, 30, z)});
+                } else if (family.endsWith("_dragon_roost")) {
+                    tries.add(new Object[] {Class.forName(GEN + "WorldGen" + capital(family.replace("_dragon_roost", "")) + "DragonRoosts").getConstructor().newInstance(), surface});
+                } else if (family.equals("hydra_cave")) {
+                    tries.add(new Object[] {Class.forName(GEN + "WorldGenHydraCave").getConstructor().newInstance(), surface});
+                } else if (family.equals("mausoleum")) {
+                    net.minecraft.util.EnumFacing[] facings = {net.minecraft.util.EnumFacing.NORTH, net.minecraft.util.EnumFacing.EAST,
+                            net.minecraft.util.EnumFacing.SOUTH, net.minecraft.util.EnumFacing.WEST};
+                    for (int ring = 0; ring <= 3; ring++) {
+                        for (int dx = -ring; dx <= ring; dx++) {
+                            for (int dz = -ring; dz <= ring; dz++) {
+                                if (Math.max(Math.abs(dx), Math.abs(dz)) == ring) {
+                                    tries.add(new Object[] {Class.forName(GEN + "WorldGenMausoleum").getConstructor(net.minecraft.util.EnumFacing.class)
+                                            .newInstance(facings[rand.nextInt(4)]), world.getHeight(new BlockPos(x + 16 * dx, 0, z + 16 * dz))});
+                                }
+                            }
+                        }
+                    }
+                } else if (family.equals("pixie_village")) {
+                    tries.add(new Object[] {Class.forName("com.github.alexthe666.iceandfire.world.village.MapGenPixieVillage").getConstructor().newInstance(), surface});
+                } else if (hive) {
+                    int lowest = world.getChunksLowestHorizon(x, z);
+                    tries.add(new Object[] {Class.forName(GEN + "WorldGenMyrmexHive").getConstructor(boolean.class, boolean.class)
+                            .newInstance(false, family.startsWith("jungle")), new BlockPos(x, Math.max(15, lowest - 20 + rand.nextInt(10)), z)});
+                } else {
+                    throw new CommandException("pilot iaf: no family " + family);
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new CommandException("pilot iaf failed: " + e);
+            }
+            boolean returned = false;
+            BlockPos at = null;
+            int tried = 0;
+            world.addEventListener(writes);
+            try {
+                for (Object[] t : tries) {
+                    at = (BlockPos) t[1];
+                    tried++;
+                    returned = t[0] instanceof WorldGenerator ? ((WorldGenerator) t[0]).generate(world, rand, at)
+                            : ((java.util.function.BooleanSupplier) t[0]).getAsBoolean();
+                    if (returned) {
+                        break;
+                    }
+                }
+            } finally {
+                world.removeEventListener(writes);
+            }
+            int cx = x >> 4;
+            int cz = z >> 4;
+            int r = load - 1;
+            sender.sendMessage(new TextComponentString("pilot iaf " + family + " at " + x + " " + z + ": started at " + at.getX() + " " + at.getY() + " "
+                    + at.getZ() + "; generate returned " + returned + "; " + writes.describe() + "; chunks populated " + counts[0] + "/" + counts[1] + " in ["
+                    + (cx - r) * 16 + "," + (cz - r) * 16 + " -> " + ((cx + r + 1) * 16 - 1) + "," + ((cz + r + 1) * 16 - 1) + "]" + writes.edges()));
+            sender.sendMessage(new TextComponentString("pilot iaf columns " + family + " at " + x + " " + z + ": " + writes.columns()));
+            if (tries.size() > 1) {
+                sender.sendMessage(new TextComponentString("pilot iaf tries " + family + " at " + x + " " + z + ": " + tried + " of " + tries.size()));
+            }
+        }
+
+        private static String capital(String s) {
+            return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+        }
+
+        /**
+         * Runs Ice and Fire's chunk generator for one chunk with only graveyards on, at a chance of
+         * 1, and puts its config back after; returns whether that wrote blocks.
+         */
+        private static boolean graveyardChunk(World world, int cx, int cz, WriteRecorder writes) {
+            int before = writes.count;
+            try {
+                Object config = Class.forName("com.github.alexthe666.iceandfire.IceAndFire").getField("CONFIG").get(null);
+                java.util.Map<java.lang.reflect.Field, Object> saved = new java.util.HashMap<>();
+                for (java.lang.reflect.Field f : config.getClass().getFields()) {
+                    if (f.getType() == boolean.class && (f.getName().startsWith("generate") || f.getName().startsWith("spawn"))) {
+                        saved.put(f, f.get(config));
+                        f.setBoolean(config, f.getName().equals("generateGraveyards"));
+                    }
+                }
+                java.lang.reflect.Field chance = config.getClass().getField("generateGraveyardChance");
+                saved.put(chance, chance.get(config));
+                chance.setInt(config, 1);
+                try {
+                    net.minecraft.world.gen.ChunkProviderServer provider = ((net.minecraft.world.WorldServer) world).getChunkProvider();
+                    ((net.minecraftforge.fml.common.IWorldGenerator) Class.forName("com.github.alexthe666.iceandfire.event.WorldGenEvents").getConstructor().newInstance())
+                            .generate(new Random(cx * 341873128712L + cz * 132897987541L), cx, cz, world, provider.chunkGenerator, provider);
+                } finally {
+                    for (java.util.Map.Entry<java.lang.reflect.Field, Object> e : saved.entrySet()) {
+                        e.getKey().set(config, e.getValue());
+                    }
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("pilot iaf graveyard failed", e);
+            }
+            return writes.count > before;
+        }
+    }
+
+    /**
+     * Starts Ice and Fire's own structure search for one family, as its structure teleporter does,
+     * called by reflection; for adapter tests only. The search makes chunks it generates try that
+     * family through Ice and Fire's own world generation, then moves the player to the first one
+     * built. It runs only while the player is in creative mode.
+     */
+    private static final class IceAndFireSearchCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotiafsearch";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotiafsearch <structure>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 1) {
+                throw new CommandException(getUsage(sender));
+            }
+            net.minecraft.entity.player.EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+            try {
+                Class<?> structure = Class.forName("com.github.alexthe666.iceandfire.world.LocatableStructure");
+                Object target = null;
+                for (Object c : structure.getEnumConstants()) {
+                    if (((Enum<?>) c).name().equalsIgnoreCase(args[0])) {
+                        target = c;
+                    }
+                }
+                if (target == null) {
+                    throw new CommandException("pilot iaf search: no structure " + args[0]);
+                }
+                Object started = Class.forName("com.github.alexthe666.iceandfire.event.StructureSearch")
+                        .getMethod("start", net.minecraft.entity.player.EntityPlayerMP.class, structure, boolean.class).invoke(null, player, target, true);
+                sender.sendMessage(new TextComponentString("pilot iaf search " + args[0] + " from " + player.getPosition().getX() + " "
+                        + player.getPosition().getZ() + ": started " + started));
+            } catch (ReflectiveOperationException e) {
+                throw new CommandException("pilot iaf search failed: " + e);
+            }
+        }
+    }
+
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
         if (Loader.isModLoaded("additionalstructures")) {
@@ -1239,6 +1432,10 @@ public class StructureAbstractionsPilotMod {
         }
         if (Loader.isModLoaded("reccomplex")) {
             event.registerServerCommand(new RecurrentComplexFixtureCommand());
+        }
+        if (Loader.isModLoaded("iceandfire")) {
+            event.registerServerCommand(new IceAndFireFixtureCommand());
+            event.registerServerCommand(new IceAndFireSearchCommand());
         }
         if ("late".equals(SA_COMMAND)) {
             // Stands in for another mod that owns /sa, registered after the library's commands.

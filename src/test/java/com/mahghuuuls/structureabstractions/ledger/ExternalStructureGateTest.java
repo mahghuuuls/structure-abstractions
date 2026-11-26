@@ -120,6 +120,35 @@ class ExternalStructureGateTest {
     }
 
     @Test
+    void aStructureDecidedOnItsLargestSizeHoldsItUntilWhatItBuiltReplacesIt() throws Exception {
+        PlacementLedger ledger = ledger();
+        // Its largest size reaches over three 512-block regions.
+        Box largest = Box.between(-100, 0, -100, 700, 255, 100);
+        assertEquals(Decision.PROCEED, ledger.decideExternal("iaf", "hive", largest, NO_ENTRANCES).decision);
+        assertEquals(RejectionReason.EXTERNAL, ledger.reserve(body(600, 0, false)).reason(), "held while it builds");
+        int before = changes;
+        assertTrue(ledger.replaceExternal("iaf", "hive", envelope(0, 0), NO_ENTRANCES));
+        assertEquals(before + 1, changes, "a replaced envelope marks the records changed");
+        assertTrue(ledger.reserve(body(600, 0, false)).reserved(), "then only what it built holds space");
+        assertEquals(RejectionReason.EXTERNAL, ledger.reserve(body(8, 0, false)).reason(), "at the margin, as any record");
+        assertEquals(1, ledger.externals().size());
+        assertEquals(envelope(0, 0), ledger.externals().iterator().next().envelope());
+        assertFalse(ledger.decideExternal("iaf", "hive", largest, NO_ENTRANCES).first, "the decision itself is kept");
+
+        PlacementLedger loaded = ledger();
+        LedgerCodec.read(LedgerCodec.write(ledger), loaded);
+        assertEquals(envelope(0, 0), loaded.externals().iterator().next().envelope(), "the replaced envelope is saved");
+
+        assertFalse(ledger.replaceExternal("iaf", "unknown", envelope(40, 0), NO_ENTRANCES), "no saved decision: nothing changes");
+        assertTrue(ledger.reserve(body(1000, 0, false)).reserved()); // x 1000..1008
+        assertEquals(Decision.CANCEL, ledger.decideExternal("iaf", "near", envelope(1012, 0), NO_ENTRANCES).decision);
+        before = changes;
+        assertFalse(ledger.replaceExternal("iaf", "near", envelope(2000, 0), NO_ENTRANCES), "a cancelled structure is not replaced");
+        assertEquals(before, changes);
+        assertEquals(Decision.CANCEL, ledger.decideExternal("iaf", "near", envelope(1012, 0), NO_ENTRANCES).decision);
+    }
+
+    @Test
     void aTestPlacementIsALibraryReservationToo() {
         PlacementLedger ledger = ledger();
         assertTrue(ledger.reserve(body(0, 0, true)).reserved());

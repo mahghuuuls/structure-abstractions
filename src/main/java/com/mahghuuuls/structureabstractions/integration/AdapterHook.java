@@ -24,7 +24,7 @@ public final class AdapterHook {
         final String key;
         final Box envelope;
         final List<Box> entrances;
-        final boolean small;
+        final boolean checkOnly;
 
         /**
          * @param key       stable for this structure across calls and restarts
@@ -35,19 +35,19 @@ public final class AdapterHook {
             this(key, envelope, entrances, false);
         }
 
-        private Request(String key, Box envelope, List<Box> entrances, boolean small) {
+        private Request(String key, Box envelope, List<Box> entrances, boolean checkOnly) {
             this.key = key;
             this.envelope = envelope;
             this.entrances = Collections.unmodifiableList(entrances);
-            this.small = small;
+            this.checkOnly = checkOnly;
         }
 
         /**
-         * A small feature its mod grows in place of vanilla nature, such as a tree: it is cancelled
-         * only where it would meet a library placement ({@link ExternalStructureGate#check}) and is
-         * never recorded, as vanilla trees are not.
+         * A small feature this call only checks: it is cancelled only where it would meet a
+         * library placement ({@link ExternalStructureGate#check}) and is never recorded, such as a
+         * tree a mod grows in place of vanilla nature.
          */
-        public static Request small(String key, Box envelope) {
+        public static Request checkOnly(String key, Box envelope) {
             return new Request(key, envelope, Collections.<Box>emptyList(), true);
         }
     }
@@ -66,7 +66,9 @@ public final class AdapterHook {
         /** {@link ExternalStructureGate#record}: record, never cancel. */
         RECORD,
         /** {@link ExternalStructureGate#check}: cancel on a clash, never record. */
-        CHECK
+        CHECK,
+        /** {@link ExternalStructureGate#replace}: the built extent of a structure decided proceed. */
+        REPLACE
     }
 
     /** The gate's calls; a test can stand in for them. */
@@ -79,8 +81,8 @@ public final class AdapterHook {
     }
 
     /**
-     * Returns true when the external structure must not generate. A small feature
-     * ({@link Request#small}) is only checked.
+     * Returns true when the external structure must not generate. A check-only request
+     * ({@link Request#checkOnly}) is only checked.
      *
      * @param input what the hook is handling, for the WARN line if it fails, such as the structure and its position
      */
@@ -100,10 +102,19 @@ public final class AdapterHook {
      * Records an external structure its mod builds without asking first, so it cannot be
      * cancelled ({@link ExternalStructureGate#record}). The same steps as {@link #cancel}: only
      * while the adapter is active, the decision reported, and any error turns the adapter off. A
-     * small feature ({@link Request#small}) is not recorded.
+     * check-only request ({@link Request#checkOnly}) is not recorded.
      */
     public static void record(World world, String adapter, Supplier<String> input, Translation translation) {
         run(adapter, input, translation, Call.RECORD, gate(() -> world));
+    }
+
+    /**
+     * After an external structure decided on its largest possible size is built: replaces its
+     * recorded envelope with the one it really wrote ({@link ExternalStructureGate#replace}). The
+     * same steps as {@link #cancel}; a structure with no saved proceed is left alone.
+     */
+    public static void replace(World world, String adapter, Supplier<String> input, Translation translation) {
+        run(adapter, input, translation, Call.REPLACE, gate(() -> world));
     }
 
     private static Supplier<Decider> gate(Supplier<World> world) {
@@ -123,6 +134,8 @@ public final class AdapterHook {
                         return gate.record(adapter, key, envelope, entrances);
                     case CHECK:
                         return gate.check(adapter, key, envelope, entrances);
+                    case REPLACE:
+                        return gate.replace(adapter, key, envelope, entrances);
                     default:
                         return gate.decide(adapter, key, envelope, entrances);
                 }
@@ -150,10 +163,16 @@ public final class AdapterHook {
             if (request == null) {
                 return false;
             }
-            if (request.small && call == Call.RECORD) {
+            if (request.checkOnly && call != Call.DECIDE) {
                 return false;
             }
-            ExternalStructureGate.Result result = decider.decide(request.small ? Call.CHECK : call, adapter, request.key, request.envelope, request.entrances);
+            ExternalStructureGate.Result result = decider.decide(request.checkOnly ? Call.CHECK : call, adapter, request.key, request.envelope, request.entrances);
+            if (call == Call.REPLACE) {
+                if (result.first) {
+                    AdapterRegistry.replaced(adapter, request.key);
+                }
+                return false;
+            }
             AdapterRegistry.decided(adapter, request.key, result);
             return result.decision == ExternalStructureGate.Decision.CANCEL;
         } catch (RuntimeException | LinkageError e) {

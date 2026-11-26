@@ -59,7 +59,7 @@ public final class RecurrentComplexHooks {
         String key = RecurrentComplexEnvelope.key(name, box.minX, box.minY, box.minZ);
         int reach = reach(structure);
         if (nature(structure)) {
-            return AdapterHook.Request.small(key, RecurrentComplexEnvelope.small(box.minX, box.minZ, box.maxX, box.maxZ, reach));
+            return AdapterHook.Request.checkOnly(key, RecurrentComplexEnvelope.small(box.minX, box.minZ, box.maxX, box.maxZ, reach));
         }
         return new AdapterHook.Request(key, RecurrentComplexEnvelope.of(box.minX, box.minZ, box.maxX, box.maxZ, reach), Collections.emptyList());
     }

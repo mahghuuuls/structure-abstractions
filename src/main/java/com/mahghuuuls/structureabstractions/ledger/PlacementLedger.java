@@ -273,6 +273,23 @@ public final class PlacementLedger {
         return new ExternalStructureGate.Result(ExternalStructureGate.Decision.PROCEED, true);
     }
 
+    /**
+     * Replaces the envelope and entrance approaches of an external structure decided proceed
+     * earlier, once its mod has built it and knows its real extent; library candidates then keep
+     * away from what was built. Only a saved proceed for this adapter and key is replaced; anything
+     * else changes nothing and answers false.
+     */
+    boolean replaceExternal(String adapter, String key, Box envelope, List<Box> entrances) {
+        ExternalRecord saved = externals.get(ExternalRecord.id(adapter, key));
+        if (saved == null || saved.decision() != ExternalStructureGate.Decision.PROCEED) {
+            return false;
+        }
+        externalIndex.remove(saved, saved.bounds());
+        addExternal(new ExternalRecord(adapter, key, ExternalStructureGate.Decision.PROCEED, envelope, entrances));
+        changed.run();
+        return true;
+    }
+
     /** Every external decision in this dimension, in the order they were made. */
     public Collection<ExternalRecord> externals() {
         return Collections.unmodifiableCollection(externals.values());

@@ -52,6 +52,13 @@ around it were all populated and its recorded envelope lies well inside them.
   Recurrent Complex envelopes cover the full height. Forced runtimes turn Recurrent Complex's own
   generation off, so the only records in that square are the forced structure's. The line also
   says whether the structure's own envelope alone covers every written column.
+- "/pilotiaf" replies "pilot iaf <family> at <x> <z>: started at <x> <y> <z>; generate returned <true|false>;
+  writes <n> within [box]; chunks populated <p>/<t> in [x1,z1 -> x2,z2]". Observed as for Dungeons2 (all
+  chunks populated, 2 chunks to spare). Ice and Fire chooses the final site of a roost or a mausoleum
+  itself, so the check takes the one record of that family whose key position is the spot (dens, hydra
+  caves and hives start there), or else the one whose key lies in the spot's chunk (a graveyard's
+  corner does), or else the one within 96 blocks of it (a jungle or desert hive is recorded as
+  myrmex_hive); it counts as generated when it wrote blocks.
 
 The library's "/structureabstractions externals" reply lists each recorded envelope. Every
 structure that generated must have a recorded envelope under its key, and the box of its writes
@@ -71,6 +78,7 @@ DLD = re.compile(r"pilot dld at chunk (-?\d+) (-?\d+): writes (\d+)(?: within \[
 RC = re.compile(r"pilot rc (\S+) at (-?\d+) (-?\d+): (generated|failed [^;]*)(?:; structure box \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
 RC_COLUMNS = re.compile(r"pilot rc columns (\S+) at (-?\d+) (-?\d+): (\S*)")
 RUN = re.compile(r"^(-?\d+)(?:-(-?\d+))?$")
+IAF = re.compile(r"pilot iaf (\S+) at (-?\d+) (-?\d+): started at -?\d+ -?\d+ -?\d+; generate returned (?:true|false); writes (\d+)(?: within \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\])?; chunks populated (\d+)/(\d+) in \[(-?\d+),(-?\d+) -> (-?\d+),(-?\d+)\]")
 ENVELOPE = re.compile(r"external (\S+) (\S+) recorded envelope \[(-?\d+),(-?\d+),(-?\d+) -> (-?\d+),(-?\d+),(-?\d+)\]")
 SPARE = 32
 
@@ -121,6 +129,11 @@ def forced(line):
         square = [int(v) for v in m.groups()[19:23]]
         return ("recurrentcomplex", key, m.group(4) == "generated", int(m.group(11)), box, m.group(18) == m.group(19), square, SPARE,
                 (name, x, z))
+    m = IAF.search(line)
+    if m:
+        box = [int(v) for v in m.groups()[4:10]] if m.group(5) else None
+        square = [int(v) for v in m.groups()[12:16]]
+        return ("iceandfire", "iaf:%s:%s:%s" % (m.group(1), m.group(2), m.group(3)), int(m.group(4)) > 0, int(m.group(4)), box, m.group(11) == m.group(12), square, SPARE)
     m = CQR.search(line)
     if m:
         box = [int(v) for v in m.groups()[4:10]] if m.group(5) else None
@@ -183,6 +196,21 @@ def main():
                     if a == adapter and km and km.group(1) == name.replace(" ", "_") and abs(int(km.group(2)) - int(sx)) <= 32 and abs(int(km.group(4)) - int(sz)) <= 32:
                         found.append(v)
                 env = found[0] if len(found) == 1 else None
+            if env is None and key.startswith("iaf:"):
+                _, family, sx, sz = key.split(":")
+                if family.endswith("_myrmex_hive"):
+                    family = "myrmex_hive"
+                found, exact, chunk = [], [], []
+                for (a, k), v in envelopes.items():
+                    km = re.match(r"(.+)@(-?\d+),(-?\d+),(-?\d+)$", k)
+                    if a == adapter and km and km.group(1) == family and abs(int(km.group(2)) - int(sx)) <= 96 and abs(int(km.group(4)) - int(sz)) <= 96:
+                        found.append(v)
+                        if km.group(2) == sx and km.group(4) == sz:
+                            exact.append(v)
+                        if int(km.group(2)) >> 4 == int(sx) >> 4 and int(km.group(4)) >> 4 == int(sz) >> 4:
+                            chunk.append(v)
+                tiers = [t for t in (exact, chunk, found) if t]
+                env = tiers[0][0] if tiers and len(tiers[0]) == 1 else None
             if env is None and adapter == "doomlike":
                 found = [v for (a, k), v in envelopes.items() if a == adapter and (k.startswith(key) or k == key[:-1])]
                 env = found[0] if len(found) == 1 else None

@@ -68,6 +68,12 @@ dependencies {
     // ffb745111790e27cb7810a2e03d5270265dee7ebd3ef98fde897c409d58b1e59.
     compileOnly rfg.deobf('curse.maven:recurrent-complex-223150:8562927')
     compileOnly rfg.deobf('curse.maven:ivtoolkit-224535:2443253')
+    // Ice and Fire: RotN Edition 2.1.0, CurseForge project 457668, file 9640412, SHA-256
+    // 17f2f99ad9f99cf5be1c171a1b37d5ce70b454d7cca10c9c4891e9a8550b7d1a, with the library it needs,
+    // LLibrary 1.7.20, CurseForge project 243298, file 3116493, SHA-256
+    // 27fa8dbfc7428168229a445dad82a4696ba52cf0a6e054833bff0f93931d8ceb.
+    compileOnly rfg.deobf('curse.maven:ice-and-fire-rotn-edition-457668:9640412')
+    compileOnly rfg.deobf('curse.maven:llibrary-243298:3116493')
 
     // Example - Dependency descriptor:
     // 'com.google.code.gson:gson:2.8.6' << group: com.google.code.gson, name:gson, version:2.8.6

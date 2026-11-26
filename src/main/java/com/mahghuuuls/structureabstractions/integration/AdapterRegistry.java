@@ -111,6 +111,14 @@ public final class AdapterRegistry implements AdapterStatus {
         r.log.externalDecision(adapter, key, result.decision == ExternalStructureGate.Decision.CANCEL ? "cancelled" : "recorded");
     }
 
+    /** A recorded external structure's envelope replaced by what it built. */
+    static void replaced(String adapter, String key) {
+        AdapterRegistry r = current;
+        if (r != null) {
+            r.log.externalDecision(adapter, key, "envelope replaced by what was built");
+        }
+    }
+
     /**
      * An error in a hook: the adapter turns off for the rest of this start, with one WARN line
      * that names what the hook was handling and keeps the stack trace.
