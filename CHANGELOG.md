@@ -1,0 +1,24 @@
+# Changelog
+
+## 1.0.0
+
+### Added
+
+- Structure placement for other mods on new terrain: structure types with templates, chance, biome and dimension rules, spacing, column sharing, rotations, occurrence limits, foundations and optional hillside excavation.
+- Template sidecar files declaring structure space, clear and preserve spaces, terrain-change space, entrance routes and markers.
+- Marker handlers that receive each completed placement's markers once.
+- Avoidance of vanilla structures and of land generated before the library was installed.
+- Recovery of placements interrupted by a normal server stop, and suspension with operator release or retry when a placement cannot be finished safely.
+- Clash reports in the server log when other generation changes a finished library structure.
+- Adapters for Additional Structures 2.5.0, Ancient Warfare 2: Tweaked 2.9.20, Castle Dungeons 2.2p1, Chocolate Quest Repoured 2.8.0B, Doomlike Dungeons 1.14.17, Dungeons2 2.1.0, Ice and Fire: RotN Edition 2.1.0 and Recurrent Complex 1.4.8.7.
+- Operator commands under `/structureabstractions` (or `/sa`), including test placement and template capture, declaration and validation.
+- Configuration switches for each adapter, clash reports and detailed logging.
+
+### Compatibility
+
+- Server side only; clients without the library can join.
+- Tested on Cleanroom 0.7.14-alpha.
+
+### Known Issues
+
+- With library placements, Ancient Warfare 2: Tweaked can generate much more terrain and need more server memory.
