@@ -3,6 +3,7 @@ package com.mahghuuuls.structureabstractions.integration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import javax.annotation.Nullable;
@@ -25,6 +26,7 @@ public final class Adapter {
     private final String libraryFirst;
     private final String externalFirst;
     private final String limits;
+    private final List<String> hookClasses;
 
     /**
      * @param id             the adapter's name in config and logs, such as {@code rexs}
@@ -60,6 +62,31 @@ public final class Adapter {
         this.externalFirst = externalFirst;
         this.limits = limits;
         this.verifiedSha256 = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(verifiedSha256)));
+        this.hookClasses = Collections.emptyList();
+    }
+
+    private Adapter(Adapter base, List<String> hookClasses) {
+        this.id = base.id;
+        this.mod = base.mod;
+        this.targetModId = base.targetModId;
+        this.mixinConfig = base.mixinConfig;
+        this.startEvents = base.startEvents;
+        this.libraryFirst = base.libraryFirst;
+        this.externalFirst = base.externalFirst;
+        this.limits = base.limits;
+        this.verifiedSha256 = base.verifiedSha256;
+        this.hookClasses = Collections.unmodifiableList(hookClasses);
+    }
+
+    /**
+     * The same adapter with the classes its hooks run, whose use of the supported mod's code is
+     * checked against the installed build before the adapter acts ({@link HookCheck}). Names, not
+     * class literals, so that nothing loads while the supported mod is not installed.
+     *
+     * @param classNames full class names, such as {@code ...integration.castle.CastleHooks}
+     */
+    public Adapter withHookClasses(String... classNames) {
+        return new Adapter(this, Arrays.asList(classNames));
     }
 
     public String id() {
@@ -100,5 +127,10 @@ public final class Adapter {
 
     public String limits() {
         return limits;
+    }
+
+    /** The classes its hooks run, by full name; see {@link #withHookClasses}. */
+    public List<String> hookClasses() {
+        return hookClasses;
     }
 }

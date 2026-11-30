@@ -17,7 +17,8 @@ import team.cqr.cqrepoured.world.structure.generation.generation.GeneratableDung
  * block write, and returns without either when the answer is cancel; a structure a player places
  * with CQR's dungeon placer item or import command is not asked about. Reserves the Wall band
  * once a world is set up.
- * Applied only to the verified build.
+ * Written for the verified build; another
+ * build uses it only when it attaches ({@code HookCheck}).
  */
 @Mixin(value = DungeonGenerationManager.class, remap = false)
 public abstract class DungeonGenerationManagerMixin {
@@ -28,6 +29,9 @@ public abstract class DungeonGenerationManagerMixin {
             at = @At("HEAD"), cancellable = true, remap = false)
     private static void structureabstractions$beforeGenerate(World world, GeneratableDungeon dungeon, DungeonBase base,
                                                              DungeonDataManager.DungeonSpawnType spawnType, CallbackInfo ci) {
+        if (!ChocolateQuestHooks.active()) {
+            return;
+        }
         if (ChocolateQuestHooks.cancelStructure(world, dungeon, spawnType, () -> ((GeneratableDungeonAccessor) dungeon).getStructureAbstractionsParts(),
                 part -> ((PlateauDungeonPartAccessor) part).getStructureAbstractionsWallSize())) {
             ci.cancel();
@@ -36,6 +40,9 @@ public abstract class DungeonGenerationManagerMixin {
 
     @Inject(method = "onWorldLoad", at = @At("TAIL"), remap = false)
     private static void structureabstractions$afterWorldLoad(World world, CallbackInfo ci) {
+        if (!ChocolateQuestHooks.active()) {
+            return;
+        }
         ChocolateQuestHooks.reserveWall(world);
     }
 }

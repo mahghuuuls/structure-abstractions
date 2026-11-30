@@ -20,7 +20,8 @@ import net.minecraft.world.World;
 /**
  * Ice and Fire RotN 2.1.0 dragon roosts: asks the library after a roost chose its site, before its
  * ruins are built and its dragon spawns, and builds nothing when the answer is cancel. At this
- * point the position argument holds the chosen site. Applied only to the verified build.
+ * point the position argument holds the chosen site. Written for the verified build; another
+ * build uses it only when it attaches ({@code HookCheck}).
  */
 @Mixin({WorldGenFireDragonRoosts.class, WorldGenIceDragonRoosts.class, WorldGenLightningDragonRoosts.class})
 public abstract class DragonRoostsMixin {
@@ -31,6 +32,9 @@ public abstract class DragonRoostsMixin {
             cancellable = true, remap = false)
     private void structureabstractions$beforeRuins(World world, Random rand, BlockPos site, Predicate<BlockPos> allowed, List<BlockPos> nearbySites,
                                                  CallbackInfoReturnable<Boolean> cir) {
+        if (!IceAndFireHooks.active()) {
+            return;
+        }
         if (IceAndFireHooks.cancelRoost(this, world, site)) {
             cir.setReturnValue(false);
         }

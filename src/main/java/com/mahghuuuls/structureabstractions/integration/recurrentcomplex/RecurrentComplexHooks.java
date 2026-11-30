@@ -32,6 +32,11 @@ public final class RecurrentComplexHooks {
     private RecurrentComplexHooks() {
     }
 
+    /** True while the adapter is on; every hook entry point asks this before it reads anything of the mod. */
+    public static boolean active() {
+        return AdapterHook.active(RecurrentComplexAdapter.ID);
+    }
+
     /**
      * Called when Recurrent Complex suggests a structure, before its first block. Returns true
      * when it must not generate. A tree, big mushroom or cactus it grows is only checked, as a

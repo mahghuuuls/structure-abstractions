@@ -16,8 +16,8 @@ import net.minecraft.world.World;
 /**
  * Ice and Fire RotN 2.1.0 mausoleums: asks the library after a mausoleum chose its site, before its
  * template is placed (its first block), and builds nothing when the answer is cancel. At this
- * point the position argument holds the spot its site was chosen around. Applied only to the
- * verified build.
+ * point the position argument holds the spot its site was chosen around. Written for the verified build; another
+ * build uses it only when it attaches ({@code HookCheck}).
  */
 @Mixin(WorldGenMausoleum.class)
 public abstract class MausoleumMixin {
@@ -27,6 +27,9 @@ public abstract class MausoleumMixin {
                     target = "Lnet/minecraft/world/gen/structure/template/Template;addBlocksToWorld(Lnet/minecraft/world/World;Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/world/gen/structure/template/ITemplateProcessor;Lnet/minecraft/world/gen/structure/template/PlacementSettings;I)V"),
             cancellable = true)
     private void structureabstractions$beforeTemplate(World world, Random rand, BlockPos position, CallbackInfoReturnable<Boolean> cir) {
+        if (!IceAndFireHooks.active()) {
+            return;
+        }
         if (IceAndFireHooks.cancelMausoleum(world, position)) {
             cir.setReturnValue(false);
         }

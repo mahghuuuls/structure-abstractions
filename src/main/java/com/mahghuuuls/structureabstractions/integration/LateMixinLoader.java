@@ -9,11 +9,14 @@ import net.minecraftforge.fml.common.Loader;
 import zone.rong.mixinbooter.ILateMixinLoader;
 
 /**
- * The one late Mixin loader (ARC-007). MixinBooter finds it when MixinBooter is installed and
+ * The one late Mixin loader. MixinBooter finds it when MixinBooter is installed and
  * asks it, after the mod list is known and before mods are built, which adapter Mixins to
- * queue. Each adapter's Mixins are queued only when {@link AdapterActivation} says it is active,
- * so an unknown build of a supported mod is never changed. Without MixinBooter this class is
- * never loaded and no Mixin applies. No relation to MixinBooter is declared in the metadata.
+ * queue. Each adapter's Mixins are queued when {@link AdapterActivation} says it may be on: its
+ * mod is installed and its switch is on, whether or not the build was tested. The configurations
+ * require no injection, so a hook whose target code is gone is skipped and the game goes on;
+ * {@link HookCheck} then keeps that adapter off, and the hooks that did attach do nothing while
+ * it is off. Without MixinBooter this class is never loaded and no Mixin applies. No relation to
+ * MixinBooter is declared in the metadata.
  */
 public final class LateMixinLoader implements ILateMixinLoader {
 

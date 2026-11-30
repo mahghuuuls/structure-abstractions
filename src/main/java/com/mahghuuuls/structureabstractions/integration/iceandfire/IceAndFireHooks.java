@@ -17,6 +17,11 @@ public final class IceAndFireHooks {
     private IceAndFireHooks() {
     }
 
+    /** True while the adapter is on; every hook entry point asks this before it reads anything of the mod. */
+    public static boolean active() {
+        return AdapterHook.active(IceAndFireAdapter.ID);
+    }
+
     /**
      * Before a dragon den's first block: returns true when it must not generate.
      *

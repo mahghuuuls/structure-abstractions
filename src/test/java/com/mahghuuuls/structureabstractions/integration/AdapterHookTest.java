@@ -75,6 +75,7 @@ class AdapterHookTest {
         AdapterActivation.atLateLoad(a, env);
         AdapterRegistry registry = new AdapterRegistry(log, stats);
         registry.load(Collections.singletonList(a), env);
+        registry.confirmHooks(adapter -> null);
         registry.makeCurrentForTests();
     }
 

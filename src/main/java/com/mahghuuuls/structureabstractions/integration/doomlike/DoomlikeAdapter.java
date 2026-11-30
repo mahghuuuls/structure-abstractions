@@ -15,7 +15,10 @@ public final class DoomlikeAdapter {
             "Structures generated before the adapter was active are unknown to the library; "
                     + "a dungeon's parts built before the adapter was active stay; "
                     + "a dungeon that Doomlike Dungeons plans again after a restart is decided again, and its parts built under the earlier plan stay; "
-                    + "a rare chain of breaking plants or liquid cascade can pass the recorded envelope", BUILD_1_14_17);
+                    + "a rare chain of breaking plants or liquid cascade can pass the recorded envelope", BUILD_1_14_17)
+            .withHookClasses(
+                    "com.mahghuuuls.structureabstractions.integration.doomlike.DoomlikeEnvelope",
+                    "com.mahghuuuls.structureabstractions.integration.doomlike.DoomlikeHooks");
 
     private DoomlikeAdapter() {
     }

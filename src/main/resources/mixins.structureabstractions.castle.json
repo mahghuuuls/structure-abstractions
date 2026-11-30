@@ -2,6 +2,7 @@
   "package": "com.mahghuuuls.structureabstractions.mixin.castle",
   "refmap": "mixins.structureabstractions.refmap.json",
   "required": false,
+  "plugin": "com.mahghuuuls.structureabstractions.integration.HookCheckPlugin",
   "minVersion": "0.8",
   "compatibilityLevel": "JAVA_8",
   "target": "@env(DEFAULT)",
@@ -9,6 +10,6 @@
     "GeneratorMixin"
   ],
   "injectors": {
-    "defaultRequire": 1
+    "defaultRequire": 0
   }
 }

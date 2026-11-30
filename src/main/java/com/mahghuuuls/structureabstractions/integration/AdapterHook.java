@@ -81,6 +81,15 @@ public final class AdapterHook {
     }
 
     /**
+     * True while the adapter's hooks may act. Every hook entry point asks this first, before it
+     * reads anything of the supported mod, so a hook that attached to a build whose other hooks
+     * did not attach (an adapter that is off) does nothing at all.
+     */
+    public static boolean active(String adapter) {
+        return AdapterRegistry.active(adapter);
+    }
+
+    /**
      * Returns true when the external structure must not generate. A check-only request
      * ({@link Request#checkOnly}) is only checked.
      *

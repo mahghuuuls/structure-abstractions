@@ -16,6 +16,11 @@ public final class DungeonsHooks {
     private DungeonsHooks() {
     }
 
+    /** True while the adapter is on; every hook entry point asks this before it reads anything of the mod. */
+    public static boolean active() {
+        return AdapterHook.active(DungeonsAdapter.ID);
+    }
+
     /**
      * Called when Dungeons2 has planned a dungeon at a site, before its first block write.
      * Returns true when the plan must be dropped. A plan without room bounds is an error, which

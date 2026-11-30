@@ -12,7 +12,10 @@ public final class RexsAdapter {
 
     public static final Adapter ADAPTER = new Adapter(ID, "Rex's Additional Structures", "additionalstructures",
             "mixins.structureabstractions.rexs.json", "Prevent", "Avoid",
-            "Structures generated before the adapter was active are unknown to the library", BUILD_2_5_0);
+            "Structures generated before the adapter was active are unknown to the library", BUILD_2_5_0)
+            .withHookClasses(
+                    "com.mahghuuuls.structureabstractions.integration.rexs.RexsEnvelope",
+                    "com.mahghuuuls.structureabstractions.integration.rexs.RexsHooks");
 
     private RexsAdapter() {
     }

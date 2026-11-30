@@ -12,7 +12,10 @@ public final class DungeonsAdapter {
 
     public static final Adapter ADAPTER = new Adapter(ID, "Dungeons2", "dungeons2",
             "mixins.structureabstractions.dungeons2.json", "Prevent", "Avoid",
-            "Structures generated before the adapter was active are unknown to the library", BUILD_2_1_0);
+            "Structures generated before the adapter was active are unknown to the library", BUILD_2_1_0)
+            .withHookClasses(
+                    "com.mahghuuuls.structureabstractions.integration.dungeons2.DungeonsEnvelope",
+                    "com.mahghuuuls.structureabstractions.integration.dungeons2.DungeonsHooks");
 
     private DungeonsAdapter() {
     }

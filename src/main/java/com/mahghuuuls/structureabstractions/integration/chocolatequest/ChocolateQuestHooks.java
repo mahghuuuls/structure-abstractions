@@ -24,6 +24,11 @@ public final class ChocolateQuestHooks {
     private ChocolateQuestHooks() {
     }
 
+    /** True while the adapter is on; every hook entry point asks this before it reads anything of the mod. */
+    public static boolean active() {
+        return AdapterHook.active(ChocolateQuestAdapter.ID);
+    }
+
     /**
      * Called when CQR is about to record and build a structure, before its first block write.
      * Returns true when the structure must not generate. Only world generation is asked about: a
@@ -37,7 +42,7 @@ public final class ChocolateQuestHooks {
      */
     public static boolean cancelStructure(World world, GeneratableDungeon dungeon, DungeonDataManager.DungeonSpawnType spawnType,
                                           Supplier<List<IDungeonPart>> parts, ToIntFunction<PlateauDungeonPart> wallSize) {
-        if (spawnType == DungeonDataManager.DungeonSpawnType.DUNGEON_PLACER_ITEM) {
+        if (!active() || spawnType == DungeonDataManager.DungeonSpawnType.DUNGEON_PLACER_ITEM) {
             return false;
         }
         return AdapterHook.cancel(world, ChocolateQuestAdapter.ID,
@@ -77,10 +82,10 @@ public final class ChocolateQuestHooks {
      * answer is saved, so later loads reuse it.
      */
     public static void reserveWall(World world) {
-        // Two plain fields of the verified build's loaded config, read before the guard: with the wall off the gate
+        // Two plain fields of CQR's loaded config, read once the adapter is on but before the guard: with the wall off the gate
         // is not asked at all (inside the guard a null request would do the same, but the developer failure switch,
         // which fails the first guarded call, would then always fail here instead of at a structure).
-        if (world.provider.getDimension() != 0 || !CQRConfig.wall.enabled || CQRConfig.wall.distance <= 0) {
+        if (!active() || world.provider.getDimension() != 0 || !CQRConfig.wall.enabled || CQRConfig.wall.distance <= 0) {
             return;
         }
         int distance = CQRConfig.wall.distance;

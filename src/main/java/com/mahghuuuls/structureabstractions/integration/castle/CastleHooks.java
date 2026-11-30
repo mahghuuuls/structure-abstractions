@@ -17,6 +17,11 @@ public final class CastleHooks {
     private CastleHooks() {
     }
 
+    /** True while the adapter is on; every hook entry point asks this before it reads anything of the mod. */
+    public static boolean active() {
+        return AdapterHook.active(CastleAdapter.ID);
+    }
+
     /**
      * Called when Castle Dungeons has laid out a castle and measured its ground, before its first
      * block write. Returns true when the castle must not be built. An editor that is not Castle

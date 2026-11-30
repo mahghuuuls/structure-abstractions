@@ -16,6 +16,9 @@ public final class RecurrentComplexEvents {
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onSuggest(StructureGenerationEventLite.Suggest event) {
+        if (!RecurrentComplexHooks.active()) {
+            return;
+        }
         if (RecurrentComplexHooks.cancel(event.getWorld(), event.getStructureName(), event.getBoundingBox())) {
             event.setCanceled(true);
         }
@@ -23,6 +26,9 @@ public final class RecurrentComplexEvents {
 
     @SubscribeEvent
     public void onPre(StructureGenerationEventLite.Pre event) {
+        if (!RecurrentComplexHooks.active()) {
+            return;
+        }
         RecurrentComplexHooks.record(event.getWorld(), event.getStructureName(), event.getBoundingBox());
     }
 }

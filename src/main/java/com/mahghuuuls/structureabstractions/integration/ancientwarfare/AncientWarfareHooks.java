@@ -19,6 +19,11 @@ public final class AncientWarfareHooks {
     private AncientWarfareHooks() {
     }
 
+    /** True while the adapter is on; every hook entry point asks this before it reads anything of the mod. */
+    public static boolean active() {
+        return AdapterHook.active(AncientWarfareAdapter.ID);
+    }
+
     /**
      * Called when Ancient Warfare 2 has chosen, placed and validated a structure, before it
      * records or builds it. Returns true when the structure must not generate.

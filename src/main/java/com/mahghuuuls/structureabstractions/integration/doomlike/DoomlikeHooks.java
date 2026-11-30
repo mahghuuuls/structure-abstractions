@@ -17,6 +17,11 @@ public final class DoomlikeHooks {
     private DoomlikeHooks() {
     }
 
+    /** True while the adapter is on; every hook entry point asks this before it reads anything of the mod. */
+    public static boolean active() {
+        return AdapterHook.active(DoomlikeAdapter.ID);
+    }
+
     /**
      * Called before Doomlike Dungeons builds one chunk's part of a planned dungeon. Returns true
      * when that part must not be built. The gate keeps its first answer for the plan, so every part
@@ -26,7 +31,7 @@ public final class DoomlikeHooks {
      */
     public static boolean cancelChunk(MapMatrix map, Dungeon dungeon, int chunkX, int chunkZ,
                                       Function<ChunkFeatures, AbstractEntrance> entrance) {
-        return AdapterHook.cancel(map.world, DoomlikeAdapter.ID,
+        return AdapterHook.cancel(() -> map.world, DoomlikeAdapter.ID,
                 () -> "dungeon at chunk " + map.chunkX + " " + map.chunkZ + ", part in chunk " + chunkX + " " + chunkZ,
                 () -> {
                     int chunks = dungeon.size.chunkWidth;

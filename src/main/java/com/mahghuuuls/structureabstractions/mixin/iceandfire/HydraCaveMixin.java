@@ -16,7 +16,8 @@ import net.minecraft.world.World;
 /**
  * Ice and Fire RotN 2.1.0 hydra caves: asks the library after the cave's site check passed (at
  * its first random roll, before its first block), and builds nothing when the answer is cancel.
- * Applied only to the verified build.
+ * Written for the verified build; another
+ * build uses it only when it attaches ({@code HookCheck}).
  */
 @Mixin(WorldGenHydraCave.class)
 public abstract class HydraCaveMixin {
@@ -24,6 +25,9 @@ public abstract class HydraCaveMixin {
     @Inject(method = "generate", at = @At(value = "INVOKE", target = "Ljava/util/Random;nextInt(I)I", ordinal = 0, remap = false),
             cancellable = true)
     private void structureabstractions$beforeCave(World world, Random rand, BlockPos position, CallbackInfoReturnable<Boolean> cir) {
+        if (!IceAndFireHooks.active()) {
+            return;
+        }
         if (IceAndFireHooks.cancelHydraCave(world, position)) {
             cir.setReturnValue(false);
         }

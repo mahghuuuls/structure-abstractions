@@ -164,6 +164,11 @@ public final class DiagnosticLog {
         sink.info(message);
     }
 
+    /** An adapter's startup line that needs attention: an untested build, or a hook that did not attach. */
+    public void adapterWarning(String message) {
+        sink.warn(message);
+    }
+
     /** An adapter turned off after an error in its hook; logged once per adapter per start, with the stack trace. */
     public void adapterFailure(String message, Throwable cause) {
         sink.warn(message + ": " + cause, cause);

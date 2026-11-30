@@ -28,6 +28,9 @@ public abstract class WorldTownGeneratorMixin {
                     target = "Lnet/shadowmage/ancientwarfare/structure/town/WorldTownGenerator;generate(Lnet/minecraft/world/World;Lnet/shadowmage/ancientwarfare/structure/town/TownBoundingArea;Lnet/shadowmage/ancientwarfare/structure/town/TownTemplate;)V"),
             cancellable = true, remap = false)
     private void structureabstractions$beforeTown(TownBoundingArea area, World world, Territory territory, TownTemplate template, CallbackInfo ci) {
+        if (!AncientWarfareHooks.active()) {
+            return;
+        }
         if (AncientWarfareHooks.cancelTown(world, area, template)) {
             ci.cancel();
         }

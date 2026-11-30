@@ -15,7 +15,10 @@ public final class ChocolateQuestAdapter {
             "Structures generated before the adapter was active are unknown to the library; "
                     + "dungeons placed with CQR's dungeon placer item or import command are unknown to the library; "
                     + "the Wall in the North's row and 4 blocks on each side are reserved from the first start with the wall on, and stay reserved; "
-                    + "a rare chain of breaking plants can pass the recorded envelope", BUILD_2_8_0B);
+                    + "a rare chain of breaking plants can pass the recorded envelope", BUILD_2_8_0B)
+            .withHookClasses(
+                    "com.mahghuuuls.structureabstractions.integration.chocolatequest.ChocolateQuestEnvelope",
+                    "com.mahghuuuls.structureabstractions.integration.chocolatequest.ChocolateQuestHooks");
 
     private ChocolateQuestAdapter() {
     }

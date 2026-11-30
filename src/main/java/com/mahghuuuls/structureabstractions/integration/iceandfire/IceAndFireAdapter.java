@@ -17,7 +17,10 @@ public final class IceAndFireAdapter {
                     + "a myrmex hive holds its largest possible size while it builds, then only what it built, and an entrance tunnel climbing more than 64 blocks can pass that largest size; "
                     + "Ice and Fire's structure locator can still point at a dragon den, myrmex hive or pixie village the library cancelled; "
                     + "a rare liquid flow or chain of reacting blocks can pass the recorded envelope; "
-                    + "dragons breaking blocks later is not generation and is not covered", BUILD_2_1_0);
+                    + "dragons breaking blocks later is not generation and is not covered", BUILD_2_1_0)
+            .withHookClasses(
+                    "com.mahghuuuls.structureabstractions.integration.iceandfire.IceAndFireEnvelope",
+                    "com.mahghuuuls.structureabstractions.integration.iceandfire.IceAndFireHooks");
 
     private IceAndFireAdapter() {
     }

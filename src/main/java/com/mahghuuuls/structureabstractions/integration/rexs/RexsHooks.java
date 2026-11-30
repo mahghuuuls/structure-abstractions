@@ -17,6 +17,11 @@ public final class RexsHooks {
     private RexsHooks() {
     }
 
+    /** True while the adapter is on; every hook entry point asks this before it reads anything of the mod. */
+    public static boolean active() {
+        return AdapterHook.active(RexsAdapter.ID);
+    }
+
     /**
      * Called just before Rex's places a structure's template, which is before its first block
      * write. Returns true when the structure must not generate. Rex's has no known entrances, so

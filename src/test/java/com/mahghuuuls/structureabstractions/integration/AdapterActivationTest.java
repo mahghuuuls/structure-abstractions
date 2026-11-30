@@ -95,8 +95,8 @@ class AdapterActivationTest {
         assertEquals(AdapterActivation.NO_MIXIN_RUNTIME, AdapterActivation.decide(a, env(good, true), false));
         assertEquals(AdapterActivation.NO_MIXIN_RUNTIME, AdapterActivation.decide(a, env(changed, true), false),
                 "without a Mixin runtime the build is not checked");
-        assertEquals(AdapterActivation.UNVERIFIED, AdapterActivation.decide(a, env(changed, true), true));
-        assertEquals(AdapterActivation.UNVERIFIED, AdapterActivation.decide(a, env(dir.toFile(), true), true), "a folder is no verified build");
+        assertEquals(AdapterActivation.UNTESTED, AdapterActivation.decide(a, env(changed, true), true));
+        assertEquals(AdapterActivation.UNTESTED, AdapterActivation.decide(a, env(dir.toFile(), true), true), "a folder is no verified build");
         assertEquals(AdapterActivation.ACTIVE, AdapterActivation.decide(a, env(good, true), true));
     }
 
@@ -108,16 +108,25 @@ class AdapterActivationTest {
         Adapter e = new Adapter("events", "Test Mod", "testmod", () -> started[0]++, "Prevent", "Avoid", "none",
                 VerifiedBuilds.sha256(good));
         assertEquals(AdapterActivation.ACTIVE, AdapterActivation.decide(e, env(good, true), false));
-        assertEquals(AdapterActivation.UNVERIFIED, AdapterActivation.decide(e, env(changed, true), false));
+        assertEquals(AdapterActivation.UNTESTED, AdapterActivation.decide(e, env(changed, true), false));
         assertEquals(AdapterActivation.DISABLED, AdapterActivation.decide(e, env(good, false), false));
         assertEquals(AdapterActivation.ACTIVE, AdapterActivation.atStartup(e, env(good, true)), "nothing asks at late load");
 
-        new AdapterRegistry(log, new GenerationStats()).load(java.util.Arrays.asList(e), env(changed, true));
-        assertEquals(0, started[0], "an unverified build starts nothing");
+        AdapterRegistry unfit = new AdapterRegistry(log, new GenerationStats());
+        unfit.load(java.util.Arrays.asList(e), env(changed, true));
+        assertEquals(0, started[0], "nothing starts before the hooks are confirmed");
+        unfit.confirmHooks(adapter -> "Events: mod.Thing.gone()V");
+        assertEquals(0, started[0], "an untested build whose hooks do not fit starts nothing");
+        AdapterRegistry untested = new AdapterRegistry(log, new GenerationStats());
+        untested.load(java.util.Arrays.asList(e), env(changed, true));
+        untested.confirmHooks(adapter -> null);
+        assertEquals(1, started[0], "an untested build whose hooks fit starts its events");
         AdapterRegistry registry = new AdapterRegistry(log, new GenerationStats());
         registry.load(java.util.Arrays.asList(e), env(good, true));
         registry.makeCurrentForTests();
-        assertEquals(1, started[0]);
+        assertFalse(AdapterRegistry.active("events"), "no adapter acts before its hooks are confirmed");
+        registry.confirmHooks(adapter -> null);
+        assertEquals(2, started[0]);
         assertTrue(AdapterRegistry.active("events"));
 
         Adapter broken = new Adapter("broken", "Test Mod", "testmod", () -> {
@@ -125,6 +134,7 @@ class AdapterActivationTest {
         }, "Prevent", "Avoid", "none", VerifiedBuilds.sha256(good));
         AdapterRegistry r2 = new AdapterRegistry(log, new GenerationStats());
         r2.load(java.util.Arrays.asList(broken), env(good, true));
+        r2.confirmHooks(adapter -> null);
         r2.makeCurrentForTests();
         assertFalse(AdapterRegistry.active("broken"));
         assertEquals("off: failed: java.lang.IllegalStateException: boom", r2.rows().get(0).state);
@@ -139,7 +149,7 @@ class AdapterActivationTest {
         assertEquals(AdapterActivation.ACTIVE, AdapterActivation.atStartup(a, env(good, true)));
 
         Adapter other = new Adapter("other", "Other", "testmod", "mixins.other.json", "Prevent", "Avoid", "none", "00");
-        assertFalse(AdapterActivation.atLateLoad(other, env(good, true)));
+        assertTrue(AdapterActivation.atLateLoad(other, env(good, true)), "an untested build's Mixins are queued too");
         AdapterActivation.lateLoadFailed(other, new IllegalStateException("boom"));
         assertEquals("off: failed: java.lang.IllegalStateException: boom", AdapterActivation.atStartup(other, env(good, true)));
     }
@@ -173,6 +183,8 @@ class AdapterActivationTest {
             }
         });
         registry.makeCurrentForTests();
+        assertEquals(0, info.size(), "the lines are logged once the hooks are confirmed");
+        registry.confirmHooks(adapter -> null);
         assertEquals(2, info.size());
         assertEquals("Adapter test (Test Mod): active", info.get(0));
         assertTrue(info.get(1).startsWith("Adapter unverified (Other Mod): off: Mixin runtime missing"), info.get(1));
@@ -201,14 +213,92 @@ class AdapterActivationTest {
     }
 
     @Test
-    void theRegistryLogsTheInstalledHashOfAnUnverifiedBuild() throws IOException {
+    void anUntestedBuildWhoseHooksFitIsActiveWithOneWarning() throws IOException {
+        File good = jar("good");
+        File changed = jar("changed");
+        Adapter a = adapterFor(good);
+        assertTrue(AdapterActivation.atLateLoad(a, env(changed, true)), "its Mixins are queued");
+        AdapterRegistry registry = new AdapterRegistry(log, new GenerationStats());
+        registry.load(java.util.Collections.singletonList(a), env(changed, true));
+        registry.makeCurrentForTests();
+        registry.confirmHooks(adapter -> null);
+        assertTrue(AdapterRegistry.active("test"));
+        assertEquals(0, info.size());
+        assertEquals(java.util.Collections.singletonList("Adapter test (Test Mod): active: untested build; installed jar SHA-256 "
+                + VerifiedBuilds.sha256(changed) + "; every hook attached, but the library was not tested with this build"), warn);
+        assertEquals(AdapterActivation.UNTESTED, registry.rows().get(0).state);
+
+        AdapterRegistry.failed("test", "structure camp at 1 2 3", new IllegalStateException("boom"));
+        assertFalse(AdapterRegistry.active("test"), "an error in a hook still turns it off");
+    }
+
+    @Test
+    void aHookThatDidNotAttachKeepsTheAdapterOffWithOneWarning() throws IOException {
         File good = jar("good");
         File changed = jar("changed");
         Adapter a = adapterFor(good);
         AdapterActivation.atLateLoad(a, env(changed, true));
         AdapterRegistry registry = new AdapterRegistry(log, new GenerationStats());
         registry.load(java.util.Collections.singletonList(a), env(changed, true));
-        assertEquals("Adapter test (Test Mod): off: unverified build; installed jar SHA-256 " + VerifiedBuilds.sha256(changed), info.get(0));
+        registry.makeCurrentForTests();
+        registry.confirmHooks(adapter -> "GeneratorMixin.sa$beforeBuild");
+        assertFalse(AdapterRegistry.active("test"));
+        String state = "off: hook did not attach (GeneratorMixin.sa$beforeBuild)";
+        assertEquals(state, registry.rows().get(0).state);
+        assertEquals(java.util.Collections.singletonList("Adapter test (Test Mod): " + state + "; installed jar SHA-256 "
+                + VerifiedBuilds.sha256(changed) + "; Test Mod continues unchanged"), warn);
+    }
+
+    @Test
+    void aVerifiedBuildIsCheckedTooAndACheckThatFailsCountsAsNotAttached() throws IOException {
+        File good = jar("good");
+        Adapter a = adapterFor(good);
+        Adapter b = new Adapter("second", "Second Mod", "testmod", "mixins.second.json", "Prevent", "Avoid", "none", VerifiedBuilds.sha256(good));
+        AdapterActivation.atLateLoad(a, env(good, true));
+        AdapterActivation.atLateLoad(b, env(good, true));
+        List<String> asked = new ArrayList<>();
+        AdapterRegistry registry = new AdapterRegistry(log, new GenerationStats());
+        registry.load(java.util.Arrays.asList(a, b), env(good, true));
+        registry.makeCurrentForTests();
+        registry.confirmHooks(adapter -> {
+            asked.add(adapter.id());
+            if (adapter.id().equals("second")) {
+                throw new IllegalStateException("unreadable");
+            }
+            return "GeneratorMixin on mod.Generator";
+        });
+        assertEquals(java.util.Arrays.asList("test", "second"), asked);
+        assertEquals("off: hook did not attach (GeneratorMixin on mod.Generator)", registry.rows().get(0).state);
+        assertEquals("off: hook did not attach (check failed: java.lang.IllegalStateException: unreadable)", registry.rows().get(1).state);
+        assertFalse(AdapterRegistry.active("test"));
+        assertFalse(AdapterRegistry.active("second"));
+        assertEquals(2, warn.size());
+    }
+
+    @Test
+    void anAdapterThatIsOffIsNotChecked() throws IOException {
+        File good = jar("good");
+        Adapter a = adapterFor(good);
+        AdapterRegistry registry = new AdapterRegistry(log, new GenerationStats());
+        registry.load(java.util.Collections.singletonList(a), env(good, false));
+        registry.confirmHooks(adapter -> {
+            throw new AssertionError("not asked");
+        });
+        assertEquals(java.util.Collections.singletonList("Adapter test (Test Mod): off: disabled in config"), info);
+    }
+
+    @Test
+    void everyShippedAdapterNamesItsHookClasses() {
+        for (Adapter a : AdapterCatalog.all()) {
+            assertTrue(a.hookClasses().size() >= 2, a.id());
+            for (String c : a.hookClasses()) {
+                assertTrue(c.startsWith("com.mahghuuuls.structureabstractions.integration."), c);
+            }
+        }
+        assertEquals(java.util.Arrays.asList("com.mahghuuuls.structureabstractions.integration.recurrentcomplex.RecurrentComplexEnvelope",
+                "com.mahghuuuls.structureabstractions.integration.recurrentcomplex.RecurrentComplexEvents",
+                "com.mahghuuuls.structureabstractions.integration.recurrentcomplex.RecurrentComplexHooks"),
+                AdapterCatalog.all().get(6).hookClasses());
     }
 
     @Test

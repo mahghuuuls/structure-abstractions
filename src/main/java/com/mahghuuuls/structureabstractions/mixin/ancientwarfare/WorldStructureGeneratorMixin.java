@@ -28,6 +28,9 @@ public abstract class WorldStructureGeneratorMixin {
             cancellable = true, remap = false)
     private void structureabstractions$beforeGenerate(World world, BlockPos pos, EnumFacing face, StructureTemplate template, StructureMap map,
                                                     CallbackInfoReturnable<Boolean> cir) {
+        if (!AncientWarfareHooks.active()) {
+            return;
+        }
         if (AncientWarfareHooks.cancelStructure(world, pos, face, template)) {
             cir.setReturnValue(false);
         }

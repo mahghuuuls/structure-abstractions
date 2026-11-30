@@ -14,7 +14,10 @@ public final class CastleAdapter {
             "mixins.structureabstractions.castle.json", "Prevent", "Avoid",
             "Structures generated before the adapter was active are unknown to the library; "
                     + "Castle Dungeons' own reach into chunks up to 2 away remains; "
-                    + "a rare chain of breaking plants can pass the recorded envelope", BUILD_2_2P1);
+                    + "a rare chain of breaking plants can pass the recorded envelope", BUILD_2_2P1)
+            .withHookClasses(
+                    "com.mahghuuuls.structureabstractions.integration.castle.CastleEnvelope",
+                    "com.mahghuuuls.structureabstractions.integration.castle.CastleHooks");
 
     private CastleAdapter() {
     }

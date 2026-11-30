@@ -22,7 +22,11 @@ public final class RecurrentComplexAdapter {
                     + "static and child structures cannot be cancelled: they are recorded, and reported when they hit a library placement; "
                     + "trees, big mushrooms and cacti it grows in place of vanilla ones are not recorded, like vanilla ones, and are cancelled only where their box and reach would meet a library placement, so a chain of leaves they clear can, rarely, reach one; "
                     + "parts a structure's world scripts build without a name are not seen, and commands they run can change blocks outside the recorded envelope; "
-                    + "a structure built at once, not chunk by chunk (such as by a command), can clear a chain of floating leaves or logs past its envelope", BUILD_1_4_8_7);
+                    + "a structure built at once, not chunk by chunk (such as by a command), can clear a chain of floating leaves or logs past its envelope", BUILD_1_4_8_7)
+            .withHookClasses(
+                    "com.mahghuuuls.structureabstractions.integration.recurrentcomplex.RecurrentComplexEnvelope",
+                    "com.mahghuuuls.structureabstractions.integration.recurrentcomplex.RecurrentComplexEvents",
+                    "com.mahghuuuls.structureabstractions.integration.recurrentcomplex.RecurrentComplexHooks");
 
     private RecurrentComplexAdapter() {
     }

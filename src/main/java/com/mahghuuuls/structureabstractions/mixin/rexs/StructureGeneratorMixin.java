@@ -24,7 +24,8 @@ import xxrexraptorxx.additionalstructures.world.StructureGenerator;
 /**
  * Rex's Additional Structures 2.5.0: asks the library before the template is placed, which is
  * the structure's first block write, and stops the whole generation when the answer is cancel.
- * Applied only to the verified build, whose local variables at this point are known.
+ * Written for the verified build, whose local variables at this point are known; on a build
+ * whose local variables differ, Mixin skips it and the adapter stays off ({@code HookCheck}).
  */
 @Mixin(StructureGenerator.class)
 public abstract class StructureGeneratorMixin {
@@ -35,10 +36,13 @@ public abstract class StructureGeneratorMixin {
     @Inject(method = "generate",
             at = @At(value = "INVOKE",
                     target = "Lnet/minecraft/world/gen/structure/template/Template;addBlocksToWorld(Lnet/minecraft/world/World;Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/world/gen/structure/template/PlacementSettings;)V"),
-            cancellable = true, locals = LocalCapture.CAPTURE_FAILHARD)
+            cancellable = true, locals = LocalCapture.CAPTURE_FAILSOFT)
     private void structureabstractions$beforePlacement(World world, Random random, BlockPos position, CallbackInfoReturnable<Boolean> cir,
                                                      WorldServer worldServer, MinecraftServer server, TemplateManager manager,
                                                      Template template, int variation, Rotation rotation, PlacementSettings settings) {
+        if (!RexsHooks.active()) {
+            return;
+        }
         if (RexsHooks.cancelBeforePlacement(world, position, template, settings, structureName)) {
             cir.setReturnValue(false);
         }

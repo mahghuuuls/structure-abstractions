@@ -91,6 +91,7 @@ public class StructureAbstractionsMod {
 
     @Mod.EventHandler
     public void postInit(FMLPostInitializationEvent event) {
+        adapters.confirmHooks();
         definitions = new DefinitionRegistry(new DefinitionRegistry.Report() {
             @Override
             public void info(String message) {

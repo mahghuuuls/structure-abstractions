@@ -17,7 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 /**
  * Castle Dungeons 2.2p1: asks the library once a castle is laid out and its ground measured,
  * just before the builder is made, which is before its first block write, and returns without
- * building when the answer is cancel. Applied only to the verified build.
+ * building when the answer is cancel. Written for the verified build; on a build whose local
+ * variables differ, Mixin skips it and the adapter stays off ({@code HookCheck}).
  */
 @Mixin(value = Generator.class, remap = false)
 public abstract class GeneratorMixin {
@@ -26,10 +27,13 @@ public abstract class GeneratorMixin {
     private int MAX_FOUNDATION_THICKNESS;
 
     @Inject(method = "generate", at = @At(value = "NEW", target = "net/puffish/castle/builder/Builder"),
-            cancellable = true, locals = LocalCapture.CAPTURE_FAILHARD, remap = false)
+            cancellable = true, locals = LocalCapture.CAPTURE_FAILSOFT, remap = false)
     private void structureabstractions$beforeBuild(Random random, int chunkX, int chunkZ, long worldSeed, WorldEditor editor, CallbackInfo ci,
                                                   int x, int z, int w, int h, Coord coord, Castle castle, Measure measure, int[] y2,
                                                   int minY, int maxY, Coord buildCoord) {
+        if (!CastleHooks.active()) {
+            return;
+        }
         if (CastleHooks.cancelCastle(editor, chunkX, chunkZ, castle, buildCoord, MAX_FOUNDATION_THICKNESS)) {
             ci.cancel();
         }
