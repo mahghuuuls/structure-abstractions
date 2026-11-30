@@ -228,7 +228,8 @@ class AdapterActivationTest {
         assertEquals("Structures generated before the adapter was active are unknown to the library", dungeons.limits());
         Adapter aw2 = AdapterCatalog.all().get(2);
         assertEquals("Structures generated before the adapter was active are unknown to the library; towns included; "
-                + "Ancient Warfare 2's own forced chunk generation remains; a rare liquid cascade can pass the recorded envelope", aw2.limits());
+                + "Ancient Warfare 2's own forced chunk generation remains; a rare liquid cascade can pass the recorded envelope; "
+                + "with library placements Ancient Warfare 2 can generate much more terrain and need more memory", aw2.limits());
         for (Adapter a : AdapterCatalog.all()) {
             assertEquals("Prevent", a.libraryFirst(), a.id());
             assertEquals("Avoid", a.externalFirst(), a.id());

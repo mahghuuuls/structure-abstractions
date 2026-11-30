@@ -1,0 +1,13 @@
+{
+  "sa_imp026_status": {
+    "description": "Adapter status with each promise row, then statistics",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "structureabstractions adapters",
+        "delayTicks": 5
+      },
+      "structureabstractions stats"
+    ]
+  }
+}

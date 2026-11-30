@@ -13,7 +13,8 @@ public final class AncientWarfareAdapter {
     public static final Adapter ADAPTER = new Adapter(ID, "Ancient Warfare 2", "ancientwarfarestructure",
             "mixins.structureabstractions.ancientwarfare.json", "Prevent", "Avoid",
             "Structures generated before the adapter was active are unknown to the library; towns included; "
-                    + "Ancient Warfare 2's own forced chunk generation remains; a rare liquid cascade can pass the recorded envelope", BUILD_2_9_20);
+                    + "Ancient Warfare 2's own forced chunk generation remains; a rare liquid cascade can pass the recorded envelope; "
+                    + "with library placements Ancient Warfare 2 can generate much more terrain and need more memory", BUILD_2_9_20);
 
     private AncientWarfareAdapter() {
     }
