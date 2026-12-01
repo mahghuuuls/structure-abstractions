@@ -37,6 +37,10 @@ public final class GenerationStats {
     private long worstCheckNanos;
     private long buildNanos;
     private long worstBuildNanos;
+    private long previews;
+    private long previewFailures;
+    private long previewNanos;
+    private long worstPreviewNanos;
 
     /** Sets every counter and timing back to zero, at the start of a server run. */
     public void reset() {
@@ -56,6 +60,10 @@ public final class GenerationStats {
         worstCheckNanos = 0;
         buildNanos = 0;
         worstBuildNanos = 0;
+        previews = 0;
+        previewFailures = 0;
+        previewNanos = 0;
+        worstPreviewNanos = 0;
     }
 
     /** A chunk and enabled structure type pair considered for a candidate. */
@@ -131,6 +139,34 @@ public final class GenerationStats {
     public void checkTime(long nanos) {
         checkNanos += nanos;
         worstCheckNanos = Math.max(worstCheckNanos, nanos);
+    }
+
+    /** One chunk previewed by the terrain preview, with the time it took. */
+    public synchronized void previewed(long nanos) {
+        previews++;
+        previewNanos += nanos;
+        worstPreviewNanos = Math.max(worstPreviewNanos, nanos);
+    }
+
+    /** A preview the chunk generator could not make. */
+    public synchronized void previewFailed() {
+        previewFailures++;
+    }
+
+    public synchronized long previews() {
+        return previews;
+    }
+
+    public synchronized long previewFailures() {
+        return previewFailures;
+    }
+
+    public synchronized long previewNanos() {
+        return previewNanos;
+    }
+
+    public synchronized long worstPreviewNanos() {
+        return worstPreviewNanos;
     }
 
     /** Time spent building one placement. */

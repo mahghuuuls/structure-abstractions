@@ -1,0 +1,142 @@
+{
+  "sa_imp028_route": {
+    "description": "IMP-028: preview 7 by 7 chunks ahead of each of 15 route points 160 blocks apart along z 8 from x 1000, then visit each point so the game generates them; the preview check compares each previewed chunk when it is generated, and the pass-rate probe (developer switch) measures every populated chunk",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed off",
+      {
+        "command": "structureabstractions debug preview 62 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1000 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 72 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1160 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 82 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1320 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 92 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1480 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 102 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1640 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 112 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1800 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 122 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 1960 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 132 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 2120 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 142 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 2280 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 152 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 2440 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 162 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 2600 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 172 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 2760 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 182 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 2920 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 192 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 3080 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions debug preview 202 0 3",
+        "delayTicks": 5
+      },
+      {
+        "command": "tp @s 3240 140 8",
+        "delayTicks": 160
+      }
+    ]
+  },
+  "sa_imp028_report": {
+    "description": "IMP-028: preview check report, pass-rate probe report with preview statistics, library statistics",
+    "stopOnFailure": false,
+    "commands": [
+      {
+        "command": "structureabstractions debug preview report",
+        "delayTicks": 20
+      },
+      "structureabstractions debug measure",
+      "structureabstractions stats",
+      "sameter report"
+    ]
+  }
+}

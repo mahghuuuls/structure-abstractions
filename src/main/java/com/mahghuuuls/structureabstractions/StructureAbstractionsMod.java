@@ -18,8 +18,10 @@ import com.mahghuuuls.structureabstractions.generation.BuiltBlocks;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.NewTerrainTracker;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
+import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.RecoveryService;
 import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
+import com.mahghuuuls.structureabstractions.generation.TerrainPreview;
 import com.mahghuuuls.structureabstractions.integration.AdapterRegistry;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
@@ -53,6 +55,7 @@ public class StructureAbstractionsMod {
     private DefinitionRegistry definitions;
     private StructureWorldGenerator generator;
     private CandidatePlanner planner;
+    private PreviewTools previews;
     private RecoveryService recovery;
     private ClashMonitor clash;
     private final GenerationStats stats = new GenerationStats();
@@ -118,12 +121,14 @@ public class StructureAbstractionsMod {
         });
         PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, clash::completed);
         planner = new CandidatePlanner(stats, log, builder, newTerrain);
+        previews = new PreviewTools(new TerrainPreview(stats, log));
+        MinecraftForge.EVENT_BUS.register(previews.check());
         recovery = new RecoveryService(definitions, builder, log);
-        generator = new StructureWorldGenerator(definitions, planner, log);
+        generator = new StructureWorldGenerator(definitions, planner, log, previews);
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
         // The highest weight runs last, after every other generator of the same chunk.
         GameRegistry.registerWorldGenerator(clash, Integer.MAX_VALUE);
-        commands = new CommandRegistration(definitions, planner, stats, log, adapters);
+        commands = new CommandRegistration(definitions, planner, stats, log, adapters, previews);
         MinecraftForge.EVENT_BUS.register(this);
     }
 
@@ -152,6 +157,7 @@ public class StructureAbstractionsMod {
             planner.builder().forget(event.getWorld());
             recovery.forget(event.getWorld());
             clash.forget(event.getWorld());
+            previews.worldUnloaded(event.getWorld());
         }
     }
 
@@ -173,6 +179,7 @@ public class StructureAbstractionsMod {
         planner.builder().reset();
         recovery.reset();
         clash.reset();
+        previews.reset();
         // A setting changed by command lasts until the next start, also in single player.
         log.setDetailed(config.detailedLogging());
     }

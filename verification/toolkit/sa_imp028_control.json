@@ -1,0 +1,69 @@
+{
+  "sa_imp028_control": {
+    "description": "IMP-028 control: the same 15 route points without the library (no preview commands)",
+    "stopOnFailure": false,
+    "commands": [
+      "say imp028 control route without the library",
+      {
+        "command": "tp @s 1000 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 1160 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 1320 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 1480 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 1640 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 1800 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 1960 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 2120 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 2280 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 2440 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 2600 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 2760 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 2920 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 3080 140 8",
+        "delayTicks": 165
+      },
+      {
+        "command": "tp @s 3240 140 8",
+        "delayTicks": 165
+      }
+    ]
+  }
+}

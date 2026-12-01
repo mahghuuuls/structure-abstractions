@@ -1,0 +1,62 @@
+package com.mahghuuuls.structureabstractions.generation;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.lang.reflect.Proxy;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockFalling;
+import net.minecraft.block.BlockOldLog;
+import net.minecraft.block.material.MapColor;
+import net.minecraft.block.material.Material;
+import net.minecraft.block.material.MaterialLiquid;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Bootstrap;
+
+class BlockKindsTest {
+
+    @BeforeAll
+    static void bootstrap() {
+        Bootstrap.register();
+    }
+
+    /** A block state with the given material and block; nothing else is asked of it. */
+    private static IBlockState state(Material material, Block block) {
+        return (IBlockState) Proxy.newProxyInstance(IBlockState.class.getClassLoader(), new Class<?>[]{IBlockState.class}, (proxy, method, args) -> {
+            switch (method.getName()) {
+                case "getMaterial":
+                    return material;
+                case "getBlock":
+                    return block;
+                default:
+                    throw new UnsupportedOperationException(method.getName());
+            }
+        });
+    }
+
+    @Test
+    void blocksAreSortedLikeTheGroundRuleNeeds() {
+        Block plain = new Block(Material.ROCK);
+        Block falling = new BlockFalling(Material.SAND);
+        assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.of(state(Material.ROCK, plain)));
+        assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.of(state(Material.GROUND, plain)));
+        assertEquals(ChunkSummary.Kind.FALLING, BlockKinds.of(state(Material.SAND, falling)));
+        assertEquals(ChunkSummary.Kind.WATER, BlockKinds.of(state(Material.WATER, plain)));
+        assertEquals(ChunkSummary.Kind.LAVA, BlockKinds.of(state(Material.LAVA, plain)));
+        assertEquals(ChunkSummary.Kind.LAVA, BlockKinds.of(state(new MaterialLiquid(MapColor.PURPLE), plain)), "another mod's liquid is never ground");
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.AIR, plain)));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.FIRE, plain)));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.LEAVES, plain)));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.PLANTS, plain)));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.SNOW, plain)));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.VINE, plain)));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.WEB, plain)));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.CACTUS, plain)));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.GOURD, plain)));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.WOOD, new BlockOldLog())), "a tree trunk is passed over");
+        assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.of(state(Material.WOOD, plain)), "planks and other wood are ground");
+    }
+}

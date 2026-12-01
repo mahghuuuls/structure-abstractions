@@ -25,11 +25,13 @@ public final class StructureWorldGenerator implements IWorldGenerator {
     private final DefinitionRegistry definitions;
     private final CandidatePlanner planner;
     private final DiagnosticLog log;
+    private final PreviewTools previews;
 
-    public StructureWorldGenerator(DefinitionRegistry definitions, CandidatePlanner planner, DiagnosticLog log) {
+    public StructureWorldGenerator(DefinitionRegistry definitions, CandidatePlanner planner, DiagnosticLog log, PreviewTools previews) {
         this.definitions = definitions;
         this.planner = planner;
         this.log = log;
+        this.previews = previews;
     }
 
     @Override
@@ -41,6 +43,12 @@ public final class StructureWorldGenerator implements IWorldGenerator {
         if (ledger == null) {
             // Reported once when the world loaded; placement stays off in this dimension.
             return;
+        }
+        try {
+            previews.measure(world, chunkX, chunkZ);
+        } catch (RuntimeException e) {
+            // The developer probe never stops placement or the chunk.
+            log.probeFailure(chunkX, chunkZ, e);
         }
         for (StructureType type : definitions.types()) {
             try {

@@ -24,6 +24,43 @@ final class GroundRule {
     private GroundRule() {
     }
 
+    /** The block kind of each height of one column, for {@link #groundHeight}. */
+    interface Kinds {
+        ChunkSummary.Kind at(int y);
+    }
+
+    /**
+     * The ground height of a column, searched down from {@code top}, the height map value: the
+     * highest block that is neither open nor a liquid; {@link Terrain#LIQUID} when the first such
+     * block from the top is lava or another liquid, or water that is not allowed; 0 when there is
+     * no ground above height 0.
+     */
+    static int groundHeight(Kinds column, int top, boolean allowWater) {
+        for (int y = top; y > 0; y--) {
+            ChunkSummary.Kind k = column.at(y);
+            if (k == ChunkSummary.Kind.OPEN || (k == ChunkSummary.Kind.WATER && allowWater)) {
+                continue;
+            }
+            if (k == ChunkSummary.Kind.WATER || k == ChunkSummary.Kind.LAVA) {
+                return Terrain.LIQUID;
+            }
+            return y;
+        }
+        return 0;
+    }
+
+    /** What a block kind is to the downward ground search: open space and liquids are passed over. */
+    static Kind searchKind(ChunkSummary.Kind kind) {
+        switch (kind) {
+            case SOLID:
+                return Kind.GROUND;
+            case FALLING:
+                return Kind.FALLING;
+            default:
+                return Kind.PASSED_OVER;
+        }
+    }
+
     /**
      * The highest height at or below {@code y} and no lower than {@code y - limit} whose block
      * holds up what is built on it, or {@link Terrain#NONE}. A run of falling blocks counts as

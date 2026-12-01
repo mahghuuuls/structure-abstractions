@@ -21,6 +21,7 @@ import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
+import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.TestPlacement;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -67,14 +68,16 @@ public final class RootCommand extends CommandBase {
     private final AdapterStatus adapters;
     private final boolean withAlias;
     private final AuthoringCommands authoring;
+    private final PreviewTools previews;
 
     /**
      * @param withAlias whether to register {@value #ALIAS} as an alias; false when another mod
      *                  already owns that name
      */
     public RootCommand(DefinitionRegistry definitions, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log,
-                       AdapterStatus adapters, boolean withAlias) {
+                       AdapterStatus adapters, boolean withAlias, PreviewTools previews) {
         this.adapters = adapters;
+        this.previews = previews;
         this.definitions = definitions;
         this.planner = planner;
         this.stats = stats;
@@ -394,8 +397,35 @@ public final class RootCommand extends CommandBase {
      * {@code debug detailed on|off}: per-candidate log lines until the next change or restart.
      * {@code debug resume <id|all>}: paused builds go on. {@code debug vanilla [radius]}: the
      * vanilla structure pieces near the sender with the boxes the library counts.
+     * {@code debug preview <chunkX> <chunkZ> [radius]} and {@code debug preview report}: the
+     * terrain preview check. {@code debug measure}: the developer pass-rate probe.
      */
     private List<String> debug(ICommandSender sender, String[] args) throws CommandException {
+        if (args.length >= 2 && args[1].equals("preview")) {
+            if (args.length == 3 && args[2].equals("report")) {
+                return previews.check().report();
+            }
+            if (args.length == 4 || args.length == 5) {
+                int cx = parseInt(args[2]);
+                int cz = parseInt(args[3]);
+                int radius = args.length == 5 ? parseInt(args[4], 0, 8) : 0;
+                if (sender.getServer() == null || !sender.getServer().isCallingFromMinecraftThread()) {
+                    // The chunk generator belongs to the server thread; remote console commands run on another one.
+                    throw new CommandException("Run debug preview in game or at the server console; it uses the world generator, which"
+                            + " only the server thread may use.");
+                }
+                int n = previews.check().previewSquare(sender.getEntityWorld(), cx, cz, radius);
+                return Collections.singletonList("Previewed " + n + " chunk(s) not generated yet around chunk " + cx + " " + cz
+                        + "; each is compared when the game generates it. See /" + getName() + " debug preview report.");
+            }
+            throw new WrongUsageException("/" + getName() + " debug preview <chunkX> <chunkZ> [radius] | debug preview report");
+        }
+        if (args.length == 2 && args[1].equals("measure")) {
+            List<String> lines = new ArrayList<>(previews.measureReport());
+            lines.add(String.format("previews %d, failed %d, %.1f ms total, worst %.3f ms", stats.previews(), stats.previewFailures(),
+                    stats.previewNanos() / 1e6, stats.worstPreviewNanos() / 1e6));
+            return lines;
+        }
         if ((args.length == 2 || args.length == 3) && args[1].equals("vanilla")) {
             int radius = args.length == 3 ? parseInt(args[2], 1, 512) : 64;
             BlockPos at = sender.getPosition();
@@ -416,7 +446,8 @@ public final class RootCommand extends CommandBase {
             return Collections.singletonList("Resuming at the end of this tick: " + queued + ". The log says where each one stops.");
         }
         if (args.length != 3 || !args[1].equals("detailed") || !(args[2].equals("on") || args[2].equals("off"))) {
-            throw new WrongUsageException("/" + getName() + " debug detailed <on|off> | debug resume <id|all> | debug vanilla [radius]");
+            throw new WrongUsageException("/" + getName() + " debug detailed <on|off> | debug resume <id|all> | debug vanilla [radius]"
+                    + " | debug preview <chunkX> <chunkZ> [radius] | debug preview report | debug measure");
         }
         log.setDetailed(args[2].equals("on"));
         return Collections.singletonList("Detailed logging is " + (log.detailed() ? "on" : "off") + " until the next change or restart.");

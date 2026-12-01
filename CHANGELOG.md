@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The ground height now passes over fire, as it passes over air. Where fire burns on the ground, a structure can sit one block lower than in 1.0.0.
+
 ## 1.0.0
 
 ### Added

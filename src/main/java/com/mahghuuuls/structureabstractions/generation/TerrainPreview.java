@@ -1,0 +1,205 @@
+package com.mahghuuuls.structureabstractions.generation;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+import javax.annotation.Nullable;
+
+import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
+import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
+
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.gen.ChunkProviderServer;
+
+/**
+ * The ground of chunks for the large and underground checks. A loaded chunk is read as it is. A
+ * chunk that is not generated yet is previewed: the dimension's own chunk generator makes a
+ * scratch chunk, which is summarized and dropped; it is never added to the chunk provider, saved
+ * or populated, and no world chunk is loaded or generated for it. A chunk that exists in the save
+ * but is not loaded is not read. Previews are kept in a small cache per world, since the same
+ * chunk is asked for by many candidates.
+ * <p>
+ * Side effect, by design: making a scratch chunk lets the world's vanilla structure generators
+ * record the structure starts near it, as they would when the chunk is really generated; they
+ * are saved with the world's structure data. Previews run only on the server thread.
+ */
+public final class TerrainPreview {
+
+    /** Where a summary came from, or why there is none; the reason is the rejection reason name a candidate gets. */
+    enum Kind {
+        REAL(null),
+        PREVIEW(null),
+        UNKNOWN_AGE("old terrain"),
+        FAILED("terrain");
+
+        @Nullable
+        final String reason;
+
+        Kind(@Nullable String reason) {
+            this.reason = reason;
+        }
+    }
+
+    /** A summary, or the reason there is none. */
+    static final class Result {
+        final Kind kind;
+        @Nullable
+        final ChunkSummary summary;
+
+        Result(Kind kind, @Nullable ChunkSummary summary) {
+            this.kind = kind;
+            this.summary = summary;
+        }
+    }
+
+    /** What the preview needs from a world; a test can stand in for it. */
+    interface Chunks {
+        boolean onServerThread();
+
+        /** The summary of a loaded chunk, read without changing its state, or null when it is not loaded. */
+        @Nullable
+        ChunkSummary loaded(int chunkX, int chunkZ);
+
+        /** True when the chunk exists in the save. */
+        boolean saved(int chunkX, int chunkZ);
+
+        /** A scratch chunk from the world's chunk generator, summarized. */
+        ChunkSummary generate(int chunkX, int chunkZ);
+    }
+
+    /** Previews kept per world; about 32 KB each. */
+    static final int CACHE_SIZE = 256;
+
+    private final GenerationStats stats;
+    private final DiagnosticLog log;
+    private final Map<Object, Map<Long, ChunkSummary>> cache = new WeakHashMap<>();
+
+    public TerrainPreview(GenerationStats stats, DiagnosticLog log) {
+        this.stats = stats;
+        this.log = log;
+    }
+
+    /** The chunk's summary: real when loaded, a preview when not generated, none otherwise. */
+    Result summary(World world, int chunkX, int chunkZ) {
+        return summary(world, chunks(world), chunkX, chunkZ);
+    }
+
+    synchronized Result summary(Object owner, @Nullable Chunks chunks, int chunkX, int chunkZ) {
+        if (chunks == null || !chunks.onServerThread()) {
+            return new Result(Kind.FAILED, null);
+        }
+        ChunkSummary loaded = chunks.loaded(chunkX, chunkZ);
+        if (loaded != null) {
+            return new Result(Kind.REAL, loaded);
+        }
+        if (chunks.saved(chunkX, chunkZ)) {
+            return new Result(Kind.UNKNOWN_AGE, null);
+        }
+        Map<Long, ChunkSummary> previews = cache.computeIfAbsent(owner, w -> new LinkedHashMap<Long, ChunkSummary>(64, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<Long, ChunkSummary> eldest) {
+                return size() > CACHE_SIZE;
+            }
+        });
+        long key = ChunkPos.asLong(chunkX, chunkZ);
+        ChunkSummary cached = previews.get(key);
+        if (cached != null) {
+            return new Result(Kind.PREVIEW, cached);
+        }
+        ChunkSummary fresh = preview(chunks, chunkX, chunkZ);
+        if (fresh == null) {
+            return new Result(Kind.FAILED, null);
+        }
+        previews.put(key, fresh);
+        return new Result(Kind.PREVIEW, fresh);
+    }
+
+    /**
+     * A new preview of a chunk that is not generated, or null when it is generated, the generator
+     * failed or the caller is not on the server thread. Not cached; the preview check compares it
+     * with the chunk once the game really generates it.
+     */
+    @Nullable
+    ChunkSummary previewNow(World world, int chunkX, int chunkZ) {
+        return previewNow(chunks(world), chunkX, chunkZ);
+    }
+
+    @Nullable
+    synchronized ChunkSummary previewNow(@Nullable Chunks chunks, int chunkX, int chunkZ) {
+        if (chunks == null || !chunks.onServerThread() || chunks.loaded(chunkX, chunkZ) != null || chunks.saved(chunkX, chunkZ)) {
+            return null;
+        }
+        return preview(chunks, chunkX, chunkZ);
+    }
+
+    @Nullable
+    private ChunkSummary preview(Chunks chunks, int chunkX, int chunkZ) {
+        long start = System.nanoTime();
+        try {
+            ChunkSummary summary = chunks.generate(chunkX, chunkZ);
+            stats.previewed(System.nanoTime() - start);
+            return summary;
+        } catch (Exception | Error e) {
+            if (e instanceof VirtualMachineError || e instanceof ThreadDeath) {
+                throw (Error) e;
+            }
+            // Never stop the game: a generator that cannot make a scratch chunk only costs the candidates that need it.
+            stats.previewFailed();
+            log.previewFailure(chunkX, chunkZ, e);
+            return null;
+        }
+    }
+
+    /** The world-backed access, or null for a world that is not a server world. */
+    @Nullable
+    private static Chunks chunks(World world) {
+        if (!(world instanceof WorldServer)) {
+            return null;
+        }
+        WorldServer server = (WorldServer) world;
+        ChunkProviderServer provider = server.getChunkProvider();
+        return new Chunks() {
+            @Override
+            public boolean onServerThread() {
+                return server.getMinecraftServer() != null && server.getMinecraftServer().isCallingFromMinecraftThread();
+            }
+
+            @Override
+            public ChunkSummary loaded(int chunkX, int chunkZ) {
+                // Read the map directly: getLoadedChunk would cancel a queued unload.
+                Chunk chunk = provider.loadedChunks.get(ChunkPos.asLong(chunkX, chunkZ));
+                return chunk == null ? null : BlockKinds.summarize(chunk);
+            }
+
+            @Override
+            public boolean saved(int chunkX, int chunkZ) {
+                return provider.isChunkGeneratedAt(chunkX, chunkZ);
+            }
+
+            @Override
+            public ChunkSummary generate(int chunkX, int chunkZ) {
+                return BlockKinds.summarize(provider.chunkGenerator.generateChunk(chunkX, chunkZ));
+            }
+        };
+    }
+
+    /** Drops the previews of a world that unloads. */
+    synchronized void forget(Object owner) {
+        cache.remove(owner);
+    }
+
+    /** A new server run starts with no previews. */
+    synchronized void reset() {
+        cache.clear();
+    }
+
+    /** Previews cached for an owner; for tests only. */
+    synchronized int cachedForTests(Object owner) {
+        Map<Long, ChunkSummary> previews = cache.get(owner);
+        return previews == null ? 0 : previews.size();
+    }
+}
