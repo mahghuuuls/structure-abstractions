@@ -332,24 +332,24 @@ class DefinitionLoadingTest {
         DefinitionRegistry registry = new DefinitionRegistry(report);
         FakeEnvironment env = new FakeEnvironment();
         env.template("test:good", structure(9, 4, 9, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}}));
-        env.template("test:wide", structure(17, 1, 9, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {16, 0, 8, 0}}));
+        env.template("test:wide", structure(65, 1, 9, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {64, 0, 8, 0}}));
         registry.register(new ResourceLocation("test:good"), StructureTypeSpec.builder().template(new ResourceLocation("test:good")).chance(0.1).build());
         registry.register(new ResourceLocation("test:wide"), StructureTypeSpec.builder().template(new ResourceLocation("test:wide")).chance(0.1).build());
         registry.closeAndLoad(env);
         assertTrue(registry.get(new ResourceLocation("test:good")).enabled());
         StructureType wide = registry.get(new ResourceLocation("test:wide"));
         assertFalse(wide.enabled());
-        assertTrue(wide.disabledReasons().get(0).contains("17 by 9"), wide.disabledReasons().toString());
+        assertTrue(wide.disabledReasons().get(0).contains("65 by 9"), wide.disabledReasons().toString());
         assertTrue(wide.templates().isEmpty());
-        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:wide is disabled") && w.contains("16 by 16")), report.warns.toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:wide is disabled") && w.contains("64 by 64")), report.warns.toString());
         assertTrue(report.infos.get(0).contains("test:good (1 template)"), report.infos.toString());
     }
 
     @Test
-    void sixteenColumnsFitAndSeventeenDoNot() {
+    void sixtyFourColumnsFitAndSixtyFiveDoNot() {
         FakeEnvironment env = new FakeEnvironment();
-        env.template("test:long", structure(9, 1, 16, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {8, 0, 15, 0}}));
-        env.template("test:toolong", structure(9, 1, 17, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {8, 0, 16, 0}}));
+        env.template("test:long", structure(9, 1, 64, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {8, 0, 63, 0}}));
+        env.template("test:toolong", structure(9, 1, 65, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {8, 0, 64, 0}}));
         DefinitionRegistry registry = new DefinitionRegistry(new RecordingReport());
         registry.register(new ResourceLocation("test:long"), StructureTypeSpec.builder().template(new ResourceLocation("test:long")).chance(0.1)
                 .rotations(net.minecraft.util.Rotation.NONE, net.minecraft.util.Rotation.COUNTERCLOCKWISE_90).build());
@@ -359,7 +359,9 @@ class DefinitionLoadingTest {
         assertTrue(type.enabled(), type.disabledReasons().toString());
         assertEquals(2, type.rotations().size());
         assertTrue(type.rotations().contains(Rotation.CLOCKWISE_270));
-        assertTrue(registry.get(new ResourceLocation("test:toolong")).disabledReasons().get(0).contains("9 by 17"));
+        assertTrue(registry.get(new ResourceLocation("test:toolong")).disabledReasons().get(0).contains("9 by 65"));
+        assertTrue(type.large() && type.builtInParts());
+        assertEquals(64, type.largestSide());
     }
 
     @Test
@@ -368,6 +370,10 @@ class DefinitionLoadingTest {
         assertEquals(32, spec.spacing());
         assertEquals(2, spec.maxGroundVariation());
         assertEquals(4, spec.foundationDepth());
+        assertFalse(spec.maxGroundVariationSet() || spec.foundationDepthSet(), "the defaults follow the type's size until the author sets them");
+        assertEquals(StructureTypeSpec.PlacementMode.SURFACE, spec.placementMode());
+        assertEquals(1, spec.undergroundShell());
+        assertEquals(4, spec.undergroundCover());
         assertEquals(java.util.EnumSet.allOf(net.minecraft.util.Rotation.class), spec.rotations());
         assertEquals(StructureTypeSpec.UNLIMITED, spec.occurrenceLimit());
         assertEquals(StructureTypeSpec.LimitScope.SAVE, spec.limitScope());
@@ -385,18 +391,18 @@ class DefinitionLoadingTest {
     @Test
     void capturedAirDoesNotCountButMarkersDo() {
         FakeEnvironment env = new FakeEnvironment();
-        // As a structure block saves it: every position listed, air included. Stone spans x 0..15;
-        // column 16 is captured air.
-        int[][] blocks = new int[17 * 9][];
+        // As a structure block saves it: every position listed, air included. Stone spans x 0..63;
+        // column 64 is captured air.
+        int[][] blocks = new int[65 * 9][];
         int n = 0;
-        for (int x = 0; x < 17; x++) {
+        for (int x = 0; x < 65; x++) {
             for (int z = 0; z < 9; z++) {
-                blocks[n++] = new int[] {x, 0, z, x == 16 ? 1 : 0};
+                blocks[n++] = new int[] {x, 0, z, x == 64 ? 1 : 0};
             }
         }
-        env.template("test:captured", structure(17, 1, 9, new String[] {"minecraft:stonebrick", "minecraft:air"}, blocks));
-        env.template("test:marker", structure(17, 1, 9, new String[] {"minecraft:stonebrick", "minecraft:air"}, blocks));
-        env.sidecar("test:marker", "{\"markers\": [{\"name\": \"loot\", \"pos\": [16,0,4]}]}");
+        env.template("test:captured", structure(65, 1, 9, new String[] {"minecraft:stonebrick", "minecraft:air"}, blocks));
+        env.template("test:marker", structure(65, 1, 9, new String[] {"minecraft:stonebrick", "minecraft:air"}, blocks));
+        env.sidecar("test:marker", "{\"markers\": [{\"name\": \"loot\", \"pos\": [64,0,4]}]}");
         env.template("test:onlyair", structure(3, 1, 3, new String[] {"minecraft:air"}, new int[][] {{0, 0, 0, 0}}));
         DefinitionRegistry registry = new DefinitionRegistry(new RecordingReport());
         for (String name : new String[] {"captured", "marker", "onlyair"}) {
@@ -406,11 +412,11 @@ class DefinitionLoadingTest {
         StructureType captured = registry.get(new ResourceLocation("test:captured"));
         assertTrue(captured.enabled(), captured.disabledReasons().toString());
         Template t = captured.templates().get(0);
-        assertEquals(Box.between(0, 0, 0, 15, 0, 8), t.blockBounds());
-        assertEquals(Box.between(0, 0, 0, 15, 0, 8), t.extent());
-        assertEquals(17 * 9, t.blocks().size());
+        assertEquals(Box.between(0, 0, 0, 63, 0, 8), t.blockBounds());
+        assertEquals(Box.between(0, 0, 0, 63, 0, 8), t.extent());
+        assertEquals(65 * 9, t.blocks().size());
         assertEquals(9, t.blocks().stream().filter(TemplateBlock::air).count());
-        assertTrue(registry.get(new ResourceLocation("test:marker")).disabledReasons().get(0).contains("17 by 9"));
+        assertTrue(registry.get(new ResourceLocation("test:marker")).disabledReasons().get(0).contains("65 by 9"));
         assertTrue(registry.get(new ResourceLocation("test:onlyair")).disabledReasons().get(0).contains("no blocks other than air"));
     }
 
@@ -429,25 +435,93 @@ class DefinitionLoadingTest {
     @Test
     void sizeCountsOccupiedChangedAndProtectedSpaceNotTemplateAir() {
         FakeEnvironment env = new FakeEnvironment();
-        // 17 wide with one column of air: blocks span x 0..15, so the structure fits.
-        env.template("test:margin", structure(17, 1, 9, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {15, 0, 8, 0}}));
-        // Same template, but its entrance route reaches into the air column: 17 wide.
-        env.template("test:route", structure(17, 2, 9, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {15, 0, 8, 0}}));
-        env.sidecar("test:route", "{\"access\": [{\"route\": [[16,1,4],[16,1,4]]}]}");
+        // 65 wide with one column of air: blocks span x 0..63, so the structure fits.
+        env.template("test:margin", structure(65, 1, 9, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {63, 0, 8, 0}}));
+        // Same template, but its entrance route reaches into the air column: 65 wide.
+        env.template("test:route", structure(65, 2, 9, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {63, 0, 8, 0}}));
+        env.sidecar("test:route", "{\"access\": [{\"route\": [[64,1,4],[64,1,4]]}]}");
         // A clear space reaching into the air column also counts.
-        env.template("test:clear", structure(17, 2, 9, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {15, 0, 8, 0}}));
-        env.sidecar("test:clear", "{\"clear\": [[[0,1,0],[16,1,8]]]}");
+        env.template("test:clear", structure(65, 2, 9, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {63, 0, 8, 0}}));
+        env.sidecar("test:clear", "{\"clear\": [[[0,1,0],[64,1,8]]]}");
         DefinitionRegistry registry = new DefinitionRegistry(new RecordingReport());
         for (String name : new String[] {"margin", "route", "clear"}) {
             registry.register(new ResourceLocation("test", name), StructureTypeSpec.builder().template(new ResourceLocation("test", name)).chance(0.1).build());
         }
         registry.closeAndLoad(env);
         assertTrue(registry.get(new ResourceLocation("test:margin")).enabled(), registry.get(new ResourceLocation("test:margin")).disabledReasons().toString());
-        assertTrue(registry.get(new ResourceLocation("test:route")).disabledReasons().get(0).contains("17 by 9"));
-        assertTrue(registry.get(new ResourceLocation("test:clear")).disabledReasons().get(0).contains("17 by 9"));
+        assertTrue(registry.get(new ResourceLocation("test:route")).disabledReasons().get(0).contains("65 by 9"));
+        assertTrue(registry.get(new ResourceLocation("test:clear")).disabledReasons().get(0).contains("65 by 9"));
         Template margin = registry.get(new ResourceLocation("test:margin")).templates().get(0);
-        assertEquals(Box.between(0, 0, 0, 15, 0, 8), margin.extent());
-        assertEquals(Box.between(0, 0, 0, 15, 0, 8), margin.structureSpace().bounds());
+        assertEquals(Box.between(0, 0, 0, 63, 0, 8), margin.extent());
+        assertEquals(Box.between(0, 0, 0, 63, 0, 8), margin.structureSpace().bounds());
+    }
+
+    @Test
+    void theTerrainDefaultsFollowTheLargerSide() {
+        FakeEnvironment env = new FakeEnvironment();
+        int[][] sides = {{16, 9}, {17, 5}, {9, 32}, {33, 33}, {64, 64}};
+        DefinitionRegistry registry = new DefinitionRegistry(new RecordingReport());
+        for (int[] side : sides) {
+            String name = "test:s" + side[0] + "x" + side[1];
+            env.template(name, structure(side[0], 1, side[1], new String[] {"minecraft:stonebrick"},
+                    new int[][] {{0, 0, 0, 0}, {side[0] - 1, 0, side[1] - 1, 0}}));
+            registry.register(new ResourceLocation(name), StructureTypeSpec.builder().template(new ResourceLocation(name)).chance(0.1).build());
+        }
+        env.template("test:set", structure(64, 1, 64, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {63, 0, 63, 0}}));
+        registry.register(new ResourceLocation("test:set"), StructureTypeSpec.builder().template(new ResourceLocation("test:set")).chance(0.1)
+                .maxGroundVariation(1).foundationDepth(0).build());
+        registry.closeAndLoad(env);
+        int[][] expected = {{2, 4}, {4, 6}, {4, 6}, {6, 8}, {6, 8}};
+        for (int i = 0; i < sides.length; i++) {
+            StructureType t = registry.get(new ResourceLocation("test:s" + sides[i][0] + "x" + sides[i][1]));
+            assertTrue(t.enabled(), t.disabledReasons().toString());
+            assertEquals(expected[i][0], t.maxGroundVariation(), t.id().toString());
+            assertEquals(expected[i][1], t.foundationDepth(), t.id().toString());
+            assertEquals(i > 0, t.large(), t.id() + " is built in parts only when wider than a population area");
+        }
+        StructureType set = registry.get(new ResourceLocation("test:set"));
+        assertEquals(1, set.maxGroundVariation(), "an author's value is kept");
+        assertEquals(0, set.foundationDepth());
+    }
+
+    @Test
+    void undergroundTypesAreCheckedAgainstTheirRange() {
+        FakeEnvironment env = new FakeEnvironment();
+        env.template("test:crypt", structure(16, 8, 16, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {15, 7, 15, 0}}));
+        RecordingReport report = new RecordingReport();
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        ResourceLocation crypt = new ResourceLocation("test:crypt");
+        registry.register(new ResourceLocation("test:ok"), StructureTypeSpec.builder().template(crypt).chance(0.1).underground(10, 40).build());
+        registry.register(new ResourceLocation("test:exact"), StructureTypeSpec.builder().template(crypt).chance(0.1).underground(5, 12).build());
+        registry.register(new ResourceLocation("test:short"), StructureTypeSpec.builder().template(crypt).chance(0.1).underground(5, 11).build());
+        registry.register(new ResourceLocation("test:shellsurface"), StructureTypeSpec.builder().template(crypt).chance(0.1).undergroundShell(2).build());
+        registry.register(new ResourceLocation("test:low"), StructureTypeSpec.builder().template(crypt).chance(0.1).underground(4, 11).build());
+        registry.register(new ResourceLocation("test:empty"), StructureTypeSpec.builder().template(crypt).chance(0.1).underground(40, 10).build());
+        registry.register(new ResourceLocation("test:negative"), StructureTypeSpec.builder().template(crypt).chance(0.1).underground(10, 40)
+                .undergroundShell(-1).undergroundCover(-2).build());
+        registry.register(new ResourceLocation("test:top"), StructureTypeSpec.builder().template(crypt).chance(0.1).underground(200, 254).build());
+        registry.register(new ResourceLocation("test:unused"), StructureTypeSpec.builder().template(crypt).chance(0.1).underground(10, 40)
+                .maxGroundVariation(3).allowWater(true).build());
+        registry.closeAndLoad(env);
+        StructureType ok = registry.get(new ResourceLocation("test:ok"));
+        assertTrue(ok.enabled(), ok.disabledReasons().toString());
+        assertTrue(ok.underground() && ok.builtInParts() && !ok.large(), "an underground type is built in parts at any size");
+        assertEquals(10, ok.spec().undergroundMinY());
+        assertEquals(40, ok.spec().undergroundMaxY());
+        assertTrue(registry.get(new ResourceLocation("test:exact")).enabled(), "8 high from y 5 up to y 12: one height fits");
+        assertTrue(registry.get(new ResourceLocation("test:short")).disabledReasons().get(0).contains("does not fit underground range y 5 to 11"),
+                registry.get(new ResourceLocation("test:short")).disabledReasons().toString());
+        assertEquals(Collections.singletonList("underground range y 4 to 11 starts below y 5"),
+                registry.get(new ResourceLocation("test:low")).disabledReasons(), "a range below y 5 is refused, not moved up");
+        assertTrue(registry.get(new ResourceLocation("test:empty")).disabledReasons().get(0).contains("y 40 to 10 is empty"));
+        assertEquals(2, registry.get(new ResourceLocation("test:negative")).disabledReasons().size());
+        assertTrue(registry.get(new ResourceLocation("test:top")).disabledReasons().get(0).contains("above the world's top"));
+        assertTrue(registry.get(new ResourceLocation("test:unused")).enabled());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is underground, so its ground variation, water setting(s) have no effect")),
+                report.warns.toString());
+        assertTrue(registry.get(new ResourceLocation("test:shellsurface")).enabled());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:shellsurface is on the ground surface, so its underground shell and cover")),
+                report.warns.toString());
     }
 
     @Test
@@ -622,9 +696,9 @@ class DefinitionLoadingTest {
 
     @Test
     void captureLimitsAndItemsLeftInBlockData() {
-        assertNull(Exports.sizeRefusal(Box.between(0, 0, 0, 31, 255, 31), 256));
-        assertNotNull(Exports.sizeRefusal(Box.between(0, 0, 0, 32, 10, 0), 256));
-        assertNotNull(Exports.sizeRefusal(Box.between(0, 0, 0, 0, 10, 32), 256));
+        assertNull(Exports.sizeRefusal(Box.between(0, 0, 0, 63, 255, 63), 256));
+        assertNotNull(Exports.sizeRefusal(Box.between(0, 0, 0, 64, 10, 0), 256));
+        assertNotNull(Exports.sizeRefusal(Box.between(0, 0, 0, 0, 10, 64), 256));
         assertNotNull(Exports.sizeRefusal(Box.between(0, -1, 0, 0, 10, 0), 256));
         assertNotNull(Exports.sizeRefusal(Box.between(0, 0, 0, 0, 256, 0), 256));
 
@@ -782,11 +856,11 @@ class DefinitionLoadingTest {
         assertNull(exports.readInfo("ruin_a"));
         assertNull(exports.readInfo("missing"));
 
-        // An export wider than a population area is refused as registration would refuse it.
-        exports.writeTemplate("wide", structure(17, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}, {16, 0, 0, 0}}));
+        // An export wider than the size limit is refused as registration would refuse it.
+        exports.writeTemplate("wide", structure(65, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}, {64, 0, 0, 0}}));
         DefinitionRegistry.TemplateCheck wide = DefinitionRegistry.checkTemplate(Exports.id("wide"), exports.environment(game));
         assertNull(wide.template);
-        assertTrue(wide.problems.get(0).contains("17 by 1 columns"), wide.problems.toString());
+        assertTrue(wide.problems.get(0).contains("65 by 1 columns"), wide.problems.toString());
     }
 
     @Test

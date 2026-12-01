@@ -8,6 +8,18 @@ public final class Box {
 
     /** Width and length in blocks of the area one chunk's population may write into. */
     public static final int POPULATION_AREA_SIZE = 16;
+    /** How far a chunk's population area is offset from the chunk, in blocks along X and along Z. */
+    public static final int POPULATION_AREA_OFFSET = 8;
+
+    /** The lowest coordinate, along one axis, of the population area of the chunk at {@code chunkCoord}. */
+    public static int populationAreaMin(int chunkCoord) {
+        return chunkCoord * 16 + POPULATION_AREA_OFFSET;
+    }
+
+    /** The chunk, along one axis, whose population area holds coordinate {@code coord}. */
+    public static int populationAreaChunk(int coord) {
+        return Math.floorDiv(coord - POPULATION_AREA_OFFSET, 16);
+    }
 
     private final int minX;
     private final int minY;

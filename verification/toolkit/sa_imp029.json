@@ -1,0 +1,87 @@
+{
+  "sa_imp029_old_route": {
+    "description": "Save made by release 1.0.0: visit 8 points 160 blocks apart along z 8 from x 1000, so the pilot ruin generates and is recorded in the 1.0.0 format",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1000 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 1160 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 1320 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 1480 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 1640 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 1800 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 1960 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 2120 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:ruin 2140 40 north",
+        "delayTicks": 20
+      }
+    ]
+  },
+  "sa_imp029_new_route": {
+    "description": "Same world opened with the new jar: visit 6 new points 160 blocks apart along z 8 from x 2440, so new placements are saved with the records loaded from 1.0.0",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 2440 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 2600 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 2760 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 2920 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 3080 140 8",
+        "delayTicks": 160
+      },
+      {
+        "command": "tp @s 3240 140 8",
+        "delayTicks": 160
+      }
+    ]
+  },
+  "sa_imp029_report": {
+    "description": "List the types with their size settings, the counts and the pilot ruin placements",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions types",
+      "structureabstractions stats",
+      "structureabstractions locate structureabstractionspilot:ruin",
+      "structureabstractions validate type structureabstractionspilot:fixture_oversized",
+      "structureabstractions validate type structureabstractionspilot:fixture_large"
+    ]
+  }
+}

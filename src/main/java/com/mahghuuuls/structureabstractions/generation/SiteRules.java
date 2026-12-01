@@ -59,8 +59,8 @@ final class SiteRules {
 
     /**
      * Lowest and highest anchor coordinate on one axis that keep a rotated extent inside the
-     * population area of a chunk. The population area starts 8 blocks into the chunk and is
-     * {@link Box#POPULATION_AREA_SIZE} blocks wide.
+     * population area of a chunk ({@link Box#populationAreaMin}, {@link Box#POPULATION_AREA_SIZE}
+     * blocks wide).
      *
      * @param chunkCoord     the populating chunk's coordinate on this axis
      * @param extentMinAtOrigin the rotated extent's minimum on this axis with the anchor at 0
@@ -68,7 +68,7 @@ final class SiteRules {
      * @return {lowest, highest}; highest is below lowest when the extent does not fit
      */
     static int[] anchorRange(int chunkCoord, int extentMinAtOrigin, int extentMaxAtOrigin) {
-        int areaMin = chunkCoord * 16 + 8;
+        int areaMin = Box.populationAreaMin(chunkCoord);
         int areaMax = areaMin + Box.POPULATION_AREA_SIZE - 1;
         return new int[] {areaMin - extentMinAtOrigin, areaMax - extentMaxAtOrigin};
     }

@@ -210,6 +210,27 @@ class CandidatePlannerTest {
     }
 
     @Test
+    void largeAndUndergroundTypesAreNotPlacedInOneStep() {
+        List<TemplateBlock> blocks = new ArrayList<>();
+        blocks.add(new TemplateBlock(0, 0, 0, null, null, false));
+        blocks.add(new TemplateBlock(47, 0, 47, null, null, false));
+        StructureType hall = new StructureType(new ResourceLocation("test:hall"), always().build(),
+                Collections.singletonList(new Template(new ResourceLocation("test:hall"), 48, 4, 48, blocks, Declarations.none())),
+                EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
+        StructureType crypt = type(always().underground(10, 40));
+        assertTrue(hall.large() && crypt.underground());
+        PlacementLedger ledger = ledger();
+        for (int cx = -3; cx < 3; cx++) {
+            assertFalse(planner.evaluate(new FakeTerrain(), ledger, cx, 0, hall).candidate());
+            assertFalse(planner.evaluate(new FakeTerrain(), ledger, cx, 0, crypt).candidate());
+        }
+        assertEquals(0, stats.eligibleChunks(), "they are planned once and built in parts instead");
+        assertTrue(planner.evaluateTest(new FakeTerrain(), ledger, hall, 8, 8, Rotation.NONE).notAttempted.contains("larger than one population area"));
+        assertTrue(planner.evaluateTest(new FakeTerrain(), ledger, crypt, 8, 8, Rotation.NONE).notAttempted.contains("underground"));
+        assertTrue(ledger.all().isEmpty());
+    }
+
+    @Test
     void chanceDecidesWhetherThereIsACandidate() {
         assertFalse(planner.evaluate(new FakeTerrain(), ledger(), 0, 0, type(StructureTypeSpec.builder().chance(0))).candidate());
         assertTrue(planner.evaluate(new FakeTerrain(), ledger(), 0, 0, type(always())).candidate());

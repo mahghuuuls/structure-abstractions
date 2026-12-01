@@ -1,0 +1,376 @@
+package com.mahghuuuls.structureabstractions.ledger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.mahghuuuls.structureabstractions.api.RejectionReason;
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.ResourceLocation;
+
+/** The saved form with parts, and how saves of release 1.0.0 load. */
+class LedgerFormatTest {
+
+    private static final ResourceLocation HALL = new ResourceLocation("test:hall");
+    private static final SpacingRule NO_SPACING = SpacingRule.of(0, null, Collections.<String>emptySet());
+
+    private long nextId = 1;
+    private int changes;
+
+    private PlacementLedger.IdSource ids() {
+        return new PlacementLedger.IdSource() {
+            @Override
+            public long next() {
+                return nextId++;
+            }
+
+            @Override
+            public void keepAbove(long usedId) {
+                nextId = Math.max(nextId, usedId + 1);
+            }
+        };
+    }
+
+    private PlacementLedger ledger() {
+        return new PlacementLedger(0, ids(), () -> changes++);
+    }
+
+    /**
+     * Saved ledger tags from a game run: {@code release-1.0.0-generated.dat} was written by the
+     * published 1.0.0 jar, {@code format5-test-placement.dat} by a development build that writes
+     * the same format 5.
+     */
+    private static NBTTagCompound saved(String name) throws IOException {
+        try (InputStream in = LedgerFormatTest.class.getResourceAsStream("/ledger/" + name)) {
+            assertNotNull(in, name);
+            return CompressedStreamTools.readCompressed(in).getCompoundTag("data");
+        }
+    }
+
+    /** A body of the given size at y 60 with its minimum corner at x, z, limited as given. */
+    private static Candidate body(ResourceLocation type, int x, int z, int sizeX, int sizeZ, OccurrenceLimit limit) {
+        return new Candidate(type, type, 0, x, 60, z, Rotation.NONE, VolumeSet.of(Box.ofSize(x, 60, z, sizeX, 6, sizeZ)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, false, limit);
+    }
+
+    @Test
+    void partsCoverEveryPopulationAreaTheWrittenSpaceMeets() {
+        // The population area of chunk 0, 0 is x and z 8 to 23.
+        assertEquals(1, Part.covering(VolumeSet.of(Box.ofSize(8, 60, 8, 16, 4, 16))).size(), "aligned with one population area");
+        assertEquals(4, Part.covering(VolumeSet.of(Box.ofSize(9, 60, 9, 16, 4, 16))).size(), "one block off in both directions");
+        assertEquals(16, Part.covering(VolumeSet.of(Box.ofSize(8, 60, 8, 64, 4, 64))).size(), "64 by 64 aligned");
+        assertEquals(25, Part.covering(VolumeSet.of(Box.ofSize(0, 60, 0, 64, 4, 64))).size(), "64 by 64 not aligned");
+        List<Part> negative = Part.covering(VolumeSet.of(Box.ofSize(-10, 60, -30, 2, 4, 2)));
+        assertEquals(1, negative.size());
+        assertEquals(-2, negative.get(0).chunkX(), "x -10 lies in the area of chunk -2, x -24 to -9");
+        assertEquals(-3, negative.get(0).chunkZ(), "z -30 lies in the area of chunk -3, z -40 to -25");
+        assertEquals(Box.between(-24, 0, -40, -9, 255, -25), negative.get(0).area());
+        // Two boxes in opposite corners of a 3 by 3 area grid meet only those two areas.
+        VolumeSet corners = VolumeSet.of(Arrays.asList(Box.ofSize(8, 60, 8, 2, 2, 2), Box.ofSize(54, 60, 54, 2, 2, 2)));
+        assertEquals(2, Part.covering(corners).size());
+        assertTrue(Part.covering(VolumeSet.empty()).isEmpty());
+        Part whole = Part.whole(VolumeSet.of(Box.ofSize(9, 60, 9, 16, 4, 16)), PartState.PENDING);
+        assertEquals(0, whole.chunkX(), "a placement built in one step is one part, named by its lowest corner");
+        assertEquals(0, whole.chunkZ());
+    }
+
+    @Test
+    void aReservedPlacementHasItsPartsAndAOneStepPlacementsPartFollowsItsState() {
+        PlacementLedger ledger = ledger();
+        Placement hall = ledger.reserve(body(HALL, 0, 0, 48, 48, OccurrenceLimit.UNLIMITED).inParts()).placement();
+        assertEquals(16, hall.parts().size(), "48 by 48 from x 0 meets four population areas each way");
+        assertEquals(16, hall.partsPending());
+        assertEquals(0, hall.partsBuilt());
+        assertEquals(StructureTypeSpec.PlacementMode.SURFACE, hall.mode());
+
+        Placement small = ledger.reserve(body(new ResourceLocation("test:ruin"), 200, 200, 9, 9, OccurrenceLimit.UNLIMITED)).placement();
+        assertEquals(1, small.parts().size());
+        Placement test = ledger.reserve(new Candidate(HALL, HALL, 0, 1000, 60, 1000, Rotation.NONE, VolumeSet.of(Box.ofSize(1000, 60, 1000, 16, 4, 16)),
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, true)).placement();
+        assertEquals(1, test.parts().size(), "a test placement across population areas is still built in one step, as one part");
+        ledger.setState(small, PlacementState.UNDER_CONSTRUCTION, "");
+        assertEquals(PartState.PENDING, small.parts().get(0).state());
+        ledger.setState(small, PlacementState.COMPLETED, "");
+        assertEquals(PartState.BUILT, small.parts().get(0).state(), "the part of a placement built in one step follows its state");
+        assertEquals(1, small.partsBuilt());
+        assertFalse(small.builtInParts());
+        assertThrows(IllegalStateException.class, () -> ledger.setPartState(small, small.parts().get(0), PartState.PENDING),
+                "the part of a placement built in one step is not set on its own");
+
+        ledger.setState(hall, PlacementState.UNDER_CONSTRUCTION, "");
+        assertEquals(16, hall.partsPending(), "the parts of a placement of many parts change only one by one");
+        int before = changes;
+        ledger.setPartState(hall, hall.parts().get(0), PartState.BUILT);
+        assertEquals(before + 1, changes, "a part's change is saved");
+        assertEquals(1, hall.partsBuilt());
+        assertThrows(IllegalArgumentException.class, () -> ledger.setPartState(hall, small.parts().get(0), PartState.BUILT), "a part of another placement");
+
+        Placement underground = ledger.reserve(body(new ResourceLocation("test:crypt"), 400, 400, 16, 16, OccurrenceLimit.UNLIMITED)
+                .withMode(StructureTypeSpec.PlacementMode.UNDERGROUND).inParts()).placement();
+        assertEquals(StructureTypeSpec.PlacementMode.UNDERGROUND, underground.mode());
+        assertEquals(4, underground.parts().size());
+
+        // An underground placement inside one population area has one part, and is still built in parts.
+        Placement single = ledger.reserve(body(new ResourceLocation("test:crypt"), 600, 600, 8, 8, OccurrenceLimit.UNLIMITED)
+                .withMode(StructureTypeSpec.PlacementMode.UNDERGROUND)).placement();
+        assertTrue(single.builtInParts(), "every underground placement is built in parts");
+        assertEquals(1, single.parts().size());
+        ledger.setPartState(single, single.parts().get(0), PartState.BUILT);
+        ledger.setState(single, PlacementState.UNDER_CONSTRUCTION, "");
+        assertEquals(PartState.BUILT, single.parts().get(0).state(), "a change of the placement's state leaves its built part as it is");
+        ledger.setState(single, PlacementState.SUSPENDED, "world changed");
+        assertEquals(PartState.BUILT, single.parts().get(0).state());
+    }
+
+    @Test
+    void anUnfinishedPlacementKeepsItsSlot() {
+        PlacementLedger ledger = ledger();
+        OccurrenceLimit unique = OccurrenceLimit.of(1, true);
+        Placement first = ledger.reserve(body(HALL, 0, 0, 48, 48, unique).inParts()).placement();
+        ledger.setState(first, PlacementState.UNDER_CONSTRUCTION, "");
+        ledger.setPartState(first, first.parts().get(0), PartState.BUILT);
+        ledger.setPartState(first, first.parts().get(1), PartState.BUILT);
+        assertEquals(14, first.partsPending());
+        assertEquals(RejectionReason.LIMIT, ledger.reserve(body(HALL, 1000, 1000, 48, 48, unique)).reason(),
+                "no second placement of a unique type while the first has pending parts");
+        ledger.setPartState(first, first.parts().get(2), PartState.FAILED);
+        ledger.setState(first, PlacementState.SUSPENDED, "world changed");
+        assertEquals(RejectionReason.LIMIT, ledger.reserve(body(HALL, 1000, 1000, 48, 48, unique)).reason(), "nor while it is suspended");
+        ledger.release(first);
+        assertTrue(ledger.reserve(body(HALL, 1000, 1000, 48, 48, unique)).reserved(), "an operator's release frees the slot");
+    }
+
+    @Test
+    void eachCandidateIsDecidedOnce() {
+        PlacementLedger ledger = ledger();
+        ResourceLocation crypt = new ResourceLocation("test:crypt");
+        assertFalse(ledger.decided().decided(HALL, 5, -7));
+        assertTrue(ledger.markDecided(HALL, 5, -7));
+        assertEquals(1, changes);
+        assertFalse(ledger.markDecided(HALL, 5, -7), "a candidate is decided once");
+        assertEquals(1, changes, "a second mark changes nothing");
+        assertTrue(ledger.decided().decided(HALL, 5, -7));
+        assertFalse(ledger.decided().decided(crypt, 5, -7), "each type has its own candidates");
+        assertFalse(ledger.decided().decided(HALL, 5, -6));
+        // Region borders, both signs.
+        int[][] chunks = {{31, 31}, {32, 32}, {-1, -1}, {-32, -32}, {-33, 0}, {1000, -1000}};
+        for (int[] c : chunks) {
+            assertTrue(ledger.markDecided(crypt, c[0], c[1]), Arrays.toString(c));
+        }
+        for (int[] c : chunks) {
+            assertTrue(ledger.decided().decided(crypt, c[0], c[1]), Arrays.toString(c));
+            assertFalse(ledger.decided().decided(crypt, c[0] + 1, c[1]), Arrays.toString(c));
+        }
+        assertEquals(1 + chunks.length, ledger.decided().count());
+    }
+
+    @Test
+    void queuedHandoffsWaitAndAreHandedOffOnce() {
+        PlacementLedger ledger = ledger();
+        Placement hall = ledger.reserve(body(HALL, 0, 0, 48, 48, OccurrenceLimit.UNLIMITED)).placement();
+        assertThrows(IllegalStateException.class, () -> ledger.queueHandoff(hall, "loot", 1, 2), "only a completed placement hands off");
+        ledger.setState(hall, PlacementState.COMPLETED, "");
+        ledger.queueHandoff(hall, "loot", 1, 2);
+        ledger.queueHandoff(hall, "loot", 1, 2);
+        ledger.queueHandoff(hall, "spawner", 2, 2);
+        assertEquals(2, hall.pendingHandoffs().size(), "a marker is queued once");
+        assertTrue(ledger.claimQueuedMarker(hall, "loot"));
+        assertFalse(ledger.claimQueuedMarker(hall, "loot"), "and handed off once");
+        assertEquals(1, hall.pendingHandoffs().size());
+        assertEquals("spawner", hall.pendingHandoffs().get(0).marker());
+        ledger.queueHandoff(hall, "loot", 1, 2);
+        assertEquals(1, hall.pendingHandoffs().size(), "a marker already handed off is not queued again");
+        ledger.setState(hall, PlacementState.SUSPENDED, "broken");
+        assertThrows(IllegalStateException.class, () -> ledger.claimQueuedMarker(hall, "spawner"));
+        assertEquals(1, hall.pendingHandoffs().size(), "a refused claim keeps the queued marker");
+    }
+
+    @Test
+    void theFormatWithPartsRoundTrips() throws Exception {
+        PlacementLedger ledger = ledger();
+        Placement hall = ledger.reserve(body(HALL, -40, 100, 64, 64, OccurrenceLimit.UNLIMITED).inParts()).placement();
+        ledger.setState(hall, PlacementState.UNDER_CONSTRUCTION, "");
+        ledger.setPartState(hall, hall.parts().get(3), PartState.BUILT);
+        ledger.setPartState(hall, hall.parts().get(7), PartState.FAILED);
+        Placement crypt = ledger.reserve(body(new ResourceLocation("test:crypt"), 500, 500, 16, 16, OccurrenceLimit.UNLIMITED)
+                .withMode(StructureTypeSpec.PlacementMode.UNDERGROUND).inParts()).placement();
+        ledger.setState(crypt, PlacementState.COMPLETED, "");
+        ledger.queueHandoff(crypt, "loot", 31, 31);
+        ledger.markDecided(HALL, -3, 6);
+        ledger.markDecided(HALL, 40, 40);
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        assertEquals(6, saved.getInteger("format"));
+
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        Placement h = loaded.get(hall.id());
+        assertEquals(hall.parts().size(), h.parts().size());
+        for (int i = 0; i < hall.parts().size(); i++) {
+            assertEquals(hall.parts().get(i).chunkX(), h.parts().get(i).chunkX());
+            assertEquals(hall.parts().get(i).chunkZ(), h.parts().get(i).chunkZ());
+            assertEquals(hall.parts().get(i).state(), h.parts().get(i).state());
+        }
+        assertEquals(1, h.partsBuilt());
+        assertEquals(1, h.countParts(PartState.FAILED));
+        assertEquals(StructureTypeSpec.PlacementMode.SURFACE, h.mode());
+        Placement c = loaded.get(crypt.id());
+        assertEquals(StructureTypeSpec.PlacementMode.UNDERGROUND, c.mode());
+        assertEquals(1, c.pendingHandoffs().size());
+        assertEquals("loot", c.pendingHandoffs().get(0).marker());
+        assertEquals(31, c.pendingHandoffs().get(0).chunkX());
+        assertTrue(loaded.decided().decided(HALL, -3, 6));
+        assertTrue(loaded.decided().decided(HALL, 40, 40));
+        assertEquals(2, loaded.decided().count());
+        assertEquals(saved, LedgerCodec.write(loaded), "what is read is written back unchanged");
+    }
+
+    @Test
+    void brokenPartsAreRefused() throws Exception {
+        PlacementLedger source = ledger();
+        source.reserve(body(HALL, 0, 0, 48, 48, OccurrenceLimit.UNLIMITED).inParts());
+        source.markDecided(HALL, 1, 1);
+        NBTTagCompound good = LedgerCodec.write(source);
+
+        NBTTagCompound noParts = good.copy();
+        noParts.getTagList("placements", 10).getCompoundTagAt(0).setTag("parts", new NBTTagList());
+        assertRefused(noParts);
+        NBTTagCompound twice = good.copy();
+        NBTTagList parts = twice.getTagList("placements", 10).getCompoundTagAt(0).getTagList("parts", 10);
+        parts.appendTag(parts.getCompoundTagAt(0).copy());
+        assertRefused(twice);
+        NBTTagCompound state = good.copy();
+        state.getTagList("placements", 10).getCompoundTagAt(0).getTagList("parts", 10).getCompoundTagAt(0).setString("state", "HALF");
+        assertRefused(state);
+        NBTTagCompound mode = good.copy();
+        mode.getTagList("placements", 10).getCompoundTagAt(0).setString("mode", "FLOATING");
+        assertRefused(mode);
+        NBTTagCompound bits = good.copy();
+        bits.getTagList("decided", 10).getCompoundTagAt(0).setIntArray("bits", new int[3]);
+        assertRefused(bits);
+        NBTTagCompound newer = good.copy();
+        newer.setInteger("format", 7);
+        assertRefused(newer);
+        NBTTagCompound repeated = good.copy();
+        repeated.getTagList("decided", 10).appendTag(repeated.getTagList("decided", 10).getCompoundTagAt(0).copy());
+        assertRefused(repeated);
+        NBTTagCompound unsaid = good.copy();
+        unsaid.getTagList("placements", 10).getCompoundTagAt(0).removeTag("inParts");
+        assertRefused(unsaid);
+
+        PlacementLedger oneStep = ledger();
+        oneStep.reserve(body(new ResourceLocation("test:ruin"), 8, 8, 9, 9, OccurrenceLimit.UNLIMITED));
+        oneStep.reserve(body(new ResourceLocation("test:crypt"), 200, 200, 8, 8, OccurrenceLimit.UNLIMITED)
+                .withMode(StructureTypeSpec.PlacementMode.UNDERGROUND));
+        NBTTagCompound small = LedgerCodec.write(oneStep);
+        LedgerCodec.read(small, new PlacementLedger(0, ids(), () -> { }));
+        NBTTagCompound drifted = small.copy();
+        drifted.getTagList("placements", 10).getCompoundTagAt(0).getTagList("parts", 10).getCompoundTagAt(0).setString("state", "BUILT");
+        PlacementLedger followed = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(drifted, followed);
+        assertEquals(PartState.PENDING, followed.all().iterator().next().parts().get(0).state(),
+                "the part of a placement built in one step is set from its state, whatever was saved");
+        NBTTagCompound undergroundOneStep = small.copy();
+        undergroundOneStep.getTagList("placements", 10).getCompoundTagAt(1).setBoolean("inParts", false);
+        assertRefused(undergroundOneStep);
+        NBTTagCompound twoParts = small.copy();
+        NBTTagList smallParts = twoParts.getTagList("placements", 10).getCompoundTagAt(0).getTagList("parts", 10);
+        NBTTagCompound other = smallParts.getCompoundTagAt(0).copy();
+        other.setIntArray("chunk", new int[] {5, 5});
+        smallParts.appendTag(other);
+        assertRefused(twoParts);
+    }
+
+    private void assertRefused(NBTTagCompound saved) {
+        assertThrows(LedgerCodec.UnreadableLedgerException.class, () -> LedgerCodec.read(saved, new PlacementLedger(0, ids(), () -> { })));
+    }
+
+    @Test
+    void aSaveOfRelease100LoadsWithOnePartPerPlacement() throws Exception {
+        NBTTagCompound saved = saved("release-1.0.0-generated.dat");
+        assertEquals(5, saved.getInteger("format"), "release 1.0.0 writes format 5");
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        assertEquals(42, loaded.all().size());
+        for (Placement p : loaded.all()) {
+            assertEquals(PlacementState.COMPLETED, p.state());
+            assertEquals(1, p.parts().size(), "placement " + p.id() + " fits one population area");
+            assertEquals(PartState.BUILT, p.parts().get(0).state());
+            assertEquals(StructureTypeSpec.PlacementMode.SURFACE, p.mode());
+            assertFalse(p.builtInParts());
+            Box area = p.parts().get(0).area();
+            Box occupied = p.occupied().bounds();
+            assertTrue(area.minX() <= occupied.minX() && occupied.maxX() <= area.maxX() && area.minZ() <= occupied.minZ()
+                    && occupied.maxZ() <= area.maxZ(), "placement " + p.id() + " lies in its part's population area");
+            assertTrue(p.pendingHandoffs().isEmpty());
+        }
+        assertEquals(0, loaded.decided().count());
+
+        NBTTagCompound written = LedgerCodec.write(loaded);
+        assertEquals(6, written.getInteger("format"), "a save writes the format with parts");
+        PlacementLedger again = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(written, again);
+        assertEquals(42, again.all().size());
+        // Every field of release 1.0.0 is kept as it was read.
+        NBTTagList before = saved.getTagList("placements", 10);
+        NBTTagList after = written.getTagList("placements", 10);
+        for (int i = 0; i < before.tagCount(); i++) {
+            NBTTagCompound b = before.getCompoundTagAt(i);
+            NBTTagCompound a = after.getCompoundTagAt(i);
+            for (String key : b.getKeySet()) {
+                assertEquals(b.getTag(key), a.getTag(key), "placement " + b.getLong("id") + " key " + key);
+            }
+        }
+    }
+
+    @Test
+    void aTestPlacementAndExternalsInFormat5LoadToo() throws Exception {
+        NBTTagCompound saved = saved("format5-test-placement.dat");
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        assertEquals(1, loaded.all().size());
+        Placement p = loaded.all().iterator().next();
+        assertTrue(p.test());
+        assertNotNull(p.clash(), "the clash watch of release 1.0.0 is kept");
+        assertEquals(1, p.parts().size());
+        assertEquals(saved.getTagList("externals", 10).tagCount(), loaded.externals().size());
+        assertEquals(saved.getTagList("externals", 10), LedgerCodec.write(loaded).getTagList("externals", 10));
+    }
+
+    @Test
+    void anOlderPlacementIsOnePartInItsRecordedState() throws Exception {
+        NBTTagCompound saved = saved("release-1.0.0-generated.dat");
+        NBTTagList list = saved.getTagList("placements", 10);
+        String[] states = {"APPROVED", "UNDER_CONSTRUCTION", "SUSPENDED", "RELEASED"};
+        PartState[] parts = {PartState.PENDING, PartState.PENDING, PartState.FAILED, PartState.FAILED};
+        for (int i = 0; i < states.length; i++) {
+            list.getCompoundTagAt(i).setString("state", states[i]);
+        }
+        saved.setInteger("format", 1);
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        for (int i = 0; i < states.length; i++) {
+            Placement p = loaded.get(list.getCompoundTagAt(i).getLong("id"));
+            assertEquals(states[i], p.state().name());
+            assertEquals(1, p.parts().size());
+            assertEquals(parts[i], p.parts().get(0).state(), states[i]);
+        }
+    }
+}

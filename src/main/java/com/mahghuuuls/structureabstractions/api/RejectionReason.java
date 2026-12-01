@@ -15,6 +15,11 @@ public enum RejectionReason {
     TERRAIN,
     /** The footprint touches water or lava that the type does not allow. */
     LIQUID,
+    /**
+     * No height of an underground type's range has its structure space, shell and cover in solid
+     * ground: a cave, a ravine, air or a block that can fall is in the way.
+     */
+    CAVE,
     /** Part of the placement would lie in terrain generated before the library was active. */
     OLD_TERRAIN,
     /** A vanilla structure is in the way or too close. */

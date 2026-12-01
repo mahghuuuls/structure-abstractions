@@ -24,12 +24,18 @@ import net.minecraftforge.common.util.Constants;
 final class LedgerCodec {
 
     /**
-     * Format written by this version. A higher saved version is refused rather than misread.
-     * Format 5 adds the clash monitor's record of a completed placement; format 4 adds the build progress, its fingerprint, the foundation boxes and the template
-     * identity; format 3 adds the markers handed off;
-     * format 2 adds the external decisions; format 1 has none of these.
+     * Format written by this version. A higher saved version is refused rather than misread, so
+     * a release that reads only format 5 refuses a file in format 6.
+     * Format 6 adds each placement's mode, its parts and its queued marker handoffs, and the
+     * decided candidates; format 5 adds the clash monitor's record of a completed placement;
+     * format 4 adds the build progress, its fingerprint, the foundation boxes and the template
+     * identity; format 3 adds the markers handed off; format 2 adds the external decisions;
+     * format 1 has none of these. Release 1.0.0 writes format 5.
      */
-    static final int FORMAT = 5;
+    static final int FORMAT = 6;
+
+    /** The first format with parts, modes, queued handoffs and decided candidates. */
+    static final int FIRST_WITH_PARTS = 6;
 
     private LedgerCodec() {
     }
@@ -94,9 +100,36 @@ final class LedgerCodec {
                 t.setTag("clash", clash);
             }
             t.setString("reason", p.stateReason());
+            t.setString("mode", p.mode().name());
+            t.setBoolean("inParts", p.builtInParts());
+            NBTTagList parts = new NBTTagList();
+            for (Part part : p.parts()) {
+                NBTTagCompound pt = new NBTTagCompound();
+                pt.setIntArray("chunk", new int[] {part.chunkX(), part.chunkZ()});
+                pt.setString("state", part.state().name());
+                parts.appendTag(pt);
+            }
+            t.setTag("parts", parts);
+            NBTTagList handoffs = new NBTTagList();
+            for (PendingHandoff h : p.pendingHandoffs()) {
+                NBTTagCompound ht = new NBTTagCompound();
+                ht.setString("marker", h.marker());
+                ht.setIntArray("chunk", new int[] {h.chunkX(), h.chunkZ()});
+                handoffs.appendTag(ht);
+            }
+            t.setTag("handoffs", handoffs);
             list.appendTag(t);
         }
         root.setTag("placements", list);
+        NBTTagList decided = new NBTTagList();
+        for (java.util.Map.Entry<DecidedAnchors.Key, int[]> e : ledger.decided().regions().entrySet()) {
+            NBTTagCompound t = new NBTTagCompound();
+            t.setString("type", e.getKey().type.toString());
+            t.setIntArray("region", new int[] {e.getKey().regionX, e.getKey().regionZ});
+            t.setIntArray("bits", e.getValue().clone());
+            decided.appendTag(t);
+        }
+        root.setTag("decided", decided);
         NBTTagList externals = new NBTTagList();
         for (ExternalRecord e : ledger.externals()) {
             NBTTagCompound t = new NBTTagCompound();
@@ -136,11 +169,41 @@ final class LedgerCodec {
             } catch (IllegalArgumentException e) {
                 throw new UnreadableLedgerException("placement " + t.getLong("id") + " has unknown state " + t.getString("state"));
             }
+            VolumeSet structure = VolumeSet.of(readBoxes(t, "structure"));
+            VolumeSet terrain = VolumeSet.of(readBoxes(t, "terrain"));
+            StructureTypeSpec.PlacementMode mode;
+            boolean inParts;
+            List<Part> parts;
+            if (format >= FIRST_WITH_PARTS) {
+                mode = mode(t, t.getLong("id"));
+                if (!t.hasKey("inParts")) {
+                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " does not say whether it is built in parts");
+                }
+                inParts = t.getBoolean("inParts");
+                parts = parts(t, t.getLong("id"));
+                if (mode == StructureTypeSpec.PlacementMode.UNDERGROUND && !inParts) {
+                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " is underground but built in one step");
+                }
+                if (!inParts && parts.size() != 1) {
+                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " is built in one step but has " + parts.size() + " parts");
+                }
+                if (!inParts) {
+                    // The part of a placement built in one step follows its state; it is set from
+                    // the state, not trusted as saved.
+                    parts.get(0).setState(Placement.partStateOf(state));
+                }
+            } else {
+                // Saved before parts existed: every such placement was built in one step on the
+                // ground surface, so it is one part in the state the placement was recorded in.
+                mode = StructureTypeSpec.PlacementMode.SURFACE;
+                inParts = false;
+                parts = java.util.Collections.singletonList(Part.whole(structure.union(terrain), Placement.partStateOf(state)));
+            }
             Placement placement = new Placement(t.getLong("id"), new ResourceLocation(t.getString("type")),
                     new ResourceLocation(t.getString("template")), t.getInteger("dim"), anchor[0], anchor[1], anchor[2],
-                    Rotation.byQuarterTurns(t.getInteger("rotation")), VolumeSet.of(readBoxes(t, "structure")),
-                    VolumeSet.of(readBoxes(t, "terrain")), readBoxes(t, "routes"), VolumeSet.of(readBoxes(t, "support")),
-                    spacing(t, t.getLong("id")), t.getBoolean("test"), state, t.getString("reason"));
+                    Rotation.byQuarterTurns(t.getInteger("rotation")), structure, terrain, readBoxes(t, "routes"),
+                    VolumeSet.of(readBoxes(t, "support")), spacing(t, t.getLong("id")), t.getBoolean("test"), mode, inParts, parts, state,
+                    t.getString("reason"));
             // Entries written before format 3 have no list: none of their markers was handed off.
             NBTTagList markers = t.getTagList("markers", Constants.NBT.TAG_STRING);
             for (int m = 0; m < markers.tagCount(); m++) {
@@ -154,6 +217,16 @@ final class LedgerCodec {
             // Entries written before format 5, or never watched, have no clash record.
             if (t.hasKey("clash", Constants.NBT.TAG_COMPOUND)) {
                 placement.setClash(clash(t.getCompoundTag("clash"), t.getLong("id")));
+            }
+            // Entries written before format 6 have no queue: nothing waited for its chunk then.
+            NBTTagList handoffs = t.getTagList("handoffs", Constants.NBT.TAG_COMPOUND);
+            for (int h = 0; h < handoffs.tagCount(); h++) {
+                NBTTagCompound ht = handoffs.getCompoundTagAt(h);
+                int[] chunk = ht.getIntArray("chunk");
+                if (ht.getString("marker").isEmpty() || chunk.length != 2) {
+                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " has an incomplete queued handoff");
+                }
+                placement.queueHandoff(new PendingHandoff(ht.getString("marker"), chunk[0], chunk[1]));
             }
             into.restore(placement);
         }
@@ -175,6 +248,56 @@ final class LedgerCodec {
             }
             into.restoreExternal(new ExternalRecord(t.getString("adapter"), t.getString("key"), decision, envelope.get(0), readBoxes(t, "entrances")));
         }
+        // Files written before format 6 have no list: no candidate was decided in advance then.
+        NBTTagList decided = root.getTagList("decided", Constants.NBT.TAG_COMPOUND);
+        for (int i = 0; i < decided.tagCount(); i++) {
+            NBTTagCompound t = decided.getCompoundTagAt(i);
+            int[] region = t.getIntArray("region");
+            int[] bits = t.getIntArray("bits");
+            if (t.getString("type").isEmpty() || region.length != 2 || bits.length != DecidedAnchors.REGION_INTS) {
+                throw new UnreadableLedgerException("decided entry " + i + " is incomplete");
+            }
+            DecidedAnchors.Key key = new DecidedAnchors.Key(new ResourceLocation(t.getString("type")), region[0], region[1]);
+            if (into.decided().regions().containsKey(key)) {
+                throw new UnreadableLedgerException("decided entry " + i + " repeats a region");
+            }
+            into.decided().restore(key, bits);
+        }
+    }
+
+    private static StructureTypeSpec.PlacementMode mode(NBTTagCompound t, long id) throws UnreadableLedgerException {
+        try {
+            return StructureTypeSpec.PlacementMode.valueOf(t.getString("mode"));
+        } catch (IllegalArgumentException e) {
+            throw new UnreadableLedgerException("placement " + id + " has unknown mode " + t.getString("mode"));
+        }
+    }
+
+    private static List<Part> parts(NBTTagCompound t, long id) throws UnreadableLedgerException {
+        NBTTagList list = t.getTagList("parts", Constants.NBT.TAG_COMPOUND);
+        if (list.tagCount() == 0) {
+            throw new UnreadableLedgerException("placement " + id + " has no part");
+        }
+        List<Part> parts = new ArrayList<>();
+        Set<Long> seen = new java.util.HashSet<>();
+        for (int i = 0; i < list.tagCount(); i++) {
+            NBTTagCompound pt = list.getCompoundTagAt(i);
+            int[] chunk = pt.getIntArray("chunk");
+            if (chunk.length != 2) {
+                throw new UnreadableLedgerException("placement " + id + " has a part without its chunk");
+            }
+            if (!seen.add(((long) chunk[0] << 32) ^ (chunk[1] & 0xFFFFFFFFL))) {
+                throw new UnreadableLedgerException("placement " + id + " has part " + chunk[0] + " " + chunk[1] + " twice");
+            }
+            PartState state;
+            try {
+                state = PartState.valueOf(pt.getString("state"));
+            } catch (IllegalArgumentException e) {
+                throw new UnreadableLedgerException("placement " + id + " has a part with unknown state " + pt.getString("state"));
+            }
+            parts.add(new Part(chunk[0], chunk[1], state));
+        }
+        return parts;
     }
 
     /**

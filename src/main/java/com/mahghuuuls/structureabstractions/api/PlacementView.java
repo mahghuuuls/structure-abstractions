@@ -23,4 +23,14 @@ public interface PlacementView {
 
     /** True when every block is built and the placement is in use. */
     boolean completed();
+
+    /**
+     * Its parts already written. A placement has one part for each population area (the 16 by 16
+     * columns one chunk's population writes into) it meets; one that fits one population area has
+     * one part.
+     */
+    int partsBuilt();
+
+    /** Its parts not written yet. */
+    int partsPending();
 }

@@ -86,6 +86,11 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     private static final int MAX_LISTED_REASONS = 10;
 
+    /** The lowest y an underground range may start at, above the bedrock layers. */
+    static final int LOWEST_UNDERGROUND_Y = 5;
+    /** The highest block of the world. */
+    static final int HIGHEST_Y = 255;
+
     private static String shortList(List<String> reasons) {
         if (reasons.size() <= MAX_LISTED_REASONS) {
             return String.join("; ", reasons);
@@ -137,8 +142,8 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     }
 
     /**
-     * Loads and checks one template exactly as registration does, the population-area size
-     * included, without registering anything. Registration itself uses this check.
+     * Loads and checks one template exactly as registration does, the size limit included,
+     * without registering anything. Registration itself uses this check.
      */
     public static TemplateCheck checkTemplate(ResourceLocation id, DefinitionEnvironment env) {
         TemplateReader.Result result = TemplateReader.load(id, env);
@@ -218,10 +223,12 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
             if (check.template != null) {
                 templates.add(check.template);
+                checkUnderground(spec, check.template, reasons);
             }
         }
         if (reasons.isEmpty()) {
             warnMarkerHandlers(id, spec, templates, report);
+            warnSurfaceSettings(id, spec, report);
             if (spec.chance() == 0) {
                 report.info("Structure type " + id + " has chance 0, so it generates only through test placement.");
             }
@@ -257,6 +264,21 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (spec.rotations().isEmpty()) {
             reasons.add("no rotation allowed");
         }
+        if (spec.placementMode() == null) {
+            reasons.add("placement mode is missing");
+        } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
+            if (spec.undergroundMinY() < LOWEST_UNDERGROUND_Y) {
+                reasons.add("underground range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY() + " starts below y " + LOWEST_UNDERGROUND_Y);
+            } else if (spec.undergroundMinY() > spec.undergroundMaxY()) {
+                reasons.add("underground range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY() + " is empty");
+            }
+            if (spec.undergroundShell() < 0) {
+                reasons.add("underground shell " + spec.undergroundShell() + " is negative");
+            }
+            if (spec.undergroundCover() < 0) {
+                reasons.add("underground cover " + spec.undergroundCover() + " is negative");
+            }
+        }
         for (Map.Entry<String, ?> handler : spec.markerHandlers().entrySet()) {
             if (handler.getValue() == null) {
                 reasons.add("marker " + handler.getKey() + " has no handler");
@@ -283,14 +305,64 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     /**
      * A placement's structure space, terrain-change space and entrance protection must fit inside
-     * one population area. Template air outside them is never written, so it does not count. A
-     * quarter turn only swaps width and length, so one check covers every rotation.
+     * {@value StructureType#MAX_SIZE} by {@value StructureType#MAX_SIZE} columns. Template air
+     * outside them is never written, so it does not count. A quarter turn only swaps width and
+     * length, so one check covers every rotation.
      */
     private static void checkSize(Template template, List<String> reasons) {
         Box extent = template.extent();
-        if (!extent.fitsInPopulationArea()) {
+        if (extent.sizeX() > StructureType.MAX_SIZE || extent.sizeZ() > StructureType.MAX_SIZE) {
             reasons.add("template " + template.id() + " occupies, changes or protects " + extent.sizeX() + " by " + extent.sizeZ()
-                    + " columns; the limit is " + Box.POPULATION_AREA_SIZE + " by " + Box.POPULATION_AREA_SIZE + " in every rotation");
+                    + " columns; the limit is " + StructureType.MAX_SIZE + " by " + StructureType.MAX_SIZE + " in every rotation");
+        }
+    }
+
+    /**
+     * An underground template must fit its type's range at some height: its whole height from the
+     * range's lowest y up to its highest y, and the cover above it inside the world. A range that
+     * is empty or starts too low is refused by the spec check, so it is not checked again here.
+     */
+    private static void checkUnderground(StructureTypeSpec spec, Template template, List<String> reasons) {
+        if (spec.placementMode() != StructureTypeSpec.PlacementMode.UNDERGROUND || spec.undergroundShell() < 0 || spec.undergroundCover() < 0
+                || spec.undergroundMinY() < LOWEST_UNDERGROUND_Y || spec.undergroundMinY() > spec.undergroundMaxY()) {
+            return;
+        }
+        int highestBase = spec.undergroundMaxY() - template.sizeY() + 1;
+        if (spec.undergroundMinY() > highestBase) {
+            reasons.add("template " + template.id() + " is " + template.sizeY() + " blocks high and does not fit underground range y "
+                    + spec.undergroundMinY() + " to " + spec.undergroundMaxY());
+        } else if (spec.undergroundMaxY() + spec.undergroundCover() > HIGHEST_Y) {
+            reasons.add("underground range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY() + " with a cover of "
+                    + spec.undergroundCover() + " reaches above the world's top, y " + HIGHEST_Y);
+        }
+    }
+
+    /**
+     * Settings of the other placement mode have no effect: one WARN names those an underground
+     * type sets for the ground surface, or a surface type sets for underground.
+     */
+    private static void warnSurfaceSettings(ResourceLocation id, StructureTypeSpec spec, Report report) {
+        if (spec.placementMode() != StructureTypeSpec.PlacementMode.UNDERGROUND) {
+            if (spec.undergroundShell() != StructureTypeSpec.DEFAULT_SHELL || spec.undergroundCover() != StructureTypeSpec.DEFAULT_COVER) {
+                report.warn("Structure type " + id + " is on the ground surface, so its underground shell and cover settings have no effect.");
+            }
+            return;
+        }
+        List<String> unused = new ArrayList<>();
+        if (spec.maxGroundVariationSet()) {
+            unused.add("ground variation");
+        }
+        if (spec.foundationDepthSet()) {
+            unused.add("foundation depth");
+        }
+        if (spec.hillsideExcavation()) {
+            unused.add("hillside excavation");
+        }
+        if (spec.allowWater()) {
+            unused.add("water");
+        }
+        if (!unused.isEmpty()) {
+            report.warn("Structure type " + id + " is underground, so its " + String.join(", ", unused) + " setting(s) have no effect.");
         }
     }
 

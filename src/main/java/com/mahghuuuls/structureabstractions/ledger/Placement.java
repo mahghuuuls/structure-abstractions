@@ -1,5 +1,6 @@
 package com.mahghuuuls.structureabstractions.ledger;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -8,6 +9,7 @@ import java.util.Set;
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.PlacementView;
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -18,8 +20,9 @@ import net.minecraft.util.math.BlockPos;
 
 /**
  * One placement as the ledger records it: identity, where it is, its reserved spaces in world
- * positions, and its state. Only the ledger changes the state. The spaces are kept in world
- * positions so the reservation still holds when the structure type's definition is missing.
+ * positions, its state, and its parts, one for each population area it writes into. Only the
+ * ledger changes the state. The spaces are kept in world positions so the reservation still
+ * holds when the structure type's definition is missing.
  */
 public final class Placement implements PlacementView {
 
@@ -37,6 +40,10 @@ public final class Placement implements PlacementView {
     private final VolumeSet accessSupport;
     private final SpacingRule spacing;
     private final boolean test;
+    private final StructureTypeSpec.PlacementMode mode;
+    private final boolean builtInParts;
+    private final List<Part> parts;
+    private final List<PendingHandoff> pendingHandoffs = new ArrayList<>();
     private PlacementState state;
     private String stateReason;
     private final Set<String> markersHandedOff = new LinkedHashSet<>();
@@ -49,7 +56,17 @@ public final class Placement implements PlacementView {
 
     Placement(long id, ResourceLocation type, ResourceLocation template, int dimension, int anchorX, int anchorY, int anchorZ,
               Rotation rotation, VolumeSet structureSpace, VolumeSet terrainChangeSpace, List<Box> accessRoutes,
-              VolumeSet accessSupport, SpacingRule spacing, boolean test, PlacementState state, String stateReason) {
+              VolumeSet accessSupport, SpacingRule spacing, boolean test, StructureTypeSpec.PlacementMode mode, boolean builtInParts,
+              List<Part> parts, PlacementState state, String stateReason) {
+        if (parts.isEmpty()) {
+            throw new IllegalArgumentException("placement " + id + " has no part");
+        }
+        if (!builtInParts && parts.size() != 1) {
+            throw new IllegalArgumentException("placement " + id + " is built in one step but has " + parts.size() + " parts");
+        }
+        if (!builtInParts && mode == StructureTypeSpec.PlacementMode.UNDERGROUND) {
+            throw new IllegalArgumentException("placement " + id + " is underground; every underground placement is built in parts");
+        }
         this.id = id;
         this.type = type;
         this.template = template;
@@ -64,6 +81,9 @@ public final class Placement implements PlacementView {
         this.accessSupport = accessSupport;
         this.spacing = spacing;
         this.test = test;
+        this.mode = mode;
+        this.builtInParts = builtInParts;
+        this.parts = Collections.unmodifiableList(new ArrayList<>(parts));
         this.state = state;
         this.stateReason = stateReason;
     }
@@ -150,6 +170,61 @@ public final class Placement implements PlacementView {
         return state;
     }
 
+    /** Where the placement goes: on the ground surface or underground. */
+    public StructureTypeSpec.PlacementMode mode() {
+        return mode;
+    }
+
+    /**
+     * True when it is planned once and built one part per population area; false when it is
+     * built in one step, as one part.
+     */
+    public boolean builtInParts() {
+        return builtInParts;
+    }
+
+    /**
+     * Its parts: for a placement built in parts, one for each population area it writes into,
+     * ordered by chunk x then chunk z; for one built in one step, its one part.
+     */
+    public List<Part> parts() {
+        return parts;
+    }
+
+    @Override
+    public int partsBuilt() {
+        return countParts(PartState.BUILT);
+    }
+
+    @Override
+    public int partsPending() {
+        return countParts(PartState.PENDING);
+    }
+
+    /** Its parts in the given state. */
+    public int countParts(PartState wanted) {
+        int n = 0;
+        for (Part p : parts) {
+            if (p.state() == wanted) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** The markers that wait for their chunk to load before they are handed off, in the order they were queued. */
+    public List<PendingHandoff> pendingHandoffs() {
+        return Collections.unmodifiableList(pendingHandoffs);
+    }
+
+    void queueHandoff(PendingHandoff handoff) {
+        pendingHandoffs.add(handoff);
+    }
+
+    boolean removeHandoff(String marker) {
+        return pendingHandoffs.removeIf(h -> h.marker().equals(marker));
+    }
+
     /** Why the placement is in its state, for suspended placements; otherwise empty. */
     public String stateReason() {
         return stateReason;
@@ -178,6 +253,23 @@ public final class Placement implements PlacementView {
     void setState(PlacementState newState, String reason) {
         this.state = newState;
         this.stateReason = reason == null ? "" : reason;
+    }
+
+    /**
+     * The state of the one part of a placement built in one step, in the given placement state:
+     * built when it is completed, failed when it is suspended or released after a suspension,
+     * pending while it is approved or under construction.
+     */
+    static PartState partStateOf(PlacementState state) {
+        switch (state) {
+            case COMPLETED:
+                return PartState.BUILT;
+            case SUSPENDED:
+            case RELEASED:
+                return PartState.FAILED;
+            default:
+                return PartState.PENDING;
+        }
     }
 
     /** The markers already handed to their handlers, in the order they were handed off. */

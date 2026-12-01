@@ -8,6 +8,8 @@ import java.util.Random;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.geometry.Box;
+
 /**
  * Developer measurement of how often large and underground spots would pass, for the owner's
  * decisions on sizes, defaults and small cave contacts. For each populated chunk it judges one
@@ -117,8 +119,8 @@ final class PassRateProbe {
 
     /** Judges one area per setting for the populated chunk. */
     synchronized void measure(long seed, int chunkX, int chunkZ, Source source) {
-        int x0 = chunkX * 16 + 8;
-        int z0 = chunkZ * 16 + 8;
+        int x0 = Box.populationAreaMin(chunkX);
+        int z0 = Box.populationAreaMin(chunkZ);
         Area area = new Area(source);
         // Every summary the settings need is read first and timed apart, so each setting's time is its own check alone.
         long read = System.nanoTime();

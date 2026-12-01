@@ -202,8 +202,7 @@ public final class RootCommand extends CommandBase {
                 lines.add("  " + type.id() + " settings: spacing group " + (s.spacingGroup() == null ? "none" : s.spacingGroup())
                         + ", shares columns with " + s.sharesColumnsWith() + ", occurrence limit "
                         + (s.occurrenceLimit() == StructureTypeSpec.UNLIMITED ? "unlimited" : s.occurrenceLimit() + " per " + s.limitScope())
-                        + ", ground variation " + s.maxGroundVariation() + ", foundation depth " + s.foundationDepth()
-                        + ", hillside excavation " + (s.hillsideExcavation() ? "on" : "off") + ", water " + (s.allowWater() ? "allowed" : "refused")
+                        + ", " + placementSettings(type)
                         + ", dimensions allowed " + s.allowedDimensions() + " denied " + s.deniedDimensions()
                         + ", biome check " + s.biomeCheck().name().toLowerCase(java.util.Locale.ROOT) + ", biomes allowed " + s.allowedBiomes()
                         + " biome types allowed " + s.allowedBiomeTypes() + " biomes denied " + s.deniedBiomes() + " biome types denied "
@@ -216,6 +215,18 @@ public final class RootCommand extends CommandBase {
             lines.add("No structure types registered.");
         }
         return lines;
+    }
+
+    /** How and where the type is placed: its size class and its ground or underground settings. */
+    private static String placementSettings(StructureType type) {
+        StructureTypeSpec s = type.spec();
+        String size = "largest side " + type.largestSide() + (type.large() ? " (large)" : "") + (type.builtInParts() ? ", built in parts" : "");
+        if (type.underground()) {
+            return size + ", underground y " + s.undergroundMinY() + " to " + s.undergroundMaxY() + ", shell " + s.undergroundShell()
+                    + ", cover " + s.undergroundCover();
+        }
+        return size + ", ground surface, ground variation " + type.maxGroundVariation() + ", foundation depth " + type.foundationDepth()
+                + ", hillside excavation " + (s.hillsideExcavation() ? "on" : "off") + ", water " + (s.allowWater() ? "allowed" : "refused");
     }
 
     private List<String> locate(ICommandSender sender, ResourceLocation type) throws CommandException {

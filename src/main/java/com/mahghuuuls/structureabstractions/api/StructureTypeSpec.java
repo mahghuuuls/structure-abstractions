@@ -36,11 +36,25 @@ public final class StructureTypeSpec {
         DIMENSION
     }
 
+    /** Where a structure type's placements go. */
+    public enum PlacementMode {
+        /** On the ground surface, the default. */
+        SURFACE,
+        /** Fully below the ground surface, in solid ground, inside a range of heights. */
+        UNDERGROUND
+    }
+
     /** An occurrence limit of 0 means unlimited. */
     public static final int UNLIMITED = 0;
 
     /** Empty columns a structure type keeps from other placements unless it declares otherwise. */
     public static final int DEFAULT_SPACING = 32;
+
+    /** Solid blocks an underground placement keeps on every side unless it declares otherwise. */
+    public static final int DEFAULT_SHELL = 1;
+
+    /** Solid blocks an underground placement keeps above every column unless it declares otherwise. */
+    public static final int DEFAULT_COVER = 4;
 
     private final List<ResourceLocation> templates;
     private final Set<Integer> allowedDimensions;
@@ -58,7 +72,14 @@ public final class StructureTypeSpec {
     private final int occurrenceLimit;
     private final LimitScope limitScope;
     private final int maxGroundVariation;
+    private final boolean maxGroundVariationSet;
     private final int foundationDepth;
+    private final boolean foundationDepthSet;
+    private final PlacementMode placementMode;
+    private final int undergroundMinY;
+    private final int undergroundMaxY;
+    private final int undergroundShell;
+    private final int undergroundCover;
     private final boolean hillsideExcavation;
     private final boolean allowWater;
     private final Map<String, MarkerHandler> markerHandlers;
@@ -80,7 +101,14 @@ public final class StructureTypeSpec {
         occurrenceLimit = b.occurrenceLimit;
         limitScope = b.limitScope;
         maxGroundVariation = b.maxGroundVariation;
+        maxGroundVariationSet = b.maxGroundVariationSet;
         foundationDepth = b.foundationDepth;
+        foundationDepthSet = b.foundationDepthSet;
+        placementMode = b.placementMode;
+        undergroundMinY = b.undergroundMinY;
+        undergroundMaxY = b.undergroundMaxY;
+        undergroundShell = b.undergroundShell;
+        undergroundCover = b.undergroundCover;
         hillsideExcavation = b.hillsideExcavation;
         allowWater = b.allowWater;
         markerHandlers = Collections.unmodifiableMap(new LinkedHashMap<>(b.markerHandlers));
@@ -158,9 +186,19 @@ public final class StructureTypeSpec {
         return limitScope;
     }
 
-    /** Largest allowed difference in ground height across the footprint, in blocks. */
+    /**
+     * Largest allowed difference in ground height across the footprint, in blocks, as the author
+     * set it. When the author did not ({@link #maxGroundVariationSet()} false), this returns the
+     * default of a type up to 16 columns wide, and the library uses the default for the type's
+     * size instead, which is larger for wider types.
+     */
     public int maxGroundVariation() {
         return maxGroundVariation;
+    }
+
+    /** True when the author set the ground-height variation. */
+    public boolean maxGroundVariationSet() {
+        return maxGroundVariationSet;
     }
 
     /**
@@ -168,10 +206,42 @@ public final class StructureTypeSpec {
      * foundation fills what is under the structure's floor down to the ground (air, liquids,
      * plants, leaves, logs, snow, and sand or gravel that would fall), also a cave under a part
      * sunk into the ground. A candidate that would need a deeper one is rejected with reason
-     * "terrain".
+     * "terrain". As the author set it. When the author did not ({@link #foundationDepthSet()}
+     * false), this returns the default of a type up to 16 columns wide, and the library uses the
+     * default for the type's size instead, which is larger for wider types.
      */
     public int foundationDepth() {
         return foundationDepth;
+    }
+
+    /** True when the author set the foundation depth. */
+    public boolean foundationDepthSet() {
+        return foundationDepthSet;
+    }
+
+    /** Where the type's placements go; {@link PlacementMode#SURFACE} unless {@link Builder#underground} was called. */
+    public PlacementMode placementMode() {
+        return placementMode;
+    }
+
+    /** For an underground type, the lowest y its structure space may use; 0 for a surface type. */
+    public int undergroundMinY() {
+        return undergroundMinY;
+    }
+
+    /** For an underground type, the highest y its structure space may use; 0 for a surface type. */
+    public int undergroundMaxY() {
+        return undergroundMaxY;
+    }
+
+    /** For an underground type, the solid blocks kept around the structure space on every side and below it. */
+    public int undergroundShell() {
+        return undergroundShell;
+    }
+
+    /** For an underground type, the solid blocks kept above every column of the structure space. */
+    public int undergroundCover() {
+        return undergroundCover;
     }
 
     /**
@@ -214,7 +284,14 @@ public final class StructureTypeSpec {
         private int occurrenceLimit = UNLIMITED;
         private LimitScope limitScope = LimitScope.SAVE;
         private int maxGroundVariation = 2;
+        private boolean maxGroundVariationSet;
         private int foundationDepth = 4;
+        private boolean foundationDepthSet;
+        private PlacementMode placementMode = PlacementMode.SURFACE;
+        private int undergroundMinY;
+        private int undergroundMaxY;
+        private int undergroundShell = DEFAULT_SHELL;
+        private int undergroundCover = DEFAULT_COVER;
         private boolean hillsideExcavation;
         private boolean allowWater;
         private final Map<String, MarkerHandler> markerHandlers = new LinkedHashMap<>();
@@ -308,13 +385,44 @@ public final class StructureTypeSpec {
             return this;
         }
 
+        /** Sets the ground-height variation; without it the library uses the default for the type's size. */
         public Builder maxGroundVariation(int blocks) {
             maxGroundVariation = blocks;
+            maxGroundVariationSet = true;
             return this;
         }
 
+        /** Sets the foundation depth; without it the library uses the default for the type's size. */
         public Builder foundationDepth(int blocks) {
             foundationDepth = blocks;
+            foundationDepthSet = true;
+            return this;
+        }
+
+        /**
+         * Places the type underground: its structure space lies fully below the ground surface,
+         * from y {@code minY} to y {@code maxY}, inside solid ground with a shell around it and a
+         * cover above it that touch no air, liquid, cave or block that can fall. Each candidate
+         * tries every height in the range and is never moved sideways. The range starts at y 5 or
+         * above. Ground-height variation, foundation, hillside excavation and water do not apply
+         * underground.
+         */
+        public Builder underground(int minY, int maxY) {
+            placementMode = PlacementMode.UNDERGROUND;
+            undergroundMinY = minY;
+            undergroundMaxY = maxY;
+            return this;
+        }
+
+        /** Solid blocks kept around an underground structure space on every side and below it; the default is 1. */
+        public Builder undergroundShell(int blocks) {
+            undergroundShell = blocks;
+            return this;
+        }
+
+        /** Solid blocks kept above every column of an underground structure space; the default is 4. */
+        public Builder undergroundCover(int blocks) {
+            undergroundCover = blocks;
             return this;
         }
 

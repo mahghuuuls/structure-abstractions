@@ -141,7 +141,8 @@ public final class CandidatePlanner {
     }
 
     Outcome evaluate(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
-        if (!type.enabled()) {
+        // A large or underground type is planned once and built in parts, never in one step here.
+        if (!type.enabled() || type.builtInParts()) {
             return Outcome.noCandidate();
         }
         stats.eligibleChunk();
@@ -242,6 +243,10 @@ public final class CandidatePlanner {
         if (!type.enabled()) {
             return Outcome.notAttempted("structure type " + type.id() + " is disabled: " + String.join("; ", type.disabledReasons()));
         }
+        if (type.builtInParts()) {
+            return Outcome.notAttempted("structure type " + type.id() + " is " + (type.large() ? "larger than one population area" : "underground")
+                    + "; it is built in parts, and test placement does not place such types");
+        }
         if (rotation != null && !type.rotations().contains(rotation)) {
             return Outcome.notAttempted("rotation " + rotation.label() + " is not allowed for " + type.id() + "; allowed: "
                     + allowedRotations(type));
@@ -289,8 +294,8 @@ public final class CandidatePlanner {
         }
         TemplateView view = template.view(rotation);
         Box extentAtOrigin = view.extent();
-        // Registration refuses templates wider than a population area, so this guard does not
-        // trigger for a registered type; it keeps an impossible size from being placed anyway.
+        // Types wider than a population area are built in parts and never reach this check; the
+        // guard keeps an impossible size from being placed in one step anyway.
         if (!extentAtOrigin.fitsInPopulationArea()) {
             return Outcome.rejected(RejectionReason.INVALID);
         }
@@ -314,14 +319,14 @@ public final class CandidatePlanner {
                 highest = Math.max(highest, g);
             }
         }
-        if (!SiteRules.evenEnough(lowest, highest, spec.maxGroundVariation())) {
+        if (!SiteRules.evenEnough(lowest, highest, type.maxGroundVariation())) {
             return Outcome.rejected(RejectionReason.TERRAIN);
         }
         int anchorY = (spec.hillsideExcavation() ? lowest : highest) - template.declarations().groundLevel();
         if (anchorY < 1 || anchorY + template.sizeY() > terrain.buildHeight()) {
             return Outcome.rejected(RejectionReason.TERRAIN);
         }
-        Foundation foundation = foundation(terrain, view, anchorX, anchorY, anchorZ, spec.foundationDepth());
+        Foundation foundation = foundation(terrain, view, anchorX, anchorY, anchorZ, type.foundationDepth());
         if (foundation == null || !ownEntrancesOpen(terrain, template, view, rotation, anchorX, anchorY, anchorZ)) {
             return Outcome.rejected(RejectionReason.TERRAIN);
         }

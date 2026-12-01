@@ -161,6 +161,8 @@ public class StructureAbstractionsPilotMod {
             event.register(id("fixture_outside"), StructureTypeSpec.builder().template(id("fixture_outside")).chance(0.5)
                     .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
             event.register(id("fixture_captured_margin"), StructureTypeSpec.builder().template(id("fixture_captured_margin")).chance(0).build());
+            // Not broken: a 64 by 64 type, the largest allowed, with the terrain defaults for its size.
+            event.register(id("fixture_large"), StructureTypeSpec.builder().template(id("fixture_large")).chance(0).build());
             event.register(id("fixture_no_blocks"), StructureTypeSpec.builder().template(id("fixture_no_blocks")).chance(0.5).build());
             event.register(id("fixture_bad_property"), StructureTypeSpec.builder().template(id("fixture_bad_property")).chance(0.5).build());
             event.register(id("ruin"), StructureTypeSpec.builder().template(id("ruin")).chance(0).build());

@@ -69,6 +69,8 @@ public final class PlacementLedger {
     private final RegionIndex<ExternalRecord> externalIndex = new RegionIndex<>();
     /** The largest clearance any recorded placement asks for, so a search reaches every placement that could object. */
     private int largestClearance;
+    /** The candidates of this dimension already decided, so none is decided twice. */
+    private final DecidedAnchors decided = new DecidedAnchors();
 
     /**
      * A ledger that is a whole save on its own, with its own counts; for tests and tools.
@@ -187,7 +189,7 @@ public final class PlacementLedger {
         Placement placement = new Placement(ids.next(), candidate.type, candidate.template, dimension,
                 candidate.anchorX, candidate.anchorY, candidate.anchorZ, candidate.rotation,
                 candidate.structureSpace, candidate.terrainChangeSpace, candidate.accessRoutes, candidate.accessSupport,
-                candidate.spacing, candidate.test, PlacementState.APPROVED, "");
+                candidate.spacing, candidate.test, candidate.mode, candidate.builtInParts, candidate.parts(), PlacementState.APPROVED, "");
         placement.setBuildRecord(candidate.foundation, candidate.templateIdentity);
         add(placement);
         if (takesSlot(placement)) {
@@ -314,7 +316,92 @@ public final class PlacementLedger {
         return result;
     }
 
-    /** Moves a placement to a new state; releasing goes through {@link #release} instead. */
+    /**
+     * The type's candidate of that chunk was decided, approved or rejected; it is never decided
+     * again. False when it was recorded before.
+     */
+    public boolean markDecided(ResourceLocation type, int chunkX, int chunkZ) {
+        boolean first = decided.mark(type, chunkX, chunkZ);
+        if (first) {
+            changed.run();
+        }
+        return first;
+    }
+
+    /** The candidates of this dimension already decided. */
+    public DecidedAnchors decided() {
+        return decided;
+    }
+
+    /**
+     * Moves one part of a placement built in parts to a new state. The placement's own state is
+     * not changed here: completion and suspension go through {@link #setState}. The part of a
+     * placement built in one step follows that placement's state and is not set here.
+     */
+    public void setPartState(Placement placement, Part part, PartState state) {
+        if (placements.get(placement.id()) != placement) {
+            throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
+        }
+        if (!placement.builtInParts()) {
+            throw new IllegalStateException("placement " + placement.id() + " is built in one step; its part follows its state");
+        }
+        if (!placement.parts().contains(part)) {
+            throw new IllegalArgumentException(part + " is not a part of placement " + placement.id());
+        }
+        part.setState(state);
+        changed.run();
+    }
+
+    /**
+     * Queues a marker of a completed placement whose chunk is not loaded, to be handed off once
+     * when that chunk loads. A marker already handed off, or already queued, is not queued again.
+     */
+    public void queueHandoff(Placement placement, String marker, int chunkX, int chunkZ) {
+        if (placements.get(placement.id()) != placement) {
+            throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
+        }
+        if (placement.state() != PlacementState.COMPLETED) {
+            throw new IllegalStateException("placement " + placement.id() + " is " + placement.state() + "; markers are handed off only after"
+                    + " completion");
+        }
+        if (placement.markersHandedOff().contains(marker)) {
+            return;
+        }
+        for (PendingHandoff h : placement.pendingHandoffs()) {
+            if (h.marker().equals(marker)) {
+                return;
+            }
+        }
+        placement.queueHandoff(new PendingHandoff(marker, chunkX, chunkZ));
+        changed.run();
+    }
+
+    /**
+     * Claims a queued marker for its one handoff, as {@link #claimMarker} does, and takes it off
+     * the queue in the same step: true the first time, false when it was handed off before.
+     */
+    public boolean claimQueuedMarker(Placement placement, String marker) {
+        if (placements.get(placement.id()) != placement) {
+            throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
+        }
+        if (placement.state() != PlacementState.COMPLETED) {
+            throw new IllegalStateException("placement " + placement.id() + " is " + placement.state() + "; markers are handed off only after"
+                    + " completion");
+        }
+        boolean removed = placement.removeHandoff(marker);
+        boolean claimed = claimMarker(placement, marker);
+        if (removed && !claimed) {
+            changed.run();
+        }
+        return claimed;
+    }
+
+    /**
+     * Moves a placement to a new state; releasing goes through {@link #release} instead. The one
+     * part of a placement built in one step follows: built when it is completed, failed when it
+     * is suspended, pending otherwise. The parts of a placement built in parts change only
+     * through {@link #setPartState}.
+     */
     public void setState(Placement placement, PlacementState state, String reason) {
         if (placements.get(placement.id()) != placement) {
             throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
@@ -323,6 +410,9 @@ public final class PlacementLedger {
             throw new IllegalArgumentException("only an operator's release releases a placement; see release");
         }
         placement.setState(state, reason);
+        if (!placement.builtInParts()) {
+            placement.parts().get(0).setState(Placement.partStateOf(state));
+        }
         changed.run();
     }
 

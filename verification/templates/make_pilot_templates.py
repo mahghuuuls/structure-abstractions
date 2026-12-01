@@ -4,7 +4,8 @@ Run from the repository root:  python verification/templates/make_pilot_template
 Output: src/pilot/resources/assets/structureabstractionspilot/structures/
 The pilot ruin is a 9 by 9 surface ruin with an entrance on the north side, a stone-brick
 staircase down to a small room, and one chest marked "loot". The fixture templates are broken on
-purpose; the pilot registers them only when asked to, to show how the library reports them.
+purpose, apart from the largest allowed size; the pilot registers them only when asked to, to show
+how the library reports them.
 """
 import gzip
 import json
@@ -135,13 +136,17 @@ def fixtures():
     stone = [("minecraft:stonebrick", {"variant": "stonebrick"})]
     write_structure("fixture_missing_block", (3, 1, 3), [("missingmod:block", {})], [((1, 0, 1), 0)])
     open(os.path.join(OUT, "fixture_empty.nbt"), "wb").close()
-    write_structure("fixture_oversized", (17, 1, 9), stone, [((0, 0, 0), 0), ((16, 0, 8), 0)])
+    # 64 columns of blocks; its entrance route in column 65 makes it 65 wide, one over the limit.
+    write_structure("fixture_oversized", (65, 2, 9), stone, [((0, 0, 0), 0), ((63, 0, 8), 0)])
+    write_sidecar("fixture_oversized", {"format": 1, "ground_level": 0, "access": [{"route": [[64, 1, 4], [64, 1, 4]]}]})
     write_structure("fixture_outside", (3, 1, 3), stone, [((1, 0, 1), 0)])
     write_sidecar("fixture_outside", {"markers": [{"name": "loot", "pos": [5, 0, 0], "facing": "north"}]})
-    # Saved the way a structure block saves: air listed too. Stone spans 16 columns and the 17th
+    # Saved the way a structure block saves: air listed too. Stone spans 64 columns and the 65th
     # column is captured air, so this template must be accepted.
-    write_structure("fixture_captured_margin", (17, 1, 9), stone + [("minecraft:air", {})],
-                    [((x, 0, z), 1 if x == 16 else 0) for x in range(17) for z in range(9)])
+    write_structure("fixture_captured_margin", (65, 1, 9), stone + [("minecraft:air", {})],
+                    [((x, 0, z), 1 if x == 64 else 0) for x in range(65) for z in range(9)])
+    # Not broken: 64 by 64, the largest size allowed.
+    write_structure("fixture_large", (64, 1, 64), stone, [((0, 0, 0), 0), ((63, 0, 63), 0)])
     # Test-placement fixture: a 5 by 3 platform at x 4..8 whose entrance route and its support
     # reach 4 columns past the platform to the west (x 0..3), where the template has no blocks.
     write_structure("fixture_outer_route", (9, 3, 3), stone, [((x, 0, z), 0) for x in range(4, 9) for z in range(3)])

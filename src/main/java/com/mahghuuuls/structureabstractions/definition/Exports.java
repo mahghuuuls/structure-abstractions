@@ -52,7 +52,7 @@ public final class Exports {
     /** The namespace an export is loaded under. */
     public static final String NAMESPACE = "exports";
     /** The widest capture, in blocks along X and along Z. */
-    public static final int MAX_WIDTH = 32;
+    public static final int MAX_WIDTH = StructureType.MAX_SIZE;
     /** The block data keys that hold a container's contents: inventories, loot tables, a jukebox's record. */
     static final String[] CONTENT_KEYS = {"Items", "LootTable", "LootTableSeed", "RecordItem"};
 

@@ -3,6 +3,7 @@ package com.mahghuuuls.structureabstractions.ledger;
 import java.util.Collections;
 import java.util.List;
 
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
@@ -31,6 +32,8 @@ public final class Candidate {
     final OccurrenceLimit limit;
     final VolumeSet foundation;
     final long templateIdentity;
+    final StructureTypeSpec.PlacementMode mode;
+    final boolean builtInParts;
 
     /**
      * @param structureSpace     world structure space
@@ -69,9 +72,11 @@ public final class Candidate {
         this.limit = limit;
         this.foundation = VolumeSet.empty();
         this.templateIdentity = 0L;
+        this.mode = StructureTypeSpec.PlacementMode.SURFACE;
+        this.builtInParts = false;
     }
 
-    private Candidate(Candidate c, VolumeSet foundation, long templateIdentity) {
+    private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts) {
         this.type = c.type;
         this.template = c.template;
         this.dimension = c.dimension;
@@ -88,6 +93,9 @@ public final class Candidate {
         this.limit = c.limit;
         this.foundation = foundation;
         this.templateIdentity = templateIdentity;
+        this.mode = mode;
+        // Every underground placement is built in parts.
+        this.builtInParts = builtInParts || mode == StructureTypeSpec.PlacementMode.UNDERGROUND;
     }
 
     /**
@@ -95,7 +103,28 @@ public final class Candidate {
      * (also part of the terrain-change space) and its template's identity.
      */
     public Candidate withBuildRecord(VolumeSet foundation, long templateIdentity) {
-        return new Candidate(this, foundation, templateIdentity);
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts);
+    }
+
+    /**
+     * The same candidate placed in the given mode; a candidate is on the ground surface unless it
+     * says otherwise. An underground candidate is always built in parts.
+     */
+    public Candidate withMode(StructureTypeSpec.PlacementMode mode) {
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts);
+    }
+
+    /**
+     * The same candidate built in parts, one for each population area its written space meets; a
+     * candidate is built in one step, as one part, unless it says otherwise.
+     */
+    public Candidate inParts() {
+        return new Candidate(this, foundation, templateIdentity, mode, true);
+    }
+
+    /** The parts of a placement made from this candidate, all pending. */
+    List<Part> parts() {
+        return builtInParts ? Part.covering(occupied()) : Collections.singletonList(Part.whole(occupied(), PartState.PENDING));
     }
 
     /** Everything the candidate occupies or changes. */

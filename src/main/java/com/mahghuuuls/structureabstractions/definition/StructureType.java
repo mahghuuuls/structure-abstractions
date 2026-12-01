@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 
 import net.minecraft.util.ResourceLocation;
@@ -13,15 +14,23 @@ import net.minecraft.util.ResourceLocation;
 /**
  * A registered structure type after loading: its spec, its loaded templates, its allowed
  * rotations, and whether it is enabled. A disabled type keeps the reasons it was disabled.
- * Immutable.
+ * It also owns the rules that follow from the templates' size: whether the type is large, and
+ * the terrain defaults for its size. Immutable.
  */
 public final class StructureType {
+
+    /**
+     * The widest a type may occupy, change or protect, in columns along X and along Z, in every
+     * rotation.
+     */
+    public static final int MAX_SIZE = 64;
 
     private final ResourceLocation id;
     private final StructureTypeSpec spec;
     private final List<Template> templates;
     private final Set<Rotation> rotations;
     private final List<String> disabledReasons;
+    private final int largestSide;
 
     /**
      * Normally built by {@link DefinitionRegistry} while loading; public so tools and tests can
@@ -33,6 +42,12 @@ public final class StructureType {
         this.templates = Collections.unmodifiableList(templates);
         this.rotations = Collections.unmodifiableSet(rotations.isEmpty() ? EnumSet.noneOf(Rotation.class) : EnumSet.copyOf(rotations));
         this.disabledReasons = Collections.unmodifiableList(disabledReasons);
+        int side = 0;
+        for (Template t : this.templates) {
+            Box extent = t.extent();
+            side = Math.max(side, Math.max(extent.sizeX(), extent.sizeZ()));
+        }
+        this.largestSide = side;
     }
 
     public ResourceLocation id() {
@@ -59,5 +74,55 @@ public final class StructureType {
 
     public List<String> disabledReasons() {
         return disabledReasons;
+    }
+
+    /**
+     * The larger side of the widest template's extent (what it occupies, changes or protects), in
+     * columns; 0 when the type has no loaded template.
+     */
+    public int largestSide() {
+        return largestSide;
+    }
+
+    /**
+     * True when some template does not fit one population area: such a type is planned once and
+     * built in parts. A quarter turn only swaps width and length, so this holds in every rotation
+     * or in none.
+     */
+    public boolean large() {
+        return largestSide > Box.POPULATION_AREA_SIZE;
+    }
+
+    /** True when the type is underground. */
+    public boolean underground() {
+        return spec.placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND;
+    }
+
+    /**
+     * True when the type's placements are planned once and built in parts: a large type, or any
+     * underground type. Other types are planned and built in one step.
+     */
+    public boolean builtInParts() {
+        return large() || underground();
+    }
+
+    /** The ground-height variation in use: the author's value, or the default for the type's size. */
+    public int maxGroundVariation() {
+        return spec.maxGroundVariationSet() ? spec.maxGroundVariation() : defaultGroundVariation(largestSide);
+    }
+
+    /** The foundation depth in use: the author's value, or the default for the type's size. */
+    public int foundationDepth() {
+        return spec.foundationDepthSet() ? spec.foundationDepth() : defaultFoundationDepth(largestSide);
+    }
+
+    /** The default ground-height variation for a type whose larger side is {@code side} columns. */
+    public static int defaultGroundVariation(int side) {
+        return side <= 16 ? 2 : side <= 32 ? 4 : 6;
+    }
+
+    /** The default foundation depth for a type whose larger side is {@code side} columns. */
+    public static int defaultFoundationDepth(int side) {
+        return side <= 16 ? 4 : side <= 32 ? 6 : 8;
     }
 }

@@ -2,9 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- Structure types up to 64 by 64 columns. A type wider than 16 columns gets larger default terrain limits: up to 32 columns, ground variation 4 and foundation depth 6; up to 64 columns, ground variation 6 and foundation depth 8.
+- An underground placement mode for structure types: `underground(minY, maxY)`, with `undergroundShell` and `undergroundCover`, and the rejection reason `cave`.
+- `PlacementView.partsBuilt()` and `PlacementView.partsPending()`.
+
 ### Changed
 
 - The ground height now passes over fire, as it passes over air. Where fire burns on the ground, a structure can sit one block lower than in 1.0.0.
+- Template capture allows up to 64 by 64 blocks.
+- The saved placement records use a new format. Worlds saved by 1.0.0 load unchanged. A world saved by this version cannot be opened again with 1.0.0: 1.0.0 refuses the newer records and places nothing in that dimension.
 
 ## 1.0.0
 
