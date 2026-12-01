@@ -142,7 +142,7 @@ Structure types have no config entries. Their values come from the mod that regi
 
 ## Supported mods
 
-An adapter acts only with the exact build it was tested against, identified by the jar's SHA-256. With any other build of that mod, the adapter turns itself off and the mod runs as usual.
+Each adapter was tested against one build of its mod, listed below and identified by the jar's SHA-256. With another build, the adapter checks at startup, before any world loads, that each of its hooks fits that build's code. If all fit, the adapter is active and logs a warning that the build is untested (`active: untested build`); an untested build can act differently than the tested one. If one does not fit, the adapter stays off and logs a warning that names it (`off: hook did not attach (...)`), and the mod runs as usual. If a hook fails during play, that adapter turns off until the next start with a warning (`off: failed: ...`), and the mod goes on unchanged.
 
 For every adapter, when a library placement was decided first, the other mod's structure is cancelled before it writes a block. When the other mod's structure was decided first, its space is recorded and library placements avoid it.
 

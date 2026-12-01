@@ -10,7 +10,7 @@
 - Avoidance of vanilla structures and of land generated before the library was installed.
 - Recovery of placements interrupted by a normal server stop, and suspension with operator release or retry when a placement cannot be finished safely.
 - Clash reports in the server log when other generation changes a finished library structure.
-- Adapters for Additional Structures 2.5.0, Ancient Warfare 2: Tweaked 2.9.20, Castle Dungeons 2.2p1, Chocolate Quest Repoured 2.8.0B, Doomlike Dungeons 1.14.17, Dungeons2 2.1.0, Ice and Fire: RotN Edition 2.1.0 and Recurrent Complex 1.4.8.7.
+- Adapters for Additional Structures 2.5.0, Ancient Warfare 2: Tweaked 2.9.20, Castle Dungeons 2.2p1, Chocolate Quest Repoured 2.8.0B, Doomlike Dungeons 1.14.17, Dungeons2 2.1.0, Ice and Fire: RotN Edition 2.1.0 and Recurrent Complex 1.4.8.7. These are the tested versions. With another version or file, an adapter is used when all its hooks fit that version, with a warning in the server log, and turns off with a warning when one does not.
 - Operator commands under `/structureabstractions` (or `/sa`), including test placement and template capture, declaration and validation.
 - Configuration switches for each adapter, clash reports and detailed logging.
 
