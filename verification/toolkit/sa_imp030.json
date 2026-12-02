@@ -379,5 +379,24 @@
       },
       "structureabstractions stats"
     ]
+  },
+  "sa_imp030_testplace_flat": {
+    "description": "On the flat test world: test-place the hall with its lowest corner 24 blocks west and north of the player, then inspect and verify it",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      "tp @s 200 10 200",
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:hall 176 176 north",
+        "delayTicks": 240
+      },
+      "tp @s 190 5 190",
+      {
+        "command": "structureabstractions inspect",
+        "delayTicks": 20
+      },
+      "structureabstractions debug verify all",
+      "structureabstractions stats"
+    ]
   }
 }
