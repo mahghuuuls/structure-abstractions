@@ -1205,7 +1205,7 @@
     ]
   },
   "sa_imp031_019_far": {
-    "description": "IMP-031 library first for IMP-019 with the part unbuilt, after a restart on the reserve world, written by imp031_pick.py far: the fixture commands do not load the chunks around their spot (pilot noload); hall placement #6 (columns -142,646 -> -95,693; 8 of 16 parts built) has its part of chunk -10, 42 pending, 5 chunks from where the player stood (-104, 600); the player first moves to 1896, 600 and waits 20 seconds so the chunks around the hall unload; then the hall's parts, the mod's structure forced at -140, 686 inside that part's columns, the hall's parts again, the decisions within 256 blocks of the player, statistics; save",
+    "description": "IMP-031 library first for IMP-019 with the part unbuilt, after a restart on the reserve world, written by imp031_pick.py far: the fixture commands do not load the chunks around their spot (pilot noload); hall placement #5 (columns -35,306 -> 12,353; 4 of 16 parts built) has its part of chunk -2, 18 pending, 18 chunks from where the player stood (-104, 600); the player first moves to 1896, 600 and waits 20 seconds so the chunks around the hall unload; then the hall's parts, the mod's structure forced at -17, 308 inside that part's columns, the hall's parts again, the decisions within 256 blocks of the player, statistics; save",
     "stopOnFailure": false,
     "commands": [
       "structureabstractions debug detailed on",
@@ -1214,15 +1214,15 @@
         "delayTicks": 10
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 400
       },
       {
-        "command": "pilotaw2 NorskaHouse -140 686 west",
+        "command": "pilotaw2 NorskaHouse -17 308 west",
         "delayTicks": 20
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 5
       },
       "structureabstractions stats",
@@ -1345,7 +1345,7 @@
     ]
   },
   "sa_imp031_024_far": {
-    "description": "IMP-031 library first for IMP-024 with the part unbuilt, after a restart on the reserve world, written by imp031_pick.py far: the fixture commands do not load the chunks around their spot (pilot noload); hall placement #5 (columns -218,490 -> -171,537; 3 of 16 parts built) has its part of chunk -15, 30 pending, 6 chunks from where the player stood (-288, 600); the player first moves to 1712, 600 and waits 20 seconds so the chunks around the hall unload; then the hall's parts, the mod's structure forced at -218, 496 inside that part's columns, the hall's parts again, the decisions within 256 blocks of the player, statistics; save",
+    "description": "IMP-031 library first for IMP-024 with the part unbuilt, after a restart on the reserve world, written by imp031_pick.py far: the fixture commands do not load the chunks around their spot (pilot noload); hall placement #5 (columns -218,490 -> -171,537; 1 of 16 parts built) has its part of chunk -15, 30 pending, 6 chunks from where the player stood (-288, 600); the player first moves to 1712, 600 and waits 20 seconds so the chunks around the hall unload; then the hall's parts, the mod's structure forced at -218, 496 inside that part's columns, the hall's parts again, the decisions within 256 blocks of the player, statistics; save",
     "stopOnFailure": false,
     "commands": [
       "structureabstractions debug detailed on",
@@ -1377,7 +1377,7 @@
     ]
   },
   "sa_imp031_018_far": {
-    "description": "IMP-031 library first for IMP-018 with the part unbuilt, after a restart on the reserve world, written by imp031_pick.py far: the fixture commands do not load the chunks around their spot (pilot noload); hall placement #6 (columns -142,646 -> -95,693; 8 of 16 parts built) has its part of chunk -10, 42 pending, 5 chunks from where the player stood (-104, 600); the player first moves to 1896, 600 and waits 20 seconds so the chunks around the hall unload; then the hall's parts, the mod's structure forced at -140, 686 inside that part's columns, the hall's parts again, the decisions within 256 blocks of the player, statistics; save",
+    "description": "IMP-031 library first for IMP-018 with the part unbuilt, after a restart on the reserve world, written by imp031_pick.py far: the fixture commands do not load the chunks around their spot (pilot noload); hall placement #5 (columns -35,306 -> 12,353; 4 of 16 parts built) has its part of chunk -2, 18 pending, 18 chunks from where the player stood (-104, 600); the player first moves to 1896, 600 and waits 20 seconds so the chunks around the hall unload; then the hall's parts, the mod's structure forced at -17, 308 inside that part's columns, the hall's parts again, the decisions within 256 blocks of the player, statistics; save",
     "stopOnFailure": false,
     "commands": [
       "structureabstractions debug detailed on",
@@ -1386,15 +1386,15 @@
         "delayTicks": 10
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 400
       },
       {
-        "command": "pilotdungeons2 -140 686",
+        "command": "pilotdungeons2 -17 308",
         "delayTicks": 20
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 5
       },
       "structureabstractions stats",
@@ -1405,76 +1405,76 @@
     ]
   },
   "sa_imp031_018_ring": {
-    "description": "IMP-031 library first for IMP-018, after a restart on the reserve world, written by imp031_pick.py ring: hall placement #6 (columns -142,646 -> -95,693; 8 of 16 parts pending); the mod's structure is forced at 8 spots 8 to 11 blocks outside its edges and corners (-150 640, -119 636, -86 640, -152 669, -84 669, -150 702, -119 704, -86 702), the fixture command loading the chunks around each spot first, each followed by the hall's parts; then the decisions within 200 blocks; statistics; save",
+    "description": "IMP-031 library first for IMP-018, after a restart on the reserve world, written by imp031_pick.py ring: hall placement #5 (columns -35,306 -> 12,353; 12 of 16 parts pending); the mod's structure is forced at 8 spots 8 to 11 blocks outside its edges and corners (-43 300, -12 296, 21 300, -45 329, 23 329, -43 362, -12 364, 21 362), the fixture command loading the chunks around each spot first, each followed by the hall's parts; then the decisions within 200 blocks; statistics; save",
     "stopOnFailure": false,
     "commands": [
       "structureabstractions debug detailed on",
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 20
       },
       {
-        "command": "pilotdungeons2 -150 640",
+        "command": "pilotdungeons2 -43 300",
         "delayTicks": 20
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 5
       },
       {
-        "command": "pilotdungeons2 -119 636",
+        "command": "pilotdungeons2 -12 296",
         "delayTicks": 20
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 5
       },
       {
-        "command": "pilotdungeons2 -86 640",
+        "command": "pilotdungeons2 21 300",
         "delayTicks": 20
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 5
       },
       {
-        "command": "pilotdungeons2 -152 669",
+        "command": "pilotdungeons2 -45 329",
         "delayTicks": 20
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 5
       },
       {
-        "command": "pilotdungeons2 -84 669",
+        "command": "pilotdungeons2 23 329",
         "delayTicks": 20
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 5
       },
       {
-        "command": "pilotdungeons2 -150 702",
+        "command": "pilotdungeons2 -43 362",
         "delayTicks": 20
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 5
       },
       {
-        "command": "pilotdungeons2 -119 704",
+        "command": "pilotdungeons2 -12 364",
         "delayTicks": 20
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 5
       },
       {
-        "command": "pilotdungeons2 -86 702",
+        "command": "pilotdungeons2 21 362",
         "delayTicks": 20
       },
       {
-        "command": "structureabstractions inspect 6",
+        "command": "structureabstractions inspect 5",
         "delayTicks": 5
       },
       {
