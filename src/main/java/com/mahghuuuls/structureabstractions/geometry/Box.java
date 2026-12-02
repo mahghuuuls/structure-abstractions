@@ -126,8 +126,8 @@ public final class Box {
         return Math.max(0, Math.max(bMin - aMax - 1, aMin - bMax - 1));
     }
 
-    /** The smallest box containing both boxes. */
-    /** The part of this box inside another box's columns, at this box's heights, or null when their columns do not meet. */
+    /** The part of this box inside another box's columns, at this box's heights,
+     * or null when their columns do not meet. */
     @Nullable
     public Box withinColumns(Box columns) {
         int x1 = Math.max(minX, columns.minX);
@@ -136,7 +136,7 @@ public final class Box {
         int z2 = Math.min(maxZ, columns.maxZ);
         return x1 > x2 || z1 > z2 ? null : new Box(x1, minY, z1, x2, maxY, z2);
     }
-
+    /** The smallest box containing both boxes. */
     public Box union(Box other) {
         return new Box(Math.min(minX, other.minX), Math.min(minY, other.minY), Math.min(minZ, other.minZ),
                 Math.max(maxX, other.maxX), Math.max(maxY, other.maxY), Math.max(maxZ, other.maxZ));
