@@ -5,7 +5,6 @@ import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
-import com.mahghuuuls.structureabstractions.ledger.PlacementState;
 
 import net.minecraft.world.World;
 import net.minecraftforge.event.terraingen.DecorateBiomeEvent;
@@ -14,9 +13,10 @@ import net.minecraftforge.fml.common.eventhandler.Event;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 /**
- * Keeps the game's water and lava lakes and its water and lava springs away from an unfinished
- * placement built in parts: a chunk's lake or spring is denied when its reach meets the space of
- * such a placement, so a later part is not left on a lake the plan could not see. A chunk's lakes
+ * Keeps the game's water and lava lakes and its water and lava springs away from a placement built
+ * in parts, from its reservation on and while it holds its space: a chunk's lake or spring is
+ * denied when its reach meets the space of such a placement, so a later part is not left on a
+ * lake the plan could not see, and a built part is not cut by a neighbour's lake. A chunk's lakes
  * and springs start inside its population area and reach at most 16 blocks further; the reach
  * counted is the population area grown by 16 blocks on every side, at every height. The shield
  * asks the ledger only, loads nothing and holds no state. Generators that do not post the Forge
@@ -53,7 +53,7 @@ public final class FeatureShield {
         }
     }
 
-    /** True when the reach of the chunk's lakes and springs meets an unfinished placement built in parts. */
+    /** True when the reach of the chunk's lakes and springs meets a placement built in parts that holds its space. */
     static boolean shielded(World world, int chunkX, int chunkZ) {
         if (world.isRemote) {
             return false;
@@ -67,7 +67,7 @@ public final class FeatureShield {
         int size = Box.POPULATION_AREA_SIZE + 2 * REACH;
         Box reach = Box.between(minX, 0, minZ, minX + size - 1, world.getHeight() - 1, minZ + size - 1);
         for (Placement p : ledger.holdingIn(reach)) {
-            if (p.builtInParts() && (p.state() == PlacementState.APPROVED || p.state() == PlacementState.UNDER_CONSTRUCTION)) {
+            if (p.builtInParts()) {
                 return true;
             }
         }

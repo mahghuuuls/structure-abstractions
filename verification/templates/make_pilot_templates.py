@@ -134,8 +134,8 @@ def ruin():
 
 def hall():
     """A 48 by 48 open hall for large placements: a stone-brick floor at ground level, walls 4 high
-    with an entrance gap on the north side, pillars every 8 blocks, and a chest marked "loot" in the
-    north-west corner. A clear space over the whole hall removes trees and plants before it is built."""
+    with an entrance gap on the north side, pillars every 8 blocks, and chests marked "loot" and
+    "loot_far" in the two western corners. A clear space over the whole hall removes trees and plants before it is built."""
     palette = [
         ("minecraft:stonebrick", {"variant": "stonebrick"}),         # 0
         ("minecraft:stonebrick", {"variant": "mossy_stonebrick"}),   # 1
@@ -154,11 +154,14 @@ def hall():
                 for y in range(1, 5):
                     blocks[(x, y, z)] = (x * 7 + y * 3 + z * 5) % 4 % 3
     blocks[(2, 1, 2)] = 3
+    # A second chest in the far corner of the same side, so a test can complete the hall while one
+    # of the two chests lies in a chunk that is not loaded.
+    blocks[(2, 1, 45)] = 3
     write_structure("hall", (size, 6, size), palette, sorted(blocks.items()))
     write_sidecar("hall", {
         "format": 1,
         "ground_level": 0,
-        "markers": [{"name": "loot", "pos": [2, 1, 2], "facing": "south"}],
+        "markers": [{"name": "loot", "pos": [2, 1, 2], "facing": "south"}, {"name": "loot_far", "pos": [2, 1, 45], "facing": "south"}],
         "access": [{"route": [[22, 1, 0], [25, 2, 0]], "support": [[[22, 0, 0], [25, 0, 0]]]}],
         "clear": [[[0, 1, 0], [size - 1, 5, size - 1]]],
     })

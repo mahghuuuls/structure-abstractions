@@ -10,6 +10,15 @@
         2
       ],
       "facing": "south"
+    },
+    {
+      "name": "loot_far",
+      "pos": [
+        2,
+        1,
+        45
+      ],
+      "facing": "south"
     }
   ],
   "access": [

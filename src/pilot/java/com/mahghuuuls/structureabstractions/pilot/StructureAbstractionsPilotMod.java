@@ -123,7 +123,7 @@ public class StructureAbstractionsPilotMod {
         if (hall != null) {
             // Test-only: a 48 by 48 hall, built in parts. Its dimensions default to the overworld.
             StructureTypeSpec.Builder spec = StructureTypeSpec.builder().template(id("hall")).chance(Double.parseDouble(hall))
-                    .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest);
+                    .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).onMarker("loot_far", StructureAbstractionsPilotMod::fillLootChest);
             for (String d : System.getProperty("structureabstractions.pilot.halldims", "0").split(",")) {
                 spec.allowDimensions(Integer.parseInt(d.trim()));
             }

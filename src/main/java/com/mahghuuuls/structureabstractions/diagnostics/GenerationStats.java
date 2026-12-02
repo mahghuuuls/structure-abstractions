@@ -239,7 +239,7 @@ public final class GenerationStats {
         return handoffsQueued;
     }
 
-    /** A lake or spring denied near an unfinished placement built in parts. */
+    /** A lake or spring denied near a placement built in parts. */
     public void featureDenied() {
         featuresDenied++;
     }
