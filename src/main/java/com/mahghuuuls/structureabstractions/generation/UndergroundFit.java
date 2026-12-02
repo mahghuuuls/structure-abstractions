@@ -1,6 +1,5 @@
 package com.mahghuuuls.structureabstractions.generation;
 
-import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
@@ -12,6 +11,7 @@ import javax.annotation.Nullable;
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+import com.mahghuuuls.structureabstractions.ledger.Placement;
 
 /**
  * The solid-ground rule of underground placement, apart from world access so it can be
@@ -66,12 +66,7 @@ final class UndergroundFit {
 
     /** The boxes the rule keeps solid for the structure-space boxes at an anchor height: each grown by the shell and cover. */
     static List<Box> guarded(List<Box> spaceAtZero, int anchorY, int shell, int cover) {
-        List<Box> out = new ArrayList<>();
-        for (Box b : spaceAtZero) {
-            out.add(Box.between(b.minX() - shell, b.minY() + anchorY - shell, b.minZ() - shell, b.maxX() + shell, b.maxY() + anchorY + cover,
-                    b.maxZ() + shell));
-        }
-        return out;
+        return Placement.shellAndCover(spaceAtZero, anchorY, shell, cover);
     }
 
     /**

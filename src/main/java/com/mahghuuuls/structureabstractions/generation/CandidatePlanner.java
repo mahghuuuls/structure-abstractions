@@ -159,8 +159,9 @@ public final class CandidatePlanner {
      * with its lowest corner in that chunk's population area, so the candidates that can reach
      * this area come from this chunk and the chunks up to its size west and north of it. Each is
      * decided when the first population area it reaches populates, and recorded as decided,
-     * approved or rejected. Of two such candidates close enough to conflict, the lower-ranked one
-     * is rejected when the higher-ranked one passes its own site checks (see
+     * approved or rejected. Of two such candidates that cannot both be reserved at the heights
+     * their site checks find, the lower-ranked one is rejected when the higher-ranked one passes
+     * its own site checks (see
      * {@link #outranking}). Nothing is written here: the {@link PartBuilder}
      * writes each part when its population area populates.
      */
@@ -248,7 +249,7 @@ public final class CandidatePlanner {
         int areaMinX = Box.populationAreaMin(areaX);
         int areaMinZ = Box.populationAreaMin(areaZ);
         Box area = Box.between(areaMinX, 0, areaMinZ, areaMinX + Box.POPULATION_AREA_SIZE - 1, 0, areaMinZ + Box.POPULATION_AREA_SIZE - 1);
-        Map<String, Boolean> sites = new HashMap<>();
+        Map<String, Site> sites = new HashMap<>();
         for (StructureType type : large) {
             // An underground type is decided where its shell first meets a populating area, so
             // the shell's columns reach east and south past the extent and west and north of it.
@@ -278,26 +279,28 @@ public final class CandidatePlanner {
     }
 
     /**
-     * The highest-ranking candidate of the large types that ranks above this one, lies close
-     * enough to conflict with it ({@link #conflicts}), may stand there by
-     * its type's dimension and biome rules, and passes its own site checks (ground, height,
-     * foundation, entrances, vanilla pieces); null when there is none. Its old-terrain check, its
-     * own rivals and the reservations are not looked at, so this looks one level deep only. Site
-     * answers are kept for the call in {@code sites}.
+     * The highest-ranking candidate of the large types that ranks above this one, may stand there
+     * by its type's dimension and biome rules, passes its own site checks (ground, height,
+     * foundation, entrances, vanilla pieces), and cannot be reserved with this one at the heights
+     * both were found ({@link PlacementLedger#between}); null when there is none. Its old-terrain
+     * check, its own rivals and the reservations are not looked at, so this looks one level deep
+     * only. Site answers are kept for the call in {@code sites}.
      */
     @Nullable
-    private Drawn outranking(PlanTerrain terrain, List<StructureType> large, Drawn d, Map<String, Boolean> sites) {
+    private Drawn outranking(PlanTerrain terrain, List<StructureType> large, Drawn d, Candidate found, Map<String, Site> sites) {
         Drawn best = null;
         for (StructureType other : large) {
             SpacingRule mine = spacingRule(d.type.spec());
             SpacingRule theirs = spacingRule(other.spec());
-            boolean mayStack = mine.mayShareColumnsWith(theirs);
-            // The chunks whose candidates could come that close.
-            int reach = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1;
-            int lowest = Box.populationAreaChunk(d.columns.minX() - reach - other.largestSide() + 1);
-            int highest = Box.populationAreaChunk(d.columns.maxX() + reach);
-            int lowestZ = Box.populationAreaChunk(d.columns.minZ() - reach - other.largestSide() + 1);
-            int highestZ = Box.populationAreaChunk(d.columns.maxZ() + reach);
+            // The chunks whose candidates could come that close: within the larger clearance of
+            // the columns this one needs, or over the other type's shell.
+            int otherShell = other.underground() ? other.spec().undergroundShell() : 0;
+            int reach = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1 + otherShell;
+            Box near = d.decidingColumns;
+            int lowest = Box.populationAreaChunk(near.minX() - reach - other.largestSide() + 1);
+            int highest = Box.populationAreaChunk(near.maxX() + reach);
+            int lowestZ = Box.populationAreaChunk(near.minZ() - reach - other.largestSide() + 1);
+            int highestZ = Box.populationAreaChunk(near.maxZ() + reach);
             for (int ox = lowest; ox <= highest; ox++) {
                 for (int oz = lowestZ; oz <= highestZ; oz++) {
                     if (other == d.type && ox == d.originX && oz == d.originZ) {
@@ -305,14 +308,13 @@ public final class CandidatePlanner {
                     }
                     Drawn rival = Drawn.of(terrain.seed(), other, ox, oz);
                     if (rival == null || !rival.outranks(d) || (best != null && !rival.outranks(best))
-                            || !conflicts(d, rival, mine, theirs, mayStack)
+                            || !mayConflict(d, rival, mine, theirs)
                             || !SiteRules.dimensionAllowed(other.spec(), terrain.dimension(), terrain.hasSkyLight())
                             || !biomesAllowed(terrain, other.spec(), rival.columns, rival.choice.anchorX, rival.choice.anchorZ)) {
                         continue;
                     }
-                    Boolean passes = sites.computeIfAbsent(other.id() + " " + ox + " " + oz,
-                            k -> site(terrain, rival.type, rival.choice, false).reason == null);
-                    if (passes) {
+                    Site site = sites.computeIfAbsent(other.id() + " " + ox + " " + oz, k -> site(terrain, rival.type, rival.choice, false));
+                    if (site.reason == null && PlacementLedger.between(found, site.candidate) != null) {
                         best = rival;
                     }
                 }
@@ -322,15 +324,12 @@ public final class CandidatePlanner {
     }
 
     /**
-     * True when the two candidates cannot both be approved, whatever their heights: too close by
-     * the ledger's spacing rule, or over common columns, where their heights are not known yet,
-     * unless their groups let them stack.
+     * True when the two candidates may break a reservation rule at some heights: too close by the
+     * spacing rule, which does not depend on height, or over common columns, their own or their
+     * shells'. Read before the rival's ground, which is read only then.
      */
-    private static boolean conflicts(Drawn d, Drawn rival, SpacingRule mine, SpacingRule theirs, boolean mayStack) {
-        if (mine.tooClose(d.space, theirs, rival.space)) {
-            return true;
-        }
-        return rival.columns.sharesColumnsWith(d.columns) && !(mayStack && rival.space.sharesColumnsWith(d.space));
+    private static boolean mayConflict(Drawn d, Drawn rival, SpacingRule mine, SpacingRule theirs) {
+        return mine.tooClose(d.space, theirs, rival.space) || rival.decidingColumns.sharesColumnsWith(d.decidingColumns);
     }
 
     /** What the site checks of a candidate found: a reason with its detail, or the height, foundation and candidate. */
@@ -473,7 +472,7 @@ public final class CandidatePlanner {
 
     /** Decides one candidate, records it decided and counts and logs its outcome. */
     private Outcome decideOne(PlanTerrain terrain, PlacementLedger ledger, List<StructureType> large, Drawn d, int areaX, int areaZ,
-                              Map<String, Boolean> sites) {
+                              Map<String, Site> sites) {
         StructureType type = d.type;
         Choice choice = d.choice;
         stats.candidate();
@@ -509,11 +508,11 @@ public final class CandidatePlanner {
      * vanilla pieces that count at every height, new terrain (a chunk in the save that is not
      * loaded has unknown age and counts as old, as does a population area it would write into
      * that has populated already), the site checks (see {@link #site}), a higher-ranking
-     * candidate too close that passes its own site checks (spacing), then the ledger's
-     * reservation of the whole placement with its slot.
+     * candidate that passes its own site checks and cannot be reserved with this one (spacing),
+     * then the ledger's reservation of the whole placement with its slot.
      */
     private Outcome decide(PlanTerrain terrain, PlacementLedger ledger, List<StructureType> large, Drawn d, int areaX, int areaZ,
-                           Map<String, Boolean> sites) {
+                           Map<String, Site> sites) {
         StructureType type = d.type;
         Choice choice = d.choice;
         Template template = choice.template;
@@ -532,14 +531,14 @@ public final class CandidatePlanner {
             return Outcome.rejected(RejectionReason.OLD_TERRAIN, old);
         }
         Site site = site(terrain, type, choice, true);
-        sites.put(type.id() + " " + d.originX + " " + d.originZ, site.reason == null);
+        sites.put(type.id() + " " + d.originX + " " + d.originZ, site);
         if (site.reason != null) {
             return Outcome.rejected(site.reason, site.detail);
         }
-        Drawn rival = outranking(terrain, large, d, sites);
+        Drawn rival = outranking(terrain, large, d, site.candidate, sites);
         if (rival != null) {
             return Outcome.rejected(RejectionReason.SPACING, "the candidate of " + rival.type.id() + " made by chunk " + rival.originX + " "
-                    + rival.originZ + " ranks higher, could stand there and is too close");
+                    + rival.originZ + " ranks higher, could stand there and the two cannot both be reserved");
         }
         ReserveResult result = ledger.reserve(site.candidate);
         if (!result.reserved()) {

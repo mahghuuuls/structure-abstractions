@@ -438,6 +438,11 @@ class PlannedPlacementTest {
 
     /** A crypt of the given side, 8 blocks high, as one structure-space box. */
     private static StructureType crypt(int side, StructureTypeSpec.Builder spec) {
+        return crypt(CRYPT, side, spec);
+    }
+
+    /** A crypt type of the given id and side, 8 blocks high, as one structure-space box. */
+    private static StructureType crypt(ResourceLocation id, int side, StructureTypeSpec.Builder spec) {
         List<TemplateBlock> blocks = new ArrayList<>();
         for (int x = 0; x < side; x++) {
             for (int z = 0; z < side; z++) {
@@ -445,8 +450,8 @@ class PlannedPlacementTest {
                 blocks.add(new TemplateBlock(x, 7, z, Blocks.STONEBRICK.getDefaultState(), null, false));
             }
         }
-        Template t = new Template(CRYPT, side, 8, side, blocks, Declarations.none());
-        return new StructureType(CRYPT, spec.template(CRYPT).build(), Collections.singletonList(t), EnumSet.of(Rotation.NONE),
+        Template t = new Template(id, side, 8, side, blocks, Declarations.none());
+        return new StructureType(id, spec.template(id).build(), Collections.singletonList(t), EnumSet.of(Rotation.NONE),
                 Collections.<String>emptyList());
     }
 
@@ -572,6 +577,48 @@ class PlannedPlacementTest {
             }
         }
         assertTrue(stacked, "a crypt is approved under a hall: " + approved.size() + " approved");
+    }
+
+    @Test
+    void twoCandidatesOverCommonColumnsAtHeightsThatDoNotMeetAreBothApproved() {
+        // Spacing 0: the ledger lets two crypts stand one above the other when their spaces,
+        // shells and covers do not meet, so the planner judges them at the heights it found.
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40));
+        List<Placement> forward = exploreUnderground(Collections.singletonList(type), new World(), ledger(), false, true);
+        Set<String> anchors = new TreeSet<>();
+        boolean stacked = false;
+        for (Placement a : forward) {
+            anchors.add(a.anchorX() + " " + a.anchorY() + " " + a.anchorZ());
+            for (Placement b : forward) {
+                stacked |= a != b && a.structureSpace().sharesColumnsWith(b.structureSpace());
+            }
+        }
+        assertTrue(stacked, "two crypts over common columns are both approved: " + anchors);
+        Set<String> backward = new TreeSet<>();
+        for (Placement p : exploreUnderground(Collections.singletonList(type), new World(), ledger(), true, true)) {
+            backward.add(p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+        }
+        assertEquals(anchors, backward, "the same crypts from either direction");
+    }
+
+    @Test
+    void twoCandidatesWhoseGroupsMayStackAreRivalsWhenTheyMeetAtTheirHeights() {
+        // The groups let them share columns, but where they meet at the heights found, only the
+        // higher-ranked may stand, whichever is decided first.
+        ResourceLocation other = new ResourceLocation("test:crypt_b");
+        List<StructureType> types = java.util.Arrays.asList(
+                crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40).spacingGroup("a").shareColumnsWith("b")),
+                crypt(other, 16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40).spacingGroup("b").shareColumnsWith("a")));
+        Set<String> anchors = new TreeSet<>();
+        for (Placement p : exploreUnderground(types, new World(), ledger(), false, true)) {
+            anchors.add(p.structureType() + " " + p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+        }
+        Set<String> backward = new TreeSet<>();
+        for (Placement p : exploreUnderground(types, new World(), ledger(), true, true)) {
+            backward.add(p.structureType() + " " + p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+        }
+        assertTrue(stats.rejections(RejectionReason.SPACING) > 0, "some candidates are outranked");
+        assertEquals(anchors, backward, "the same crypts from either direction");
     }
 
     @Test
@@ -1056,7 +1103,7 @@ class PlannedPlacementTest {
         boolean named = false;
         for (CandidatePlanner.Outcome o : planner.decideIn(new World().terrain(), ledger(), 5, 5, Collections.singletonList(type))) {
             if (o.reason == RejectionReason.SPACING && o.detail != null) {
-                named |= o.detail.contains("ranks higher, could stand there and is too close");
+                named |= o.detail.contains("ranks higher, could stand there and the two cannot both be reserved");
             }
         }
         assertTrue(named);

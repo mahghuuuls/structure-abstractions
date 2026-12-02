@@ -190,4 +190,9 @@ public final class Candidate {
     VolumeSet accessProtection() {
         return VolumeSet.of(accessRoutes).union(accessSupport);
     }
+
+    /** The rock an underground candidate keeps solid around its structure space: its shell and cover. Empty on the surface. */
+    VolumeSet keptSolid() {
+        return Placement.keptSolid(mode, structureSpace, plan[Placement.PLAN_SHELL], plan[Placement.PLAN_COVER]);
+    }
 }

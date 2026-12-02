@@ -277,6 +277,39 @@ class PlacementLedgerTest {
     }
 
     @Test
+    void nothingStandsInTheRockAnUndergroundPlacementKeepsSolid() {
+        // A crypt body at x 0..8, y 20..23, z 0..8, with a shell of 2 and a cover of 4: rock kept
+        // solid at x and z -2..10, y 18..27.
+        Candidate crypt = body(0, 20, 0, clearance(0)).inParts().underground(2, 4);
+        PlacementLedger ledger = ledger();
+        assertTrue(ledger.reserve(crypt).reserved());
+        assertEquals(RejectionReason.RESERVED, ledger.reserve(body(10, 20, 0, clearance(0))).reason(), "in the shell beside it");
+        assertEquals(RejectionReason.RESERVED, ledger.reserve(body(0, 26, 0, clearance(0))).reason(), "in the cover above it");
+        assertEquals(RejectionReason.RESERVED, ledger.reserve(body(0, 15, 0, clearance(0))).reason(), "in the shell below it");
+        assertEquals(RejectionReason.RESERVED, PlacementLedger.between(crypt, body(10, 20, 0, clearance(0))), "the same rule between two candidates");
+        assertTrue(ledger.reserve(body(0, 28, 0, clearance(0))).reserved(), "just above the cover");
+        assertTrue(ledger.reserve(body(11, 20, 0, clearance(0))).reserved(), "just past the shell");
+        // An underground newcomer's shell may not take what is there either.
+        PlacementLedger there = ledger();
+        assertTrue(there.reserve(body(11, 20, 0, clearance(0))).reserved());
+        assertEquals(RejectionReason.RESERVED, there.reserve(body(0, 20, 0, clearance(0)).inParts().underground(3, 4)).reason(),
+                "a shell of 3 from x 0..8 reaches x 11");
+        // The rock two underground placements keep solid may be the same rock.
+        PlacementLedger two = ledger();
+        assertTrue(two.reserve(crypt).reserved());
+        assertTrue(two.reserve(body(11, 20, 0, clearance(0)).inParts().underground(2, 4)).reserved(), "shells over x 9 and 10 both");
+        assertNull(PlacementLedger.between(crypt, body(11, 20, 0, clearance(0)).inParts().underground(2, 4)));
+        // The index holds placements by 512-block regions: the rock is found across a border both ways.
+        PlacementLedger border = ledger();
+        assertTrue(border.reserve(body(500, 20, 0, clearance(0)).inParts().underground(8, 4)).reserved());
+        assertEquals(RejectionReason.RESERVED, border.reserve(body(513, 20, 0, clearance(0))).reason(), "in a shell that crosses the border");
+        PlacementLedger across = ledger();
+        assertTrue(across.reserve(body(500, 20, 0, clearance(0))).reserved());
+        assertEquals(RejectionReason.RESERVED, across.reserve(body(513, 20, 0, clearance(0)).inParts().underground(8, 4)).reason(),
+                "its own shell crosses the border");
+    }
+
+    @Test
     void reasonsComeInOrderReservedAccessSpacing() {
         // A recorded ruin with an entrance route outside its body (x 4, y 65..66, z -3..-1).
         Candidate withApproach = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 9, 8, 9)),

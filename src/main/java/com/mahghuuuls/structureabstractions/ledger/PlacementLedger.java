@@ -154,7 +154,9 @@ public final class PlacementLedger {
      * than the external margin from an external structure that was allowed to generate, or meets
      * one of its entrance approaches;</li>
      * <li>"reserved": what the candidate occupies or changes (structure and terrain-change space)
-     * meets what another placement occupies or changes;</li>
+     * meets what another placement occupies or changes, or the rock one of the two keeps solid
+     * underground around its structure space (its shell and cover) meets what the other occupies
+     * or changes;</li>
      * <li>"access": what the candidate occupies or changes meets another placement's entrance
      * routes or their supporting blocks, or the candidate's own entrance protection meets what
      * another placement occupies or changes;</li>
@@ -166,38 +168,38 @@ public final class PlacementLedger {
      * dimension. A test candidate is never limited and takes no slot. The slot
      * is taken in the same step as the reservation.</li>
      * </ul>
-     * Entrance protections may meet each other: both stay free. Occupied and changed space never
-     * meets anything else even under a column-sharing exception.
+     * Entrance protections may meet each other: both stay free, and so may the rock two
+     * underground placements keep solid. Occupied and changed space never meets anything else even
+     * under a column-sharing exception. The rules between two at their heights have one owner,
+     * the private {@code between}.
      */
     public ReserveResult reserve(Candidate candidate) {
         if (candidate.dimension != dimension) {
             throw new IllegalArgumentException("candidate for dimension " + candidate.dimension + " given to the ledger of " + dimension);
         }
-        VolumeSet occupied = candidate.occupied();
-        VolumeSet protection = candidate.accessProtection();
-        int reach = Math.max(candidate.spacing.clearance(), largestClearance);
-        Box b = occupied.union(protection).bounds();
-        Box area = RegionIndex.widen(b, reach);
-        VolumeSet all = occupied.union(protection);
+        VolumeSet all = candidate.occupied().union(candidate.accessProtection());
+        Box b = all.bounds();
         for (ExternalRecord e : externalIndex.near(RegionIndex.widen(b, EXTERNAL_MARGIN))) {
             if (e.holdsSpace() && e.tooClose(all, EXTERNAL_MARGIN)) {
                 return ReserveResult.refused(RejectionReason.EXTERNAL);
             }
         }
+        Claim mine = Claim.of(candidate);
+        // Within the larger clearance, or within the widest shell of a placement held, of all the
+        // candidate occupies, changes, protects or keeps solid.
+        int reach = Math.max(Math.max(candidate.spacing.clearance(), largestClearance), widestShell);
         boolean access = false;
         boolean spacing = false;
-        for (Placement other : placementIndex.near(area)) {
+        for (Placement other : placementIndex.near(RegionIndex.widen(all.union(mine.solid).bounds(), reach))) {
             if (!other.holdsSpace()) {
                 continue;
             }
-            if (occupied.intersects(other.occupied())) {
+            RejectionReason refusal = between(mine, Claim.of(other));
+            if (refusal == RejectionReason.RESERVED) {
                 return ReserveResult.refused(RejectionReason.RESERVED);
             }
-            if (occupied.intersects(other.accessProtection()) || protection.intersects(other.occupied())) {
-                access = true;
-            } else if (candidate.spacing.tooClose(candidate.structureSpace, other.spacing(), other.structureSpace())) {
-                spacing = true;
-            }
+            access |= refusal == RejectionReason.ACCESS;
+            spacing |= refusal == RejectionReason.SPACING;
         }
         if (access) {
             return ReserveResult.refused(RejectionReason.ACCESS);
@@ -224,14 +226,68 @@ public final class PlacementLedger {
     }
 
     /**
+     * The rules of {@link #reserve} between two candidates at the heights they were found, for a
+     * planner that must judge two candidates before either is reserved: "reserved", "access" or
+     * "spacing", the strongest that applies; null when both may be reserved.
+     */
+    @Nullable
+    public static RejectionReason between(Candidate one, Candidate other) {
+        return between(Claim.of(one), Claim.of(other));
+    }
+
+    /**
+     * The rules between two placements or candidates at their heights, strongest first:
+     * "reserved" when what one occupies or changes meets what the other occupies or changes or
+     * keeps solid underground; "access" when what one occupies or changes meets the other's
+     * entrance protection; "spacing" when they are too close by {@link SpacingRule#tooClose}.
+     * Null when none applies.
+     */
+    @Nullable
+    private static RejectionReason between(Claim one, Claim other) {
+        if (one.occupied.intersects(other.occupied) || one.occupied.intersects(other.solid) || one.solid.intersects(other.occupied)) {
+            return RejectionReason.RESERVED;
+        }
+        if (one.occupied.intersects(other.protection) || one.protection.intersects(other.occupied)) {
+            return RejectionReason.ACCESS;
+        }
+        return one.spacing.tooClose(one.space, other.spacing, other.space) ? RejectionReason.SPACING : null;
+    }
+
+    /** What the reservation rules compare of one placement or candidate at its height. */
+    private static final class Claim {
+        final VolumeSet occupied;
+        final VolumeSet protection;
+        final VolumeSet solid;
+        final SpacingRule spacing;
+        final VolumeSet space;
+
+        private Claim(VolumeSet occupied, VolumeSet protection, VolumeSet solid, SpacingRule spacing, VolumeSet space) {
+            this.occupied = occupied;
+            this.protection = protection;
+            this.solid = solid;
+            this.spacing = spacing;
+            this.space = space;
+        }
+
+        static Claim of(Candidate c) {
+            return new Claim(c.occupied(), c.accessProtection(), c.keptSolid(), c.spacing, c.structureSpace);
+        }
+
+        static Claim of(Placement p) {
+            return new Claim(p.occupied(), p.accessProtection(), p.keptSolid(), p.spacing(), p.structureSpace());
+        }
+    }
+
+    /**
      * The reservation rules that do not depend on a candidate's height, for a candidate whose
      * height is not known yet, strongest first: "external" when what it occupies, changes or
      * protects keeps fewer empty columns than the external margin from the envelope of an
      * external structure allowed to generate (columns count at every height; the entrance
      * approaches depend on height and wait for the full rules); "spacing" when another
-     * placement's structure space is closer than the clearance and nothing either of them
-     * occupies, changes or protects shares a column with the other (so no height can make them
-     * stack or meet); and "limit" when the occurrence limit is reached. Null when none applies;
+     * placement is too close by {@link SpacingRule#tooClose} and nothing either of them occupies,
+     * changes or protects shares a column with the other (so no height can make them stack or
+     * meet, and they are too close at every height); and "limit" when the occurrence limit is
+     * reached. Null when none applies;
      * the full rules of {@link #reserve} still run once the height is known. Records nothing.
      */
     @Nullable
@@ -248,7 +304,7 @@ public final class PlacementLedger {
             if (!other.holdsSpace() || all.sharesColumnsWith(other.everything())) {
                 continue;
             }
-            if (candidate.structureSpace.horizontalGap(other.structureSpace()) < candidate.spacing.clearanceWith(other.spacing())) {
+            if (candidate.spacing.tooClose(candidate.structureSpace, other.spacing(), other.structureSpace())) {
                 return RejectionReason.SPACING;
             }
         }

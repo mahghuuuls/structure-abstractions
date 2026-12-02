@@ -318,6 +318,36 @@ public final class Placement implements PlacementView {
         return occupied().union(accessProtection());
     }
 
+    /**
+     * The rock an underground placement keeps solid around its structure space: its shell and
+     * cover. Empty on the surface.
+     */
+    VolumeSet keptSolid() {
+        return keptSolid(mode, structureSpace, plan[PLAN_SHELL], plan[PLAN_COVER]);
+    }
+
+    /** The rock kept solid around a structure space in world positions, for its mode, shell and cover. */
+    static VolumeSet keptSolid(StructureTypeSpec.PlacementMode mode, VolumeSet structureSpace, int shell, int cover) {
+        if (mode != StructureTypeSpec.PlacementMode.UNDERGROUND) {
+            return VolumeSet.empty();
+        }
+        return VolumeSet.of(shellAndCover(structureSpace.boxes(), 0, shell, cover));
+    }
+
+    /**
+     * The boxes an underground structure keeps solid for its structure-space boxes (given at
+     * anchor height 0) at an anchor height: each grown by the shell on every side and below, and
+     * by the cover above.
+     */
+    public static List<Box> shellAndCover(List<Box> spaceAtZero, int anchorY, int shell, int cover) {
+        List<Box> out = new ArrayList<>();
+        for (Box b : spaceAtZero) {
+            out.add(Box.between(b.minX() - shell, b.minY() + anchorY - shell, b.minZ() - shell, b.maxX() + shell, b.maxY() + anchorY + cover,
+                    b.maxZ() + shell));
+        }
+        return out;
+    }
+
     void setState(PlacementState newState, String reason) {
         this.state = newState;
         this.stateReason = reason == null ? "" : reason;
