@@ -673,7 +673,7 @@ class PlannedPlacementTest {
             PartBuilder.writePart(p, template, foundation, area, new PartBuilder.Writes() {
                 @Override
                 public void clear(Box box) {
-                    assertTrue(PartBuilder.clip(box, area).equals(box), "a cleared box lies inside its area: " + box);
+                    assertTrue(box.withinColumns(area).equals(box), "a cleared box lies inside its area: " + box);
                     for (int x = box.minX(); x <= box.maxX(); x++) {
                         for (int z = box.minZ(); z <= box.maxZ(); z++) {
                             cleared.merge(x + " " + z, 1, Integer::sum);
@@ -722,7 +722,7 @@ class PlannedPlacementTest {
     @Test
     void aBoxIsClippedToTheAreasColumns() {
         Box area = Box.between(8, 0, 8, 23, 255, 23);
-        assertEquals(Box.between(8, 60, 10, 20, 70, 23), PartBuilder.clip(Box.between(0, 60, 10, 20, 70, 40), area));
-        assertNull(PartBuilder.clip(Box.between(24, 60, 10, 30, 70, 20), area));
+        assertEquals(Box.between(8, 60, 10, 20, 70, 23), Box.between(0, 60, 10, 20, 70, 40).withinColumns(area));
+        assertNull(Box.between(24, 60, 10, 30, 70, 20).withinColumns(area));
     }
 }

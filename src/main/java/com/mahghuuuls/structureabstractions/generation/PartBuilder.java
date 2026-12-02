@@ -196,7 +196,7 @@ public final class PartBuilder {
             return Check.fail("world changed", external + " was recorded in its space while the part was pending");
         }
         TemplateView view = template.view(p.libraryRotation());
-        Box columns = clip(view.extent().offset(p.anchorX(), 0, p.anchorZ()), area);
+        Box columns = view.extent().offset(p.anchorX(), 0, p.anchorZ()).withinColumns(area);
         if (columns == null) {
             return new Check(null, "", Foundation.NONE, VolumeSet.empty());
         }
@@ -245,25 +245,12 @@ public final class PartBuilder {
     static VolumeSet writtenIn(Placement p, Box area) {
         List<Box> boxes = new java.util.ArrayList<>();
         for (Box b : p.structureSpace().union(p.terrainChangeSpace()).boxes()) {
-            Box in = clip(b, area);
+            Box in = b.withinColumns(area);
             if (in != null) {
                 boxes.add(in);
             }
         }
         return VolumeSet.of(boxes);
-    }
-
-    /** The part of a box inside a population area's columns, at the box's heights, or null when they do not meet. */
-    @Nullable
-    static Box clip(Box box, Box area) {
-        int minX = Math.max(box.minX(), area.minX());
-        int maxX = Math.min(box.maxX(), area.maxX());
-        int minZ = Math.max(box.minZ(), area.minZ());
-        int maxZ = Math.min(box.maxZ(), area.maxZ());
-        if (minX > maxX || minZ > maxZ) {
-            return null;
-        }
-        return Box.between(minX, box.minY(), minZ, maxX, box.maxY(), maxZ);
     }
 
     private static boolean inColumns(Box area, int x, int z) {
@@ -288,7 +275,7 @@ public final class PartBuilder {
      */
     static void writePart(Placement p, Template template, Foundation foundation, Box area, Writes out) {
         for (Box box : template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes()) {
-            Box b = clip(box, area);
+            Box b = box.withinColumns(area);
             if (b != null) {
                 out.clear(b);
             }

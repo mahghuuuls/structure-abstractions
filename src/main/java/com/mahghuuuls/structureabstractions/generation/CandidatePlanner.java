@@ -234,7 +234,7 @@ public final class CandidatePlanner {
                     }
                     Drawn d = Drawn.of(terrain.seed(), type, ox, oz);
                     // A candidate that does not reach this area is decided when one it reaches populates.
-                    if (d == null || PartBuilder.clip(d.columns, area) == null) {
+                    if (d == null || d.columns.withinColumns(area) == null) {
                         continue;
                     }
                     try {

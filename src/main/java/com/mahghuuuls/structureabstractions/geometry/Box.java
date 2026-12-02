@@ -1,5 +1,7 @@
 package com.mahghuuuls.structureabstractions.geometry;
 
+import javax.annotation.Nullable;
+
 /**
  * An axis-aligned box of whole blocks. Both corners are inclusive, so a single block is a box whose
  * minimum and maximum corners are equal. Immutable.
@@ -125,6 +127,16 @@ public final class Box {
     }
 
     /** The smallest box containing both boxes. */
+    /** The part of this box inside another box's columns, at this box's heights, or null when their columns do not meet. */
+    @Nullable
+    public Box withinColumns(Box columns) {
+        int x1 = Math.max(minX, columns.minX);
+        int x2 = Math.min(maxX, columns.maxX);
+        int z1 = Math.max(minZ, columns.minZ);
+        int z2 = Math.min(maxZ, columns.maxZ);
+        return x1 > x2 || z1 > z2 ? null : new Box(x1, minY, z1, x2, maxY, z2);
+    }
+
     public Box union(Box other) {
         return new Box(Math.min(minX, other.minX), Math.min(minY, other.minY), Math.min(minZ, other.minZ),
                 Math.max(maxX, other.maxX), Math.max(maxY, other.maxY), Math.max(maxZ, other.maxZ));

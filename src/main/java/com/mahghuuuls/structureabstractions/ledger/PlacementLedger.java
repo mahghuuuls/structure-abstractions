@@ -222,7 +222,7 @@ public final class PlacementLedger {
         VolumeSet all = candidate.occupied().union(candidate.accessProtection());
         Box bounds = all.bounds();
         for (ExternalRecord e : externalIndex.near(RegionIndex.widen(bounds, EXTERNAL_MARGIN))) {
-            if (e.holdsSpace() && all.horizontalGap(VolumeSet.of(e.envelope())) < EXTERNAL_MARGIN) {
+            if (e.holdsSpace() && e.envelopeTooClose(all, EXTERNAL_MARGIN)) {
                 return RejectionReason.EXTERNAL;
             }
         }
@@ -327,9 +327,8 @@ public final class PlacementLedger {
             Box area = part.area();
             List<Box> inArea = new ArrayList<>();
             for (Box b : p.everything().boxes()) {
-                Box clipped = Box.between(Math.max(b.minX(), area.minX()), b.minY(), Math.max(b.minZ(), area.minZ()),
-                        Math.min(b.maxX(), area.maxX()), b.maxY(), Math.min(b.maxZ(), area.maxZ()));
-                if (clipped.minX() <= clipped.maxX() && clipped.minZ() <= clipped.maxZ()) {
+                Box clipped = b.withinColumns(area);
+                if (clipped != null) {
                     inArea.add(clipped);
                 }
             }

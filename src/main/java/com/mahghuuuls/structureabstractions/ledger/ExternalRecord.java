@@ -70,7 +70,7 @@ public final class ExternalRecord {
      * than the margin between it and the envelope, at any height, or it meets an entrance approach.
      */
     boolean tooClose(VolumeSet space, int margin) {
-        if (space.horizontalGap(VolumeSet.of(envelope)) < margin) {
+        if (envelopeTooClose(space, margin)) {
             return true;
         }
         for (Box e : entrances) {
@@ -79,6 +79,11 @@ public final class ExternalRecord {
             }
         }
         return false;
+    }
+
+    /** True when the given space keeps fewer empty columns than the margin from the envelope, at any height. */
+    boolean envelopeTooClose(VolumeSet space, int margin) {
+        return space.horizontalGap(VolumeSet.of(envelope)) < margin;
     }
 
     /** The identity under which the decision is saved: adapter and key together. */

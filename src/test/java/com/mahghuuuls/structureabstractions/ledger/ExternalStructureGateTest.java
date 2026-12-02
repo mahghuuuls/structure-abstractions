@@ -323,10 +323,25 @@ class ExternalStructureGateTest {
     @Test
     void ofTwoPlacementsInReachTheCancelNamesTheLowerId() {
         PlacementLedger ledger = ledger();
-        ledger.reserve(body(0, 0, false)); // #1, x 0 to 8
-        ledger.reserve(body(14, 0, false)); // #2, x 14 to 22; the index returns them in the order they were added
-        Result between = ledger.decideExternal("castle", "between", Box.ofSize(10, 50, 0, 2, 20, 5), NO_ENTRANCES);
-        assertEquals(Decision.CANCEL, between.decision, "1 empty column from each");
-        assertEquals("placement #1 of test:ruin", between.met, "the lowest id, whatever the search order; a placement built in one step has no part count");
+        ledger.reserve(body(512, 0, false)); // #1, x 512 to 520, in the second 512-block region
+        ledger.reserve(body(497, 0, false)); // #2, x 497 to 505, in the first region, so the search meets it first
+        Result between = ledger.decideExternal("castle", "between", Box.ofSize(507, 50, 0, 2, 20, 5), NO_ENTRANCES);
+        assertEquals(Decision.CANCEL, between.decision, "1 empty column from #2 and 3 from #1");
+        assertEquals("placement #1 of test:ruin", between.met, "the lowest id, not the first found; a placement built in one step has no part count");
+    }
+
+    @Test
+    void thePartCountLooksOnlyAtTheSpaceInsideEachPart() {
+        PlacementLedger ledger = ledger();
+        // The hall's floor and, below its far corner, a foundation column: a box that lies in one part only.
+        Candidate hall = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE,
+                VolumeSet.of(Box.ofSize(0, 60, 0, 48, 4, 48), Box.ofSize(47, 50, 47, 1, 10, 1)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, false).inParts();
+        Placement p = ledger.reserve(hall).placement();
+        ledger.setState(p, PlacementState.UNDER_CONSTRUCTION, "");
+        assertEquals("placement #1 of test:ruin (0 of 16 parts built; it reaches 1 part, 1 of them pending)",
+                ledger.checkExternal("iaf", "tree", envelope(50, 50), NO_ENTRANCES).met, "only the far corner's part, x and z 40 to 55");
+        assertEquals("placement #1 of test:ruin (0 of 16 parts built; it reaches 4 parts, 4 of them pending)",
+                ledger.checkExternal("iaf", "tree2", envelope(37, 37), NO_ENTRANCES).met, "x and z 33 to 45 with the margin");
     }
 }

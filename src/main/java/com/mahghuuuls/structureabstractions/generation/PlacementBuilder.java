@@ -564,7 +564,7 @@ public final class PlacementBuilder {
             }
         }
         for (Box whole : p.accessRoutes()) {
-            Box route = area == null ? whole : PartBuilder.clip(whole, area);
+            Box route = area == null ? whole : whole.withinColumns(area);
             if (route == null) {
                 continue;
             }
