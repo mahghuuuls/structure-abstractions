@@ -14,8 +14,10 @@ import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
+import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
+import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
 import com.mahghuuuls.structureabstractions.diagnostics.AdapterStatus;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
@@ -25,13 +27,18 @@ import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.TestPlacement;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 import com.mahghuuuls.structureabstractions.ledger.ExternalRecord;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
+import com.mahghuuuls.structureabstractions.ledger.LoadedChunks;
+import com.mahghuuuls.structureabstractions.ledger.Part;
+import com.mahghuuuls.structureabstractions.ledger.PartState;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.ClashRecord;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 import com.mahghuuuls.structureabstractions.ledger.PlacementState;
 
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
@@ -126,7 +133,7 @@ public final class RootCommand extends CommandBase {
                 lines = inspect(sender, args.length > 1 ? parseLong(args[1]) : null);
                 break;
             case "stats":
-                lines = stats();
+                lines = stats(sender);
                 break;
             case "adapters":
                 lines = adapters();
@@ -294,6 +301,22 @@ public final class RootCommand extends CommandBase {
         }
         lines.add("access support " + p.accessSupport().boxes());
         lines.add("spacing " + p.spacing());
+        lines.add(parts(p));
+        if (p.builtInParts() && p.partsPending() > 0) {
+            StringBuilder pending = new StringBuilder("pending parts (population area of chunk):");
+            for (Part part : p.parts()) {
+                if (part.state() == PartState.PENDING) {
+                    pending.append(' ').append(part.chunkX()).append(',').append(part.chunkZ());
+                }
+            }
+            lines.add(pending.toString());
+        }
+        for (Part part : p.parts()) {
+            if (part.state() == PartState.FAILED || !part.change().isEmpty()) {
+                lines.add("part " + part.chunkX() + " " + part.chunkZ() + " " + part.state().name().toLowerCase(java.util.Locale.ROOT)
+                        + (part.change().isEmpty() ? "" : ": " + part.change()));
+            }
+        }
         Template template = template(p);
         if (template == null) {
             lines.add("markers unknown: the structure type or template is not loaded");
@@ -302,10 +325,17 @@ public final class RootCommand extends CommandBase {
                 lines.add("marker " + m.name() + " at " + xyz(p.anchorX() + m.x(), p.anchorY() + m.y(), p.anchorZ() + m.z())
                         + " facing " + EnumFacing.byHorizontalIndex(m.facingIndex()).getName()
                         + (p.markersHandedOff().contains(m.name()) ? ", handed off"
+                                : p.pendingHandoffs().stream().anyMatch(h -> h.marker().equals(m.name())) ? ", waiting for its chunk to load"
                                 : definitions.get(p.structureType()).spec().markerHandlers().containsKey(m.name()) ? ", not handed off" : ", no handler"));
             }
         }
         return lines;
+    }
+
+    /** How a placement is built and how far: its parts by state. */
+    private static String parts(Placement p) {
+        return (p.builtInParts() ? "built in parts: " : "built in one step: ") + p.partsBuilt() + " built, " + p.partsPending() + " pending, "
+                + p.countParts(PartState.FAILED) + " failed, of " + p.parts().size() + " part(s)";
     }
 
     /** Each adapter's state and its promise (REQ-064). */
@@ -371,7 +401,7 @@ public final class RootCommand extends CommandBase {
         return lines;
     }
 
-    private List<String> stats() {
+    private List<String> stats(ICommandSender sender) {
         List<String> lines = new ArrayList<>();
         lines.add("eligible chunks " + stats.eligibleChunks() + ", candidates " + stats.candidates() + ", approved " + stats.approvals()
                 + ", completed " + stats.completions() + ", rejected " + stats.totalRejections());
@@ -401,6 +431,30 @@ public final class RootCommand extends CommandBase {
                 + (stats.earlierRunPlacementsFinished() > 0 ? ", placements from earlier runs finished " + stats.earlierRunPlacementsFinished() : ""));
         lines.add(String.format("checks %.1f ms total, worst %.3f ms; construction %.1f ms total, worst %.3f ms",
                 stats.checkNanos() / 1e6, stats.worstCheckNanos() / 1e6, stats.buildNanos() / 1e6, stats.worstBuildNanos() / 1e6));
+        // Placements with pending parts: read from the records of the dimensions that are loaded, all runs.
+        long pending = 0;
+        long[] parts = new long[3];
+        for (World world : sender.getServer() == null ? new World[0] : sender.getServer().worlds) {
+            PlacementLedger records = Ledgers.of(world);
+            if (records != null) {
+                pending += records.withPendingParts();
+                for (Placement p : records.all()) {
+                    if (p.builtInParts() && p.holdsSpace()) {
+                        parts[0] += p.partsBuilt();
+                        parts[1] += p.partsPending();
+                        parts[2] += p.countParts(PartState.FAILED);
+                    }
+                }
+            }
+        }
+        lines.add("parts of placements built in parts, in loaded dimensions: " + parts[0] + " built, " + parts[1] + " pending, " + parts[2]
+                + " failed");
+        lines.add(String.format("placements with pending parts %d, parts built %d (%.1f ms total, worst %.3f ms), markers queued for their chunk %d,"
+                + " lakes and springs kept away %d", pending, stats.partsBuilt(), stats.partNanos() / 1e6, stats.worstPartNanos() / 1e6,
+                stats.handoffsQueued(), stats.featuresDenied()));
+        lines.add(String.format("previews %d (%d during another chunk's population), failed %d, %.1f ms total, worst %.3f ms", stats.previews(),
+                stats.nestedPreviews(), stats.previewFailures(), stats.previewNanos() / 1e6, stats.worstPreviewNanos() / 1e6));
+        lines.add("large candidates by the foundation depth they need: " + stats.foundationReport());
         return lines;
     }
 
@@ -447,6 +501,23 @@ public final class RootCommand extends CommandBase {
                     + " blocks of " + xyz(at.getX(), at.getY(), at.getZ()) + " (saved box, and the box the library keeps clear of):");
             return lines;
         }
+        if (args.length == 3 && args[1].equals("verify")) {
+            if (args[2].equals("all")) {
+                // Completed placements whose every template block lies in a loaded chunk, one line each.
+                List<String> lines = new ArrayList<>();
+                for (Placement p : ledger(sender.getEntityWorld()).all()) {
+                    if (p.state() == PlacementState.COMPLETED) {
+                        List<String> one = verify(sender, (int) p.id());
+                        if (one.get(0).endsWith(" 0 in chunks not loaded")) {
+                            lines.addAll(one);
+                        }
+                    }
+                }
+                lines.add(0, lines.size() + " line(s) for completed placements whose chunks are all loaded:");
+                return lines;
+            }
+            return verify(sender, parseInt(args[2], 1));
+        }
         if (args.length == 3 && args[1].equals("resume")) {
             Long id = args[2].equals("all") ? null : (long) parseInt(args[2], 1);
             List<Long> queued = planner.builder().requestResume(id);
@@ -458,10 +529,58 @@ public final class RootCommand extends CommandBase {
         }
         if (args.length != 3 || !args[1].equals("detailed") || !(args[2].equals("on") || args[2].equals("off"))) {
             throw new WrongUsageException("/" + getName() + " debug detailed <on|off> | debug resume <id|all> | debug vanilla [radius]"
-                    + " | debug preview <chunkX> <chunkZ> [radius] | debug preview report | debug measure");
+                    + " | debug preview <chunkX> <chunkZ> [radius] | debug preview report | debug measure | debug verify <id|all>");
         }
         log.setDetailed(args[2].equals("on"));
         return Collections.singletonList("Detailed logging is " + (log.detailed() ? "on" : "off") + " until the next change or restart.");
+    }
+
+    /**
+     * {@code debug verify <id>}: compares a placement's template blocks with the world, in loaded
+     * chunks only; changes nothing and loads no chunk.
+     */
+    private List<String> verify(ICommandSender sender, int id) throws CommandException {
+        World world = sender.getEntityWorld();
+        Placement p = ledger(world).get(id);
+        if (p == null) {
+            return Collections.singletonList("No placement #" + id + " in dimension " + world.provider.getDimension() + ".");
+        }
+        Template template = template(p);
+        if (template == null) {
+            return Collections.singletonList("Placement #" + id + ": its structure type or template is not loaded.");
+        }
+        Map<BlockPos, IBlockState> placed = new java.util.LinkedHashMap<>();
+        TemplateTransform transform = template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
+        net.minecraft.util.Rotation turn = Rotations.toMinecraft(p.libraryRotation());
+        for (TemplateBlock b : template.blocks()) {
+            if (!b.air()) {
+                placed.put(new BlockPos(transform.worldX(b.x(), b.z()), transform.worldY(b.y()), transform.worldZ(b.x(), b.z())),
+                        b.state().withRotation(turn));
+            }
+        }
+        int same = 0;
+        int notLoaded = 0;
+        List<String> differ = new ArrayList<>();
+        int differing = 0;
+        for (Map.Entry<BlockPos, IBlockState> e : placed.entrySet()) {
+            IBlockState now = LoadedChunks.state(world, e.getKey());
+            if (now == null) {
+                notLoaded++;
+            } else if (now.getBlock() == e.getValue().getBlock()) {
+                same++;
+            } else {
+                differing++;
+                if (differ.size() < 5) {
+                    differ.add(xyz(e.getKey().getX(), e.getKey().getY(), e.getKey().getZ()) + " is " + now.getBlock().getRegistryName() + ", template "
+                            + e.getValue().getBlock().getRegistryName());
+                }
+            }
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add("Placement #" + id + " (" + p.state() + ", " + parts(p) + "): " + placed.size() + " template blocks, " + same + " as placed, "
+                + differing + " different, " + notLoaded + " in chunks not loaded");
+        lines.addAll(differ);
+        return lines;
     }
 
     /** The suspended placements of the operator's dimension, with their reasons. */
@@ -474,7 +593,15 @@ public final class RootCommand extends CommandBase {
         List<String> lines = new ArrayList<>();
         for (Placement p : ledger.all()) {
             if (p.state() == PlacementState.SUSPENDED) {
+                StringBuilder failed = new StringBuilder();
+                for (Part part : p.parts()) {
+                    if (p.builtInParts() && part.state() == PartState.FAILED) {
+                        failed.append(", part ").append(part.chunkX()).append(' ').append(part.chunkZ())
+                                .append(part.change().isEmpty() ? "" : " (" + part.change() + ")");
+                    }
+                }
                 lines.add("#" + p.id() + " " + p.structureType() + " at anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + ": " + p.stateReason()
+                        + failed + (p.builtInParts() ? ", " + p.partsBuilt() + " of " + p.parts().size() + " parts built" : "")
                         + (p.test() ? " (test)" : ""));
             }
         }
@@ -505,6 +632,10 @@ public final class RootCommand extends CommandBase {
         if (args[1].equals("release")) {
             ledger.release(p);
             return Collections.singletonList("Placement #" + p.id() + " released: its space and occurrence slot are free; no block was changed.");
+        }
+        if (p.builtInParts()) {
+            return Collections.singletonList("Placement #" + p.id() + " stays suspended: it is built in parts, and retrying a placement built in"
+                    + " parts is not available yet; release it instead.");
         }
         Template template = definitions.template(p.structureType(), p.template());
         if (template == null) {

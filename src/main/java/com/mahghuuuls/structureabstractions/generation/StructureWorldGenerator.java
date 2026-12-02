@@ -1,5 +1,7 @@
 package com.mahghuuuls.structureabstractions.generation;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
@@ -15,7 +17,9 @@ import net.minecraftforge.fml.common.IWorldGenerator;
 
 /**
  * The library's hook into chunk population. For each registered structure type, in
- * registration order, it asks the planner to place the type in the chunk. An unexpected failure
+ * registration order, it asks the planner to place the type in the chunk, or for a type built in
+ * parts to decide the candidates that reach this population area; then the parts of planned
+ * placements that lie in the area are built. An unexpected failure
  * of one type is logged once per server run and does not stop the others or the chunk. A
  * dimension whose saved placement data cannot be read gets no placements; that is reported once
  * when the world loads.
@@ -50,12 +54,26 @@ public final class StructureWorldGenerator implements IWorldGenerator {
             // The developer probe never stops placement or the chunk.
             log.probeFailure(chunkX, chunkZ, e);
         }
+        List<StructureType> inParts = new ArrayList<>();
         for (StructureType type : definitions.types()) {
+            if (type.builtInParts()) {
+                inParts.add(type);
+                continue;
+            }
             try {
                 planner.placeIn(world, ledger, chunkX, chunkZ, type);
             } catch (RuntimeException e) {
                 log.generationFailure(type.id(), e);
             }
         }
+        if (!inParts.isEmpty()) {
+            try {
+                planner.planIn(world, ledger, chunkX, chunkZ, inParts);
+            } catch (RuntimeException e) {
+                log.generationFailure(inParts.get(0).id(), e);
+            }
+        }
+        // The parts of planned placements in this population area, those just approved included.
+        planner.parts().buildIn(world, ledger, chunkX, chunkZ);
     }
 }

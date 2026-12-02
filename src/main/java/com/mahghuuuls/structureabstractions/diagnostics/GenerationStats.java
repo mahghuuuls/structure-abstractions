@@ -41,6 +41,19 @@ public final class GenerationStats {
     private long previewFailures;
     private long previewNanos;
     private long worstPreviewNanos;
+    /** Populations started and not finished yet: more than none while a population runs inside another. */
+    private int openPopulations;
+    private long nestedPreviews;
+    private long partsBuilt;
+    private long partNanos;
+    private long worstPartNanos;
+    private long handoffsQueued;
+    private long featuresDenied;
+    /** Large candidates by the deepest foundation they would need, in the buckets of {@link #FOUNDATION_BUCKETS}. */
+    private final long[] foundationNeeded = new long[FOUNDATION_BUCKETS.length + 1];
+
+    /** Upper bounds of the foundation-depth buckets, in blocks; the last bucket is deeper than all of them or without ground. */
+    private static final int[] FOUNDATION_BUCKETS = {0, 2, 4, 6, 8, 16, 32};
 
     /** Sets every counter and timing back to zero, at the start of a server run. */
     public void reset() {
@@ -64,6 +77,14 @@ public final class GenerationStats {
         previewFailures = 0;
         previewNanos = 0;
         worstPreviewNanos = 0;
+        openPopulations = 0;
+        nestedPreviews = 0;
+        partsBuilt = 0;
+        partNanos = 0;
+        worstPartNanos = 0;
+        handoffsQueued = 0;
+        featuresDenied = 0;
+        java.util.Arrays.fill(foundationNeeded, 0);
     }
 
     /** A chunk and enabled structure type pair considered for a candidate. */
@@ -144,6 +165,9 @@ public final class GenerationStats {
     /** One chunk previewed by the terrain preview, with the time it took. */
     public synchronized void previewed(long nanos) {
         previews++;
+        if (openPopulations > 0) {
+            nestedPreviews++;
+        }
         previewNanos += nanos;
         worstPreviewNanos = Math.max(worstPreviewNanos, nanos);
     }
@@ -167,6 +191,85 @@ public final class GenerationStats {
 
     public synchronized long worstPreviewNanos() {
         return worstPreviewNanos;
+    }
+
+    /** A chunk's population started (the game's population event before it). */
+    public synchronized void populationStarted() {
+        openPopulations++;
+    }
+
+    /** A chunk's population ended. */
+    public synchronized void populationEnded() {
+        openPopulations = Math.max(0, openPopulations - 1);
+    }
+
+    /**
+     * Previews made while a chunk's own population was still running around the call: a
+     * population that made a neighbour generate and populate inside it.
+     */
+    public synchronized long nestedPreviews() {
+        return nestedPreviews;
+    }
+
+    /** One part of a placement written, with the time it took. */
+    public void partBuilt(long nanos) {
+        partsBuilt++;
+        partNanos += nanos;
+        worstPartNanos = Math.max(worstPartNanos, nanos);
+    }
+
+    public long partsBuilt() {
+        return partsBuilt;
+    }
+
+    public long partNanos() {
+        return partNanos;
+    }
+
+    public long worstPartNanos() {
+        return worstPartNanos;
+    }
+
+    /** A marker of a completed placement queued until its chunk loads. */
+    public void handoffQueued() {
+        handoffsQueued++;
+    }
+
+    public long handoffsQueued() {
+        return handoffsQueued;
+    }
+
+    /** A lake or spring denied near an unfinished placement built in parts. */
+    public void featureDenied() {
+        featuresDenied++;
+    }
+
+    public long featuresDenied() {
+        return featuresDenied;
+    }
+
+    /**
+     * A large candidate that reached the foundation check, by the deepest gap under its floor;
+     * {@code -1} when a column has no ground within the type's foundation depth.
+     */
+    public void foundationNeeded(int deepest) {
+        int i = 0;
+        while (deepest >= 0 && i < FOUNDATION_BUCKETS.length && deepest > FOUNDATION_BUCKETS[i]) {
+            i++;
+        }
+        foundationNeeded[deepest < 0 ? FOUNDATION_BUCKETS.length : i]++;
+    }
+
+    /** The foundation-depth counts as text, such as {@code 0: 3, 1-2: 5, ..., deeper: 1}. */
+    public String foundationReport() {
+        StringBuilder out = new StringBuilder();
+        int low = 0;
+        for (int i = 0; i < FOUNDATION_BUCKETS.length; i++) {
+            int high = FOUNDATION_BUCKETS[i];
+            out.append(low == high ? String.valueOf(high) : low + "-" + high).append(": ").append(foundationNeeded[i]).append(", ");
+            low = high + 1;
+        }
+        return out.append("deeper than the type allows: ").append(foundationNeeded[FOUNDATION_BUCKETS.length]).toString();
     }
 
     /** Time spent building one placement. */

@@ -434,27 +434,12 @@ public final class PlacementBuilder {
 
     private static void clearAndFound(Job job) {
         Placement p = job.placement;
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        VolumeSet clearSpaces = job.template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ());
-        for (Box box : clearSpaces.boxes()) {
-            for (int x = box.minX(); x <= box.maxX(); x++) {
-                for (int y = box.minY(); y <= box.maxY(); y++) {
-                    for (int z = box.minZ(); z <= box.maxZ(); z++) {
-                        pos.setPos(x, y, z);
-                        if (!job.world.isAirBlock(pos)) {
-                            job.world.setBlockState(pos, Blocks.AIR.getDefaultState(), FLAGS);
-                        }
-                    }
-                }
-            }
+        for (Box box : job.template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes()) {
+            clear(job.world, box);
         }
         Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
         for (Foundation.Fill fill : job.foundation.fills()) {
-            IBlockState state = foundationBlock(fill.bottom, rotation);
-            for (int y = fill.box.minY(); y <= fill.box.maxY(); y++) {
-                pos.setPos(fill.box.minX(), y, fill.box.minZ());
-                job.world.setBlockState(pos, state, FLAGS);
-            }
+            fill(job.world, fill, rotation);
         }
     }
 
@@ -462,27 +447,56 @@ public final class PlacementBuilder {
     private static void writeBlocks(Job job, int from, int to) {
         Placement p = job.placement;
         TemplateTransform transform = job.template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
-        Rotation rotation = Rotations.toMinecraft(transform.rotation());
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         List<TemplateBlock> blocks = job.template.blocks();
         for (int i = from; i < to; i++) {
-            TemplateBlock block = blocks.get(i);
-            if (block.air()) {
-                continue;
+            if (!blocks.get(i).air()) {
+                write(job.world, pos, blocks.get(i), transform);
             }
-            pos.setPos(transform.worldX(block.x(), block.z()), transform.worldY(block.y()), transform.worldZ(block.x(), block.z()));
-            job.world.setBlockState(pos, block.state().withRotation(rotation), FLAGS);
-            NBTTagCompound data = block.tileData();
-            if (data != null) {
-                TileEntity tile = job.world.getTileEntity(pos);
-                if (tile != null) {
-                    data.setInteger("x", pos.getX());
-                    data.setInteger("y", pos.getY());
-                    data.setInteger("z", pos.getZ());
-                    tile.readFromNBT(data);
-                    tile.rotate(rotation);
-                    tile.markDirty();
+        }
+    }
+
+    // The write steps both builders use: clear a box, fill a foundation column, write a template block.
+
+    /** Turns every block of the box that is not air into air. */
+    static void clear(World world, Box box) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int x = box.minX(); x <= box.maxX(); x++) {
+            for (int y = box.minY(); y <= box.maxY(); y++) {
+                for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                    pos.setPos(x, y, z);
+                    if (!world.isAirBlock(pos)) {
+                        world.setBlockState(pos, Blocks.AIR.getDefaultState(), FLAGS);
+                    }
                 }
+            }
+        }
+    }
+
+    /** Fills one foundation stretch with the block of the floor column above it. */
+    static void fill(World world, Foundation.Fill fill, Rotation rotation) {
+        IBlockState state = foundationBlock(fill.bottom, rotation);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int y = fill.box.minY(); y <= fill.box.maxY(); y++) {
+            world.setBlockState(pos.setPos(fill.box.minX(), y, fill.box.minZ()), state, FLAGS);
+        }
+    }
+
+    /** Writes one non-air template block, turned, at its world position, with its block data. */
+    static void write(World world, BlockPos.MutableBlockPos pos, TemplateBlock block, TemplateTransform transform) {
+        Rotation rotation = Rotations.toMinecraft(transform.rotation());
+        pos.setPos(transform.worldX(block.x(), block.z()), transform.worldY(block.y()), transform.worldZ(block.x(), block.z()));
+        world.setBlockState(pos, block.state().withRotation(rotation), FLAGS);
+        NBTTagCompound data = block.tileData();
+        if (data != null) {
+            TileEntity tile = world.getTileEntity(pos);
+            if (tile != null) {
+                data.setInteger("x", pos.getX());
+                data.setInteger("y", pos.getY());
+                data.setInteger("z", pos.getZ());
+                tile.readFromNBT(data);
+                tile.rotate(rotation);
+                tile.markDirty();
             }
         }
     }
@@ -490,13 +504,13 @@ public final class PlacementBuilder {
     /** The access recheck and the content check, then completion and the marker handoff. */
     private void finish(Job job) {
         Placement p = job.placement;
-        BlockPos obstruction = obstruction(job);
+        BlockPos obstruction = obstruction(job.world, p, job.template, null);
         if (obstruction != null) {
             suspend(job, "access obstructed", "a block that the template does not place lies in an entrance route at "
                     + obstruction.getX() + " " + obstruction.getY() + " " + obstruction.getZ());
             return;
         }
-        List<Marker> markers = markersAt(job);
+        List<Marker> markers = MarkerHandoff.markersAt(job.template, p);
         for (Marker m : markers) {
             BlockPos at = new BlockPos(m.x(), m.y(), m.z());
             if (holdsContent(job.world.getTileEntity(at))) {
@@ -529,30 +543,19 @@ public final class PlacementBuilder {
         completion.completed(job.world, job.ledger, p);
     }
 
-    /** The template's markers turned and moved to the placement's anchor. */
-    private static List<Marker> markersAt(Job job) {
-        Placement p = job.placement;
-        List<Marker> out = new ArrayList<>();
-        for (Marker m : job.template.view(p.libraryRotation()).markers()) {
-            out.add(new Marker(m.name(), p.anchorX() + m.x(), p.anchorY() + m.y(), p.anchorZ() + m.z(), m.facingIndex()));
-        }
-        return out;
-    }
-
     /**
-     * The first entrance-route cell that holds something other than air or the block the template
-     * itself puts there, or null when every route is free.
+     * The first entrance-route cell, inside the area when one is given, that holds something other
+     * than air or the block the template itself puts there, or null when every such cell is free.
      */
     @Nullable
-    private static BlockPos obstruction(Job job) {
-        Placement p = job.placement;
+    static BlockPos obstruction(World world, Placement p, Template template, @Nullable Box area) {
         if (p.accessRoutes().isEmpty()) {
             return null;
         }
-        TemplateTransform transform = job.template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
+        TemplateTransform transform = template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
         VolumeSet routes = VolumeSet.of(p.accessRoutes());
         Map<BlockPos, IBlockState> own = new HashMap<>();
-        for (TemplateBlock block : job.template.blocks()) {
+        for (TemplateBlock block : template.blocks()) {
             int x = transform.worldX(block.x(), block.z());
             int y = transform.worldY(block.y());
             int z = transform.worldZ(block.x(), block.z());
@@ -560,14 +563,18 @@ public final class PlacementBuilder {
                 own.put(new BlockPos(x, y, z), block.state());
             }
         }
-        for (Box route : p.accessRoutes()) {
+        for (Box whole : p.accessRoutes()) {
+            Box route = area == null ? whole : PartBuilder.clip(whole, area);
+            if (route == null) {
+                continue;
+            }
             for (BlockPos at : BlockPos.getAllInBoxMutable(new BlockPos(route.minX(), route.minY(), route.minZ()),
                     new BlockPos(route.maxX(), route.maxY(), route.maxZ()))) {
-                if (job.world.isAirBlock(at)) {
+                if (world.isAirBlock(at)) {
                     continue;
                 }
                 IBlockState expected = own.get(at.toImmutable());
-                if (expected == null || expected.getBlock() != job.world.getBlockState(at).getBlock()) {
+                if (expected == null || expected.getBlock() != world.getBlockState(at).getBlock()) {
                     return at.toImmutable();
                 }
             }
@@ -580,7 +587,7 @@ public final class PlacementBuilder {
      * loot table is checked first, and its slots only when it has none, so reading a slot never
      * rolls the loot.
      */
-    private static boolean holdsContent(@Nullable TileEntity tile) {
+    static boolean holdsContent(@Nullable TileEntity tile) {
         if (tile instanceof TileEntityLockableLoot && ((TileEntityLockableLoot) tile).getLootTable() != null) {
             return true;
         }

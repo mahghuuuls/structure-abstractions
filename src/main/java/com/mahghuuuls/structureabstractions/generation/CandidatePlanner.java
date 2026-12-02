@@ -1,8 +1,10 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
@@ -34,7 +36,8 @@ import net.minecraft.world.World;
 /**
  * Decides whether a structure type gets a placement, and builds it when it does: in a
  * populating chunk during world generation, or at an operator's chosen spot for a test
- * placement. Both use one rule path. The checks run in a fixed order and the first one that
+ * placement. Both use one rule path. A large type (see {@link #planIn}) is decided once per
+ * candidate with its own fixed order and built in parts by the {@link PartBuilder}. The checks run in a fixed order and the first one that
  * fails is the candidate's only rejection reason: chance (generation only), dimension, size,
  * biome, new terrain, liquid, ground variation and height, foundation depth and own entrances,
  * vanilla structure pieces (with the ledger's margin rule), then the ledger's
@@ -102,14 +105,19 @@ public final class CandidatePlanner {
     private final GenerationStats stats;
     private final DiagnosticLog log;
     private final PlacementBuilder builder;
+    private final PartBuilder parts;
     private final NewTerrainTracker newTerrain;
+    private final TerrainPreview preview;
     private final VanillaStructureIndex vanilla = new VanillaStructureIndex();
 
-    public CandidatePlanner(GenerationStats stats, DiagnosticLog log, PlacementBuilder builder, NewTerrainTracker newTerrain) {
+    public CandidatePlanner(GenerationStats stats, DiagnosticLog log, PlacementBuilder builder, PartBuilder parts, NewTerrainTracker newTerrain,
+                            TerrainPreview preview) {
         this.stats = stats;
         this.log = log;
         this.builder = builder;
+        this.parts = parts;
         this.newTerrain = newTerrain;
+        this.preview = preview;
     }
 
     /**
@@ -138,6 +146,390 @@ public final class CandidatePlanner {
     /** The builder this planner hands its placements to. */
     public PlacementBuilder builder() {
         return builder;
+    }
+
+    /** The builder of the parts of placements built in parts. */
+    public PartBuilder parts() {
+        return parts;
+    }
+
+    /**
+     * Decides, once each, the candidates of the large surface types whose spaces can reach the
+     * populating chunk's population area. A candidate is made by the seeded choices of one chunk,
+     * with its lowest corner in that chunk's population area, so the candidates that can reach
+     * this area come from this chunk and the chunks up to its size west and north of it. Each is
+     * decided when the first population area it reaches populates, and recorded as decided,
+     * approved or rejected. Of two such candidates close enough to conflict, the lower-ranked one
+     * is rejected when the higher-ranked one passes its own site checks (see
+     * {@link #outranking}). Nothing is written here: the {@link PartBuilder}
+     * writes each part when its population area populates.
+     */
+    public void planIn(World world, PlacementLedger ledger, int chunkX, int chunkZ, List<StructureType> types) {
+        decideIn(PlanTerrain.of(world, newTerrain, vanilla, preview), ledger, chunkX, chunkZ, types);
+    }
+
+    /** One large candidate as its chunk's seeded choices make it. */
+    static final class Drawn {
+        final StructureType type;
+        final int originX;
+        final int originZ;
+        /** The chance roll: the lower, the higher the candidate ranks against a conflicting one. */
+        final double roll;
+        final Choice choice;
+        final Box columns;
+
+        private Drawn(StructureType type, int originX, int originZ, double roll, Choice choice) {
+            this.type = type;
+            this.originX = originX;
+            this.originZ = originZ;
+            this.roll = roll;
+            this.choice = choice;
+            this.columns = choice.template.view(choice.rotation).extent().offset(choice.anchorX, 0, choice.anchorZ);
+        }
+
+        /** True when this candidate ranks above the other: the lower roll, then the type id, then the chunk. */
+        boolean outranks(Drawn other) {
+            if (roll != other.roll) {
+                return roll < other.roll;
+            }
+            int byType = type.id().toString().compareTo(other.type.id().toString());
+            if (byType != 0) {
+                return byType < 0;
+            }
+            return originX != other.originX ? originX < other.originX : originZ < other.originZ;
+        }
+
+        /** The candidate of the type and chunk, or null when the chance roll gives none. */
+        @Nullable
+        static Drawn of(long worldSeed, StructureType type, int chunkX, int chunkZ) {
+            Random random = new Random(seed(worldSeed, chunkX, chunkZ, type.id()));
+            double roll = random.nextDouble();
+            if (roll >= type.spec().chance()) {
+                return null;
+            }
+            return new Drawn(type, chunkX, chunkZ, roll, Choice.drawPlanned(type, chunkX, chunkZ, random));
+        }
+    }
+
+    /** The candidates decided in this call, in the order they were decided. */
+    List<Outcome> decideIn(PlanTerrain terrain, PlacementLedger ledger, int areaX, int areaZ, List<StructureType> types) {
+        List<Outcome> outcomes = new ArrayList<>();
+        List<StructureType> large = new ArrayList<>();
+        for (StructureType type : types) {
+            // Underground types are decided with their own rules, which come later.
+            if (type.enabled() && type.large() && !type.underground()) {
+                large.add(type);
+            }
+        }
+        int areaMinX = Box.populationAreaMin(areaX);
+        int areaMinZ = Box.populationAreaMin(areaZ);
+        Box area = Box.between(areaMinX, 0, areaMinZ, areaMinX + Box.POPULATION_AREA_SIZE - 1, 0, areaMinZ + Box.POPULATION_AREA_SIZE - 1);
+        Map<String, Boolean> sites = new HashMap<>();
+        for (StructureType type : large) {
+            int reach = (type.largestSide() + Box.POPULATION_AREA_SIZE - 2) / Box.POPULATION_AREA_SIZE;
+            for (int ox = areaX - reach; ox <= areaX; ox++) {
+                for (int oz = areaZ - reach; oz <= areaZ; oz++) {
+                    if (ledger.decided().decided(type.id(), ox, oz)) {
+                        continue;
+                    }
+                    Drawn d = Drawn.of(terrain.seed(), type, ox, oz);
+                    // A candidate that does not reach this area is decided when one it reaches populates.
+                    if (d == null || PartBuilder.clip(d.columns, area) == null) {
+                        continue;
+                    }
+                    try {
+                        outcomes.add(decideOne(terrain, ledger, large, d, areaX, areaZ, sites));
+                    } catch (RuntimeException e) {
+                        // Costs this candidate only; the others of this area are still decided.
+                        log.generationFailure(type.id(), e);
+                    }
+                }
+            }
+        }
+        return outcomes;
+    }
+
+    /**
+     * The highest-ranking candidate of the large types that ranks above this one, lies close
+     * enough to conflict with it (nearer than the larger spacing of the two), may stand there by
+     * its type's dimension and biome rules, and passes its own site checks (ground, height,
+     * foundation, entrances, vanilla pieces); null when there is none. Its old-terrain check, its
+     * own rivals and the reservations are not looked at, so this looks one level deep only. Site
+     * answers are kept for the call in {@code sites}.
+     */
+    @Nullable
+    private Drawn outranking(PlanTerrain terrain, List<StructureType> large, Drawn d, Map<String, Boolean> sites) {
+        Drawn best = null;
+        for (StructureType other : large) {
+            int clearance = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1;
+            int lowest = Box.populationAreaChunk(d.columns.minX() - clearance - other.largestSide() + 1);
+            int highest = Box.populationAreaChunk(d.columns.maxX() + clearance);
+            int lowestZ = Box.populationAreaChunk(d.columns.minZ() - clearance - other.largestSide() + 1);
+            int highestZ = Box.populationAreaChunk(d.columns.maxZ() + clearance);
+            for (int ox = lowest; ox <= highest; ox++) {
+                for (int oz = lowestZ; oz <= highestZ; oz++) {
+                    if (other == d.type && ox == d.originX && oz == d.originZ) {
+                        continue;
+                    }
+                    Drawn rival = Drawn.of(terrain.seed(), other, ox, oz);
+                    if (rival == null || !rival.outranks(d) || (best != null && !rival.outranks(best))
+                            || rival.columns.horizontalGap(d.columns) >= clearance
+                            || !SiteRules.dimensionAllowed(other.spec(), terrain.dimension(), terrain.hasSkyLight())
+                            || !biomesAllowed(terrain, other.spec(), rival.columns, rival.choice.anchorX, rival.choice.anchorZ)) {
+                        continue;
+                    }
+                    Boolean passes = sites.computeIfAbsent(other.id() + " " + ox + " " + oz,
+                            k -> site(terrain, rival.type, rival.choice, false).reason == null);
+                    if (passes) {
+                        best = rival;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    /** What the site checks of a candidate found: a reason with its detail, or the height, foundation and candidate. */
+    private static final class Site {
+        @Nullable
+        final RejectionReason reason;
+        @Nullable
+        final String detail;
+        final Foundation foundation;
+        @Nullable
+        final Candidate candidate;
+
+        Site(@Nullable RejectionReason reason, @Nullable String detail, Foundation foundation, @Nullable Candidate candidate) {
+            this.reason = reason;
+            this.detail = detail;
+            this.foundation = foundation;
+            this.candidate = candidate;
+        }
+
+        static Site refused(RejectionReason reason, @Nullable String detail) {
+            return new Site(reason, detail, Foundation.NONE, null);
+        }
+    }
+
+    /**
+     * The site checks of a large candidate, which read ground: ground (corner chunks first,
+     * stopping at the first liquid or too uneven column), height, foundation and the template's
+     * own entrances, then every vanilla piece at the height found. Measured into the foundation
+     * statistics when {@code measured}.
+     */
+    private Site site(PlanTerrain terrain, StructureType type, Choice choice, boolean measured) {
+        StructureTypeSpec spec = type.spec();
+        Template template = choice.template;
+        Rotation rotation = choice.rotation;
+        int anchorX = choice.anchorX;
+        int anchorZ = choice.anchorZ;
+        TemplateView view = template.view(rotation);
+        Box columns = view.extent().offset(anchorX, 0, anchorZ);
+        int lowest = Integer.MAX_VALUE;
+        int highest = Integer.MIN_VALUE;
+        for (int[] chunk : cornersFirst(columns)) {
+            String unreadable = terrain.source(chunk[0], chunk[1]);
+            if (unreadable != null) {
+                return Site.refused(unreadable.equals(RejectionReason.OLD_TERRAIN.displayName()) ? RejectionReason.OLD_TERRAIN : RejectionReason.TERRAIN,
+                        "chunk " + chunk[0] + " " + chunk[1] + ": " + unreadable);
+            }
+            for (int x = Math.max(columns.minX(), chunk[0] << 4); x <= Math.min(columns.maxX(), (chunk[0] << 4) + 15); x++) {
+                for (int z = Math.max(columns.minZ(), chunk[1] << 4); z <= Math.min(columns.maxZ(), (chunk[1] << 4) + 15); z++) {
+                    int g = terrain.groundHeight(x, z, spec.allowWater());
+                    if (g == Terrain.LIQUID) {
+                        return Site.refused(RejectionReason.LIQUID, null);
+                    }
+                    lowest = Math.min(lowest, g);
+                    highest = Math.max(highest, g);
+                    if (!SiteRules.evenEnough(lowest, highest, type.maxGroundVariation())) {
+                        return Site.refused(RejectionReason.TERRAIN, null);
+                    }
+                }
+            }
+        }
+        int anchorY = anchorY(spec.hillsideExcavation(), lowest, highest, template.declarations().groundLevel());
+        if (anchorY < 1 || anchorY + template.sizeY() > terrain.buildHeight()) {
+            return Site.refused(RejectionReason.TERRAIN, null);
+        }
+        Foundation foundation = foundation(terrain, view, anchorX, anchorY, anchorZ, type.foundationDepth());
+        if (measured) {
+            stats.foundationNeeded(foundation == null ? -1 : foundation.deepest());
+        }
+        if (foundation == null || !ownEntrancesOpen(terrain, template, view, rotation, anchorX, anchorY, anchorZ)) {
+            return Site.refused(RejectionReason.TERRAIN, null);
+        }
+        Candidate candidate = candidate(type, template, view, rotation, terrain.dimension(), anchorX, anchorY, anchorZ, foundation, false);
+        VanillaStructureIndex.Piece near = PlacementLedger.nearVanilla(candidate, terrain.vanillaPieces(PlacementLedger.vanillaArea(candidate)),
+                p -> p.counted);
+        if (near != null) {
+            return Site.refused(RejectionReason.VANILLA, near.toString());
+        }
+        return new Site(null, null, foundation, candidate);
+    }
+
+    /** Decides one candidate, records it decided and counts and logs its outcome. */
+    private Outcome decideOne(PlanTerrain terrain, PlacementLedger ledger, List<StructureType> large, Drawn d, int areaX, int areaZ,
+                              Map<String, Boolean> sites) {
+        StructureType type = d.type;
+        Choice choice = d.choice;
+        stats.candidate();
+        long start = System.nanoTime();
+        Outcome outcome;
+        try {
+            outcome = decide(terrain, ledger, large, d, areaX, areaZ, sites);
+        } catch (RuntimeException e) {
+            ledger.markDecided(type.id(), d.originX, d.originZ);
+            stats.rejected(RejectionReason.INVALID);
+            log.candidateRejected(d.originX, d.originZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
+                    RejectionReason.INVALID);
+            stats.checkTime(System.nanoTime() - start);
+            throw e;
+        }
+        ledger.markDecided(type.id(), d.originX, d.originZ);
+        if (outcome.reason != null) {
+            stats.rejected(outcome.reason);
+            log.candidateRejected(d.originX, d.originZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
+                    outcome.reason, outcome.detail);
+        } else {
+            stats.approved(terrain.dimension(), outcome.placement.id());
+            log.candidateApproved(d.originX, d.originZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
+                    outcome.placement.id());
+        }
+        stats.checkTime(System.nanoTime() - start);
+        return outcome;
+    }
+
+    /**
+     * Every check of a large candidate after the chance roll, in their fixed order, cheap ones
+     * first: dimension, biome, the reservation rules that hold at any height (spacing, limit),
+     * vanilla pieces that count at every height, new terrain (a chunk in the save that is not
+     * loaded has unknown age and counts as old, as does a population area it would write into
+     * that has populated already), the site checks (see {@link #site}), a higher-ranking
+     * candidate too close that passes its own site checks (spacing), then the ledger's
+     * reservation of the whole placement with its slot.
+     */
+    private Outcome decide(PlanTerrain terrain, PlacementLedger ledger, List<StructureType> large, Drawn d, int areaX, int areaZ,
+                           Map<String, Boolean> sites) {
+        StructureType type = d.type;
+        Choice choice = d.choice;
+        StructureTypeSpec spec = type.spec();
+        Template template = choice.template;
+        Rotation rotation = choice.rotation;
+        int anchorX = choice.anchorX;
+        int anchorZ = choice.anchorZ;
+        if (!SiteRules.dimensionAllowed(spec, terrain.dimension(), terrain.hasSkyLight())) {
+            return Outcome.rejected(RejectionReason.DIMENSION);
+        }
+        TemplateView view = template.view(rotation);
+        Box columns = view.extent().offset(anchorX, 0, anchorZ);
+        if (!biomesAllowed(terrain, spec, columns, anchorX, anchorZ)) {
+            return Outcome.rejected(RejectionReason.BIOME);
+        }
+        // At height 0 for now: only rules that hold at any height are applied to it.
+        Candidate anyHeight = candidate(type, template, view, rotation, terrain.dimension(), anchorX, 0, anchorZ, Foundation.NONE, false);
+        RejectionReason geometry = ledger.refusalAtAnyHeight(anyHeight);
+        if (geometry != null) {
+            return Outcome.rejected(geometry);
+        }
+        int top = terrain.buildHeight() - 1;
+        List<VanillaStructureIndex.Piece> everyHeight = new ArrayList<>();
+        for (VanillaStructureIndex.Piece p : terrain.vanillaPieces(PlacementLedger.vanillaArea(anyHeight))) {
+            if (p.counted.minY() <= 0 && p.counted.maxY() >= top) {
+                everyHeight.add(p);
+            }
+        }
+        VanillaStructureIndex.Piece tall = PlacementLedger.nearVanilla(anyHeight, everyHeight, p -> p.counted);
+        if (tall != null) {
+            return Outcome.rejected(RejectionReason.VANILLA, tall.toString());
+        }
+        String old = oldTerrain(terrain, columns, view, anchorX, anchorZ, areaX, areaZ);
+        if (old != null) {
+            return Outcome.rejected(RejectionReason.OLD_TERRAIN, old);
+        }
+        Site site = site(terrain, type, choice, true);
+        sites.put(type.id() + " " + d.originX + " " + d.originZ, site.reason == null);
+        if (site.reason != null) {
+            return Outcome.rejected(site.reason, site.detail);
+        }
+        Drawn rival = outranking(terrain, large, d, sites);
+        if (rival != null) {
+            return Outcome.rejected(RejectionReason.SPACING, "the candidate of " + rival.type.id() + " made by chunk " + rival.originX + " "
+                    + rival.originZ + " ranks higher, could stand there and is too close");
+        }
+        ReserveResult result = ledger.reserve(site.candidate);
+        if (!result.reserved()) {
+            return Outcome.rejected(result.reason());
+        }
+        return new Outcome(null, result.placement(), template, null, site.foundation);
+    }
+
+    /**
+     * Why the candidate would touch old terrain, or null: a chunk under its columns that was
+     * generated before the library was active or exists in the save without being loaded (its age
+     * cannot be read without loading it), or a population area it would write into, other than the
+     * populating one, that has populated already or whose chunk has unknown age, so its part could
+     * never be written.
+     */
+    @Nullable
+    private static String oldTerrain(PlanTerrain terrain, Box columns, TemplateView view, int anchorX, int anchorZ, int areaX, int areaZ) {
+        for (int cx = columns.minX() >> 4; cx <= columns.maxX() >> 4; cx++) {
+            for (int cz = columns.minZ() >> 4; cz <= columns.maxZ() >> 4; cz++) {
+                if (terrain.age(cx, cz) == PlanTerrain.Age.OLD) {
+                    return "chunk " + cx + " " + cz + " is old or of unknown age";
+                }
+            }
+        }
+        Box written = view.structureSpace().union(view.terrainChangeSpace()).bounds().offset(anchorX, 0, anchorZ);
+        for (int ax = Box.populationAreaChunk(written.minX()); ax <= Box.populationAreaChunk(written.maxX()); ax++) {
+            for (int az = Box.populationAreaChunk(written.minZ()); az <= Box.populationAreaChunk(written.maxZ()); az++) {
+                if (ax == areaX && az == areaZ) {
+                    continue;
+                }
+                if (terrain.populated(ax, az) || terrain.age(ax, az) == PlanTerrain.Age.OLD) {
+                    return "the population area of chunk " + ax + " " + az + " has populated already or its chunk is of unknown age";
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The chunks under the columns, the four corner chunks first, so an uneven or wet corner stops the check early. */
+    static List<int[]> cornersFirst(Box columns) {
+        int x0 = columns.minX() >> 4;
+        int x1 = columns.maxX() >> 4;
+        int z0 = columns.minZ() >> 4;
+        int z1 = columns.maxZ() >> 4;
+        List<int[]> order = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        int[][] corners = {{x0, z0}, {x1, z1}, {x1, z0}, {x0, z1}};
+        for (int[] c : corners) {
+            if (seen.add(posKey(c[0], 0, c[1]))) {
+                order.add(c);
+            }
+        }
+        for (int cx = x0; cx <= x1; cx++) {
+            for (int cz = z0; cz <= z1; cz++) {
+                if (seen.add(posKey(cx, 0, cz))) {
+                    order.add(new int[] {cx, cz});
+                }
+            }
+        }
+        return order;
+    }
+
+    /** The candidate a template at an anchor makes, with its type's rules; built in parts when its type is. */
+    private static Candidate candidate(StructureType type, Template template, TemplateView view, Rotation rotation, int dimension, int anchorX,
+                                       int anchorY, int anchorZ, Foundation foundation, boolean test) {
+        StructureTypeSpec spec = type.spec();
+        Candidate candidate = new Candidate(type.id(), template.id(), dimension, anchorX, anchorY, anchorZ, rotation,
+                view.structureSpace().offset(anchorX, anchorY, anchorZ),
+                view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ).union(foundation.volume()),
+                view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ),
+                SpacingRule.of(spec.spacing(), spec.spacingGroup(), spec.sharesColumnsWith()), test,
+                OccurrenceLimit.of(spec.occurrenceLimit(), spec.limitScope() == StructureTypeSpec.LimitScope.SAVE))
+                .withBuildRecord(foundation.volume(), template.identity());
+        return type.builtInParts() ? candidate.inParts().withPlanSettings(type.maxGroundVariation(), type.foundationDepth(), spec.hillsideExcavation(),
+                spec.allowWater()) : candidate;
     }
 
     Outcome evaluate(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
@@ -211,6 +603,19 @@ public final class CandidatePlanner {
             return new Choice(template, rotation, anchorX, anchorZ);
         }
 
+        /**
+         * The choices of a large candidate of a chunk: template and rotation as {@link #draw}
+         * draws them, then anchor columns that put the rotated extent's lowest corner in the
+         * chunk's population area, from where the extent reaches east and south.
+         */
+        static Choice drawPlanned(StructureType type, int chunkX, int chunkZ, Random random) {
+            Template template = chooseTemplate(type, random);
+            Rotation rotation = chooseRotation(type, random);
+            Box extentAtOrigin = template.view(rotation).extent();
+            int anchorX = Box.populationAreaMin(chunkX) - extentAtOrigin.minX() + random.nextInt(Box.POPULATION_AREA_SIZE);
+            int anchorZ = Box.populationAreaMin(chunkZ) - extentAtOrigin.minZ() + random.nextInt(Box.POPULATION_AREA_SIZE);
+            return new Choice(template, rotation, anchorX, anchorZ);
+        }
     }
 
     /**
@@ -230,6 +635,11 @@ public final class CandidatePlanner {
         if (outcome.reason != null) {
             return TestPlacement.refused(outcome.reason, outcome.detail);
         }
+        if (outcome.placement.builtInParts()) {
+            // Every chunk under and beside it is loaded and decorated, so every part is written now.
+            parts.buildWhole(world, ledger, outcome.placement, type, outcome.template, outcome.foundation);
+            return TestPlacement.placed(outcome.placement, null);
+        }
         PlacementBuilder.Step stop = builder.build(world, ledger, outcome.placement, type, outcome.template, outcome.foundation);
         return TestPlacement.placed(outcome.placement, stop == PlacementBuilder.Step.FINISHED ? null : stop.label);
     }
@@ -243,9 +653,9 @@ public final class CandidatePlanner {
         if (!type.enabled()) {
             return Outcome.notAttempted("structure type " + type.id() + " is disabled: " + String.join("; ", type.disabledReasons()));
         }
-        if (type.builtInParts()) {
-            return Outcome.notAttempted("structure type " + type.id() + " is " + (type.large() ? "larger than one population area" : "underground")
-                    + "; it is built in parts, and test placement does not place such types");
+        if (type.underground()) {
+            return Outcome.notAttempted("structure type " + type.id() + " is underground; test placement of underground types comes with"
+                    + " underground placement");
         }
         if (rotation != null && !type.rotations().contains(rotation)) {
             return Outcome.notAttempted("rotation " + rotation.label() + " is not allowed for " + type.id() + "; allowed: "
@@ -293,13 +703,7 @@ public final class CandidatePlanner {
             return Outcome.rejected(RejectionReason.DIMENSION);
         }
         TemplateView view = template.view(rotation);
-        Box extentAtOrigin = view.extent();
-        // Types wider than a population area are built in parts and never reach this check; the
-        // guard keeps an impossible size from being placed in one step anyway.
-        if (!extentAtOrigin.fitsInPopulationArea()) {
-            return Outcome.rejected(RejectionReason.INVALID);
-        }
-        Box columns = extentAtOrigin.offset(anchorX, 0, anchorZ);
+        Box columns = view.extent().offset(anchorX, 0, anchorZ);
         if (!biomesAllowed(terrain, spec, columns, anchorX, anchorZ)) {
             return Outcome.rejected(RejectionReason.BIOME);
         }
@@ -322,7 +726,7 @@ public final class CandidatePlanner {
         if (!SiteRules.evenEnough(lowest, highest, type.maxGroundVariation())) {
             return Outcome.rejected(RejectionReason.TERRAIN);
         }
-        int anchorY = (spec.hillsideExcavation() ? lowest : highest) - template.declarations().groundLevel();
+        int anchorY = anchorY(spec.hillsideExcavation(), lowest, highest, template.declarations().groundLevel());
         if (anchorY < 1 || anchorY + template.sizeY() > terrain.buildHeight()) {
             return Outcome.rejected(RejectionReason.TERRAIN);
         }
@@ -331,13 +735,7 @@ public final class CandidatePlanner {
             return Outcome.rejected(RejectionReason.TERRAIN);
         }
 
-        Candidate candidate = new Candidate(type.id(), template.id(), terrain.dimension(), anchorX, anchorY, anchorZ, rotation,
-                view.structureSpace().offset(anchorX, anchorY, anchorZ),
-                view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ).union(foundation.volume()),
-                view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ),
-                SpacingRule.of(spec.spacing(), spec.spacingGroup(), spec.sharesColumnsWith()), test,
-                OccurrenceLimit.of(spec.occurrenceLimit(), spec.limitScope() == StructureTypeSpec.LimitScope.SAVE))
-                .withBuildRecord(foundation.volume(), template.identity());
+        Candidate candidate = candidate(type, template, view, rotation, terrain.dimension(), anchorX, anchorY, anchorZ, foundation, test);
         VanillaStructureIndex.Piece near = PlacementLedger.nearVanilla(candidate, terrain.vanillaPieces(PlacementLedger.vanillaArea(candidate)),
                 p -> p.counted);
         if (near != null) {
@@ -390,6 +788,23 @@ public final class CandidatePlanner {
         return true;
     }
 
+    /**
+     * The anchor height from the ground of a placement's columns: with hillside excavation off
+     * the template's ground layer sits on the highest ground, with it on on the lowest.
+     */
+    static int anchorY(boolean hillsideExcavation, int lowest, int highest, int groundLevel) {
+        return (hillsideExcavation ? lowest : highest) - groundLevel;
+    }
+
+    /**
+     * The ground a column under a placed floor may have, as {lowest, highest}: the floor's ground
+     * and up to the variation below it, or above it with hillside excavation on, as
+     * {@link #anchorY} put the floor on the highest or the lowest ground.
+     */
+    static int[] groundBand(boolean hillsideExcavation, int floorGround, int variation) {
+        return hillsideExcavation ? new int[] {floorGround, floorGround + variation} : new int[] {floorGround - variation, floorGround};
+    }
+
     /** One number per block position, for the sets above. */
     private static long posKey(int x, int y, int z) {
         return ((long) x & 0x3FFFFFFL) << 38 | ((long) y & 0xFFFL) << 26 | ((long) z & 0x3FFFFFFL);
@@ -409,12 +824,27 @@ public final class CandidatePlanner {
      */
     @Nullable
     static Foundation foundation(Terrain terrain, TemplateView view, int anchorX, int anchorY, int anchorZ, int depth) {
+        return foundation(terrain, view, anchorX, anchorY, anchorZ, depth, (x, z) -> true);
+    }
+
+    /** Which world columns a foundation is worked out for. */
+    interface Columns {
+        boolean includes(int x, int z);
+    }
+
+    /** {@link #foundation(Terrain, TemplateView, int, int, int, int)} for the floor columns the filter includes only. */
+    @Nullable
+    static Foundation foundation(Terrain terrain, TemplateView view, int anchorX, int anchorY, int anchorZ, int depth, Columns columns) {
         VolumeSet clear = view.clear().offset(anchorX, anchorY, anchorZ);
         VolumeSet keep = view.preserve().offset(anchorX, anchorY, anchorZ).union(clear);
         List<Foundation.Fill> fills = new ArrayList<>();
+        int deepest = 0;
         for (FloorColumn c : view.floorColumns()) {
             int x = anchorX + c.x();
             int z = anchorZ + c.z();
+            if (!columns.includes(x, z)) {
+                continue;
+            }
             int top = anchorY + c.bottomY() - 1;
             int g = terrain.groundBelow(x, top, z, depth);
             // A block inside a clear space is removed when the placement is built, so it holds nothing up.
@@ -425,6 +855,7 @@ public final class CandidatePlanner {
             if (g == Terrain.NONE) {
                 return null;
             }
+            deepest = Math.max(deepest, top - g);
             int start = Integer.MIN_VALUE;
             for (int y = g + 1; y <= top + 1; y++) {
                 boolean fill = y <= top && !keep.contains(x, y, z);
@@ -436,7 +867,7 @@ public final class CandidatePlanner {
                 }
             }
         }
-        return fills.isEmpty() ? Foundation.NONE : new Foundation(fills);
+        return fills.isEmpty() && deepest == 0 ? Foundation.NONE : new Foundation(fills, deepest);
     }
 
     private static Template chooseTemplate(StructureType type, Random random) {

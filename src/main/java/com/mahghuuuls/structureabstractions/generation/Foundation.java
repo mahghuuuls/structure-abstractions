@@ -32,13 +32,29 @@ final class Foundation {
     static final Foundation NONE = new Foundation(Collections.<Fill>emptyList());
 
     private final List<Fill> fills;
+    private final int deepest;
 
     Foundation(List<Fill> fills) {
+        this(fills, 0);
+    }
+
+    /**
+     * @param deepest the largest distance from a floor column's lowest template block down to the
+     *                ground under it, minus one: the deepest gap the foundation fills, also where
+     *                a preserve space keeps part of it open
+     */
+    Foundation(List<Fill> fills, int deepest) {
         this.fills = Collections.unmodifiableList(new ArrayList<>(fills));
+        this.deepest = deepest;
     }
 
     List<Fill> fills() {
         return fills;
+    }
+
+    /** The deepest gap under a floor column, in blocks; 0 when every column stands on the ground. */
+    int deepest() {
+        return deepest;
     }
 
     /**

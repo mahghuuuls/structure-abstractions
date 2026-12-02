@@ -214,6 +214,36 @@ public final class DiagnosticLog {
         }
     }
 
+    /** One part of a placement written inside its population area; detailed logging only. */
+    public void partWritten(long placementId, ResourceLocation type, int chunkX, int chunkZ, int minX, int minZ, int maxX, int maxZ, int built,
+                            int parts) {
+        if (detailed) {
+            sink.info("Placement #" + placementId + " of " + type + " part " + chunkX + " " + chunkZ + " written in the population area x " + minX
+                    + " to " + maxX + ", z " + minZ + " to " + maxZ + " (" + built + " of " + parts + " parts built)");
+        }
+    }
+
+    /** A change in the reserved space of a part not yet written, recorded for the part's check; detailed logging only. */
+    public void partChange(long placementId, ResourceLocation type, int chunkX, int chunkZ, String change) {
+        if (detailed) {
+            sink.info("Placement #" + placementId + " of " + type + " part " + chunkX + " " + chunkZ + ": " + change
+                    + "; the part is checked before it is written");
+        }
+    }
+
+    /** A marker of a completed placement that waits for its chunk to load; detailed logging only. */
+    public void markerQueued(long placementId, ResourceLocation type, String marker, int chunkX, int chunkZ) {
+        if (detailed) {
+            sink.info("Placement #" + placementId + " of " + type + " is complete; marker " + marker + " waits for chunk " + chunkX + " " + chunkZ
+                    + " to load");
+        }
+    }
+
+    /** A queued marker whose container held content when its chunk loaded; it is not handed off. */
+    public void markerNotHandedOff(long placementId, ResourceLocation type, String marker, String why) {
+        sink.warn("Generation failure: marker " + marker + " of placement #" + placementId + " of " + type + " was not handed off: " + why);
+    }
+
     /** A candidate refused by a rule; logged only while detailed logging is on. */
     public void candidateRejected(int chunkX, int chunkZ, ResourceLocation type, @Nullable ResourceLocation template, @Nullable String rotation,
                                   int anchorX, int anchorZ, RejectionReason reason) {

@@ -27,4 +27,22 @@ class GenerationStatsTest {
         assertEquals(0, stats.completions(), "after a reset, earlier approvals are earlier-run placements");
         assertEquals(1, stats.earlierRunPlacementsFinished());
     }
+
+    @Test
+    void previewsInsideAnotherPopulationAreCounted() {
+        GenerationStats stats = new GenerationStats();
+        stats.previewed(10);
+        stats.populationStarted();
+        stats.previewed(10);
+        stats.previewed(10);
+        stats.populationEnded();
+        stats.previewed(10);
+        org.junit.jupiter.api.Assertions.assertEquals(4, stats.previews());
+        org.junit.jupiter.api.Assertions.assertEquals(2, stats.nestedPreviews());
+        stats.foundationNeeded(0);
+        stats.foundationNeeded(5);
+        stats.foundationNeeded(-1);
+        org.junit.jupiter.api.Assertions.assertEquals("0: 1, 1-2: 0, 3-4: 0, 5-6: 1, 7-8: 0, 9-16: 0, 17-32: 0, deeper than the type allows: 1",
+                stats.foundationReport());
+    }
 }

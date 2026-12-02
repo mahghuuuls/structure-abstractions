@@ -43,6 +43,10 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * {@code structureabstractions.pilot.limit} gives it an occurrence limit (save-wide, or per dimension
  * with {@code structureabstractions.pilot.limitscope=dimension}),
  * {@code structureabstractions.pilot.biometypes=A,B} allows it only in those Forge biome types, and
+ * {@code structureabstractions.pilot.hall=<chance>} registers a 48 by 48 hall built in parts, in the
+ * dimensions of {@code structureabstractions.pilot.halldims} (default 0) and with the occurrence
+ * limit of {@code structureabstractions.pilot.halllimit} when given; {@code /pilotgo} moves the
+ * player to another dimension.
  * {@code structureabstractions.pilot.rotations=north} allows the ruin only its built ("north")
  * rotation; {@code structureabstractions.pilot.sacommand=late} registers a command named
  * {@code sa} after the library's, and {@code =early} a command with the alias {@code sa} before
@@ -115,6 +119,20 @@ public class StructureAbstractionsPilotMod {
                     ? StructureTypeSpec.LimitScope.DIMENSION : StructureTypeSpec.LimitScope.SAVE);
         }
         event.register(id("ruin"), ruin.build());
+        String hall = System.getProperty("structureabstractions.pilot.hall");
+        if (hall != null) {
+            // Test-only: a 48 by 48 hall, built in parts. Its dimensions default to the overworld.
+            StructureTypeSpec.Builder spec = StructureTypeSpec.builder().template(id("hall")).chance(Double.parseDouble(hall))
+                    .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest);
+            for (String d : System.getProperty("structureabstractions.pilot.halldims", "0").split(",")) {
+                spec.allowDimensions(Integer.parseInt(d.trim()));
+            }
+            String hallLimit = System.getProperty("structureabstractions.pilot.halllimit");
+            if (hallLimit != null) {
+                spec.occurrenceLimit(Integer.parseInt(hallLimit), StructureTypeSpec.LimitScope.SAVE);
+            }
+            event.register(id("hall"), spec.build());
+        }
         if (CLASH) {
             event.register(id("clash_sand"), StructureTypeSpec.builder().template(id("fixture_sand")).allowDimensions(0).chance(0.3).build());
         }
@@ -176,6 +194,77 @@ public class StructureAbstractionsPilotMod {
         ClashingGenerator.reset();
         if ("early".equals(SA_COMMAND)) {
             ((CommandHandler) event.getServer().getCommandManager()).registerCommand(new PilotCommand("pilotcmd", Collections.singletonList("sa")));
+        }
+    }
+
+    /**
+     * {@code /pilotgo <dimension> [x y z]}: moves the player who runs it to another dimension, at
+     * the given position or at 0 100 0, without a portal; test runs use it to explore the Nether.
+     */
+    private static final class GoCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotgo";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotgo <dimension> [x y z]";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length != 1 && args.length != 4) {
+                throw new net.minecraft.command.WrongUsageException(getUsage(sender));
+            }
+            int dimension = parseInt(args[0]);
+            double x = args.length == 4 ? parseDouble(args[1]) : 0.5;
+            double y = args.length == 4 ? parseDouble(args[2]) : 100;
+            double z = args.length == 4 ? parseDouble(args[3]) : 0.5;
+            net.minecraft.entity.player.EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+            player.changeDimension(dimension, (world, entity, yaw) -> entity.setLocationAndAngles(x, y, z, yaw, entity.rotationPitch));
+            sender.sendMessage(new TextComponentString("pilot moved the player to dimension " + dimension + " at " + x + " " + y + " " + z));
+        }
+    }
+
+    /**
+     * {@code /pilotplace <x> <y> <z> [block]}: puts a block (cobblestone by default) at a position,
+     * as the player who runs it places one, with the game's own place event, so whatever watches
+     * player placements sees it. It reaches any loaded position; test runs use it where a player
+     * could not stand without the area around it being generated.
+     */
+    private static final class PlaceCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotplace";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotplace <x> <y> <z> [block]";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length != 3 && args.length != 4) {
+                throw new net.minecraft.command.WrongUsageException(getUsage(sender));
+            }
+            net.minecraft.entity.player.EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+            BlockPos at = parseBlockPos(sender, args, 0, false);
+            World world = player.world;
+            if (!world.isBlockLoaded(at)) {
+                throw new CommandException("pilot: " + at + " is not loaded");
+            }
+            net.minecraft.block.Block block = args.length == 4 ? getBlockByText(sender, args[3]) : net.minecraft.init.Blocks.COBBLESTONE;
+            net.minecraftforge.common.util.BlockSnapshot before = net.minecraftforge.common.util.BlockSnapshot.getBlockSnapshot(world, at);
+            world.setBlockState(at, block.getDefaultState(), 3);
+            net.minecraftforge.event.world.BlockEvent.PlaceEvent placed = net.minecraftforge.event.ForgeEventFactory.onPlayerBlockPlace(player, before,
+                    net.minecraft.util.EnumFacing.UP, net.minecraft.util.EnumHand.MAIN_HAND);
+            if (placed.isCanceled()) {
+                before.restore(true, false);
+                throw new CommandException("pilot: the place event at " + at + " was cancelled");
+            }
+            sender.sendMessage(new TextComponentString("pilot placed " + block.getRegistryName() + " at " + at.getX() + " " + at.getY() + " " + at.getZ()));
         }
     }
 
@@ -1411,6 +1500,8 @@ public class StructureAbstractionsPilotMod {
 
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
+        event.registerServerCommand(new GoCommand());
+        event.registerServerCommand(new PlaceCommand());
         if (Loader.isModLoaded("additionalstructures")) {
             event.registerServerCommand(new RexsFixtureCommand());
         }

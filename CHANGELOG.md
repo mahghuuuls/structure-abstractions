@@ -7,6 +7,10 @@
 - Structure types up to 64 by 64 columns. A type wider than 16 columns gets larger default terrain limits: up to 32 columns, ground variation 4 and foundation depth 6; up to 64 columns, ground variation 6 and foundation depth 8.
 - An underground placement mode for structure types: `underground(minY, maxY)`, with `undergroundShell` and `undergroundCover`, and the rejection reason `cave`.
 - `PlacementView.partsBuilt()` and `PlacementView.partsPending()`.
+- Structure types wider than 16 columns generate: each candidate is decided once, with the ground of chunks not generated yet read from a preview of the world's own generator, reserved whole, and built one part per population area as each area populates. A part is checked before it is written; a player's or an explosion's change in its space, or ground outside the type's limits, suspends the placement. Markers are handed off once when the last part is built, or when their chunk next loads. Of two such candidates close enough to conflict, the lower-ranked one (by its seeded chance roll) is refused when the higher-ranked one can stand there, so in most cases exploration order does not decide between them.
+- While a structure built in parts is unfinished, the game's lakes and springs are kept out of the chunks around it.
+- Test placement of structure types wider than 16 columns, built at once.
+- `inspect`, `stats` and `suspended` show the parts of placements built in parts; `debug verify <id|all>` compares a placement's template blocks with the world.
 
 ### Changed
 

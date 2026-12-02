@@ -102,11 +102,17 @@ final class LedgerCodec {
             t.setString("reason", p.stateReason());
             t.setString("mode", p.mode().name());
             t.setBoolean("inParts", p.builtInParts());
+            if (p.builtInParts()) {
+                t.setIntArray("plan", p.plan());
+            }
             NBTTagList parts = new NBTTagList();
             for (Part part : p.parts()) {
                 NBTTagCompound pt = new NBTTagCompound();
                 pt.setIntArray("chunk", new int[] {part.chunkX(), part.chunkZ()});
                 pt.setString("state", part.state().name());
+                if (!part.change().isEmpty()) {
+                    pt.setString("change", part.change());
+                }
                 parts.appendTag(pt);
             }
             t.setTag("parts", parts);
@@ -228,6 +234,13 @@ final class LedgerCodec {
                 }
                 placement.queueHandoff(new PendingHandoff(ht.getString("marker"), chunk[0], chunk[1]));
             }
+            if (inParts) {
+                int[] plan = t.getIntArray("plan");
+                if (plan.length != 4) {
+                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " is built in parts but has no plan settings");
+                }
+                placement.setPlan(plan);
+            }
             into.restore(placement);
         }
         NBTTagList externals = root.getTagList("externals", Constants.NBT.TAG_COMPOUND);
@@ -295,7 +308,9 @@ final class LedgerCodec {
             } catch (IllegalArgumentException e) {
                 throw new UnreadableLedgerException("placement " + id + " has a part with unknown state " + pt.getString("state"));
             }
-            parts.add(new Part(chunk[0], chunk[1], state));
+            Part part = new Part(chunk[0], chunk[1], state);
+            part.setChange(pt.getString("change"));
+            parts.add(part);
         }
         return parts;
     }

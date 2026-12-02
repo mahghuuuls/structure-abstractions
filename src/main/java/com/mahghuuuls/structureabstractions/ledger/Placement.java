@@ -35,7 +35,7 @@ public final class Placement implements PlacementView {
     private final int anchorZ;
     private final Rotation rotation;
     private final VolumeSet structureSpace;
-    private final VolumeSet terrainChangeSpace;
+    private VolumeSet terrainChangeSpace;
     private final List<Box> accessRoutes;
     private final VolumeSet accessSupport;
     private final SpacingRule spacing;
@@ -44,6 +44,8 @@ public final class Placement implements PlacementView {
     private final boolean builtInParts;
     private final List<Part> parts;
     private final List<PendingHandoff> pendingHandoffs = new ArrayList<>();
+    /** The terrain settings it was approved with, for a placement built in parts: variation, depth, hillside (1), water (1). */
+    private int[] plan = new int[4];
     private PlacementState state;
     private String stateReason;
     private final Set<String> markersHandedOff = new LinkedHashSet<>();
@@ -170,6 +172,37 @@ public final class Placement implements PlacementView {
         return state;
     }
 
+    /** The ground variation a placement built in parts was approved with. */
+    public int planGroundVariation() {
+        return plan[0];
+    }
+
+    /** The foundation depth a placement built in parts was approved with. */
+    public int planFoundationDepth() {
+        return plan[1];
+    }
+
+    /** Whether hillside excavation was on when a placement built in parts was approved. */
+    public boolean planHillsideExcavation() {
+        return plan[2] != 0;
+    }
+
+    /** Whether water was allowed when a placement built in parts was approved. */
+    public boolean planAllowWater() {
+        return plan[3] != 0;
+    }
+
+    int[] plan() {
+        return plan.clone();
+    }
+
+    void setPlan(int[] values) {
+        if (values.length != 4) {
+            throw new IllegalArgumentException("a plan has 4 values, not " + values.length);
+        }
+        plan = values.clone();
+    }
+
     /** Where the placement goes: on the ground surface or underground. */
     public StructureTypeSpec.PlacementMode mode() {
         return mode;
@@ -199,6 +232,17 @@ public final class Placement implements PlacementView {
     @Override
     public int partsPending() {
         return countParts(PartState.PENDING);
+    }
+
+    /** The part named by that chunk's population area, or null when the placement has none there. */
+    @Nullable
+    public Part part(int chunkX, int chunkZ) {
+        for (Part p : parts) {
+            if (p.chunkX() == chunkX && p.chunkZ() == chunkZ) {
+                return p;
+            }
+        }
+        return null;
     }
 
     /** Its parts in the given state. */
@@ -246,7 +290,7 @@ public final class Placement implements PlacementView {
     }
 
     /** Everything the placement occupies, changes or protects. */
-    VolumeSet everything() {
+    public VolumeSet everything() {
         return occupied().union(accessProtection());
     }
 
@@ -312,6 +356,12 @@ public final class Placement implements PlacementView {
 
     void setClash(@Nullable ClashRecord clash) {
         this.clash = clash;
+    }
+
+    /** Adds foundation cells to the foundation and to the terrain-change space. */
+    void extendFoundation(VolumeSet extra) {
+        foundation = foundation.union(extra);
+        terrainChangeSpace = terrainChangeSpace.union(extra);
     }
 
     void setBuildRecord(VolumeSet foundation, long templateIdentity) {

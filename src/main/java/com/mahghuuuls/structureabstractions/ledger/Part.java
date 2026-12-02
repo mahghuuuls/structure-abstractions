@@ -16,6 +16,7 @@ public final class Part {
     private final int chunkX;
     private final int chunkZ;
     private PartState state;
+    private String change = "";
 
     Part(int chunkX, int chunkZ, PartState state) {
         this.chunkX = chunkX;
@@ -39,6 +40,23 @@ public final class Part {
 
     void setState(PartState state) {
         this.state = state;
+    }
+
+    /**
+     * The first change a player or an explosion made in the placement's reserved space inside
+     * this part's population area while the part was pending, as a short text; empty when none.
+     */
+    public String change() {
+        return change;
+    }
+
+    void setChange(String change) {
+        this.change = change == null ? "" : change;
+    }
+
+    /** One number per population area, for maps keyed by area. */
+    public static long areaKey(int chunkX, int chunkZ) {
+        return ((long) chunkX << 32) ^ (chunkZ & 0xFFFFFFFFL);
     }
 
     /** The columns of the part's population area, at every height. */

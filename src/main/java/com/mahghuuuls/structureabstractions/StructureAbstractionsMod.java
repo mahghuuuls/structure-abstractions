@@ -16,8 +16,12 @@ import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.BuiltBlocks;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
+import com.mahghuuuls.structureabstractions.generation.FeatureShield;
+import com.mahghuuuls.structureabstractions.generation.MarkerHandoff;
 import com.mahghuuuls.structureabstractions.generation.NewTerrainTracker;
+import com.mahghuuuls.structureabstractions.generation.PartBuilder;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
+import com.mahghuuuls.structureabstractions.generation.PopulationWatch;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.RecoveryService;
 import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
@@ -55,6 +59,7 @@ public class StructureAbstractionsMod {
     private DefinitionRegistry definitions;
     private StructureWorldGenerator generator;
     private CandidatePlanner planner;
+    private MarkerHandoff handoff;
     private PreviewTools previews;
     private RecoveryService recovery;
     private ClashMonitor clash;
@@ -120,8 +125,15 @@ public class StructureAbstractionsMod {
             return t == null || !BuiltBlocks.sameTemplate(t, p) ? null : BuiltBlocks.of(t, p);
         });
         PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, clash::completed);
-        planner = new CandidatePlanner(stats, log, builder, newTerrain);
-        previews = new PreviewTools(new TerrainPreview(stats, log));
+        TerrainPreview preview = new TerrainPreview(stats, log);
+        handoff = new MarkerHandoff(definitions, stats, log);
+        MinecraftForge.EVENT_BUS.register(handoff);
+        PartBuilder parts = new PartBuilder(definitions, stats, log, newTerrain, handoff, clash::completed);
+        MinecraftForge.EVENT_BUS.register(parts);
+        MinecraftForge.EVENT_BUS.register(new PopulationWatch(stats));
+        MinecraftForge.TERRAIN_GEN_BUS.register(new FeatureShield(stats));
+        planner = new CandidatePlanner(stats, log, builder, parts, newTerrain, preview);
+        previews = new PreviewTools(preview);
         MinecraftForge.EVENT_BUS.register(previews.check());
         recovery = new RecoveryService(definitions, builder, log);
         generator = new StructureWorldGenerator(definitions, planner, log, previews);
@@ -155,6 +167,7 @@ public class StructureAbstractionsMod {
     public void onWorldUnload(WorldEvent.Unload event) {
         if (!event.getWorld().isRemote) {
             planner.builder().forget(event.getWorld());
+            handoff.forget(event.getWorld());
             recovery.forget(event.getWorld());
             clash.forget(event.getWorld());
             previews.worldUnloaded(event.getWorld());
@@ -167,6 +180,8 @@ public class StructureAbstractionsMod {
         if (event.phase == TickEvent.Phase.END) {
             recovery.tick(Ledgers::of);
             planner.builder().resumeRequested();
+            handoff.tick();
+            planner.parts().tick();
             clash.tick(Arrays.asList(FMLCommonHandler.instance().getMinecraftServerInstance().worlds));
         }
     }
@@ -177,6 +192,8 @@ public class StructureAbstractionsMod {
         stats.reset();
         log.reset();
         planner.builder().reset();
+        handoff.reset();
+        planner.parts().reset();
         recovery.reset();
         clash.reset();
         previews.reset();

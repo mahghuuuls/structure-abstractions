@@ -19,6 +19,7 @@ import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.ledger.ClashRecord;
+import com.mahghuuuls.structureabstractions.ledger.LoadedChunks;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 
@@ -103,7 +104,9 @@ public final class ClashMonitor implements IWorldGenerator {
         List<Integer> excluded = new ArrayList<>();
         Map<BlockPos, IBlockState> kept = new HashMap<>();
         for (Map.Entry<BlockPos, IBlockState> e : placed.entrySet()) {
-            if (world.getBlockState(e.getKey()).getBlock() == e.getValue().getBlock()) {
+            // A cell in a chunk that is not loaded (a far part of a large placement) is not read, and so not watched.
+            IBlockState now = LoadedChunks.state(world, e.getKey());
+            if (now != null && now.getBlock() == e.getValue().getBlock()) {
                 kept.put(e.getKey(), e.getValue());
             } else {
                 excluded.add(e.getKey().getX());
@@ -290,7 +293,7 @@ public final class ClashMonitor implements IWorldGenerator {
             return Outcome.UNCHANGED;
         }
         for (int i = 0; i < r.columnCount(); i++) {
-            if (world.getChunkProvider().getLoadedChunk(r.columnX(i) >> 4, r.columnZ(i) >> 4) == null) {
+            if (LoadedChunks.get(world, r.columnX(i) >> 4, r.columnZ(i) >> 4) == null) {
                 return Outcome.NOT_LOADED;
             }
         }
@@ -320,7 +323,7 @@ public final class ClashMonitor implements IWorldGenerator {
             boolean clash = false;
             for (BlockPos at : cells) {
                 IBlockState was = placed.get(at);
-                IBlockState now = world.getBlockState(at);
+                IBlockState now = LoadedChunks.state(world, at);
                 if (was.getBlock() != now.getBlock() && !ClashRules.natural(kind(was), kind(now))) {
                     clash = true;
                     break;
@@ -367,7 +370,9 @@ public final class ClashMonitor implements IWorldGenerator {
     private static int hash(World world, List<BlockPos> cells) {
         int h = ClashRules.EMPTY;
         for (BlockPos at : cells) {
-            h = ClashRules.mix(h, at.getY(), Block.getStateId(world.getBlockState(at)));
+            IBlockState now = LoadedChunks.state(world, at);
+            // Completion keeps loaded cells only; a cell that is not loaded is never read, so no chunk is loaded.
+            h = ClashRules.mix(h, at.getY(), now == null ? 0 : Block.getStateId(now));
         }
         return h;
     }
@@ -377,7 +382,7 @@ public final class ClashMonitor implements IWorldGenerator {
         int[] c = ClashRules.writerChunks(columns);
         for (int cx = c[0]; cx <= c[1]; cx++) {
             for (int cz = c[2]; cz <= c[3]; cz++) {
-                Chunk chunk = world.getChunkProvider().getLoadedChunk(cx, cz);
+                Chunk chunk = LoadedChunks.get(world, cx, cz);
                 if (chunk == null || !chunk.isTerrainPopulated()) {
                     return false;
                 }

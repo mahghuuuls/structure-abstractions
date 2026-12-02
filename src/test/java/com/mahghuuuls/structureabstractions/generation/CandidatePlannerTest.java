@@ -59,7 +59,7 @@ class CandidatePlannerTest {
             logLines.add("ERROR " + message);
         }
     }, false);
-    private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null);
+    private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null, null, null);
     private long nextId = 1;
 
     /** Flat ground at 64 everywhere unless a column is overridden. */
@@ -225,9 +225,11 @@ class CandidatePlannerTest {
             assertFalse(planner.evaluate(new FakeTerrain(), ledger, cx, 0, crypt).candidate());
         }
         assertEquals(0, stats.eligibleChunks(), "they are planned once and built in parts instead");
-        assertTrue(planner.evaluateTest(new FakeTerrain(), ledger, hall, 8, 8, Rotation.NONE).notAttempted.contains("larger than one population area"));
         assertTrue(planner.evaluateTest(new FakeTerrain(), ledger, crypt, 8, 8, Rotation.NONE).notAttempted.contains("underground"));
         assertTrue(ledger.all().isEmpty());
+        CandidatePlanner.Outcome test = planner.evaluateTest(new FakeTerrain(), ledger, hall, 8, 8, Rotation.NONE);
+        assertNull(test.notAttempted, "a large type may be test placed");
+        assertTrue(test.placement != null && test.placement.builtInParts() && test.placement.test(), "recorded as a test built in parts");
     }
 
     @Test

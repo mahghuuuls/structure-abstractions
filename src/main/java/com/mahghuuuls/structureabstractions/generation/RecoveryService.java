@@ -23,8 +23,11 @@ import net.minecraft.world.World;
 /**
  * Looks after unfinished placements when a world loads. A placement whose structure type or
  * template is no longer registered is suspended at once with reason "missing definition"; one
- * line per missing type says its records are kept. Every other unfinished placement waits until
- * the chunks it spans are loaded, then the builder checks it and lets it go on or suspends it.
+ * line per missing type says its records are kept. Every other unfinished placement built in one
+ * step waits until the chunks it spans are loaded, then the builder checks it and lets it go on or
+ * suspends it. A placement built in parts is left to its parts: each is checked before it is
+ * written, when its population area populates; its built parts are not checked when a world
+ * loads yet.
  * Completed placements are never looked at: recovery never rebuilds, refills or replaces them.
  */
 public final class RecoveryService {
@@ -55,8 +58,9 @@ public final class RecoveryService {
                 if (unfinished(p)) {
                     ledger.setState(p, PlacementState.SUSPENDED, "missing definition");
                 }
-            } else if (unfinished(p)) {
+            } else if (unfinished(p) && !p.builtInParts()) {
                 // The builder checks the template's identity too; this only waits for the chunks.
+                // A placement built in parts has each part checked before it is written.
                 queue.add(p.id());
             }
         }
@@ -79,7 +83,7 @@ public final class RecoveryService {
             PlacementLedger ledger = ledgers.apply(world);
             for (Iterator<Long> ids = e.getValue().iterator(); ids.hasNext() && checked < CHECKS_PER_TICK;) {
                 Placement p = ledger == null ? null : ledger.get(ids.next());
-                if (p == null || !unfinished(p)) {
+                if (p == null || !unfinished(p) || p.builtInParts()) {
                     ids.remove();
                     continue;
                 }

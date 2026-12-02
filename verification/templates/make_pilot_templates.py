@@ -132,6 +132,38 @@ def ruin():
     })
 
 
+def hall():
+    """A 48 by 48 open hall for large placements: a stone-brick floor at ground level, walls 4 high
+    with an entrance gap on the north side, pillars every 8 blocks, and a chest marked "loot" in the
+    north-west corner. A clear space over the whole hall removes trees and plants before it is built."""
+    palette = [
+        ("minecraft:stonebrick", {"variant": "stonebrick"}),         # 0
+        ("minecraft:stonebrick", {"variant": "mossy_stonebrick"}),   # 1
+        ("minecraft:stonebrick", {"variant": "cracked_stonebrick"}), # 2
+        ("minecraft:chest", {"facing": "south"}),                    # 3
+    ]
+    size = 48
+    blocks = {}
+    for x in range(size):
+        for z in range(size):
+            blocks[(x, 0, z)] = (x * 7 + z * 5) % 4 % 3
+            edge = x in (0, size - 1) or z in (0, size - 1)
+            gap = z == 0 and 22 <= x <= 25
+            pillar = x % 8 == 4 and z % 8 == 4
+            if (edge and not gap) or pillar:
+                for y in range(1, 5):
+                    blocks[(x, y, z)] = (x * 7 + y * 3 + z * 5) % 4 % 3
+    blocks[(2, 1, 2)] = 3
+    write_structure("hall", (size, 6, size), palette, sorted(blocks.items()))
+    write_sidecar("hall", {
+        "format": 1,
+        "ground_level": 0,
+        "markers": [{"name": "loot", "pos": [2, 1, 2], "facing": "south"}],
+        "access": [{"route": [[22, 1, 0], [25, 2, 0]], "support": [[[22, 0, 0], [25, 0, 0]]]}],
+        "clear": [[[0, 1, 0], [size - 1, 5, size - 1]]],
+    })
+
+
 def fixtures():
     stone = [("minecraft:stonebrick", {"variant": "stonebrick"})]
     write_structure("fixture_missing_block", (3, 1, 3), [("missingmod:block", {})], [((1, 0, 1), 0)])
@@ -228,5 +260,6 @@ def fixtures():
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     ruin()
+    hall()
     fixtures()
     print("templates written to " + OUT)

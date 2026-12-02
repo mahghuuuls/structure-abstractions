@@ -3,6 +3,7 @@ package com.mahghuuuls.structureabstractions.ledger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -201,6 +202,63 @@ class LedgerFormatTest {
         ledger.setState(hall, PlacementState.SUSPENDED, "broken");
         assertThrows(IllegalStateException.class, () -> ledger.claimQueuedMarker(hall, "spawner"));
         assertEquals(1, hall.pendingHandoffs().size(), "a refused claim keeps the queued marker");
+    }
+
+    @Test
+    void pendingPartsAndQueuedMarkersAreFoundByArea() throws Exception {
+        PlacementLedger ledger = ledger();
+        Placement hall = ledger.reserve(body(HALL, 8, 8, 32, 32, OccurrenceLimit.UNLIMITED).inParts()).placement();
+        assertEquals(4, hall.parts().size(), "32 by 32 aligned with population areas meets 2 by 2");
+        assertEquals(Collections.singletonList(hall), ledger.pendingPartsIn(0, 0));
+        assertEquals(Collections.singletonList(hall), ledger.pendingPartsIn(1, 1));
+        assertTrue(ledger.pendingPartsIn(2, 2).isEmpty());
+        Placement small = ledger.reserve(body(new ResourceLocation("test:ruin"), 200, 200, 9, 9, OccurrenceLimit.UNLIMITED)).placement();
+        assertTrue(ledger.pendingPartsIn(Box.populationAreaChunk(200), Box.populationAreaChunk(200)).isEmpty(),
+                "a placement built in one step is never built by parts");
+        ledger.setPartState(hall, hall.part(0, 0), PartState.BUILT);
+        assertTrue(ledger.pendingPartsIn(0, 0).isEmpty(), "a written part leaves the index");
+        assertEquals(1, ledger.withPendingParts());
+
+        assertTrue(ledger.recordPartChange(hall, hall.part(1, 0), "a player placed minecraft:chest at 30 61 10"));
+        assertFalse(ledger.recordPartChange(hall, hall.part(0, 0), "a written part takes no change"));
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(LedgerCodec.write(ledger), loaded);
+        Placement h = loaded.get(hall.id());
+        assertEquals("a player placed minecraft:chest at 30 61 10", h.part(1, 0).change(), "a recorded change is saved");
+        assertEquals(Collections.singletonList(h), loaded.pendingPartsIn(1, 0), "the index is rebuilt on load");
+        assertTrue(loaded.pendingPartsIn(0, 0).isEmpty());
+
+        for (Part part : hall.parts()) {
+            if (part.state() == PartState.PENDING) {
+                ledger.setPartState(hall, part, PartState.BUILT);
+            }
+        }
+        ledger.setState(hall, PlacementState.COMPLETED, "");
+        assertEquals(0, ledger.withPendingParts());
+        ledger.queueHandoff(hall, "loot", 3, 4);
+        assertEquals(Collections.singletonList(hall), ledger.queuedHandoffsIn(3, 4));
+        ledger.claimQueuedMarker(hall, "loot");
+        assertTrue(ledger.queuedHandoffsIn(3, 4).isEmpty(), "a handed-off marker leaves the index");
+        assertTrue(small.parts().size() == 1);
+    }
+
+    @Test
+    void theRulesThatHoldAtAnyHeight() {
+        PlacementLedger ledger = ledger();
+        SpacingRule wide = SpacingRule.of(16, null, Collections.<String>emptySet());
+        Candidate first = new Candidate(HALL, HALL, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 32, 6, 32)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), wide, false, OccurrenceLimit.of(2, true));
+        ledger.reserve(first.inParts());
+        Candidate near = new Candidate(HALL, HALL, 0, 40, 0, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(40, 0, 0, 32, 6, 32)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), wide, false, OccurrenceLimit.of(2, true));
+        assertEquals(RejectionReason.SPACING, ledger.refusalAtAnyHeight(near), "7 empty columns at any height, under 16");
+        Candidate above = new Candidate(HALL, HALL, 0, 10, 0, 10, Rotation.NONE, VolumeSet.of(Box.ofSize(10, 0, 10, 32, 6, 32)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), wide, false, OccurrenceLimit.of(2, true));
+        assertNull(ledger.refusalAtAnyHeight(above), "shared columns depend on the height; left to the full rules");
+        Candidate far = new Candidate(HALL, HALL, 0, 400, 0, 400, Rotation.NONE, VolumeSet.of(Box.ofSize(400, 0, 400, 32, 6, 32)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), wide, false, OccurrenceLimit.of(1, true));
+        assertEquals(RejectionReason.LIMIT, ledger.refusalAtAnyHeight(far));
+        assertEquals(1, ledger.all().size(), "nothing is recorded");
     }
 
     @Test

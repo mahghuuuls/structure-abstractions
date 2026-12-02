@@ -5,8 +5,10 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import javax.annotation.Nullable;
@@ -71,6 +73,10 @@ public final class PlacementLedger {
     private int largestClearance;
     /** The candidates of this dimension already decided, so none is decided twice. */
     private final DecidedAnchors decided = new DecidedAnchors();
+    /** Placements built in parts, by the population area of each pending part. */
+    private final Map<Long, Set<Placement>> pendingByArea = new HashMap<>();
+    /** Placements with queued marker handoffs, by the chunk each marker waits for. */
+    private final Map<Long, Set<Placement>> handoffsByChunk = new HashMap<>();
 
     /**
      * A ledger that is a whole save on its own, with its own counts; for tests and tools.
@@ -191,12 +197,39 @@ public final class PlacementLedger {
                 candidate.structureSpace, candidate.terrainChangeSpace, candidate.accessRoutes, candidate.accessSupport,
                 candidate.spacing, candidate.test, candidate.mode, candidate.builtInParts, candidate.parts(), PlacementState.APPROVED, "");
         placement.setBuildRecord(candidate.foundation, candidate.templateIdentity);
+        placement.setPlan(new int[] {candidate.planVariation, candidate.planDepth, candidate.planHillside ? 1 : 0, candidate.planWater ? 1 : 0});
         add(placement);
         if (takesSlot(placement)) {
             slots.take(dimension, placement.structureType());
         }
         changed.run();
         return ReserveResult.reserved(placement);
+    }
+
+    /**
+     * The reservation rules that do not depend on a candidate's height, for a candidate whose
+     * height is not known yet: "spacing" when another placement's structure space is closer than
+     * the clearance and nothing either of them occupies, changes or protects shares a column with
+     * the other (so no height can make them stack or meet), and "limit" when the occurrence limit
+     * is reached. Null when neither applies; the full rules of {@link #reserve} still run once the
+     * height is known. Records nothing.
+     */
+    @Nullable
+    public RejectionReason refusalAtAnyHeight(Candidate candidate) {
+        VolumeSet all = candidate.occupied().union(candidate.accessProtection());
+        int reach = Math.max(candidate.spacing.clearance(), largestClearance);
+        for (Placement other : placementIndex.near(RegionIndex.widen(all.bounds(), reach))) {
+            if (!other.holdsSpace() || all.sharesColumnsWith(other.everything())) {
+                continue;
+            }
+            if (candidate.structureSpace.horizontalGap(other.structureSpace()) < candidate.spacing.clearanceWith(other.spacing())) {
+                return RejectionReason.SPACING;
+            }
+        }
+        if (!candidate.test && candidate.limit.limited() && slotsTaken(candidate.type, candidate.limit.saveWide()) >= candidate.limit.max()) {
+            return RejectionReason.LIMIT;
+        }
+        return null;
     }
 
     /** The vertical-sharing exception: common columns, and both sides allow it. */
@@ -348,8 +381,65 @@ public final class PlacementLedger {
         if (!placement.parts().contains(part)) {
             throw new IllegalArgumentException(part + " is not a part of placement " + placement.id());
         }
+        if (part.state() == PartState.PENDING && state != PartState.PENDING) {
+            unindex(pendingByArea, Part.areaKey(part.chunkX(), part.chunkZ()), placement);
+        } else if (part.state() != PartState.PENDING && state == PartState.PENDING) {
+            pendingByArea.computeIfAbsent(Part.areaKey(part.chunkX(), part.chunkZ()), k -> new LinkedHashSet<>()).add(placement);
+        }
         part.setState(state);
         changed.run();
+    }
+
+    /**
+     * Records the first change a player or an explosion made in the reserved space of a pending
+     * part, so the part's check before writing suspends the placement. A later change, or one in
+     * a part that is not pending, is not recorded.
+     *
+     * @return true when this change was recorded
+     */
+    public boolean recordPartChange(Placement placement, Part part, String change) {
+        if (placements.get(placement.id()) != placement || !placement.parts().contains(part)) {
+            throw new IllegalArgumentException(part + " is not a part of placement " + placement.id() + " in this ledger");
+        }
+        if (part.state() != PartState.PENDING || !part.change().isEmpty()) {
+            return false;
+        }
+        part.setChange(change);
+        changed.run();
+        return true;
+    }
+
+    /** The placements built in parts with a pending part in the population area of that chunk, in the order they were recorded. */
+    public List<Placement> pendingPartsIn(int chunkX, int chunkZ) {
+        Set<Placement> found = pendingByArea.get(Part.areaKey(chunkX, chunkZ));
+        return found == null ? Collections.<Placement>emptyList() : new ArrayList<>(found);
+    }
+
+    /** The placements with a marker that waits for that chunk to load. */
+    public List<Placement> queuedHandoffsIn(int chunkX, int chunkZ) {
+        Set<Placement> found = handoffsByChunk.get(Part.areaKey(chunkX, chunkZ));
+        return found == null ? Collections.<Placement>emptyList() : new ArrayList<>(found);
+    }
+
+    /** Placements built in parts that still hold space, are not completed and have a part not yet written. */
+    public long withPendingParts() {
+        long n = 0;
+        for (Placement p : placements.values()) {
+            if (p.builtInParts() && p.holdsSpace() && p.state() != PlacementState.COMPLETED && p.partsPending() > 0) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static void unindex(Map<Long, Set<Placement>> index, long key, Placement placement) {
+        Set<Placement> set = index.get(key);
+        if (set != null) {
+            set.remove(placement);
+            if (set.isEmpty()) {
+                index.remove(key);
+            }
+        }
     }
 
     /**
@@ -373,6 +463,7 @@ public final class PlacementLedger {
             }
         }
         placement.queueHandoff(new PendingHandoff(marker, chunkX, chunkZ));
+        handoffsByChunk.computeIfAbsent(Part.areaKey(chunkX, chunkZ), k -> new LinkedHashSet<>()).add(placement);
         changed.run();
     }
 
@@ -388,7 +479,22 @@ public final class PlacementLedger {
             throw new IllegalStateException("placement " + placement.id() + " is " + placement.state() + "; markers are handed off only after"
                     + " completion");
         }
+        PendingHandoff queued = null;
+        for (PendingHandoff h : placement.pendingHandoffs()) {
+            if (h.marker().equals(marker)) {
+                queued = h;
+            }
+        }
         boolean removed = placement.removeHandoff(marker);
+        if (queued != null) {
+            boolean more = false;
+            for (PendingHandoff h : placement.pendingHandoffs()) {
+                more |= h.chunkX() == queued.chunkX() && h.chunkZ() == queued.chunkZ();
+            }
+            if (!more) {
+                unindex(handoffsByChunk, Part.areaKey(queued.chunkX(), queued.chunkZ()), placement);
+            }
+        }
         boolean claimed = claimMarker(placement, marker);
         if (removed && !claimed) {
             changed.run();
@@ -499,6 +605,50 @@ public final class PlacementLedger {
         return result;
     }
 
+    /**
+     * Adds foundation cells to a placement built in parts, when the real ground under a part is
+     * lower than planned but within the type's foundation depth: they join its foundation and
+     * terrain-change space, so later candidates keep out of them. Refused, changing nothing, when
+     * another placement that holds space occupies, changes or protects one of the cells, or an
+     * external structure allowed to generate has one in its envelope or entrance approaches.
+     *
+     * @return what is in the way, or null when the cells were added
+     */
+    @Nullable
+    public String extendFoundation(Placement placement, VolumeSet extra) {
+        if (placements.get(placement.id()) != placement || !placement.builtInParts()) {
+            throw new IllegalArgumentException("placement " + placement.id() + " is not a placement built in parts in this ledger");
+        }
+        if (extra.isEmpty()) {
+            return null;
+        }
+        for (Placement other : placementIndex.near(extra.bounds())) {
+            if (other != placement && other.holdsSpace() && other.everything().intersects(extra)) {
+                return "placement #" + other.id();
+            }
+        }
+        for (ExternalRecord e : externalIndex.near(extra.bounds())) {
+            if (e.holdsSpace() && e.tooClose(extra, 0)) {
+                return "the external structure " + e.adapter() + " " + e.key();
+            }
+        }
+        // Foundation cells lie in the placement's own columns, so its place in the index stays right.
+        placement.extendFoundation(extra);
+        changed.run();
+        return null;
+    }
+
+    /** Placements that hold space and whose occupied, changed or protected space meets the box. */
+    public List<Placement> holdingIn(Box area) {
+        List<Placement> result = new ArrayList<>();
+        for (Placement p : placementIndex.near(area)) {
+            if (p.holdsSpace() && p.everything().intersects(area)) {
+                result.add(p);
+            }
+        }
+        return result;
+    }
+
     /** Placements whose occupied, changed or protected space contains the block. */
     public List<Placement> at(int x, int y, int z) {
         List<Placement> result = new ArrayList<>();
@@ -559,5 +709,15 @@ public final class PlacementLedger {
         }
         largestClearance = Math.max(largestClearance, placement.spacing().clearance());
         placementIndex.add(placement, placement.everything().bounds());
+        if (placement.builtInParts()) {
+            for (Part part : placement.parts()) {
+                if (part.state() == PartState.PENDING) {
+                    pendingByArea.computeIfAbsent(Part.areaKey(part.chunkX(), part.chunkZ()), k -> new LinkedHashSet<>()).add(placement);
+                }
+            }
+        }
+        for (PendingHandoff h : placement.pendingHandoffs()) {
+            handoffsByChunk.computeIfAbsent(Part.areaKey(h.chunkX(), h.chunkZ()), k -> new LinkedHashSet<>()).add(placement);
+        }
     }
 }

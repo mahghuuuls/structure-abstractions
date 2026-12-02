@@ -25,9 +25,9 @@ public interface PlacementView {
     boolean completed();
 
     /**
-     * Its parts already written. A placement has one part for each population area (the 16 by 16
-     * columns one chunk's population writes into) it meets; one that fits one population area has
-     * one part.
+     * Its parts already written. A placement built in parts has one part for each population area
+     * (the 16 by 16 columns one chunk's population writes into) it writes into; one built in one
+     * step has one part.
      */
     int partsBuilt();
 

@@ -261,7 +261,8 @@ final class TemplateReader {
         }
         if (open > 0) {
             notes.add("template " + id + " has " + open + " entrance route cell(s) outside its clear spaces and blocks; a spot where anything"
-                    + " grows or lies in them is refused with reason terrain, so declare a clear space over the route to place it more often");
+                    + " grows or lies in them is refused with reason terrain, and a type built in parts is suspended (access obstructed)"
+                    + " when a plant grows there before its part is built, so declare a clear space over the route");
         }
     }
 

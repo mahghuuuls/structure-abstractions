@@ -34,6 +34,11 @@ public final class Candidate {
     final long templateIdentity;
     final StructureTypeSpec.PlacementMode mode;
     final boolean builtInParts;
+    /** The terrain settings a placement built in parts keeps: ground variation, foundation depth, hillside excavation, water. */
+    final int planVariation;
+    final int planDepth;
+    final boolean planHillside;
+    final boolean planWater;
 
     /**
      * @param structureSpace     world structure space
@@ -74,9 +79,18 @@ public final class Candidate {
         this.templateIdentity = 0L;
         this.mode = StructureTypeSpec.PlacementMode.SURFACE;
         this.builtInParts = false;
+        this.planVariation = 0;
+        this.planDepth = 0;
+        this.planHillside = false;
+        this.planWater = false;
     }
 
     private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts) {
+        this(c, foundation, templateIdentity, mode, builtInParts, c.planVariation, c.planDepth, c.planHillside, c.planWater);
+    }
+
+    private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts,
+                      int planVariation, int planDepth, boolean planHillside, boolean planWater) {
         this.type = c.type;
         this.template = c.template;
         this.dimension = c.dimension;
@@ -96,6 +110,18 @@ public final class Candidate {
         this.mode = mode;
         // Every underground placement is built in parts.
         this.builtInParts = builtInParts || mode == StructureTypeSpec.PlacementMode.UNDERGROUND;
+        this.planVariation = planVariation;
+        this.planDepth = planDepth;
+        this.planHillside = planHillside;
+        this.planWater = planWater;
+    }
+
+    /**
+     * The same candidate with the terrain settings its type has now, which a placement built in
+     * parts keeps: each later part is checked against them, as approved.
+     */
+    public Candidate withPlanSettings(int groundVariation, int foundationDepth, boolean hillsideExcavation, boolean allowWater) {
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, groundVariation, foundationDepth, hillsideExcavation, allowWater);
     }
 
     /**

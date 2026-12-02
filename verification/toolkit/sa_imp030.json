@@ -1,0 +1,401 @@
+{
+  "sa_imp030_grid_a": {
+    "description": "Visit a 5 by 5 grid of points 96 blocks apart, x 1000 to 1384 and z -192 to 192, row by row from the north-west, so every chunk between them generates; check the completed placements near each point",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      "tp @s 1000 140 -192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1096 140 -192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1192 140 -192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1288 140 -192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1384 140 -192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1000 140 -96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1096 140 -96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1192 140 -96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1288 140 -96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1384 140 -96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1000 140 0",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1096 140 0",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1192 140 0",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1288 140 0",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1384 140 0",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1000 140 96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1096 140 96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1192 140 96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1288 140 96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1384 140 96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1000 140 192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1096 140 192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1192 140 192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1288 140 192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1384 140 192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1050 140 -150",
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:hall ~-24 ~-24",
+        "delayTicks": 200
+      },
+      "tp @s 1150 140 -50",
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:hall ~-24 ~-24",
+        "delayTicks": 200
+      },
+      "tp @s 1250 140 50",
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:hall ~-24 ~-24",
+        "delayTicks": 200
+      },
+      "tp @s 1350 140 150",
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:hall ~-24 ~-24",
+        "delayTicks": 200
+      },
+      "tp @s 1100 140 100",
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:hall ~-24 ~-24",
+        "delayTicks": 200
+      },
+      "structureabstractions debug verify all"
+    ]
+  },
+  "sa_imp030_grid_b": {
+    "description": "Visit the same grid in the reverse order, from the south-east",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      "tp @s 1384 140 192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1288 140 192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1192 140 192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1096 140 192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1000 140 192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1384 140 96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1288 140 96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1192 140 96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1096 140 96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1000 140 96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1384 140 0",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1288 140 0",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1192 140 0",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1096 140 0",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1000 140 0",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1384 140 -96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1288 140 -96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1192 140 -96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1096 140 -96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1000 140 -96",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1384 140 -192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1288 140 -192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1192 140 -192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1096 140 -192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      },
+      "tp @s 1000 140 -192",
+      {
+        "command": "structureabstractions debug verify all",
+        "delayTicks": 160
+      }
+    ]
+  },
+  "sa_imp030_report": {
+    "description": "Types, counts, placements and suspensions",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions stats",
+      "structureabstractions locate structureabstractionspilot:hall",
+      "structureabstractions suspended",
+      "sameter report"
+    ]
+  },
+  "sa_imp030_changed": {
+    "description": "World changed: build the west half of the hall at 1324 -248 from x 1290; in its east half (pending, chunks loaded, areas not populated) place a block as a player, explode TNT on the ground and TNT in the air 5 blocks above the hall's reserved space, whose blast reaches that reserved air but not the ground; then build the east half from x 1415. The hall must be suspended (world changed), the block must stay, the ground explosion must be recorded and the one in the air must not",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      "tp @s 1290 140 -210",
+      {
+        "command": "pilotplace 1355 73 -220",
+        "delayTicks": 240
+      },
+      "summon tnt 1356 72 -240 {Fuse:20}",
+      "summon tnt 1356 81 -210 {Fuse:20}",
+      {
+        "command": "tp @s 1415 140 -210",
+        "delayTicks": 80
+      },
+      {
+        "command": "structureabstractions suspended",
+        "delayTicks": 240
+      },
+      "testforblock 1355 73 -220 minecraft:cobblestone",
+      "tp @s 1340 74 -225",
+      {
+        "command": "structureabstractions inspect",
+        "delayTicks": 40
+      },
+      "structureabstractions debug verify 10",
+      "structureabstractions stats"
+    ]
+  },
+  "sa_imp030_nether_testplace": {
+    "description": "A large type in the Nether (allowed there by the pilot property), then a test placement of the hall at three spots in the overworld",
+    "stopOnFailure": false,
+    "commands": [
+      "pilotgo -1 0 70 0",
+      {
+        "command": "tp @s 96 70 96",
+        "delayTicks": 200
+      },
+      {
+        "command": "tp @s 200 70 -60",
+        "delayTicks": 200
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 200
+      },
+      "pilotgo 0 2000 140 2000",
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:hall ~-24 ~-24",
+        "delayTicks": 240
+      },
+      "tp @s 2200 140 2000",
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:hall ~-24 ~-24",
+        "delayTicks": 240
+      },
+      "tp @s 2400 140 2000",
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:hall ~-24 ~-24",
+        "delayTicks": 240
+      },
+      "structureabstractions debug verify all",
+      "structureabstractions stats"
+    ]
+  },
+  "sa_imp030_marker_build": {
+    "description": "Marker unloaded: build the west half of the hall at 1324 -248 from x 1290 (its loot chest is in the west), go far away so its chunks unload, then build the east half from x 1415, where the chest's chunk is not loaded",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      "tp @s 1290 140 -210",
+      {
+        "command": "tp @s 3000 140 3000",
+        "delayTicks": 240
+      },
+      {
+        "command": "tp @s 1415 140 -210",
+        "delayTicks": 400
+      },
+      {
+        "command": "structureabstractions stats",
+        "delayTicks": 240
+      }
+    ]
+  },
+  "sa_imp030_marker_visit": {
+    "description": "Visit the hall's loot chest at 1326 72 -203 and inspect the hall",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      "tp @s 1330 74 -210",
+      {
+        "command": "structureabstractions inspect",
+        "delayTicks": 100
+      },
+      "structureabstractions stats"
+    ]
+  }
+}

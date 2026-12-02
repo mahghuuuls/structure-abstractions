@@ -13,6 +13,12 @@ package com.mahghuuuls.structureabstractions.api;
  * off; a template whose container at a marker holds content is refused when it loads. A handler
  * that throws counts as called: it is not called again for that placement. The first such failure
  * of a structure type in a server run is logged with its stack trace; later ones are not.
+ *
+ * <p>A structure built in parts (wider than 16 columns) is completed when its last part is
+ * written. A marker whose chunk is loaded then is handed off at once, after the same checks; a
+ * marker whose chunk is not loaded is handed off once when that chunk next loads, also after a
+ * restart. Its container is checked then: when it already holds content, that marker is not
+ * handed off and a warning is logged, while markers handed off before stay handed off.
  */
 @FunctionalInterface
 public interface MarkerHandler {
