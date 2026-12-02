@@ -1487,5 +1487,34 @@
         "delayTicks": 10
       }
     ]
+  },
+  "sa_imp031_village_early": {
+    "description": "IMP-031 REQ-109 first criterion before the village's chunks exist: on a fresh world of seed 20261122, no supported mod, the player at 1880, 1088 (the walk listed the village at 1608, 1080, start chunk 100, 67, there with 0 chunks of chunks 92,59 to 108,75 existing); the vanilla pieces known within 256 blocks and the chunk count; test placements of the 64 by 64 fixture_large over the pieces (1600, 1040) and with 2 empty columns from them (1648, 1000), the chunk count, a control with 14 empty columns (1660, 1000), the chunk count; statistics; save",
+    "stopOnFailure": false,
+    "commands": [
+      "structureabstractions debug detailed on",
+      {
+        "command": "tp @s 1880 150 1088",
+        "delayTicks": 100
+      },
+      "structureabstractions debug vanilla 256",
+      "pilotgenerated 92 59 108 75",
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:fixture_large 1600 1040 north",
+        "delayTicks": 20
+      },
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:fixture_large 1648 1000 north",
+        "delayTicks": 20
+      },
+      "pilotgenerated 92 59 108 75",
+      {
+        "command": "structureabstractions testplace structureabstractionspilot:fixture_large 1660 1000 north",
+        "delayTicks": 100
+      },
+      "pilotgenerated 92 59 108 75",
+      "structureabstractions stats",
+      "save-all"
+    ]
   }
 }
