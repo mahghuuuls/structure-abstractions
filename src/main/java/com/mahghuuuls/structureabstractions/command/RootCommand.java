@@ -454,6 +454,7 @@ public final class RootCommand extends CommandBase {
                 stats.handoffsQueued(), stats.featuresDenied()));
         lines.add(String.format("previews %d (%d during another chunk's population), failed %d, %.1f ms total, worst %.3f ms", stats.previews(),
                 stats.nestedPreviews(), stats.previewFailures(), stats.previewNanos() / 1e6, stats.worstPreviewNanos() / 1e6));
+        lines.add("chunks whose dungeons, fossils or gravel veins were kept away from underground placements: " + stats.undergroundDeniedReport());
         lines.add("large candidates by the foundation depth they need: " + stats.foundationReport());
         return lines;
     }
@@ -463,7 +464,7 @@ public final class RootCommand extends CommandBase {
      * {@code debug resume <id|all>}: paused builds go on. {@code debug vanilla [radius]}: the
      * vanilla structure pieces near the sender with the boxes the library counts.
      * {@code debug preview <chunkX> <chunkZ> [radius]} and {@code debug preview report}: the
-     * terrain preview check. {@code debug measure}: the developer pass-rate probe.
+     * terrain preview check.
      */
     private List<String> debug(ICommandSender sender, String[] args) throws CommandException {
         if (args.length >= 2 && args[1].equals("preview")) {
@@ -484,12 +485,6 @@ public final class RootCommand extends CommandBase {
                         + "; each is compared when the game generates it. See /" + getName() + " debug preview report.");
             }
             throw new WrongUsageException("/" + getName() + " debug preview <chunkX> <chunkZ> [radius] | debug preview report");
-        }
-        if (args.length == 2 && args[1].equals("measure")) {
-            List<String> lines = new ArrayList<>(previews.measureReport());
-            lines.add(String.format("previews %d, failed %d, %.1f ms total, worst %.3f ms", stats.previews(), stats.previewFailures(),
-                    stats.previewNanos() / 1e6, stats.worstPreviewNanos() / 1e6));
-            return lines;
         }
         if ((args.length == 2 || args.length == 3) && args[1].equals("vanilla")) {
             int radius = args.length == 3 ? parseInt(args[2], 1, 512) : 64;
@@ -529,7 +524,7 @@ public final class RootCommand extends CommandBase {
         }
         if (args.length != 3 || !args[1].equals("detailed") || !(args[2].equals("on") || args[2].equals("off"))) {
             throw new WrongUsageException("/" + getName() + " debug detailed <on|off> | debug resume <id|all> | debug vanilla [radius]"
-                    + " | debug preview <chunkX> <chunkZ> [radius] | debug preview report | debug measure | debug verify <id|all>");
+                    + " | debug preview <chunkX> <chunkZ> [radius] | debug preview report | debug verify <id|all>");
         }
         log.setDetailed(args[2].equals("on"));
         return Collections.singletonList("Detailed logging is " + (log.detailed() ? "on" : "off") + " until the next change or restart.");

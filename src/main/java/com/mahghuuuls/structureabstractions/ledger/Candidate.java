@@ -1,5 +1,6 @@
 package com.mahghuuuls.structureabstractions.ledger;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -34,11 +35,12 @@ public final class Candidate {
     final long templateIdentity;
     final StructureTypeSpec.PlacementMode mode;
     final boolean builtInParts;
-    /** The terrain settings a placement built in parts keeps: ground variation, foundation depth, hillside excavation, water. */
-    final int planVariation;
-    final int planDepth;
-    final boolean planHillside;
-    final boolean planWater;
+    /**
+     * The settings a placement built in parts keeps, as {@link Placement#plan()} lists them: ground
+     * variation, foundation depth, hillside excavation and water for the surface, shell and cover
+     * underground.
+     */
+    private final int[] plan;
 
     /**
      * @param structureSpace     world structure space
@@ -79,18 +81,15 @@ public final class Candidate {
         this.templateIdentity = 0L;
         this.mode = StructureTypeSpec.PlacementMode.SURFACE;
         this.builtInParts = false;
-        this.planVariation = 0;
-        this.planDepth = 0;
-        this.planHillside = false;
-        this.planWater = false;
+        this.plan = new int[Placement.PLAN_SIZE];
     }
 
     private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts) {
-        this(c, foundation, templateIdentity, mode, builtInParts, c.planVariation, c.planDepth, c.planHillside, c.planWater);
+        this(c, foundation, templateIdentity, mode, builtInParts, c.plan);
     }
 
     private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts,
-                      int planVariation, int planDepth, boolean planHillside, boolean planWater) {
+                      int[] plan) {
         this.type = c.type;
         this.template = c.template;
         this.dimension = c.dimension;
@@ -110,10 +109,7 @@ public final class Candidate {
         this.mode = mode;
         // Every underground placement is built in parts.
         this.builtInParts = builtInParts || mode == StructureTypeSpec.PlacementMode.UNDERGROUND;
-        this.planVariation = planVariation;
-        this.planDepth = planDepth;
-        this.planHillside = planHillside;
-        this.planWater = planWater;
+        this.plan = plan.clone();
     }
 
     /**
@@ -121,7 +117,12 @@ public final class Candidate {
      * parts keeps: each later part is checked against them, as approved.
      */
     public Candidate withPlanSettings(int groundVariation, int foundationDepth, boolean hillsideExcavation, boolean allowWater) {
-        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, groundVariation, foundationDepth, hillsideExcavation, allowWater);
+        int[] values = plan.clone();
+        values[Placement.PLAN_VARIATION] = groundVariation;
+        values[Placement.PLAN_DEPTH] = foundationDepth;
+        values[Placement.PLAN_HILLSIDE] = hillsideExcavation ? 1 : 0;
+        values[Placement.PLAN_WATER] = allowWater ? 1 : 0;
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, values);
     }
 
     /**
@@ -133,11 +134,21 @@ public final class Candidate {
     }
 
     /**
-     * The same candidate placed in the given mode; a candidate is on the ground surface unless it
-     * says otherwise. An underground candidate is always built in parts.
+     * The same candidate placed underground, with the shell and cover its type has now, which the
+     * placement keeps: each part is checked, and later decoration kept out, against them as
+     * approved. A candidate is on the ground surface unless it says otherwise. An underground
+     * candidate is always built in parts.
      */
-    public Candidate withMode(StructureTypeSpec.PlacementMode mode) {
-        return new Candidate(this, foundation, templateIdentity, mode, builtInParts);
+    public Candidate underground(int shell, int cover) {
+        int[] values = plan.clone();
+        values[Placement.PLAN_SHELL] = shell;
+        values[Placement.PLAN_COVER] = cover;
+        return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.UNDERGROUND, builtInParts, values);
+    }
+
+    /** The settings a placement made from this candidate keeps. */
+    int[] plan() {
+        return plan.clone();
     }
 
     /**
@@ -150,7 +161,24 @@ public final class Candidate {
 
     /** The parts of a placement made from this candidate, all pending. */
     List<Part> parts() {
-        return builtInParts ? Part.covering(occupied()) : Collections.singletonList(Part.whole(occupied(), PartState.PENDING));
+        return builtInParts ? Part.covering(checked()) : Collections.singletonList(Part.whole(occupied(), PartState.PENDING));
+    }
+
+    /**
+     * What the parts of a placement built in parts cover: everything it occupies or changes, and
+     * for an underground candidate the columns of its shell too, so each population area whose
+     * rock the shell needs is checked before the placement goes on there.
+     */
+    VolumeSet checked() {
+        int shell = plan[Placement.PLAN_SHELL];
+        if (mode != StructureTypeSpec.PlacementMode.UNDERGROUND || shell == 0) {
+            return occupied();
+        }
+        List<Box> grown = new ArrayList<>();
+        for (Box b : structureSpace.boxes()) {
+            grown.add(Box.between(b.minX() - shell, b.minY(), b.minZ() - shell, b.maxX() + shell, b.maxY(), b.maxZ() + shell));
+        }
+        return occupied().union(VolumeSet.of(grown));
     }
 
     /** Everything the candidate occupies or changes. */

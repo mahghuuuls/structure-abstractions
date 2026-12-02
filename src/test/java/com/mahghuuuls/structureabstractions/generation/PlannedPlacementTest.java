@@ -31,10 +31,14 @@ import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+import com.mahghuuuls.structureabstractions.ledger.Candidate;
+import com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit;
 import com.mahghuuuls.structureabstractions.ledger.Part;
 import com.mahghuuuls.structureabstractions.ledger.PartState;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
+import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
 
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
@@ -87,6 +91,7 @@ class PlannedPlacementTest {
         Integer allLoaded;
         boolean allPopulated;
         int previews;
+        final List<VanillaStructureIndex.Piece> pieces = new ArrayList<>();
 
         @Nullable
         @Override
@@ -191,13 +196,29 @@ class PlannedPlacementTest {
         }
 
         @Override
+        public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String readable(int chunkX, int chunkZ) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public boolean isLoadedAndDecorated(int chunkX, int chunkZ) {
             throw new UnsupportedOperationException();
         }
 
         @Override
         public List<VanillaStructureIndex.Piece> vanillaPieces(Box area) {
-            return Collections.emptyList();
+            List<VanillaStructureIndex.Piece> near = new ArrayList<>();
+            for (VanillaStructureIndex.Piece piece : pieces) {
+                if (piece.counted.intersects(area)) {
+                    near.add(piece);
+                }
+            }
+            return near;
         }
 
         PlanTerrain terrain() {
@@ -404,12 +425,277 @@ class PlannedPlacementTest {
     }
 
     @Test
-    void aSmallOrUndergroundTypeIsNotDecidedHere() {
+    void aSmallSurfaceTypeIsNotDecidedHere() {
         StructureType small = new StructureType(HALL, StructureTypeSpec.builder().template(HALL).chance(1).build(),
                 Collections.singletonList(floor(9)), EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
         assertTrue(planner.decideIn(new World().terrain(), ledger(), 5, 5, Collections.singletonList(small)).isEmpty());
-        StructureType crypt = hall(StructureTypeSpec.builder().chance(1).underground(10, 40));
-        assertTrue(planner.decideIn(new World().terrain(), ledger(), 5, 5, Collections.singletonList(crypt)).isEmpty());
+    }
+
+    // Underground candidates.
+
+    private static final ResourceLocation CRYPT = new ResourceLocation("test:crypt");
+
+    /** A crypt of the given side, 8 blocks high, as one structure-space box. */
+    private static StructureType crypt(int side, StructureTypeSpec.Builder spec) {
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int x = 0; x < side; x++) {
+            for (int z = 0; z < side; z++) {
+                blocks.add(new TemplateBlock(x, 0, z, Blocks.STONEBRICK.getDefaultState(), null, false));
+                blocks.add(new TemplateBlock(x, 7, z, Blocks.STONEBRICK.getDefaultState(), null, false));
+            }
+        }
+        Template t = new Template(CRYPT, side, 8, side, blocks, Declarations.none());
+        return new StructureType(CRYPT, spec.template(CRYPT).build(), Collections.singletonList(t), EnumSet.of(Rotation.NONE),
+                Collections.<String>emptyList());
+    }
+
+    /** Explores a square of areas in the given order against the world and returns the approved placements. */
+    private List<Placement> exploreUnderground(StructureType type, World world, PlacementLedger ledger, boolean reverse) {
+        return exploreUnderground(Collections.singletonList(type), world, ledger, reverse, false);
+    }
+
+    /**
+     * Explores a square of areas in the given order and returns the approved placements; with
+     * {@code populate}, each area is then loaded and marked populated, as the world does.
+     */
+    private List<Placement> exploreUnderground(List<StructureType> types, World world, PlacementLedger ledger, boolean reverse,
+                                               boolean populate) {
+        List<int[]> areas = new ArrayList<>();
+        for (int x = 0; x < 10; x++) {
+            for (int z = 0; z < 10; z++) {
+                areas.add(new int[] {x, z});
+            }
+        }
+        if (reverse) {
+            Collections.reverse(areas);
+        }
+        List<Placement> approved = new ArrayList<>();
+        for (int[] a : areas) {
+            for (CandidatePlanner.Outcome o : planner.decideIn(world.terrain(), ledger, a[0], a[1], types)) {
+                if (o.placement != null) {
+                    approved.add(o.placement);
+                }
+            }
+            if (populate) {
+                for (int dx = 0; dx <= 1; dx++) {
+                    for (int dz = 0; dz <= 1; dz++) {
+                        world.loadedGround.put(ChunkPos.asLong(a[0] + dx, a[1] + dz), 64);
+                    }
+                }
+                world.populated.add(ChunkPos.asLong(a[0], a[1]));
+            }
+        }
+        return approved;
+    }
+
+    @Test
+    void anUndergroundCandidateIsDecidedWhereItsShellFirstMeetsAPopulatingArea() {
+        // With the areas populated as they are explored, a crypt whose shell lies in the area west
+        // or north of its space is decided when that area populates, so both directions agree.
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(0.5).spacing(0).underground(10, 40));
+        List<Placement> forward = exploreUnderground(Collections.singletonList(type), new World(), ledger(), false, true);
+        Set<String> anchors = new TreeSet<>();
+        int edge = 0;
+        for (Placement p : forward) {
+            anchors.add(p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+            if (Math.floorMod(p.anchorX() - 8, 16) == 0 || Math.floorMod(p.anchorZ() - 8, 16) == 0) {
+                edge++;
+            }
+        }
+        assertTrue(edge > 0, "the fixture has a crypt whose shell lies in the area west or north of its space: " + anchors);
+        Set<String> backward = new TreeSet<>();
+        for (Placement p : exploreUnderground(Collections.singletonList(type), new World(), ledger(), true, true)) {
+            backward.add(p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+        }
+        assertEquals(anchors, backward, "the same crypts from either direction");
+    }
+
+    @Test
+    void anUndergroundAndASurfaceTypeWhoseGroupsShareColumnsAreNotRivals() {
+        StructureType hall = hall(StructureTypeSpec.builder().chance(1).spacing(0).spacingGroup("halls").shareColumnsWith("crypts"));
+        StructureType crypt = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40).spacingGroup("crypts")
+                .shareColumnsWith("halls"));
+        List<Placement> approved = exploreUnderground(java.util.Arrays.asList(hall, crypt), new World(), ledger(), false, true);
+        boolean stacked = false;
+        for (Placement a : approved) {
+            for (Placement b : approved) {
+                stacked |= a.structureType().equals(HALL) && b.structureType().equals(CRYPT) && a.structureSpace().sharesColumnsWith(b.structureSpace());
+            }
+        }
+        assertTrue(stacked, "a crypt is approved under a hall: " + approved.size() + " approved");
+    }
+
+    @Test
+    void anUndergroundPartChecksTheShellWhereTheShellAloneMeetsItsArea() {
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40));
+        Template template = type.templates().get(0);
+        // The space at x and z 24 to 39 fills the area of chunk 1; its shell of 1 at x 23 lies in the area of chunk 0.
+        Candidate c = new Candidate(CRYPT, CRYPT, 0, 24, 20, 24, Rotation.NONE, VolumeSet.of(Box.ofSize(24, 20, 24, 16, 8, 16)),
+                VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(), SpacingRule.of(0, null, Collections.<String>emptySet()), false,
+                OccurrenceLimit.UNLIMITED).inParts().underground(1, 4);
+        PlacementLedger ledger = ledger();
+        Placement p = ledger.reserve(c).placement();
+        Part west = null;
+        for (Part part : p.parts()) {
+            if (part.area().maxX() == 23 && part.area().minZ() == 24) {
+                west = part;
+            }
+        }
+        assertNotNull(west, "a part for the area that only the shell meets");
+        assertNull(PartBuilder.check(new Ground(64), ledger, p, west, type, template, west.area()).reason, "solid rock passes");
+        Ground hole = new Ground(64);
+        hole.cave = new int[] {23, 25, 30};
+        assertEquals("ground changed", PartBuilder.check(hole, ledger, p, west, type, template, west.area()).reason,
+                "a hole in the shell where only the shell lies");
+    }
+
+    @Test
+    void anUndergroundCandidateTakesAHeightInItsRangeAndIsNeverMovedSideways() {
+        StructureType type = crypt(32, StructureTypeSpec.builder().chance(0.4).spacing(0).underground(10, 40));
+        PlacementLedger east = ledger();
+        List<Placement> fromWest = exploreUnderground(type, new World(), east, false);
+        assertTrue(fromWest.size() > 1, "the fixture approves more than one crypt: " + fromWest.size());
+        Set<String> anchors = new TreeSet<>();
+        Set<Integer> heights = new TreeSet<>();
+        for (Placement p : fromWest) {
+            assertEquals(StructureTypeSpec.PlacementMode.UNDERGROUND, p.mode());
+            assertTrue(p.builtInParts());
+            assertTrue(p.anchorY() >= 10 && p.anchorY() + 7 <= 40, "the whole crypt lies in y 10 to 40: " + p.anchorY());
+            assertTrue(p.foundation().isEmpty(), "no foundation underground");
+            anchors.add(p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+            heights.add(p.anchorY());
+        }
+        assertTrue(heights.size() > 1, "the seeded start varies the height: " + heights);
+        Set<String> fromEast = new TreeSet<>();
+        for (Placement p : exploreUnderground(type, new World(), ledger(), true)) {
+            fromEast.add(p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+        }
+        assertEquals(anchors, fromEast, "the same anchors and heights from either direction");
+        // Every column under the cover holds at y 41 to 64 in the flat world, so a cave below 40 everywhere moves nothing sideways.
+        World caves = new World();
+        caves.previewAll = (cx, cz) -> ChunkSummaryTest.chunk(cx, cz, 64, (x, y, z) -> y >= 5 && y <= 45 ? ChunkSummary.Kind.OPEN : null);
+        PlacementLedger none = ledger();
+        assertTrue(exploreUnderground(type, caves, none, false).isEmpty(), "no height of the range holds, and no other spot is tried");
+        assertTrue(stats.rejections(RejectionReason.CAVE) > 0);
+        // A cave in the candidate's own columns only, with solid rock all around: it is refused, not moved to the rock beside.
+        StructureType small = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40));
+        // The first area from 5 5 east whose candidate is approved on solid rock.
+        int areaX = 5;
+        Placement onRock = null;
+        for (; areaX < 15 && onRock == null; areaX++) {
+            onRock = planner.decideIn(new World().terrain(), ledger(), areaX, 5, Collections.singletonList(small)).get(0).placement;
+        }
+        final int area = areaX - 1;
+        final Placement rock = onRock;
+        assertNotNull(rock, "a candidate is approved on solid rock");
+        Box own = rock.structureSpace().bounds();
+        World hollow = new World();
+        // The function is given block positions inside the chunk.
+        hollow.previewAll = (cx, cz) -> ChunkSummaryTest.chunk(cx, cz, 64, (x, y, z) -> cx * 16 + x >= own.minX() && cx * 16 + x <= own.maxX()
+                && cz * 16 + z >= own.minZ() && cz * 16 + z <= own.maxZ() && y >= 5 && y <= 45 ? ChunkSummary.Kind.OPEN : null);
+        CandidatePlanner.Outcome refused = planner.decideIn(hollow.terrain(), ledger(), area, 5, Collections.singletonList(small)).get(0);
+        assertNull(refused.placement, () -> "the same candidate over its own cave: " + own + " at y " + rock.anchorY() + ", area " + area
+                + "; got " + refused.placement.structureSpace().bounds() + " at y " + refused.placement.anchorY());
+        assertEquals(RejectionReason.CAVE, refused.reason, refused.detail);
+    }
+
+    @Test
+    void anUndergroundCandidateSkipsTheHeightsThatDoNotHold() {
+        // The order of the search is UndergroundFitTest's; here the planner must use it, not its start height alone.
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40));
+        World world = new World();
+        // Open from y 10 to 30 everywhere: the lowest height that keeps the shell clear is y 32 (shell at 31).
+        world.previewAll = (cx, cz) -> ChunkSummaryTest.chunk(cx, cz, 64, (x, y, z) -> y >= 10 && y <= 30 ? ChunkSummary.Kind.OPEN : null);
+        Placement p = first(type, world, ledger()).placement;
+        assertNotNull(p);
+        assertTrue(p.anchorY() >= 32 && p.anchorY() <= 33, "y 32 or 33, the only heights above the open band: " + p.anchorY());
+    }
+
+    @Test
+    void liquidAtTheStartHeightGivesLiquid() {
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 20));
+        World world = new World();
+        world.previewAll = (cx, cz) -> ChunkSummaryTest.chunk(cx, cz, 64, (x, y, z) -> x == 4 && z == 4 ? ChunkSummary.Kind.LAVA : null);
+        CandidatePlanner.Outcome o = planner.decideIn(world.terrain(), ledger(), 5, 5, Collections.singletonList(type)).get(0);
+        assertEquals(RejectionReason.LIQUID, o.reason, o.detail);
+        assertTrue(o.detail.contains("is lava"), o.detail);
+    }
+
+    @Test
+    void villagePiecesCountForUndergroundCandidatesDownToTheirGap() {
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 20));
+        Box everywhere = Box.between(-100, 60, -100, 400, 70, 400);
+        Box counted = VanillaStructureIndex.counted("Village", "ViBH", everywhere, 255);
+        // A built house over every candidate: more than 20 blocks above the crypts, which reach y 24 with their cover.
+        World over = new World();
+        over.pieces.add(new VanillaStructureIndex.Piece("Village", "ViBH", everywhere, counted,
+                VanillaStructureIndex.below("Village", "ViBH", everywhere, 61, counted, VanillaStructureIndex.Levels.DEFAULT)));
+        assertNotNull(first(type, over, ledger()).placement, "a crypt well below a village is allowed");
+        // A deep piece of another kind counts as saved.
+        World deep = new World();
+        Box shaft = Box.between(-100, 5, -100, 400, 40, 400);
+        deep.pieces.add(new VanillaStructureIndex.Piece("Mineshaft", "MSCorridor", shaft, shaft));
+        CandidatePlanner.Outcome o = planner.decideIn(deep.terrain(), ledger(), 5, 5, Collections.singletonList(type)).get(0);
+        assertEquals(RejectionReason.VANILLA, o.reason);
+        assertTrue(o.detail.contains("Mineshaft"), o.detail);
+        // The same village seen by a surface hall counts at every height.
+        assertEquals(RejectionReason.VANILLA, planner.decideIn(over.terrain(), ledger(), 5, 5,
+                Collections.singletonList(hall(StructureTypeSpec.builder().chance(1).spacing(0)))).get(0).reason);
+    }
+
+    @Test
+    void aTemplePieceMetAtEveryHeightOfTheRangeRefusesBeforeTheGround() {
+        // A desert temple over every candidate: its hidden chamber with the gap reaches down to y 42.
+        Box temple = Box.between(-100, 64, -100, 400, 78, 400);
+        Box counted = VanillaStructureIndex.counted("Temple", "TeDP", temple, 255);
+        Box below = VanillaStructureIndex.below("Temple", "TeDP", temple, 0, counted, VanillaStructureIndex.Levels.DEFAULT);
+        assertEquals(42, below.minY());
+        // Open ground everywhere in the range, so the ground alone would refuse with "cave".
+        World caves = new World();
+        caves.previewAll = (cx, cz) -> ChunkSummaryTest.chunk(cx, cz, 64, (x, y, z) -> y >= 5 && y <= 60 ? ChunkSummary.Kind.OPEN : null);
+        caves.pieces.add(new VanillaStructureIndex.Piece("Temple", "TeDP", temple, counted, below));
+        // y 38 to 45 for an 8 high crypt: its only height 38, its cover up to y 49, meets the chamber's gap at every height.
+        StructureType near = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(38, 45));
+        CandidatePlanner.Outcome o = planner.decideIn(caves.terrain(), ledger(), 5, 5, Collections.singletonList(near)).get(0);
+        assertEquals(RejectionReason.VANILLA, o.reason, o.detail);
+        assertTrue(o.detail.contains("TeDP"), o.detail);
+        // y 10 to 40: its lowest heights keep below y 42 with their cover, so the temple cannot refuse it before the ground.
+        StructureType deep = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40));
+        assertEquals(RejectionReason.CAVE, planner.decideIn(caves.terrain(), ledger(), 5, 5, Collections.singletonList(deep)).get(0).reason);
+    }
+
+    @Test
+    void theUndergroundPartCheckNeedsSolidRockInItsArea() {
+        StructureType type = crypt(32, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40));
+        PlacementLedger ledger = ledger();
+        Placement p = first(type, new World(), ledger).placement;
+        assertNotNull(p);
+        Template template = type.templates().get(0);
+        Part part = p.parts().get(0);
+        Box area = part.area();
+        assertNull(PartBuilder.check(new Ground(64), ledger, p, part, type, template, area).reason, "solid rock passes");
+        Box inArea = p.structureSpace().bounds().withinColumns(area);
+        Ground cave = new Ground(64);
+        cave.cave = new int[] {inArea.minX(), p.anchorY() + 8, inArea.minZ()};
+        PartBuilder.Check open = PartBuilder.check(cave, ledger, p, part, type, template, area);
+        assertEquals("ground changed", open.reason, "a hole in the cover");
+        assertTrue(open.detail.contains("not solid ground"), open.detail);
+        Ground elsewhere = new Ground(64);
+        elsewhere.cave = new int[] {area.maxX() + 5, p.anchorY() + 2, area.minZ()};
+        assertNull(PartBuilder.check(elsewhere, ledger, p, part, type, template, area).reason, "a hole outside the area is the other part's");
+        // A hole 2 blocks beside the space, inside the area: outside the shell of 1 the placement was approved with.
+        Box space = p.structureSpace().bounds();
+        int[] beside = space.minX() - 2 >= area.minX() ? new int[] {space.minX() - 2, p.anchorY() + 2, inArea.minZ()}
+                : new int[] {space.maxX() + 2, p.anchorY() + 2, inArea.minZ()};
+        assertTrue(beside[0] >= area.minX() && beside[0] <= area.maxX(), "the hole is in the part's area");
+        Ground near = new Ground(64);
+        near.cave = beside;
+        StructureType wider = crypt(32, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40).undergroundShell(3));
+        assertNull(PartBuilder.check(near, ledger, p, part, wider, template, area).reason,
+                "checked against the shell it was approved with, not the wider one its type has now");
+        Ground touching = new Ground(64);
+        touching.cave = new int[] {beside[0] < space.minX() ? beside[0] + 1 : beside[0] - 1, beside[1], beside[2]};
+        assertEquals("ground changed", PartBuilder.check(touching, ledger, p, part, wider, template, area).reason, "a hole in its shell of 1");
     }
 
     // The check of a part before it is written.
@@ -419,6 +705,9 @@ class PlannedPlacementTest {
         final int height;
         boolean liquid;
         boolean oldChunks;
+        /** When set, this block is open (a cave) for the underground rule. */
+        @Nullable
+        int[] cave;
 
         Ground(int height) {
             this.height = height;
@@ -462,6 +751,19 @@ class PlannedPlacementTest {
         @Override
         public boolean isAir(int x, int y, int z) {
             return y > height;
+        }
+
+        @Override
+        public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
+            if (cave != null && cave[0] == x && cave[1] == y && cave[2] == z) {
+                return ChunkSummary.Kind.OPEN;
+            }
+            return y > height || y < 0 ? ChunkSummary.Kind.OPEN : ChunkSummary.Kind.SOLID;
+        }
+
+        @Override
+        public String readable(int chunkX, int chunkZ) {
+            return null;
         }
 
         @Override

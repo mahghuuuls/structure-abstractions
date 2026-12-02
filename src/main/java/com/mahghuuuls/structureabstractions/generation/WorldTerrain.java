@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
 import net.minecraft.util.ResourceLocation;
@@ -73,6 +74,18 @@ final class WorldTerrain implements Terrain {
     @Override
     public boolean isAir(int x, int y, int z) {
         return world.isAirBlock(new BlockPos(x, y, z));
+    }
+
+    @Override
+    public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
+        return y < 0 || y >= world.getHeight() ? ChunkSummary.Kind.OPEN : BlockKinds.underground(world.getBlockState(new BlockPos(x, y, z)));
+    }
+
+    /** A loaded chunk is readable; any other is not, since reading it would load it. */
+    @Override
+    public String readable(int chunkX, int chunkZ) {
+        return world.getChunkProvider().getLoadedChunk(chunkX, chunkZ) != null ? null
+                : RejectionReason.TERRAIN.displayName();
     }
 
     @Override

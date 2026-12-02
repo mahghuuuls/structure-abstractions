@@ -125,15 +125,19 @@ class LedgerFormatTest {
         assertThrows(IllegalArgumentException.class, () -> ledger.setPartState(hall, small.parts().get(0), PartState.BUILT), "a part of another placement");
 
         Placement underground = ledger.reserve(body(new ResourceLocation("test:crypt"), 400, 400, 16, 16, OccurrenceLimit.UNLIMITED)
-                .withMode(StructureTypeSpec.PlacementMode.UNDERGROUND).inParts()).placement();
+                .underground(StructureTypeSpec.DEFAULT_SHELL, StructureTypeSpec.DEFAULT_COVER).inParts()).placement();
         assertEquals(StructureTypeSpec.PlacementMode.UNDERGROUND, underground.mode());
         assertEquals(4, underground.parts().size());
 
-        // An underground placement inside one population area has one part, and is still built in parts.
-        Placement single = ledger.reserve(body(new ResourceLocation("test:crypt"), 600, 600, 8, 8, OccurrenceLimit.UNLIMITED)
-                .withMode(StructureTypeSpec.PlacementMode.UNDERGROUND)).placement();
+        // An underground placement inside one population area with its shell has one part, and is still built in parts.
+        Placement single = ledger.reserve(body(new ResourceLocation("test:crypt"), 601, 601, 8, 8, OccurrenceLimit.UNLIMITED)
+                .underground(StructureTypeSpec.DEFAULT_SHELL, StructureTypeSpec.DEFAULT_COVER)).placement();
         assertTrue(single.builtInParts(), "every underground placement is built in parts");
         assertEquals(1, single.parts().size());
+        // At 600, 600 its shell reaches x and z 599, in the population areas west and north: a part checks each of them.
+        Placement edge = ledger.reserve(body(new ResourceLocation("test:crypt"), 600, 700, 8, 8, OccurrenceLimit.UNLIMITED)
+                .underground(StructureTypeSpec.DEFAULT_SHELL, StructureTypeSpec.DEFAULT_COVER)).placement();
+        assertEquals(2, edge.parts().size(), "the area of its space and the area of its shell's west column");
         ledger.setPartState(single, single.parts().get(0), PartState.BUILT);
         ledger.setState(single, PlacementState.UNDER_CONSTRUCTION, "");
         assertEquals(PartState.BUILT, single.parts().get(0).state(), "a change of the placement's state leaves its built part as it is");
@@ -269,7 +273,7 @@ class LedgerFormatTest {
         ledger.setPartState(hall, hall.parts().get(3), PartState.BUILT);
         ledger.setPartState(hall, hall.parts().get(7), PartState.FAILED);
         Placement crypt = ledger.reserve(body(new ResourceLocation("test:crypt"), 500, 500, 16, 16, OccurrenceLimit.UNLIMITED)
-                .withMode(StructureTypeSpec.PlacementMode.UNDERGROUND).inParts()).placement();
+                .underground(2, 5).inParts()).placement();
         ledger.setState(crypt, PlacementState.COMPLETED, "");
         ledger.queueHandoff(crypt, "loot", 31, 31);
         ledger.markDecided(HALL, -3, 6);
@@ -291,6 +295,9 @@ class LedgerFormatTest {
         assertEquals(StructureTypeSpec.PlacementMode.SURFACE, h.mode());
         Placement c = loaded.get(crypt.id());
         assertEquals(StructureTypeSpec.PlacementMode.UNDERGROUND, c.mode());
+        assertEquals(2, c.planShell(), "the shell it was approved with is kept");
+        assertEquals(5, c.planCover(), "the cover it was approved with is kept");
+        assertEquals(2, loaded.widestShell(), "the ledger knows the widest shell it holds");
         assertEquals(1, c.pendingHandoffs().size());
         assertEquals("loot", c.pendingHandoffs().get(0).marker());
         assertEquals(31, c.pendingHandoffs().get(0).chunkX());
@@ -336,7 +343,7 @@ class LedgerFormatTest {
         PlacementLedger oneStep = ledger();
         oneStep.reserve(body(new ResourceLocation("test:ruin"), 8, 8, 9, 9, OccurrenceLimit.UNLIMITED));
         oneStep.reserve(body(new ResourceLocation("test:crypt"), 200, 200, 8, 8, OccurrenceLimit.UNLIMITED)
-                .withMode(StructureTypeSpec.PlacementMode.UNDERGROUND));
+                .underground(StructureTypeSpec.DEFAULT_SHELL, StructureTypeSpec.DEFAULT_COVER));
         NBTTagCompound small = LedgerCodec.write(oneStep);
         LedgerCodec.read(small, new PlacementLedger(0, ids(), () -> { }));
         NBTTagCompound drifted = small.copy();

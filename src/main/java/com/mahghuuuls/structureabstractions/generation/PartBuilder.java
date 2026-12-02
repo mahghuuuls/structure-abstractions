@@ -1,9 +1,11 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.List;
+import java.util.Locale;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
@@ -44,6 +46,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * while the part was pending ("world changed"; recorded by the change watch below, since natural
  * decoration of the area cannot be told apart from a change by reading the blocks);</li>
  * <li>a chunk of the area is not new terrain ("old terrain");</li>
+ * <li>for an underground placement, a block of its structure space, shell or cover in the area
+ * no longer holds: air, a liquid, a fossil or a block that can fall ("ground changed");</li>
  * <li>a column's ground is a liquid, or lies outside the ground variation from the planned floor,
  * or needs a foundation deeper than the type allows, or a foundation the plan did not record that
  * would reach the space of another placement ("ground
@@ -196,7 +200,11 @@ public final class PartBuilder {
             return Check.fail("world changed", external + " was recorded in its space while the part was pending");
         }
         TemplateView view = template.view(p.libraryRotation());
-        Box columns = view.extent().offset(p.anchorX(), 0, p.anchorZ()).withinColumns(area);
+        Box extent = view.extent().offset(p.anchorX(), 0, p.anchorZ());
+        // An underground placement's part checks the rock of its shell too, also where the shell alone meets the area.
+        Box columns = (p.mode() == StructureTypeSpec.PlacementMode.UNDERGROUND
+                ? extent.union(UndergroundFit.shellColumns(p.structureSpace().boxes(), p.planShell()))
+                : extent).withinColumns(area);
         if (columns == null) {
             return new Check(null, "", Foundation.NONE, VolumeSet.empty());
         }
@@ -206,6 +214,10 @@ public final class PartBuilder {
                     return Check.fail("old terrain", "chunk " + cx + " " + cz + " was not generated while the library was active");
                 }
             }
+        }
+        if (p.mode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
+            String open = notSolid(terrain, p, view, area);
+            return open == null ? new Check(null, "", Foundation.NONE, VolumeSet.empty()) : Check.fail("ground changed", open);
         }
         // Checked against the settings the placement was approved with, not the type's present ones.
         int[] band = CandidatePlanner.groundBand(p.planHillsideExcavation(), p.anchorY() + template.declarations().groundLevel(),
@@ -239,6 +251,33 @@ public final class PartBuilder {
             }
         }
         return new Check(null, "", foundation, VolumeSet.of(extra));
+    }
+
+    /**
+     * For an underground placement: the first block of its structure space, shell and cover inside
+     * the area's columns that does not hold, or null. The space, shell and cover are those the
+     * placement was approved with.
+     */
+    @Nullable
+    static String notSolid(Terrain terrain, Placement p, TemplateView view, Box area) {
+        List<Box> space = view.structureSpace().offset(p.anchorX(), 0, p.anchorZ()).boxes();
+        for (Box g : UndergroundFit.guarded(space, p.anchorY(), p.planShell(), p.planCover())) {
+            Box in = g.withinColumns(area);
+            if (in == null) {
+                continue;
+            }
+            for (int x = in.minX(); x <= in.maxX(); x++) {
+                for (int z = in.minZ(); z <= in.maxZ(); z++) {
+                    for (int y = in.minY(); y <= in.maxY(); y++) {
+                        if (!UndergroundFit.holds(terrain::undergroundKind, x, y, z)) {
+                            return "the block at " + x + " " + y + " " + z + " is " + terrain.undergroundKind(x, y, z).name().toLowerCase(Locale.ROOT)
+                                    + ", not solid ground";
+                        }
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /** What a part may write: the placement's structure and terrain-change space inside the area's columns. */

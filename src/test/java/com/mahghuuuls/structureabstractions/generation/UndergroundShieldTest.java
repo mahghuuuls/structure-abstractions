@@ -1,0 +1,109 @@
+package com.mahghuuuls.structureabstractions.generation;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Collections;
+
+import org.junit.jupiter.api.Test;
+
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+import com.mahghuuuls.structureabstractions.ledger.Candidate;
+import com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit;
+import com.mahghuuuls.structureabstractions.ledger.Placement;
+import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
+import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
+
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.event.terraingen.DecorateBiomeEvent;
+import net.minecraftforge.event.terraingen.OreGenEvent;
+import net.minecraftforge.event.terraingen.PopulateChunkEvent;
+
+/** Which of the game's features the two shields deny, and where. */
+class UndergroundShieldTest {
+
+    private static final ResourceLocation CRYPT = new ResourceLocation("test:crypt");
+    private static final ResourceLocation HALL = new ResourceLocation("test:hall");
+
+    private long nextId = 1;
+
+    private PlacementLedger ledger() {
+        return new PlacementLedger(0, new PlacementLedger.IdSource() {
+            @Override
+            public long next() {
+                return nextId++;
+            }
+
+            @Override
+            public void keepAbove(long usedId) {
+            }
+        }, () -> { });
+    }
+
+    /** A 16 by 16 space 8 blocks high, y 20 to 27, at x and z 100 to 115. */
+    private static Candidate body(ResourceLocation type, int x, int z) {
+        return new Candidate(type, type, 0, x, 20, z, Rotation.NONE, VolumeSet.of(Box.ofSize(x, 20, z, 16, 8, 16)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), SpacingRule.of(0, null, Collections.<String>emptySet()), false,
+                OccurrenceLimit.UNLIMITED);
+    }
+
+    private static Box block(int x, int y, int z) {
+        return Box.between(x, y, z, x, y, z);
+    }
+
+    @Test
+    void eachFeatureHasOneShield() {
+        // Dungeons, fossils and gravel veins are the underground shield's; lakes and springs the feature shield's.
+        assertEquals("dungeon", UndergroundShield.populateFeature(PopulateChunkEvent.Populate.EventType.DUNGEON));
+        assertNull(UndergroundShield.populateFeature(PopulateChunkEvent.Populate.EventType.LAKE));
+        assertNull(UndergroundShield.populateFeature(PopulateChunkEvent.Populate.EventType.LAVA));
+        assertNull(UndergroundShield.populateFeature(PopulateChunkEvent.Populate.EventType.ANIMALS));
+        assertEquals("fossil", UndergroundShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.FOSSIL));
+        assertNull(UndergroundShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.LAKE_WATER));
+        assertNull(UndergroundShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.LAKE_LAVA));
+        assertNull(UndergroundShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.TREE));
+        // Of the ore generation, only gravel veins: gravel over an open pocket in the shell would not hold.
+        assertEquals("gravel vein", UndergroundShield.oreFeature(OreGenEvent.GenerateMinable.EventType.GRAVEL));
+        assertNull(UndergroundShield.oreFeature(OreGenEvent.GenerateMinable.EventType.IRON));
+        assertNull(UndergroundShield.oreFeature(OreGenEvent.GenerateMinable.EventType.DIRT));
+        assertEquals(Box.between(-8, 0, -8, 39, 255, 39), FeatureShield.reach(0, 0, 256), "16 blocks around the population area, every height");
+    }
+
+    @Test
+    void anUndergroundPlacementGuardsItsSpaceShellAndCoverAsApproved() {
+        Placement p = ledger().reserve(body(CRYPT, 100, 100).underground(1, 4)).placement();
+        assertTrue(UndergroundShield.guards(p, block(107, 23, 107)), "the space");
+        assertTrue(UndergroundShield.guards(p, block(99, 23, 107)), "the shell, 1 block west");
+        assertFalse(UndergroundShield.guards(p, block(98, 23, 107)), "beyond the shell");
+        assertTrue(UndergroundShield.guards(p, block(107, 19, 107)), "the shell, 1 block below");
+        assertFalse(UndergroundShield.guards(p, block(107, 18, 107)), "below the shell");
+        assertTrue(UndergroundShield.guards(p, block(107, 31, 107)), "the cover, 4 blocks above");
+        assertFalse(UndergroundShield.guards(p, block(107, 32, 107)), "above the cover");
+    }
+
+    @Test
+    void theLedgerIsAskedWideEnoughForTheWidestShell() {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(CRYPT, 100, 100).underground(3, 4));
+        // Only the shell reaches x 97, 3 blocks west of the space: the ledger must be asked 3 blocks wider.
+        assertTrue(UndergroundShield.shielded(ledger, block(97, 23, 107)));
+        assertFalse(UndergroundShield.shielded(ledger, block(96, 23, 107)));
+        assertTrue(FeatureShield.shielded(ledger, block(97, 23, 107)), "lakes and springs are kept out of the shell too");
+        assertFalse(FeatureShield.shielded(ledger, block(96, 23, 107)));
+    }
+
+    @Test
+    void lakesAndSpringsAreKeptFromEveryPlacementBuiltInParts() {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(HALL, 300, 300).inParts());
+        ledger.reserve(body(HALL, 500, 500));
+        assertTrue(FeatureShield.shielded(ledger, block(307, 23, 307)), "a surface placement built in parts");
+        assertFalse(FeatureShield.shielded(ledger, block(507, 23, 507)), "a placement built in one step is not shielded");
+        assertFalse(UndergroundShield.shielded(ledger, block(307, 23, 307)), "dungeons, fossils and gravel only near underground placements");
+    }
+}

@@ -47,7 +47,6 @@ public final class DiagnosticLog {
     private final Sink sink;
     private final Set<ResourceLocation> reportedFailures = new HashSet<>();
     private final Set<ResourceLocation> reportedMarkerFailures = new HashSet<>();
-    private boolean reportedProbeFailure;
     private boolean detailed;
 
     public DiagnosticLog(Sink sink, boolean detailed) {
@@ -59,7 +58,6 @@ public final class DiagnosticLog {
     public void reset() {
         reportedFailures.clear();
         reportedMarkerFailures.clear();
-        reportedProbeFailure = false;
     }
 
     public boolean detailed() {
@@ -187,14 +185,6 @@ public final class DiagnosticLog {
     public void generationFailure(ResourceLocation type, RuntimeException e) {
         if (reportedFailures.add(type)) {
             sink.error("Structure type " + type + " failed during generation; later failures of this type are not logged", e);
-        }
-    }
-
-    /** The developer pass-rate probe failed in a populated chunk; logged once per server run, with the error. */
-    public void probeFailure(int chunkX, int chunkZ, RuntimeException e) {
-        if (!reportedProbeFailure) {
-            reportedProbeFailure = true;
-            sink.error("Pass-rate probe failed in chunk " + chunkX + " " + chunkZ + "; later probe failures are not logged", e);
         }
     }
 

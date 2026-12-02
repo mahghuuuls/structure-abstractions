@@ -3,6 +3,8 @@ package com.mahghuuuls.structureabstractions.generation;
 import java.util.List;
 import java.util.Set;
 
+import javax.annotation.Nullable;
+
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
 import net.minecraft.util.ResourceLocation;
@@ -49,6 +51,16 @@ interface Terrain {
 
     /** True when the position holds air. */
     boolean isAir(int x, int y, int z);
+
+    /** The kind of the block at a position to the underground rule ({@link BlockKinds#underground}); heights outside the world are open. */
+    ChunkSummary.Kind undergroundKind(int x, int y, int z);
+
+    /**
+     * Makes the chunk's blocks readable when it can: null when they are, or the rejection reason
+     * name when they are not ("old terrain" for a chunk of unknown age, "terrain" otherwise).
+     */
+    @Nullable
+    String readable(int chunkX, int chunkZ);
 
     /** Returned by {@link #groundBelow} when there is no ground in the range. */
     int NONE = Integer.MIN_VALUE + 1;

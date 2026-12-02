@@ -114,4 +114,51 @@ class VanillaStructureIndexTest {
         features.setTag("[0,0]", start("Mansion", piece("Mansion", Box.between(20, 70, 20, 30, 90, 30))));
         assertEquals(Box.between(20, 0, 20, 30, 90, 30), index.near(OWNER, "Mansion", features, area, TOP).get(0).counted);
     }
+    @Test
+    void underVillagesAndTemplesUndergroundCandidatesCountDownToAGap() {
+        VanillaStructureIndex.Levels levels = VanillaStructureIndex.Levels.DEFAULT;
+        Box house = Box.between(10, 60, 10, 15, 70, 15);
+        Box counted = VanillaStructureIndex.counted("Village", "ViBH", house, TOP);
+        assertEquals(Box.between(10, 52, 10, 15, TOP, 15), VanillaStructureIndex.below("Village", "ViBH", house, 61, counted, levels),
+                "a built piece counts from its saved bottom, 8 blocks of gap below");
+        assertEquals(Box.between(10, 64 - 1 - 10 - 8, 10, 15, TOP, 15), VanillaStructureIndex.below("Village", "ViBH", house, -1, counted, levels),
+                "one not built yet counts from its whole height below the lowest average ground it can be moved to");
+        Box path = Box.between(10, 64, 10, 12, 64, 40);
+        assertEquals(Box.between(10, 63 - 2 - 8, 10, 12, TOP, 40),
+                VanillaStructureIndex.below("Village", "ViSR", path, -1, VanillaStructureIndex.counted("Village", "ViSR", path, TOP), levels),
+                "a path writes only from the sea level to 2 below it");
+        Box pyramid = Box.between(32, 64, 32, 52, 78, 52);
+        assertEquals(Box.between(32, 64 - 14 - 8, 32, 52, TOP, 52), VanillaStructureIndex.below("Temple", "TeDP", pyramid, -1,
+                VanillaStructureIndex.counted("Temple", "TeDP", pyramid, TOP), levels), "a desert temple's chamber, 14 below its box");
+        Box jungle = Box.between(0, 70, 0, 11, 79, 14);
+        assertEquals(Box.between(0, 70 - 4 - 8, 0, 11, TOP, 14), VanillaStructureIndex.below("Temple", "TeJP", jungle, 70,
+                VanillaStructureIndex.counted("Temple", "TeJP", jungle, TOP), levels));
+        Box igloo = Box.between(10, 64, 10, 16, 68, 17);
+        Box iglooCounted = VanillaStructureIndex.counted("Temple", "Iglu", igloo, TOP);
+        assertEquals(Box.between(3, 63 - 39 - 8, 3, 17, TOP, 17), VanillaStructureIndex.below("Temple", "Iglu", igloo, -1, iglooCounted, levels),
+                "an igloo's basement over the columns its turn can reach");
+        Box other = Box.between(0, 60, 0, 5, 66, 5);
+        Box otherCounted = VanillaStructureIndex.counted("Village", "ModHouse", other, TOP);
+        assertEquals(otherCounted, VanillaStructureIndex.below("Village", "ModHouse", other, 61, otherCounted, levels),
+                "a piece the game does not have counts at every height");
+        Box corridor = Box.between(0, 20, 0, 30, 22, 2);
+        Box corridorCounted = VanillaStructureIndex.counted("Mineshaft", "MSCorridor", corridor, TOP);
+        assertEquals(corridorCounted, VanillaStructureIndex.below("Mineshaft", "MSCorridor", corridor, -1, corridorCounted, levels));
+    }
+
+    @Test
+    void theSavedHeightOfAPieceTheGameMovedIsRead() {
+        VanillaStructureIndex index = new VanillaStructureIndex();
+        NBTTagCompound features = new NBTTagCompound();
+        NBTTagCompound built = piece("ViBH", Box.between(10, 70, 10, 15, 78, 15));
+        built.setInteger("HPos", 71);
+        NBTTagCompound waiting = piece("ViBH", Box.between(30, 64, 30, 35, 72, 35));
+        waiting.setInteger("HPos", -1);
+        features.setTag("[0,0]", start("Village", built, waiting));
+        List<VanillaStructureIndex.Piece> found = index.near(OWNER, "Village", features, Box.between(0, 0, 0, 40, TOP, 40), TOP,
+                new VanillaStructureIndex.Levels(63, 64));
+        assertEquals(2, found.size());
+        assertEquals(70 - 8, found.get(0).below.minY());
+        assertEquals(64 - 1 - 8 - 8, found.get(1).below.minY());
+    }
 }

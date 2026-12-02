@@ -236,8 +236,9 @@ final class LedgerCodec {
             }
             if (inParts) {
                 int[] plan = t.getIntArray("plan");
-                if (plan.length != 4) {
-                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " is built in parts but has no plan settings");
+                if (plan.length != Placement.PLAN_SIZE) {
+                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " is built in parts but "
+                            + (plan.length == 0 ? "has no plan settings" : "its plan settings have " + plan.length + " values, not " + Placement.PLAN_SIZE));
                 }
                 placement.setPlan(plan);
             }

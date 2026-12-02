@@ -47,6 +47,11 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * dimensions of {@code structureabstractions.pilot.halldims} (default 0) and with the occurrence
  * limit of {@code structureabstractions.pilot.halllimit} and the ground variation and foundation depth
  * of {@code structureabstractions.pilot.hallground=<variation>,<depth>} when given;
+ * {@code structureabstractions.pilot.crypt=<chance>} registers a 32 by 32 crypt placed underground
+ * in y 10 to 40 and built in parts, in the overworld;
+ * {@code structureabstractions.pilot.large=<chance>} registers a 64 by 64 surface slab that accepts
+ * ground variation and foundation depth 12, and {@code structureabstractions.pilot.largedeep=<chance>}
+ * the same slab underground in y 10 to 40, both in the overworld;
  * {@code structureabstractions.pilot.noload=true} makes the supported mods' fixture commands skip
  * loading and ticking the chunks around their spot; {@code /pilotgenerated} counts the chunks of a
  * box that exist, without loading any; {@code /pilotgo} moves the
@@ -143,6 +148,26 @@ public class StructureAbstractionsPilotMod {
             }
             event.register(id("hall"), spec.build());
         }
+        String crypt = System.getProperty("structureabstractions.pilot.crypt");
+        if (crypt != null) {
+            // Test-only: a 32 by 32 crypt underground, built in parts.
+            event.register(id("crypt"), StructureTypeSpec.builder().template(id("crypt")).allowDimensions(0).chance(Double.parseDouble(crypt))
+                    .underground(10, 40).onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
+        }
+        String large = System.getProperty("structureabstractions.pilot.large");
+        if (large != null) {
+            // Test-only: a 64 by 64 surface slab, built in parts, that stands on rough land. No spacing, so a candidate next to
+            // an earlier slab still reaches the vanilla check.
+            event.register(id("large"), StructureTypeSpec.builder().template(id("fixture_large")).allowDimensions(0).chance(Double.parseDouble(large))
+                    .spacing(0).maxGroundVariation(12).foundationDepth(12).build());
+        }
+        String largeDeep = System.getProperty("structureabstractions.pilot.largedeep");
+        if (largeDeep != null) {
+            // Test-only: the same 64 by 64 slab underground, wide enough to reach a mineshaft the world has not recorded yet.
+            // No spacing, as above.
+            event.register(id("large_deep"), StructureTypeSpec.builder().template(id("fixture_large")).allowDimensions(0)
+                    .chance(Double.parseDouble(largeDeep)).spacing(0).underground(10, 40).build());
+        }
         if (CLASH) {
             event.register(id("clash_sand"), StructureTypeSpec.builder().template(id("fixture_sand")).allowDimensions(0).chance(0.3).build());
         }
@@ -174,6 +199,16 @@ public class StructureAbstractionsPilotMod {
             event.register(id("fixture_deep_dungeon"), layer("fixture_deep_dungeon", "pilot_layers", true));
             event.register(id("fixture_shrine_plain"), layer("fixture_shrine", "pilot_plain", false));
             event.register(id("fixture_deep_dungeon_plain"), layer("fixture_deep_dungeon", "pilot_plain", false));
+            // The crypt in narrow ranges, so a test placement puts it at a chosen depth: y 10 to 25 (well below a
+            // village), and its only height 4 blocks under a desert temple's hidden chamber (y 38 to 45) or 12
+            // blocks under it (y 30 to 37).
+            event.register(id("fixture_crypt_deep"), crypt(10, 25));
+            event.register(id("fixture_crypt_near_temple"), crypt(38, 45));
+            event.register(id("fixture_crypt_below_temple"), crypt(30, 37));
+            // Its only height y 25, so its space ends at y 32, 20 blocks under a piece whose floor is at y 53 (a
+            // village well on the superflat test world); and its only height y 5, so its shell lies in the bedrock at y 4.
+            event.register(id("fixture_crypt_village20"), crypt(25, 32));
+            event.register(id("fixture_crypt_bedrock"), crypt(5, 12));
             // A ruin captured and declared with the library's own authoring commands in a development run,
             // copied here from the server's export folder.
             event.register(id("fixture_captured"), StructureTypeSpec.builder().template(id("fixture_captured")).allowDimensions(0)
@@ -196,6 +231,12 @@ public class StructureAbstractionsPilotMod {
             event.register(id("ruin"), StructureTypeSpec.builder().template(id("ruin")).chance(0).build());
             keptEvent = event;
         }
+    }
+
+    /** The crypt for test placements only, in the given range, in its built rotation and with no spacing. */
+    private static StructureTypeSpec crypt(int minY, int maxY) {
+        return StructureTypeSpec.builder().template(id("crypt")).allowDimensions(0).rotations(Rotation.NONE).chance(0).spacing(0)
+                .underground(minY, maxY).onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build();
     }
 
     /** Stands in for another mod's command that has the alias sa and was registered before the library's. */

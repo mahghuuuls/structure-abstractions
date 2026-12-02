@@ -112,25 +112,6 @@ final class ChunkSummary {
         return GroundRule.groundHeight(y -> kind(localX, y, localZ), heights[(localZ << 4) | localX], allowWater);
     }
 
-    /**
-     * True when the block holds up what is around it for the underground checks: solid, or
-     * falling with solid ground under its whole run.
-     */
-    boolean holds(int localX, int y, int localZ) {
-        Kind k = kind(localX, y, localZ);
-        if (k == Kind.SOLID) {
-            return true;
-        }
-        if (k != Kind.FALLING) {
-            return false;
-        }
-        int under = y - 1;
-        while (under >= 0 && kind(localX, under, localZ) == Kind.FALLING) {
-            under--;
-        }
-        return under >= 0 && kind(localX, under, localZ) == Kind.SOLID;
-    }
-
     /** How two summaries of the same chunk differ: columns whose ground height differs and blocks whose kind differs. */
     static final class Difference {
         final int columns;

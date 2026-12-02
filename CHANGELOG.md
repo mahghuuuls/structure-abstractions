@@ -9,7 +9,10 @@
 - `PlacementView.partsBuilt()` and `PlacementView.partsPending()`.
 - Structure types wider than 16 columns generate: each candidate is decided once, with the ground of chunks not generated yet read from a preview of the world's own generator, reserved whole, and built one part per population area as each area populates. A part is checked before it is written; a player's or an explosion's change in its space, a supported mod's structure recorded in its space since the plan, or ground outside the type's limits, suspends the placement. A candidate too close to a recorded supported mod's structure is refused before its ground is read. A test placement of such a type is checked in the same order as generation: dimension, biome, supported mods' structures, spacing and vanilla structures before the ground. Markers are handed off once when the last part is built, or when their chunk next loads. Of two such candidates close enough to conflict, the lower-ranked one (by its seeded chance roll) is refused when the higher-ranked one can stand there, so in most cases exploration order does not decide between them.
 - The game's lakes and springs are kept out of the chunks around a structure built in parts, while it exists.
-- Test placement of structure types wider than 16 columns, built at once.
+- Underground structure types generate: each candidate is decided once and tries every anchor height of its range, from a seeded start, until its structure space, shell and cover are all solid ground (bedrock counts as solid; the blocks of a fossil or a dungeon do not). It is refused with `liquid` or `cave` when no height fits. It keeps 8 blocks below villages and temples, measured from their deepest possible floor. It is built one part per population area, and a part whose ground has opened since the plan suspends the placement.
+- The game's lakes, lava lakes, dungeons, springs, fossils and gravel veins are kept out of an underground structure's space, shell and cover, while it exists. The other ores are not.
+- Test placement of structure types wider than 16 columns, and of underground types, built at once.
+- `stats` shows in how many chunks the game was stopped from trying to place dungeons, fossils and gravel veins near underground placements. Lakes and springs are counted with those kept away from every structure built in parts.
 - With detailed logging on, the line for a supported mod's structure that is cancelled names the library placement it would meet, and for a placement built in parts how many of its parts are built.
 - `inspect`, `stats` and `suspended` show the parts of placements built in parts; `debug verify <id|all>` compares a placement's template blocks with the world.
 
@@ -19,6 +22,10 @@
 - The ground height now passes over huge mushrooms, as it passes over trees. In a roofed forest or on a mushroom island, a structure is no longer placed or refused as if a mushroom cap were ground.
 - Template capture allows up to 64 by 64 blocks.
 - The saved placement records use a new format. Worlds saved by 1.0.0 load unchanged. A world saved by this version cannot be opened again with 1.0.0: 1.0.0 refuses the newer records and places nothing in that dimension.
+
+### Known Issues
+
+- On a superflat world with lakes, lava lakes or dungeons turned on, the game makes those without the events the library uses, so they are not kept out of underground structures or structures built in parts. Such a structure can get water, lava or air in it. When a part finds this before it is built, the structure is suspended. Normal worlds are not affected.
 
 ## 1.0.0
 

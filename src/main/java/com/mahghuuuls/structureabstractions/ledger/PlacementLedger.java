@@ -14,6 +14,7 @@ import java.util.function.Function;
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
@@ -71,6 +72,8 @@ public final class PlacementLedger {
     private final RegionIndex<ExternalRecord> externalIndex = new RegionIndex<>();
     /** The largest clearance any recorded placement asks for, so a search reaches every placement that could object. */
     private int largestClearance;
+    /** The widest shell of the underground placements held, so a query for what they guard is made wide enough. */
+    private int widestShell;
     /** The candidates of this dimension already decided, so none is decided twice. */
     private final DecidedAnchors decided = new DecidedAnchors();
     /** Placements built in parts, by the population area of each pending part. */
@@ -106,7 +109,12 @@ public final class PlacementLedger {
      * changes or protects, widened by the external margin, at the heights it uses.
      */
     public static Box vanillaArea(Candidate candidate) {
-        return RegionIndex.widen(candidate.occupied().union(candidate.accessProtection()).bounds(), EXTERNAL_MARGIN);
+        return vanillaArea(vanillaSpace(candidate));
+    }
+
+    /** {@link #vanillaArea(Candidate)} for any space. */
+    public static Box vanillaArea(VolumeSet space) {
+        return RegionIndex.widen(space.bounds(), EXTERNAL_MARGIN);
     }
 
     /**
@@ -118,7 +126,17 @@ public final class PlacementLedger {
      */
     @Nullable
     public static <T> T nearVanilla(Candidate candidate, List<T> pieces, Function<T, Box> box) {
-        VolumeSet all = candidate.occupied().union(candidate.accessProtection());
+        return nearVanilla(candidate.occupied().union(candidate.accessProtection()), pieces, box);
+    }
+
+    /** What the candidate occupies, changes or protects, as {@link #nearVanilla} checks it. */
+    public static VolumeSet vanillaSpace(Candidate candidate) {
+        return candidate.occupied().union(candidate.accessProtection());
+    }
+
+    /** The margin rule of {@link #nearVanilla(Candidate, List, Function)} for any space. */
+    @Nullable
+    public static <T> T nearVanilla(VolumeSet all, List<T> pieces, Function<T, Box> box) {
         for (T piece : pieces) {
             if (all.intersects(RegionIndex.widen(box.apply(piece), EXTERNAL_MARGIN))) {
                 return piece;
@@ -197,7 +215,7 @@ public final class PlacementLedger {
                 candidate.structureSpace, candidate.terrainChangeSpace, candidate.accessRoutes, candidate.accessSupport,
                 candidate.spacing, candidate.test, candidate.mode, candidate.builtInParts, candidate.parts(), PlacementState.APPROVED, "");
         placement.setBuildRecord(candidate.foundation, candidate.templateIdentity);
-        placement.setPlan(new int[] {candidate.planVariation, candidate.planDepth, candidate.planHillside ? 1 : 0, candidate.planWater ? 1 : 0});
+        placement.setPlan(candidate.plan());
         add(placement);
         if (takesSlot(placement)) {
             slots.take(dimension, placement.structureType());
@@ -723,6 +741,14 @@ public final class PlacementLedger {
         return result;
     }
 
+    /**
+     * The widest shell any underground placement in this ledger was approved with: a placement
+     * whose shell meets an area holds space within that many blocks of it.
+     */
+    public int widestShell() {
+        return widestShell;
+    }
+
     /** Placements whose occupied, changed or protected space contains the block. */
     public List<Placement> at(int x, int y, int z) {
         List<Placement> result = new ArrayList<>();
@@ -782,6 +808,9 @@ public final class PlacementLedger {
             recordedSlots.merge(placement.structureType(), 1, Integer::sum);
         }
         largestClearance = Math.max(largestClearance, placement.spacing().clearance());
+        if (placement.mode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
+            widestShell = Math.max(widestShell, placement.planShell());
+        }
         placementIndex.add(placement, placement.everything().bounds());
         if (placement.builtInParts()) {
             for (Part part : placement.parts()) {

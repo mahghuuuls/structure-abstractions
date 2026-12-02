@@ -45,7 +45,7 @@ public final class Placement implements PlacementView {
     private final List<Part> parts;
     private final List<PendingHandoff> pendingHandoffs = new ArrayList<>();
     /** The terrain settings it was approved with, for a placement built in parts: variation, depth, hillside (1), water (1). */
-    private int[] plan = new int[4];
+    private int[] plan = new int[PLAN_SIZE];
     private PlacementState state;
     private String stateReason;
     private final Set<String> markersHandedOff = new LinkedHashSet<>();
@@ -172,33 +172,57 @@ public final class Placement implements PlacementView {
         return state;
     }
 
+    /** The places of the settings in {@link #plan()}. */
+    static final int PLAN_VARIATION = 0;
+    static final int PLAN_DEPTH = 1;
+    static final int PLAN_HILLSIDE = 2;
+    static final int PLAN_WATER = 3;
+    static final int PLAN_SHELL = 4;
+    static final int PLAN_COVER = 5;
+    static final int PLAN_SIZE = 6;
+
     /** The ground variation a placement built in parts was approved with. */
     public int planGroundVariation() {
-        return plan[0];
+        return plan[PLAN_VARIATION];
     }
 
     /** The foundation depth a placement built in parts was approved with. */
     public int planFoundationDepth() {
-        return plan[1];
+        return plan[PLAN_DEPTH];
     }
 
     /** Whether hillside excavation was on when a placement built in parts was approved. */
     public boolean planHillsideExcavation() {
-        return plan[2] != 0;
+        return plan[PLAN_HILLSIDE] != 0;
     }
 
     /** Whether water was allowed when a placement built in parts was approved. */
     public boolean planAllowWater() {
-        return plan[3] != 0;
+        return plan[PLAN_WATER] != 0;
     }
 
+    /** The solid blocks around and below its structure space an underground placement was approved with. */
+    public int planShell() {
+        return plan[PLAN_SHELL];
+    }
+
+    /** The solid blocks above its structure space an underground placement was approved with. */
+    public int planCover() {
+        return plan[PLAN_COVER];
+    }
+
+    /**
+     * The settings a placement built in parts was approved with: ground variation, foundation
+     * depth, hillside excavation (1 or 0) and water (1 or 0) for the surface; shell and cover
+     * underground (0 on the surface).
+     */
     int[] plan() {
         return plan.clone();
     }
 
     void setPlan(int[] values) {
-        if (values.length != 4) {
-            throw new IllegalArgumentException("a plan has 4 values, not " + values.length);
+        if (values.length != PLAN_SIZE) {
+            throw new IllegalArgumentException("a plan has " + PLAN_SIZE + " values, not " + values.length);
         }
         plan = values.clone();
     }

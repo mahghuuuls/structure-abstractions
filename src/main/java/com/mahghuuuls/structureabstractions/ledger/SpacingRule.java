@@ -62,7 +62,7 @@ public final class SpacingRule {
      * sides declare it, so no structure type can impose sharing on another (REQ-024). The ledger
      * applies it only where the two really stand over common columns.
      */
-    boolean mayShareColumnsWith(SpacingRule other) {
+    public boolean mayShareColumnsWith(SpacingRule other) {
         return group != null && other.group != null && sharesColumnsWith.contains(other.group) && other.sharesColumnsWith.contains(group);
     }
 

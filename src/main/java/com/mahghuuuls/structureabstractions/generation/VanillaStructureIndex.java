@@ -1,10 +1,13 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -30,6 +33,10 @@ import net.minecraft.world.storage.MapStorage;
  * the bottom of the world. Mineshaft corridors lay planks one block below their saved boxes, so
  * mineshaft pieces count one block lower. Every other piece counts as saved.
  * <p>
+ * For underground candidates a village or temple piece counts down to where it can really write
+ * and {@link #UNDERGROUND_GAP} blocks below that, not at every height; see
+ * {@link #below}. Every other piece counts for them as for a surface candidate.
+ * <p>
  * Server thread only. Parsed starts are kept per record (compared by identity: the game's
  * record class has no {@code equals} of its own) and parsed again when the game replaces a
  * start's saved entry.
@@ -39,26 +46,67 @@ final class VanillaStructureIndex {
     /** How far an igloo, with its basement, can reach from its saved corner, in columns (any turn). */
     static final int IGLOO_REACH = 7;
 
+    /** Blocks kept free under a village or temple piece for an underground candidate. */
+    static final int UNDERGROUND_GAP = 8;
+
+    /** How far below its box a desert temple's hidden chamber reaches; the temple never moves from its saved height. */
+    static final int DESERT_CHAMBER_DEPTH = 14;
+
+    /** How far below its box a jungle temple writes its lower floor. */
+    static final int JUNGLE_FLOOR_DEPTH = 4;
+
+    /** How far below its floor an igloo's basement can reach: 11 ladder sections of 3 blocks and the 6-block room under them. */
+    static final int IGLOO_DEPTH = 39;
+
+    /** The world heights the game moves village and temple pieces by: its sea level and the provider's average ground level. */
+    static final class Levels {
+        final int seaLevel;
+        final int averageGround;
+
+        Levels(int seaLevel, int averageGround) {
+            this.seaLevel = seaLevel;
+            this.averageGround = averageGround;
+        }
+
+        /** The overworld's levels on a default world. */
+        static final Levels DEFAULT = new Levels(63, 64);
+    }
+
     /** The names under which the game saves its structure records. */
     static final String[] NAMES = {"Village", "Temple", "Mineshaft", "Stronghold", "Monument", "Mansion", "Fortress", "EndCity"};
 
-    /** One vanilla piece: the structure's record name, the piece's id, its saved and counted boxes. */
+    /**
+     * One vanilla piece: the structure's record name, the piece's id, its saved box, its counted
+     * box for surface candidates and its box for underground candidates, which never reaches past
+     * the counted one.
+     */
     static final class Piece {
         final String structure;
         final String id;
         final Box saved;
         final Box counted;
+        final Box below;
 
         Piece(String structure, String id, Box saved, Box counted) {
+            this(structure, id, saved, counted, counted);
+        }
+
+        Piece(String structure, String id, Box saved, Box counted, Box below) {
             this.structure = structure;
             this.id = id;
             this.saved = saved;
             this.counted = counted;
+            this.below = below;
         }
 
         @Override
         public String toString() {
             return structure + " piece " + id + " saved " + saved + " counted " + counted;
+        }
+
+        /** As {@link #toString}, with the box an underground candidate meets. */
+        String belowText() {
+            return structure + " piece " + id + " saved " + saved + " counted underground " + below;
         }
     }
 
@@ -85,11 +133,12 @@ final class VanillaStructureIndex {
     List<Piece> near(World world, Box area) {
         MapStorage storage = world.getPerWorldStorage();
         int top = world.getHeight() - 1;
+        Levels levels = new Levels(world.getSeaLevel(), world.provider.getAverageGroundLevel());
         List<Piece> out = new ArrayList<>();
         for (String name : NAMES) {
             MapGenStructureData data = (MapGenStructureData) storage.getOrLoadData(MapGenStructureData.class, name);
             if (data != null) {
-                out.addAll(near(data, name, data.getTagCompound(), area, top));
+                out.addAll(near(data, name, data.getTagCompound(), area, top, levels));
             }
         }
         return out;
@@ -101,13 +150,18 @@ final class VanillaStructureIndex {
      * {@code top} the world's highest block.
      */
     List<Piece> near(Object owner, String name, NBTTagCompound features, Box area, int top) {
+        return near(owner, name, features, area, top, Levels.DEFAULT);
+    }
+
+    /** {@link #near(Object, String, NBTTagCompound, Box, int)} with the world's levels for the underground boxes. */
+    List<Piece> near(Object owner, String name, NBTTagCompound features, Box area, int top, Levels levels) {
         Map<String, Start> starts = parsed.computeIfAbsent(owner, o -> new HashMap<>());
         List<Piece> out = new ArrayList<>();
         for (String key : features.getKeySet()) {
             NBTTagCompound tag = features.getCompoundTag(key);
             Start start = starts.get(key);
             if (start == null || start.from != tag) {
-                start = parse(name, tag, top);
+                start = parse(name, tag, top, levels);
                 starts.put(key, start);
             }
             if (start.bounds == null || !reaches(start.bounds, area)) {
@@ -131,7 +185,7 @@ final class VanillaStructureIndex {
         return bounds.sharesColumnsWith(area);
     }
 
-    private static Start parse(String name, NBTTagCompound tag, int top) {
+    private static Start parse(String name, NBTTagCompound tag, int top, Levels levels) {
         int[] bb = tag.getIntArray("BB");
         if (bb.length != 6) {
             // Not a start this index can read; the game saves only starts with pieces.
@@ -147,7 +201,10 @@ final class VanillaStructureIndex {
             }
             Box saved = Box.between(c[0], c[1], c[2], c[3], c[4], c[5]);
             String id = child.getString("id");
-            pieces.add(new Piece(name, id, saved, counted(name, id, saved, top)));
+            // HPos: the height the game moved a village or temple piece to, -1 while it has not built it yet.
+            int moved = child.hasKey("HPos") ? child.getInteger("HPos") : -1;
+            Box counted = counted(name, id, saved, top);
+            pieces.add(new Piece(name, id, saved, counted, below(name, id, saved, moved, counted, levels)));
         }
         return new Start(tag, Box.between(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5]), pieces);
     }
@@ -174,4 +231,56 @@ final class VanillaStructureIndex {
                 return saved;
         }
     }
+
+    /**
+     * Where a piece counts for an underground candidate: a village or temple piece from
+     * the lowest block it can write down to {@link #UNDERGROUND_GAP} blocks below it, up to the
+     * top of its counted box, over the counted box's columns; any other piece as {@code counted}.
+     * Where the game writes below its box only into air and liquid (the fill under houses and
+     * temples, a witch hut's legs) it cannot reach an underground placement, whose cover is solid.
+     * A piece the game has built ({@code moved} at 0 or above) is at its saved height. One it has
+     * not built yet is moved to the average ground of its columns, which the game never puts below
+     * the levels in {@code levels}, so it counts from the lowest it can be moved to. Village paths
+     * write only from the sea level down to 2 blocks below it. A piece of an id the game does not
+     * have counts at every height, as for a surface candidate.
+     */
+    static Box below(String name, String pieceId, Box saved, int moved, Box counted, Levels levels) {
+        Integer lowest = null;
+        if ("Village".equals(name)) {
+            if ("ViSR".equals(pieceId)) {
+                lowest = levels.seaLevel - 2;
+            } else if (VILLAGE_PIECES.contains(pieceId)) {
+                // A village piece is moved so that its floor is near the average ground, which is at
+                // least one below the provider's average ground level: never lower than its whole height below that.
+                lowest = moved >= 0 ? saved.minY() : levels.averageGround - 1 - (saved.sizeY() - 1);
+            }
+        } else if ("Temple".equals(name)) {
+            // A temple piece is moved so that its box starts at the average ground (the igloo one block lower).
+            int base = moved >= 0 ? saved.minY() : levels.averageGround;
+            switch (pieceId) {
+                case "TeDP":
+                    lowest = saved.minY() - DESERT_CHAMBER_DEPTH;
+                    break;
+                case "TeJP":
+                    lowest = base - JUNGLE_FLOOR_DEPTH;
+                    break;
+                case "TeSH":
+                    lowest = base;
+                    break;
+                case "Iglu":
+                    lowest = (moved >= 0 ? saved.minY() : levels.averageGround - 1) - IGLOO_DEPTH;
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (lowest == null) {
+            return counted;
+        }
+        return Box.between(counted.minX(), Math.max(0, lowest - UNDERGROUND_GAP), counted.minZ(), counted.maxX(), counted.maxY(), counted.maxZ());
+    }
+
+    /** The ids of the game's own village pieces other than paths. */
+    private static final Set<String> VILLAGE_PIECES = new HashSet<>(Arrays.asList(
+            "ViBH", "ViDF", "ViF", "ViL", "ViPH", "ViSH", "ViSmH", "ViST", "ViS", "ViStart", "ViTRH", "ViW"));
 }

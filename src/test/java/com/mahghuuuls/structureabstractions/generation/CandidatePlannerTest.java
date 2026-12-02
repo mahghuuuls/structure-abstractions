@@ -121,6 +121,16 @@ class CandidatePlannerTest {
         }
 
         @Override
+        public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
+            return isAir(x, y, z) || y < 0 ? ChunkSummary.Kind.OPEN : ChunkSummary.Kind.SOLID;
+        }
+
+        @Override
+        public String readable(int chunkX, int chunkZ) {
+            return null;
+        }
+
+        @Override
         public int groundBelow(int x, int y, int z, int limit) {
             Integer g = ground.get(key(x, z));
             int top = g == null ? 64 : g;
@@ -225,9 +235,16 @@ class CandidatePlannerTest {
             assertFalse(planner.evaluate(new FakeTerrain(), ledger, cx, 0, crypt).candidate());
         }
         assertEquals(0, stats.eligibleChunks(), "they are planned once and built in parts instead");
-        assertTrue(planner.evaluateTest(new FakeTerrain(), ledger, crypt, 8, 8, Rotation.NONE).notAttempted.contains("underground"));
         assertTrue(ledger.all().isEmpty());
-        CandidatePlanner.Outcome test = planner.evaluateTest(new FakeTerrain(), ledger, hall, 8, 8, Rotation.NONE);
+        CandidatePlanner.Outcome underground = planner.evaluateTest(new FakeTerrain(), ledger, crypt, 8, 8, Rotation.NONE);
+        assertNull(underground.notAttempted, "an underground type may be test placed");
+        assertTrue(underground.placement != null && underground.placement.builtInParts() && underground.placement.test()
+                && underground.placement.mode() == StructureTypeSpec.PlacementMode.UNDERGROUND, "recorded as an underground test built in parts");
+        int highest = 40 - crypt.templates().get(0).sizeY() + 1;
+        assertTrue(underground.placement.anchorY() >= 10 && underground.placement.anchorY() <= highest,
+                "the whole crypt in its range: " + underground.placement.anchorY());
+        // In a ledger of its own: the crypt's spacing would keep it away.
+        CandidatePlanner.Outcome test = planner.evaluateTest(new FakeTerrain(), ledger(), hall, 8, 8, Rotation.NONE);
         assertNull(test.notAttempted, "a large type may be test placed");
         assertTrue(test.placement != null && test.placement.builtInParts() && test.placement.test(), "recorded as a test built in parts");
     }

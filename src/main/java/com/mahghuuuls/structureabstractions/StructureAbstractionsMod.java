@@ -26,6 +26,7 @@ import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.RecoveryService;
 import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
 import com.mahghuuuls.structureabstractions.generation.TerrainPreview;
+import com.mahghuuuls.structureabstractions.generation.UndergroundShield;
 import com.mahghuuuls.structureabstractions.integration.AdapterRegistry;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
@@ -132,11 +133,14 @@ public class StructureAbstractionsMod {
         MinecraftForge.EVENT_BUS.register(parts);
         MinecraftForge.EVENT_BUS.register(new PopulationWatch(stats));
         MinecraftForge.TERRAIN_GEN_BUS.register(new FeatureShield(stats));
+        UndergroundShield underground = new UndergroundShield(stats);
+        MinecraftForge.TERRAIN_GEN_BUS.register(underground);
+        MinecraftForge.ORE_GEN_BUS.register(underground);
         planner = new CandidatePlanner(stats, log, builder, parts, newTerrain, preview);
         previews = new PreviewTools(preview);
         MinecraftForge.EVENT_BUS.register(previews.check());
         recovery = new RecoveryService(definitions, builder, log);
-        generator = new StructureWorldGenerator(definitions, planner, log, previews);
+        generator = new StructureWorldGenerator(definitions, planner, log);
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
         // The highest weight runs last, after every other generator of the same chunk.
         GameRegistry.registerWorldGenerator(clash, Integer.MAX_VALUE);

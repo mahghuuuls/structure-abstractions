@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 
@@ -49,6 +50,8 @@ public final class GenerationStats {
     private long worstPartNanos;
     private long handoffsQueued;
     private long featuresDenied;
+    /** Features denied near underground placements, by feature. */
+    private final Map<String, Long> undergroundDenied = new TreeMap<>();
     /** Large candidates by the deepest foundation they would need, in the buckets of {@link #FOUNDATION_BUCKETS}. */
     private final long[] foundationNeeded = new long[FOUNDATION_BUCKETS.length + 1];
 
@@ -84,6 +87,7 @@ public final class GenerationStats {
         worstPartNanos = 0;
         handoffsQueued = 0;
         featuresDenied = 0;
+        undergroundDenied.clear();
         java.util.Arrays.fill(foundationNeeded, 0);
     }
 
@@ -239,13 +243,33 @@ public final class GenerationStats {
         return handoffsQueued;
     }
 
-    /** A lake or spring denied near a placement built in parts. */
+    /** A chunk's lake or spring denied near a placement built in parts, underground ones included. */
     public void featureDenied() {
         featuresDenied++;
     }
 
     public long featuresDenied() {
         return featuresDenied;
+    }
+
+    /**
+     * A chunk's dungeons, fossil or gravel veins denied near an underground placement: one event
+     * per chunk and feature, whatever number of them the chunk would have made.
+     */
+    public void undergroundFeatureDenied(String feature) {
+        undergroundDenied.merge(feature, 1L, Long::sum);
+    }
+
+    /** The features denied near underground placements, by feature, or "none". */
+    public String undergroundDeniedReport() {
+        if (undergroundDenied.isEmpty()) {
+            return "none";
+        }
+        StringBuilder text = new StringBuilder();
+        for (Map.Entry<String, Long> e : undergroundDenied.entrySet()) {
+            text.append(text.length() == 0 ? "" : ", ").append(e.getKey()).append(' ').append(e.getValue());
+        }
+        return text.toString();
     }
 
     /**

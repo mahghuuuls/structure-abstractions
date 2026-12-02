@@ -62,4 +62,16 @@ class BlockKindsTest {
                 "a huge mushroom's cap is passed over like a tree");
         assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(net.minecraft.init.Blocks.RED_MUSHROOM_BLOCK.getDefaultState()));
     }
+    @Test
+    void bedrockIsSolidAndABoneBlockIsNotForTheUndergroundRule() {
+        assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.underground(net.minecraft.init.Blocks.BEDROCK.getDefaultState()), "bedrock is solid ground");
+        assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.underground(net.minecraft.init.Blocks.STONE.getDefaultState()));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.underground(net.minecraft.init.Blocks.BONE_BLOCK.getDefaultState()), "a fossil");
+        // A dungeon's blocks are open too, so a dungeon never counts as solid rock around a placement.
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.underground(net.minecraft.init.Blocks.COBBLESTONE.getDefaultState()));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.underground(net.minecraft.init.Blocks.MOSSY_COBBLESTONE.getDefaultState()));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.underground(net.minecraft.init.Blocks.MOB_SPAWNER.getDefaultState()));
+        assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.of(net.minecraft.init.Blocks.COBBLESTONE.getDefaultState()), "on the surface it is ground");
+        assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.of(net.minecraft.init.Blocks.BONE_BLOCK.getDefaultState()), "the surface ground rule is unchanged");
+    }
 }

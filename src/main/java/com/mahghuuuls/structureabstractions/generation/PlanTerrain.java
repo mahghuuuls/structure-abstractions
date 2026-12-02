@@ -111,7 +111,8 @@ final class PlanTerrain implements Terrain {
      * "old terrain" for a chunk that exists but is not loaded, "terrain" for a failed preview.
      */
     @Nullable
-    String source(int chunkX, int chunkZ) {
+    @Override
+    public String readable(int chunkX, int chunkZ) {
         long key = ChunkPos.asLong(chunkX, chunkZ);
         if (loadedChunk(chunkX, chunkZ) != null || previews.containsKey(key)) {
             return null;
@@ -160,6 +161,16 @@ final class PlanTerrain implements Terrain {
             return GroundRule.groundHeight(y -> BlockKinds.of(l.state(x & 15, y, z & 15)), l.height(x & 15, z & 15), allowWater);
         }
         return preview(x, z).groundHeight(x & 15, z & 15, allowWater);
+    }
+
+    /** A preview has no fossils: scratch chunks are never decorated. */
+    @Override
+    public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
+        Loaded l = loadedChunk(x >> 4, z >> 4);
+        if (l != null) {
+            return y < 0 || y >= ChunkSummary.HEIGHT ? ChunkSummary.Kind.OPEN : BlockKinds.underground(l.state(x & 15, y, z & 15));
+        }
+        return preview(x, z).kind(x & 15, y, z & 15);
     }
 
     @Override
