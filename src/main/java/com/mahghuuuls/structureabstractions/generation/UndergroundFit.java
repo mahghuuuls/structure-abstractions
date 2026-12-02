@@ -78,7 +78,8 @@ final class UndergroundFit {
      * The first anchor height, from {@code lowest + start} upward and then from {@code lowest},
      * where the structure space (its boxes given at anchor height 0, in world columns) with its
      * shell and cover holds. When none does: reason "liquid" when the boxes at the start height
-     * hold water or lava, "cave" otherwise, with the first block there that does not hold.
+     * hold water or lava, with the first such block, and "cave" otherwise, with the first block
+     * there that does not hold.
      */
     static Result find(BlockSource blocks, List<Box> spaceAtZero, int lowest, int highest, int start, int shell, int cover) {
         if (spaceAtZero.isEmpty() || highest < lowest) {
@@ -93,8 +94,8 @@ final class UndergroundFit {
                 return new Result(y, null, null);
             }
         }
-        boolean wet = false;
         String what = null;
+        String wetWhat = null;
         for (Box g : guarded(spaceAtZero, first, shell, cover)) {
             for (int x = g.minX(); x <= g.maxX(); x++) {
                 for (int z = g.minZ(); z <= g.maxZ(); z++) {
@@ -108,11 +109,14 @@ final class UndergroundFit {
                         what = "y " + first + ": " + x + " " + y + " " + z + " is " + blocks.kind(x, y, z).name().toLowerCase(Locale.ROOT);
                     }
                     int w = c.wet.nextSetBit(g.minY() - columns.low);
-                    wet |= w >= 0 && w <= g.maxY() - columns.low;
+                    if (wetWhat == null && w >= 0 && w <= g.maxY() - columns.low) {
+                        int y = w + columns.low;
+                        wetWhat = "y " + first + ": " + x + " " + y + " " + z + " is " + blocks.kind(x, y, z).name().toLowerCase(Locale.ROOT);
+                    }
                 }
             }
         }
-        return new Result(0, wet ? RejectionReason.LIQUID : RejectionReason.CAVE, what);
+        return wetWhat != null ? new Result(0, RejectionReason.LIQUID, wetWhat) : new Result(0, RejectionReason.CAVE, what);
     }
 
     /** The heights the rule reads over the whole range, as {lowest, highest}. */

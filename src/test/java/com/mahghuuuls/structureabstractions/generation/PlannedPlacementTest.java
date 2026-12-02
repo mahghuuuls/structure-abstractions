@@ -2,6 +2,7 @@ package com.mahghuuuls.structureabstractions.generation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -456,7 +457,9 @@ class PlannedPlacementTest {
 
     /**
      * Explores a square of areas in the given order and returns the approved placements; with
-     * {@code populate}, each area is then loaded and marked populated, as the world does.
+     * {@code populate}, each area is then loaded and marked populated, as the world does, and
+     * no placement may have a part in an area that has populated before it was approved (that
+     * part would never be built).
      */
     private List<Placement> exploreUnderground(List<StructureType> types, World world, PlacementLedger ledger, boolean reverse,
                                                boolean populate) {
@@ -474,6 +477,13 @@ class PlannedPlacementTest {
             for (CandidatePlanner.Outcome o : planner.decideIn(world.terrain(), ledger, a[0], a[1], types)) {
                 if (o.placement != null) {
                     approved.add(o.placement);
+                    for (Part part : o.placement.parts()) {
+                        int ax = Box.populationAreaChunk(part.area().minX());
+                        int az = Box.populationAreaChunk(part.area().minZ());
+                        assertFalse(populate && world.populated.contains(ChunkPos.asLong(ax, az)),
+                                "placement at " + o.placement.anchorX() + " " + o.placement.anchorZ()
+                                        + " has a part in the populated area " + ax + " " + az);
+                    }
                 }
             }
             if (populate) {
@@ -508,6 +518,45 @@ class PlannedPlacementTest {
             backward.add(p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
         }
         assertEquals(anchors, backward, "the same crypts from either direction");
+    }
+
+    @Test
+    void anOldChunkUnderTheShellAloneRefusesTheCandidate() {
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40));
+        // A crypt whose space starts on a chunk's west or north edge ends on its east or south edge, and has its shell of 1 in
+        // the chunk east or south of it. That chunk's population area is not one the crypt writes in, so only the age check of
+        // the shell's columns can see it.
+        Placement edge = null;
+        for (Placement p : exploreUnderground(type, new World(), ledger(), false)) {
+            if (edge == null && (Math.floorMod(p.anchorX(), 16) == 0 || Math.floorMod(p.anchorZ(), 16) == 0)) {
+                edge = p;
+            }
+        }
+        assertNotNull(edge, "the fixture has a crypt on a chunk's west or north edge");
+        boolean east = Math.floorMod(edge.anchorX(), 16) == 0;
+        int shellChunk = ((east ? edge.anchorX() : edge.anchorZ()) >> 4) + 1;
+        // That row of chunks is loaded, solid, and old: only the shell lies over it.
+        World world = new World();
+        for (int c = -2; c < 14; c++) {
+            long key = east ? ChunkPos.asLong(shellChunk, c) : ChunkPos.asLong(c, shellChunk);
+            world.loadedGround.put(key, 64);
+            world.oldLoaded.add(key);
+        }
+        String refused = null;
+        PlacementLedger ledger = ledger();
+        for (int x = 0; x < 10; x++) {
+            for (int z = 0; z < 10; z++) {
+                for (CandidatePlanner.Outcome o : planner.decideIn(world.terrain(), ledger, x, z, Collections.singletonList(type))) {
+                    assertFalse(o.placement != null && o.placement.anchorX() == edge.anchorX() && o.placement.anchorZ() == edge.anchorZ(),
+                            "the crypt over the old chunk is not approved");
+                    if (o.reason == RejectionReason.OLD_TERRAIN && o.detail != null && o.detail.matches(east
+                            ? "chunk " + shellChunk + " -?\\d+ is old.*" : "chunk -?\\d+ " + shellChunk + " is old.*")) {
+                        refused = o.detail;
+                    }
+                }
+            }
+        }
+        assertNotNull(refused, "a candidate is refused for the old chunk under its shell");
     }
 
     @Test
@@ -705,6 +754,9 @@ class PlannedPlacementTest {
         final int height;
         boolean liquid;
         boolean oldChunks;
+        /** When set, the chunks of this x are old terrain. */
+        @Nullable
+        Integer oldChunkX;
         /** When set, this block is open (a cave) for the underground rule. */
         @Nullable
         int[] cave;
@@ -740,7 +792,7 @@ class PlannedPlacementTest {
 
         @Override
         public boolean isNewTerrain(int chunkX, int chunkZ) {
-            return !oldChunks;
+            return !oldChunks && (oldChunkX == null || chunkX != oldChunkX);
         }
 
         @Override
@@ -859,6 +911,17 @@ class PlannedPlacementTest {
     }
 
     @Test
+    void anUndergroundTestPlacementNeedsNewTerrainUnderItsShell() {
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40));
+        // The space is x 16 to 31, chunk 1; its shell of 1 at x 15 lies in chunk 0.
+        Ground ground = new Ground(64);
+        assertNotEquals(RejectionReason.OLD_TERRAIN, planner.evaluateTest(ground, ledger(), type, 16, 16, Rotation.NONE).reason, "control");
+        ground.oldChunkX = 0;
+        assertEquals(RejectionReason.OLD_TERRAIN, planner.evaluateTest(ground, ledger(), type, 16, 16, Rotation.NONE).reason,
+                "old terrain under the shell alone");
+    }
+
+    @Test
     void cornerChunksAreReadFirst() {
         List<int[]> order = CandidatePlanner.cornersFirst(Box.between(0, 0, 0, 47, 0, 47));
         assertEquals(9, order.size());
@@ -884,6 +947,75 @@ class PlannedPlacementTest {
                 assertTrue(halls.get(i).structureSpace().horizontalGap(halls.get(j).structureSpace()) >= 32, "approved halls keep the spacing");
             }
         }
+    }
+
+    @Test
+    void twoCandidatesExactlyTheSpacingApartAreBothApproved() {
+        // The ledger lets two placements stand exactly the spacing apart, so the higher-ranked of
+        // two such candidates must not outrank the other. Find two candidates far from any other.
+        StructureType probe = hall(StructureTypeSpec.builder().chance(0.005).spacing(0));
+        long seed = new World().terrain().seed();
+        List<CandidatePlanner.Drawn> drawn = new ArrayList<>();
+        for (int cx = 0; cx < 256; cx++) {
+            for (int cz = 0; cz < 256; cz++) {
+                CandidatePlanner.Drawn d = CandidatePlanner.Drawn.of(seed, probe, cx, cz);
+                if (d != null) {
+                    drawn.add(d);
+                }
+            }
+        }
+        CandidatePlanner.Drawn a = null;
+        CandidatePlanner.Drawn b = null;
+        int gap = 0;
+        for (CandidatePlanner.Drawn p : drawn) {
+            for (CandidatePlanner.Drawn q : drawn) {
+                int g = p.space.horizontalGap(q.space);
+                if (a == null && p != q && g >= 1 && g <= 40 && alone(drawn, p, q) && alone(drawn, q, p)) {
+                    a = p;
+                    b = q;
+                    gap = g;
+                }
+            }
+        }
+        assertNotNull(a, "the fixture has two candidates 1 to 40 columns apart and far from the others");
+        // The same candidates (the type and chunk draw them), with the spacing their gap.
+        StructureType type = hall(StructureTypeSpec.builder().chance(0.005).spacing(gap));
+        for (boolean reverse : new boolean[] {false, true}) {
+            List<int[]> areas = new ArrayList<>();
+            for (int x = Math.min(a.originX, b.originX) - 4; x <= Math.max(a.originX, b.originX) + 4; x++) {
+                for (int z = Math.min(a.originZ, b.originZ) - 4; z <= Math.max(a.originZ, b.originZ) + 4; z++) {
+                    areas.add(new int[] {x, z});
+                }
+            }
+            if (reverse) {
+                Collections.reverse(areas);
+            }
+            World world = new World();
+            PlacementLedger ledger = ledger();
+            List<StructureType> types = Collections.singletonList(type);
+            Set<String> anchors = new TreeSet<>();
+            for (int[] area : areas) {
+                for (CandidatePlanner.Outcome o : planner.decideIn(world.terrain(), ledger, area[0], area[1], types)) {
+                    if (o.placement != null) {
+                        anchors.add(o.placement.anchorX() + " " + o.placement.anchorZ());
+                    }
+                }
+            }
+            String first = a.choice.anchorX + " " + a.choice.anchorZ;
+            String second = b.choice.anchorX + " " + b.choice.anchorZ;
+            assertTrue(anchors.contains(first) && anchors.contains(second),
+                    "both candidates " + gap + " columns apart are approved (reverse " + reverse + "): " + anchors);
+        }
+    }
+
+    /** True when no candidate but the other one comes within 40 columns of this one. */
+    private static boolean alone(List<CandidatePlanner.Drawn> drawn, CandidatePlanner.Drawn one, CandidatePlanner.Drawn other) {
+        for (CandidatePlanner.Drawn d : drawn) {
+            if (d != one && d != other && d.space.horizontalGap(one.space) <= 40) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Test

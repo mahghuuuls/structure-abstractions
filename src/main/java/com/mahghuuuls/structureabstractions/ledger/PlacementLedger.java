@@ -195,8 +195,7 @@ public final class PlacementLedger {
             }
             if (occupied.intersects(other.accessProtection()) || protection.intersects(other.occupied())) {
                 access = true;
-            } else if (!stackedByException(candidate, other)
-                    && candidate.structureSpace.horizontalGap(other.structureSpace()) < candidate.spacing.clearanceWith(other.spacing())) {
+            } else if (candidate.spacing.tooClose(candidate.structureSpace, other.spacing(), other.structureSpace())) {
                 spacing = true;
             }
         }
@@ -257,11 +256,6 @@ public final class PlacementLedger {
             return RejectionReason.LIMIT;
         }
         return null;
-    }
-
-    /** The vertical-sharing exception: common columns, and both sides allow it. */
-    private static boolean stackedByException(Candidate candidate, Placement other) {
-        return candidate.structureSpace.sharesColumnsWith(other.structureSpace()) && candidate.spacing.mayShareColumnsWith(other.spacing());
     }
 
     /**

@@ -74,6 +74,11 @@ class UndergroundFitTest {
         assertEquals(RejectionReason.LIQUID, r.reason);
         assertTrue(r.detail.startsWith("y 13: 8 "), r.detail);
         assertTrue(r.detail.endsWith("is lava"), r.detail);
+        // An open block read before the lava: the reason is still liquid, and the detail names the lava.
+        UndergroundFit.BlockSource both = rock(at -> at[0] == 0 && at[2] == 0, at -> at[0] == 8 && at[2] == 8);
+        UndergroundFit.Result r2 = UndergroundFit.find(both, SPACE, 10, 20, 3, 1, 4);
+        assertEquals(RejectionReason.LIQUID, r2.reason);
+        assertTrue(r2.detail.startsWith("y 13: 8 ") && r2.detail.endsWith("is lava"), r2.detail);
     }
 
     @Test

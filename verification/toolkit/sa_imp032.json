@@ -775,11 +775,17 @@
     ]
   },
   "sa_imp032_mineshaft": {
-    "description": "REQ-109 on seed 20261122: the player walks toward the mineshaft [-113,29] (start chunk -113, 29; pieces x -1869 to -1712, z 367 to 546) from 24 chunks north of its start, 32 blocks a step, each step followed by the vanilla pieces known within 256 blocks and the count of existing chunks within 8 chunks of its start; statistics Then: REQ-109 on seed 20261122: the player walks toward the mineshaft [-79,-75] (start chunk -79, -75; pieces x -1350 to -1207, z -1296 to -1129) from 24 chunks north of its start, 32 blocks a step, each step followed by the vanilla pieces known within 256 blocks and the count of existing chunks within 8 chunks of its start; statistics Then: REQ-109 on seed 20261122: the player walks toward the mineshaft [2,84] (start chunk 2, 84; pieces x -27 to 95, z 1249 to 1442) from 24 chunks north of its start, 32 blocks a step, each step followed by the vanilla pieces known within 256 blocks and the count of existing chunks within 8 chunks of its start; statistics",
+    "description": "REQ-109 on seed 20261122: the player walks toward the mineshaft [-113,29] (start chunk -113, 29; pieces x -1869 to -1712, z 367 to 546) from 24 chunks north of its start, 16 blocks a step, each step followed by the vanilla pieces known within 256 blocks and the count of existing chunks within 8 chunks of its start; statistics Then: REQ-109 on seed 20261122: the player walks toward the mineshaft [-79,-75] (start chunk -79, -75; pieces x -1350 to -1207, z -1296 to -1129) from 24 chunks north of its start, 16 blocks a step, each step followed by the vanilla pieces known within 256 blocks and the count of existing chunks within 8 chunks of its start; statistics Then: REQ-109 on seed 20261122: the player walks toward the mineshaft [2,84] (start chunk 2, 84; pieces x -27 to 95, z 1249 to 1442) from 24 chunks north of its start, 16 blocks a step, each step followed by the vanilla pieces known within 256 blocks and the count of existing chunks within 8 chunks of its start; statistics",
     "stopOnFailure": false,
     "commands": [
       "structureabstractions debug detailed on",
       "tp @s -1800 150 88",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 104",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -791,7 +797,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 136",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
       "tp @s -1800 150 152",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 168",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -803,7 +821,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 200",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
       "tp @s -1800 150 216",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 232",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -815,7 +845,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 264",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
       "tp @s -1800 150 280",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 296",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -827,7 +869,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 328",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
       "tp @s -1800 150 344",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 360",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -839,7 +893,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 392",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
       "tp @s -1800 150 408",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 424",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -851,7 +917,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 456",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
       "tp @s -1800 150 472",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -121 21 -105 37",
+      "tp @s -1800 150 488",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -874,7 +952,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1560",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
       "tp @s -1256 150 -1544",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1528",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -886,7 +976,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1496",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
       "tp @s -1256 150 -1480",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1464",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -898,7 +1000,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1432",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
       "tp @s -1256 150 -1416",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1400",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -910,7 +1024,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1368",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
       "tp @s -1256 150 -1352",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1336",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -922,7 +1048,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1304",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
       "tp @s -1256 150 -1288",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1272",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -934,13 +1072,31 @@
         "delayTicks": 60
       },
       "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1240",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
       "tp @s -1256 150 -1224",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
       },
       "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1208",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
       "tp @s -1256 150 -1192",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -87 -83 -71 -67",
+      "tp @s -1256 150 -1176",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -963,7 +1119,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 984",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
       "tp @s 40 150 1000",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1016",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -975,7 +1143,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1048",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
       "tp @s 40 150 1064",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1080",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -987,7 +1167,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1112",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
       "tp @s 40 150 1128",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1144",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -999,7 +1191,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1176",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
       "tp @s 40 150 1192",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1208",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -1011,7 +1215,19 @@
         "delayTicks": 60
       },
       "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1240",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
       "tp @s 40 150 1256",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1272",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
@@ -1023,13 +1239,31 @@
         "delayTicks": 60
       },
       "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1304",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
       "tp @s 40 150 1320",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60
       },
       "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1336",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
       "tp @s 40 150 1352",
+      {
+        "command": "structureabstractions debug vanilla 256",
+        "delayTicks": 60
+      },
+      "pilotgenerated -6 76 10 92",
+      "tp @s 40 150 1368",
       {
         "command": "structureabstractions debug vanilla 256",
         "delayTicks": 60

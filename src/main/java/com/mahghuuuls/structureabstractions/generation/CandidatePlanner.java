@@ -177,6 +177,8 @@ public final class CandidatePlanner {
         final double roll;
         final Choice choice;
         final Box columns;
+        /** Its structure space, at height 0: the spacing rule looks at columns only. */
+        final VolumeSet space;
         /** The columns it is decided in: its extent, and for an underground type the shell's columns too. */
         final Box decidingColumns;
 
@@ -188,10 +190,8 @@ public final class CandidatePlanner {
             this.choice = choice;
             TemplateView view = choice.template.view(choice.rotation);
             this.columns = view.extent().offset(choice.anchorX, 0, choice.anchorZ);
-            this.decidingColumns = type.underground()
-                    ? columns.union(UndergroundFit.shellColumns(view.structureSpace().offset(choice.anchorX, 0, choice.anchorZ).boxes(),
-                            type.spec().undergroundShell()))
-                    : columns;
+            this.space = view.structureSpace().offset(choice.anchorX, 0, choice.anchorZ);
+            this.decidingColumns = neededColumns(type, view, choice.anchorX, choice.anchorZ);
         }
 
         /** True when this candidate ranks above the other: the lower roll, then the type id, then the chunk. */
@@ -216,6 +216,19 @@ public final class CandidatePlanner {
             }
             return new Drawn(type, chunkX, chunkZ, roll, Choice.drawPlanned(type, chunkX, chunkZ, random));
         }
+    }
+
+    /**
+     * The columns whose terrain a candidate needs: its extent, and for an underground type the
+     * shell's columns too. It is decided where these first meet a populating area, and they must
+     * all be new terrain.
+     */
+    private static Box neededColumns(StructureType type, TemplateView view, int anchorX, int anchorZ) {
+        Box extent = view.extent().offset(anchorX, 0, anchorZ);
+        return type.underground()
+                ? extent.union(UndergroundFit.shellColumns(view.structureSpace().offset(anchorX, 0, anchorZ).boxes(),
+                        type.spec().undergroundShell()))
+                : extent;
     }
 
     /** The spacing rule of a type's placements. */
@@ -266,7 +279,7 @@ public final class CandidatePlanner {
 
     /**
      * The highest-ranking candidate of the large types that ranks above this one, lies close
-     * enough to conflict with it (nearer than the larger spacing of the two), may stand there by
+     * enough to conflict with it ({@link #conflicts}), may stand there by
      * its type's dimension and biome rules, and passes its own site checks (ground, height,
      * foundation, entrances, vanilla pieces); null when there is none. Its old-terrain check, its
      * own rivals and the reservations are not looked at, so this looks one level deep only. Site
@@ -276,13 +289,15 @@ public final class CandidatePlanner {
     private Drawn outranking(PlanTerrain terrain, List<StructureType> large, Drawn d, Map<String, Boolean> sites) {
         Drawn best = null;
         for (StructureType other : large) {
-            int clearance = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1;
-            // Two candidates whose spacing groups let them share columns conflict only side by side, as in the ledger.
-            boolean mayShare = spacingRule(d.type.spec()).mayShareColumnsWith(spacingRule(other.spec()));
-            int lowest = Box.populationAreaChunk(d.columns.minX() - clearance - other.largestSide() + 1);
-            int highest = Box.populationAreaChunk(d.columns.maxX() + clearance);
-            int lowestZ = Box.populationAreaChunk(d.columns.minZ() - clearance - other.largestSide() + 1);
-            int highestZ = Box.populationAreaChunk(d.columns.maxZ() + clearance);
+            SpacingRule mine = spacingRule(d.type.spec());
+            SpacingRule theirs = spacingRule(other.spec());
+            boolean mayStack = mine.mayShareColumnsWith(theirs);
+            // The chunks whose candidates could come that close.
+            int reach = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1;
+            int lowest = Box.populationAreaChunk(d.columns.minX() - reach - other.largestSide() + 1);
+            int highest = Box.populationAreaChunk(d.columns.maxX() + reach);
+            int lowestZ = Box.populationAreaChunk(d.columns.minZ() - reach - other.largestSide() + 1);
+            int highestZ = Box.populationAreaChunk(d.columns.maxZ() + reach);
             for (int ox = lowest; ox <= highest; ox++) {
                 for (int oz = lowestZ; oz <= highestZ; oz++) {
                     if (other == d.type && ox == d.originX && oz == d.originZ) {
@@ -290,8 +305,7 @@ public final class CandidatePlanner {
                     }
                     Drawn rival = Drawn.of(terrain.seed(), other, ox, oz);
                     if (rival == null || !rival.outranks(d) || (best != null && !rival.outranks(best))
-                            || rival.columns.horizontalGap(d.columns) >= clearance
-                            || (mayShare && rival.columns.sharesColumnsWith(d.columns))
+                            || !conflicts(d, rival, mine, theirs, mayStack)
                             || !SiteRules.dimensionAllowed(other.spec(), terrain.dimension(), terrain.hasSkyLight())
                             || !biomesAllowed(terrain, other.spec(), rival.columns, rival.choice.anchorX, rival.choice.anchorZ)) {
                         continue;
@@ -305,6 +319,18 @@ public final class CandidatePlanner {
             }
         }
         return best;
+    }
+
+    /**
+     * True when the two candidates cannot both be approved, whatever their heights: too close by
+     * the ledger's spacing rule, or over common columns, where their heights are not known yet,
+     * unless their groups let them stack.
+     */
+    private static boolean conflicts(Drawn d, Drawn rival, SpacingRule mine, SpacingRule theirs, boolean mayStack) {
+        if (mine.tooClose(d.space, theirs, rival.space)) {
+            return true;
+        }
+        return rival.columns.sharesColumnsWith(d.columns) && !(mayStack && rival.space.sharesColumnsWith(d.space));
     }
 
     /** What the site checks of a candidate found: a reason with its detail, or the height, foundation and candidate. */
@@ -802,12 +828,8 @@ public final class CandidatePlanner {
         }
         int heights = heights(type, template);
         int heightStart = heights > 0 ? random.nextInt(heights) : 0;
-        Box columns = template.view(chosen).extent().offset(anchorX, 0, anchorZ);
         // An underground type reads the rock of its shell too, so those columns must be loaded as well.
-        Box read = type.underground()
-                ? columns.union(UndergroundFit.shellColumns(template.view(chosen).structureSpace().offset(anchorX, 0, anchorZ).boxes(),
-                        type.spec().undergroundShell()))
-                : columns;
+        Box read = neededColumns(type, template.view(chosen), anchorX, anchorZ);
         // A chunk's own decoration is centred 8 to 23 blocks east and south of its corner and can
         // reach up to 31 blocks, so every chunk whose corner lies up to 31 blocks west or north of
         // the structure must already be decorated; starting 23 blocks out, rounded down to a
@@ -830,7 +852,7 @@ public final class CandidatePlanner {
             }
         }
         if (type.underground()) {
-            if (!allNewTerrain(terrain, columns)) {
+            if (!allNewTerrain(terrain, read)) {
                 return Outcome.rejected(RejectionReason.OLD_TERRAIN);
             }
             Site site = undergroundSite(terrain, type, template, chosen, anchorX, anchorZ, heightStart, true);
