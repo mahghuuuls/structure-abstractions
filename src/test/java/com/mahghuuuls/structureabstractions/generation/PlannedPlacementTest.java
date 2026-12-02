@@ -500,29 +500,60 @@ class PlannedPlacementTest {
         Part part = p.parts().get(p.parts().size() - 1);
         Box area = part.area();
 
-        assertNull(PartBuilder.check(new Ground(64), p, part, type, template, area).reason, "the planned ground passes");
-        assertTrue(PartBuilder.check(new Ground(64), p, part, type, template, area).extra.isEmpty(), "the planned ground needs no more foundation");
-        PartBuilder.Check lower = PartBuilder.check(new Ground(62), p, part, type, template, area);
+        assertNull(PartBuilder.check(new Ground(64), ledger, p, part, type, template, area).reason, "the planned ground passes");
+        assertTrue(PartBuilder.check(new Ground(64), ledger, p, part, type, template, area).extra.isEmpty(), "the planned ground needs no more foundation");
+        PartBuilder.Check lower = PartBuilder.check(new Ground(62), ledger, p, part, type, template, area);
         assertNull(lower.reason, "2 lower is within the variation and the foundation depth");
         assertFalse(lower.extra.isEmpty(), "its foundation, not planned, is returned to be added to the reservation");
         assertNull(ledger.extendFoundation(p, lower.extra));
         assertTrue(p.terrainChangeSpace().intersects(lower.extra.bounds()), "the added foundation is reserved");
-        assertTrue(PartBuilder.check(new Ground(62), p, part, type, template, area).extra.isEmpty(), "and not asked for again");
-        PartBuilder.Check far = PartBuilder.check(new Ground(57), p, part, type, template, area);
+        assertTrue(PartBuilder.check(new Ground(62), ledger, p, part, type, template, area).extra.isEmpty(), "and not asked for again");
+        PartBuilder.Check far = PartBuilder.check(new Ground(57), ledger, p, part, type, template, area);
         assertEquals("ground changed", far.reason);
         assertTrue(far.detail.contains("outside y 58 to 64"), "7 lower is outside the variation of 6 for a 48 wide type: " + far.detail);
-        assertEquals("ground changed", PartBuilder.check(new Ground(65), p, part, type, template, area).reason, "above the floor does not");
+        assertEquals("ground changed", PartBuilder.check(new Ground(65), ledger, p, part, type, template, area).reason, "above the floor does not");
         Ground wet = new Ground(64);
         wet.liquid = true;
-        assertEquals("ground changed", PartBuilder.check(wet, p, part, type, template, area).reason);
+        assertEquals("ground changed", PartBuilder.check(wet, ledger, p, part, type, template, area).reason);
         Ground old = new Ground(64);
         old.oldChunks = true;
-        assertEquals("old terrain", PartBuilder.check(old, p, part, type, template, area).reason);
+        assertEquals("old terrain", PartBuilder.check(old, ledger, p, part, type, template, area).reason);
+
+        // A foundation cell inside a recorded external envelope is refused, naming the structure.
+        Box written = PartBuilder.writtenIn(p, area).bounds();
+        com.mahghuuuls.structureabstractions.geometry.VolumeSet cell = com.mahghuuuls.structureabstractions.geometry.VolumeSet.of(
+                Box.between(written.minX(), written.minY(), written.minZ(), written.minX(), written.minY(), written.minZ()));
+        com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess.recordExternal(ledger, "rc", "well", Box.between(written.minX(), written.minY(), written.minZ(), written.minX(), written.maxY(), written.minZ()),
+                java.util.Collections.<Box>emptyList());
+        assertEquals("the external structure rc well", ledger.extendFoundation(p, cell));
+        PartBuilder.Check overExternal = PartBuilder.check(new Ground(64), ledger, p, part, type, template, area);
+        assertEquals("world changed", overExternal.reason, "the part would write into the structure recorded while it was pending");
+        assertEquals("the external structure rc well was recorded in its space while the part was pending", overExternal.detail);
+        assertNull(PartBuilder.check(new Ground(64), ledger, p, p.parts().get(0), type, template, p.parts().get(0).area()).reason,
+                "another part of the hall would not");
+        assertTrue(PartBuilder.writtenIn(p, area).bounds().minX() >= area.minX() && PartBuilder.writtenIn(p, area).bounds().maxX() <= area.maxX(),
+                "only what lies in the area's columns");
 
         assertTrue(ledger.recordPartChange(p, part, "a player placed minecraft:cobblestone at 1 2 3"));
-        assertEquals("world changed", PartBuilder.check(new Ground(64), p, part, type, template, area).reason);
+        assertEquals("world changed", PartBuilder.check(new Ground(64), ledger, p, part, type, template, area).reason);
         assertFalse(ledger.recordPartChange(p, part, "a second change"), "the first change is kept");
         assertEquals(PartState.PENDING, part.state(), "the check itself records nothing");
+    }
+
+    @Test
+    void aLargeTestPlacementMeetsARecordedEnvelopeBeforeItsGroundIsRead() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        PlacementLedger ledger = ledger();
+        Ground wet = new Ground(64);
+        wet.liquid = true;
+        assertEquals(RejectionReason.LIQUID, planner.evaluateTest(wet, ledger, type, 0, 0, Rotation.NONE).reason, "control: the ground refuses it");
+        // The hall's columns are x and z 0 to 47; the envelope keeps 2 empty columns from its far corner, at a height it never reaches.
+        com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess.recordExternal(ledger, "castle", "castle@3,3",
+                Box.between(50, 5, 50, 70, 20, 70), java.util.Collections.<Box>emptyList());
+        assertEquals(RejectionReason.EXTERNAL, planner.evaluateTest(wet, ledger, type, 0, 0, Rotation.NONE).reason,
+                "the recorded envelope is met at any height, before the ground");
+        assertEquals(RejectionReason.LIQUID, planner.evaluateTest(wet, ledger, type, -2, -2, Rotation.NONE).reason,
+                "4 empty columns away it is the ground again");
     }
 
     @Test
@@ -685,7 +716,7 @@ class PlannedPlacementTest {
         Part part = p.parts().get(0);
         // The author tightens the type afterwards: the pending part is still checked with the approved settings.
         StructureType stricter = hall(StructureTypeSpec.builder().chance(1).spacing(0).maxGroundVariation(0).foundationDepth(0));
-        assertNull(PartBuilder.check(new Ground(62), p, part, stricter, template, part.area()).reason);
+        assertNull(PartBuilder.check(new Ground(62), ledger, p, part, stricter, template, part.area()).reason);
     }
 
     @Test

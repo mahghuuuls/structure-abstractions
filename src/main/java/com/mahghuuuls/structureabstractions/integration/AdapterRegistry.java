@@ -172,7 +172,8 @@ public final class AdapterRegistry implements AdapterStatus {
         } else {
             r.stats.adapterRecorded();
         }
-        r.log.externalDecision(adapter, key, result.decision == ExternalStructureGate.Decision.CANCEL ? "cancelled" : "recorded");
+        r.log.externalDecision(adapter, key, result.decision == ExternalStructureGate.Decision.CANCEL
+                ? "cancelled" + (result.met == null ? "" : ", it would meet " + result.met) : "recorded");
     }
 
     /** A recorded external structure's envelope replaced by what it built. */

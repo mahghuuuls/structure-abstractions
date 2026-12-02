@@ -45,7 +45,11 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * {@code structureabstractions.pilot.biometypes=A,B} allows it only in those Forge biome types, and
  * {@code structureabstractions.pilot.hall=<chance>} registers a 48 by 48 hall built in parts, in the
  * dimensions of {@code structureabstractions.pilot.halldims} (default 0) and with the occurrence
- * limit of {@code structureabstractions.pilot.halllimit} when given; {@code /pilotgo} moves the
+ * limit of {@code structureabstractions.pilot.halllimit} and the ground variation and foundation depth
+ * of {@code structureabstractions.pilot.hallground=<variation>,<depth>} when given;
+ * {@code structureabstractions.pilot.noload=true} makes the supported mods' fixture commands skip
+ * loading and ticking the chunks around their spot; {@code /pilotgenerated} counts the chunks of a
+ * box that exist, without loading any; {@code /pilotgo} moves the
  * player to another dimension.
  * {@code structureabstractions.pilot.rotations=north} allows the ruin only its built ("north")
  * rotation; {@code structureabstractions.pilot.sacommand=late} registers a command named
@@ -126,6 +130,12 @@ public class StructureAbstractionsPilotMod {
                     .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).onMarker("loot_far", StructureAbstractionsPilotMod::fillLootChest);
             for (String d : System.getProperty("structureabstractions.pilot.halldims", "0").split(",")) {
                 spec.allowDimensions(Integer.parseInt(d.trim()));
+            }
+            String hallGround = System.getProperty("structureabstractions.pilot.hallground");
+            if (hallGround != null) {
+                // Test-only: a ground variation and foundation depth that let the hall stand on rough land, so fixtures find halls.
+                String[] ground = hallGround.split(",");
+                spec.maxGroundVariation(Integer.parseInt(ground[0].trim())).foundationDepth(Integer.parseInt(ground[1].trim()));
             }
             String hallLimit = System.getProperty("structureabstractions.pilot.halllimit");
             if (hallLimit != null) {
@@ -265,6 +275,49 @@ public class StructureAbstractionsPilotMod {
                 throw new CommandException("pilot: the place event at " + at + " was cancelled");
             }
             sender.sendMessage(new TextComponentString("pilot placed " + block.getRegistryName() + " at " + at.getX() + " " + at.getY() + " " + at.getZ()));
+        }
+    }
+
+    /**
+     * Counts the chunks of a box of chunk positions that exist (loaded, or saved in the world's
+     * files) and that are loaded, without loading or generating any; for tests only.
+     */
+    private static final class GeneratedCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotgenerated";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotgenerated <chunkX1> <chunkZ1> <chunkX2> <chunkZ2>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length != 4) {
+                throw new net.minecraft.command.WrongUsageException(getUsage(sender));
+            }
+            int x1 = parseInt(args[0]);
+            int z1 = parseInt(args[1]);
+            int x2 = parseInt(args[2]);
+            int z2 = parseInt(args[3]);
+            net.minecraft.world.gen.ChunkProviderServer provider = ((net.minecraft.world.WorldServer) sender.getEntityWorld()).getChunkProvider();
+            int exist = 0;
+            int loaded = 0;
+            for (int cx = Math.min(x1, x2); cx <= Math.max(x1, x2); cx++) {
+                for (int cz = Math.min(z1, z2); cz <= Math.max(z1, z2); cz++) {
+                    if (provider.isChunkGeneratedAt(cx, cz)) {
+                        exist++;
+                    }
+                    if (provider.getLoadedChunk(cx, cz) != null) {
+                        loaded++;
+                    }
+                }
+            }
+            String text = "pilot generated in chunks " + x1 + "," + z1 + " to " + x2 + "," + z2 + ": " + exist + " exist, " + loaded + " loaded";
+            sender.sendMessage(new TextComponentString(text));
+            server.logInfo(text);
         }
     }
 
@@ -634,6 +687,10 @@ public class StructureAbstractionsPilotMod {
      * and how many there are.
      */
     private static int[] loadAndTick(World world, int cx, int cz, int loadRadius, int countRadius) {
+        if (Boolean.getBoolean("structureabstractions.pilot.noload")) {
+            // Test-only: the mod's own generation runs on the chunks as they are, loading only what it reads itself.
+            return new int[] {0, 0};
+        }
         for (int dx = -loadRadius; dx <= loadRadius; dx++) {
             for (int dz = -loadRadius; dz <= loadRadius; dz++) {
                 world.getChunk(cx + dx, cz + dz);
@@ -1502,6 +1559,7 @@ public class StructureAbstractionsPilotMod {
     public void serverStarting(FMLServerStartingEvent event) {
         event.registerServerCommand(new GoCommand());
         event.registerServerCommand(new PlaceCommand());
+        event.registerServerCommand(new GeneratedCommand());
         if (Loader.isModLoaded("additionalstructures")) {
             event.registerServerCommand(new RexsFixtureCommand());
         }

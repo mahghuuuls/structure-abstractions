@@ -58,5 +58,8 @@ class BlockKindsTest {
         assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.GOURD, plain)));
         assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state(Material.WOOD, new BlockOldLog())), "a tree trunk is passed over");
         assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.of(state(Material.WOOD, plain)), "planks and other wood are ground");
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(net.minecraft.init.Blocks.BROWN_MUSHROOM_BLOCK.getDefaultState()),
+                "a huge mushroom's cap is passed over like a tree");
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(net.minecraft.init.Blocks.RED_MUSHROOM_BLOCK.getDefaultState()));
     }
 }

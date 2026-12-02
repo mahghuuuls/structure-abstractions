@@ -261,4 +261,72 @@ class ExternalStructureGateTest {
         newer.getTagList("externals", 10).getCompoundTagAt(0).setString("decision", "MAYBE");
         assertThrows(LedgerCodec.UnreadableLedgerException.class, () -> LedgerCodec.read(newer, ledger()));
     }
+
+    @Test
+    void aReservationBuiltInPartsCancelsAtItsUnbuiltFarCornerAndTheResultNamesIt() {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(500, 500, false)); // a placement far away, with a lower id
+        Candidate hall = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 48, 4, 48)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, false).inParts();
+        Placement p = ledger.reserve(hall).placement();
+        // Only the part of the first corner is built; the far corner's parts are pending.
+        ledger.setState(p, PlacementState.UNDER_CONSTRUCTION, "");
+        ledger.setPartState(p, p.part(-1, -1), PartState.BUILT);
+        Result far = ledger.decideExternal("castle", "castle@3,3", envelope(50, 50), NO_ENTRANCES);
+        assertEquals(Decision.CANCEL, far.decision, "x and z 47 to 50: within the margin of the unbuilt far corner");
+        assertEquals("placement #2 of test:ruin (1 of 16 parts built; it reaches 1 part, 1 of them pending)", far.met,
+                "only the far corner's area (x and z 40 to 55) lies within the margin of the envelope");
+        ledger.setPartState(p, p.part(2, 2), PartState.BUILT);
+        assertEquals("placement #2 of test:ruin (2 of 16 parts built; it reaches 1 part, 0 of them pending)",
+                ledger.checkExternal("iaf", "tree2", envelope(50, 50), NO_ENTRANCES).met);
+        assertEquals("placement #2 of test:ruin (2 of 16 parts built; it reaches 4 parts, 3 of them pending)",
+                ledger.checkExternal("iaf", "tree3", envelope(37, 37), NO_ENTRANCES).met, "x and z 37 to 41 with the margin meet four areas");
+        Result check = ledger.checkExternal("iaf", "tree", envelope(44, 44), NO_ENTRANCES);
+        assertEquals(Decision.CANCEL, check.decision);
+        assertEquals("placement #2 of test:ruin (2 of 16 parts built; it reaches 1 part, 0 of them pending)", check.met, "4 empty columns from area 1");
+        Result free = ledger.decideExternal("castle", "castle@9,9", envelope(200, 200), NO_ENTRANCES);
+        assertEquals(Decision.PROCEED, free.decision);
+        assertEquals(null, free.met, "only a cancel names a placement");
+        assertEquals(null, ledger.decideExternal("castle", "castle@3,3", envelope(50, 50), NO_ENTRANCES).met, "nor does a saved answer");
+    }
+
+    @Test
+    void externalInFindsRecordedEnvelopesAndApproachesWithoutTheMargin() {
+        PlacementLedger ledger = ledger();
+        ledger.recordExternal("rc", "tower", envelope(0, 0), Collections.singletonList(Box.ofSize(20, 60, 0, 2, 2, 2)));
+        ledger.decideExternal("castle", "kept", envelope(40, 0), NO_ENTRANCES);
+        ledger.reserve(body(60, 0, false));
+        ledger.decideExternal("castle", "cancelled", envelope(62, 2), NO_ENTRANCES);
+        assertEquals("the external structure rc tower", ledger.externalIn(VolumeSet.of(Box.ofSize(4, 69, 4, 3, 3, 3))), "meets the envelope's corner");
+        assertEquals(null, ledger.externalIn(VolumeSet.of(Box.ofSize(5, 50, 0, 3, 3, 3))), "the column next to it: no margin");
+        assertEquals(null, ledger.externalIn(VolumeSet.of(Box.ofSize(0, 70, 0, 3, 3, 3))), "above it");
+        assertEquals("the external structure rc tower", ledger.externalIn(VolumeSet.of(Box.ofSize(21, 61, 1, 1, 1, 1))), "its entrance approach");
+        assertEquals("the external structure castle kept", ledger.externalIn(VolumeSet.of(Box.ofSize(42, 55, 2, 1, 1, 1))));
+        assertEquals(null, ledger.externalIn(VolumeSet.of(Box.ofSize(63, 55, 3, 1, 1, 1))), "a cancelled structure holds nothing");
+        assertEquals(null, ledger.externalIn(VolumeSet.empty()));
+    }
+
+    @Test
+    void theEnvelopeRuleHoldsAtAnyHeightButApproachesWaitForTheHeight() {
+        PlacementLedger ledger = ledger();
+        ledger.decideExternal("rexs", "camp", envelope(0, 0), Collections.singletonList(Box.ofSize(0, 60, 30, 2, 2, 2)));
+        assertEquals(RejectionReason.EXTERNAL, ledger.refusalAtAnyHeight(body(8, 0, false)), "3 empty columns from the envelope");
+        assertEquals(RejectionReason.EXTERNAL, ledger.refusalAtAnyHeight(body(8, 0, true)), "for a test candidate too");
+        assertEquals(null, ledger.refusalAtAnyHeight(body(9, 0, false)), "4 empty columns");
+        assertEquals(null, ledger.refusalAtAnyHeight(body(0, 26, false)), "over the entrance approach: that depends on the height");
+        assertEquals(RejectionReason.EXTERNAL, ledger.reserve(body(0, 26, false)).reason(), "and the full rules still see it");
+        ledger.reserve(body(500, 500, false));
+        ledger.decideExternal("rexs", "cancelled", envelope(505, 505), NO_ENTRANCES);
+        assertEquals(null, ledger.refusalAtAnyHeight(body(520, 505, false)), "a cancelled structure holds nothing");
+    }
+
+    @Test
+    void ofTwoPlacementsInReachTheCancelNamesTheLowerId() {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(0, 0, false)); // #1, x 0 to 8
+        ledger.reserve(body(14, 0, false)); // #2, x 14 to 22; the index returns them in the order they were added
+        Result between = ledger.decideExternal("castle", "between", Box.ofSize(10, 50, 0, 2, 20, 5), NO_ENTRANCES);
+        assertEquals(Decision.CANCEL, between.decision, "1 empty column from each");
+        assertEquals("placement #1 of test:ruin", between.met, "the lowest id, whatever the search order; a placement built in one step has no part count");
+    }
 }

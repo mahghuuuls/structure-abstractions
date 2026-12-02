@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import net.minecraft.block.BlockFalling;
+import net.minecraft.block.BlockHugeMushroom;
 import net.minecraft.block.BlockLog;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -31,12 +32,12 @@ final class BlockKinds {
         return state.getBlock() instanceof BlockFalling ? ChunkSummary.Kind.FALLING : ChunkSummary.Kind.SOLID;
     }
 
-    /** Blocks the ground rule passes over: air, fire and what grows or lies on the ground. */
+    /** Blocks the ground rule passes over: air, fire and what grows or lies on the ground, huge mushrooms too. */
     private static boolean passedOver(IBlockState state) {
         Material material = state.getMaterial();
         return material == Material.AIR || material == Material.FIRE || material == Material.LEAVES || material == Material.PLANTS
                 || material == Material.VINE || material == Material.SNOW || material == Material.WEB || material == Material.CACTUS
-                || material == Material.GOURD || state.getBlock() instanceof BlockLog;
+                || material == Material.GOURD || state.getBlock() instanceof BlockLog || state.getBlock() instanceof BlockHugeMushroom;
     }
 
     /** The summary of a chunk as it is now, with its height map. */

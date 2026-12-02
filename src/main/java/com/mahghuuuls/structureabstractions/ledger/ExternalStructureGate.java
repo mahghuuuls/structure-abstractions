@@ -30,10 +30,21 @@ public final class ExternalStructureGate {
     public static final class Result {
         public final Decision decision;
         public final boolean first;
+        /**
+         * For a cancel this call made: the library placement the structure would meet, such as
+         * {@code placement #4 of modid:hall}; null otherwise.
+         */
+        @Nullable
+        public final String met;
 
         Result(Decision decision, boolean first) {
+            this(decision, first, null);
+        }
+
+        Result(Decision decision, boolean first, @Nullable String met) {
             this.decision = decision;
             this.first = first;
+            this.met = met;
         }
     }
 

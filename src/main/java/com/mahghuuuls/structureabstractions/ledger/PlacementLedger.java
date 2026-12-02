@@ -208,15 +208,24 @@ public final class PlacementLedger {
 
     /**
      * The reservation rules that do not depend on a candidate's height, for a candidate whose
-     * height is not known yet: "spacing" when another placement's structure space is closer than
-     * the clearance and nothing either of them occupies, changes or protects shares a column with
-     * the other (so no height can make them stack or meet), and "limit" when the occurrence limit
-     * is reached. Null when neither applies; the full rules of {@link #reserve} still run once the
-     * height is known. Records nothing.
+     * height is not known yet, strongest first: "external" when what it occupies, changes or
+     * protects keeps fewer empty columns than the external margin from the envelope of an
+     * external structure allowed to generate (columns count at every height; the entrance
+     * approaches depend on height and wait for the full rules); "spacing" when another
+     * placement's structure space is closer than the clearance and nothing either of them
+     * occupies, changes or protects shares a column with the other (so no height can make them
+     * stack or meet); and "limit" when the occurrence limit is reached. Null when none applies;
+     * the full rules of {@link #reserve} still run once the height is known. Records nothing.
      */
     @Nullable
     public RejectionReason refusalAtAnyHeight(Candidate candidate) {
         VolumeSet all = candidate.occupied().union(candidate.accessProtection());
+        Box bounds = all.bounds();
+        for (ExternalRecord e : externalIndex.near(RegionIndex.widen(bounds, EXTERNAL_MARGIN))) {
+            if (e.holdsSpace() && all.horizontalGap(VolumeSet.of(e.envelope())) < EXTERNAL_MARGIN) {
+                return RejectionReason.EXTERNAL;
+            }
+        }
         int reach = Math.max(candidate.spacing.clearance(), largestClearance);
         for (Placement other : placementIndex.near(RegionIndex.widen(all.bounds(), reach))) {
             if (!other.holdsSpace() || all.sharesColumnsWith(other.everything())) {
@@ -264,11 +273,11 @@ public final class PlacementLedger {
         if (saved != null) {
             return new ExternalStructureGate.Result(saved.decision(), false);
         }
-        ExternalStructureGate.Decision decision = meetsLibrary(adapter, key, envelope, entrances)
-                ? ExternalStructureGate.Decision.CANCEL : ExternalStructureGate.Decision.PROCEED;
+        Placement met = libraryMet(adapter, key, envelope, entrances);
+        ExternalStructureGate.Decision decision = met != null ? ExternalStructureGate.Decision.CANCEL : ExternalStructureGate.Decision.PROCEED;
         addExternal(new ExternalRecord(adapter, key, decision, envelope, entrances));
         changed.run();
-        return new ExternalStructureGate.Result(decision, true);
+        return new ExternalStructureGate.Result(decision, true, met == null ? null : named(met, adapter, key, envelope, entrances));
     }
 
     /**
@@ -278,19 +287,61 @@ public final class PlacementLedger {
      * cancel is a decision to report ({@code first} true); a proceed has {@code first} false.
      */
     ExternalStructureGate.Result checkExternal(String adapter, String key, Box envelope, List<Box> entrances) {
-        return meetsLibrary(adapter, key, envelope, entrances)
-                ? new ExternalStructureGate.Result(ExternalStructureGate.Decision.CANCEL, true)
+        Placement met = libraryMet(adapter, key, envelope, entrances);
+        return met != null
+                ? new ExternalStructureGate.Result(ExternalStructureGate.Decision.CANCEL, true, named(met, adapter, key, envelope, entrances))
                 : new ExternalStructureGate.Result(ExternalStructureGate.Decision.PROCEED, false);
     }
 
-    private boolean meetsLibrary(String adapter, String key, Box envelope, List<Box> entrances) {
+    /**
+     * The library placement that holds space and that the envelope, with the external margin, or
+     * an entrance approach would meet, the lowest id first; null when there is none. A placement
+     * built in parts counts with its whole reservation, its pending parts included.
+     */
+    @Nullable
+    private Placement libraryMet(String adapter, String key, Box envelope, List<Box> entrances) {
         ExternalRecord probe = new ExternalRecord(adapter, key, ExternalStructureGate.Decision.PROCEED, envelope, entrances);
+        Placement met = null;
         for (Placement p : placementIndex.near(RegionIndex.widen(probe.bounds(), EXTERNAL_MARGIN))) {
-            if (p.holdsSpace() && probe.tooClose(p.everything(), EXTERNAL_MARGIN)) {
-                return true;
+            if (p.holdsSpace() && probe.tooClose(p.everything(), EXTERNAL_MARGIN) && (met == null || p.id() < met.id())) {
+                met = p;
             }
         }
-        return false;
+        return met;
+    }
+
+    /**
+     * The met placement as the cancel names it; for one built in parts also how many of its parts
+     * are built, and of the parts whose share of its space the structure would meet (with the
+     * external margin), how many are still pending.
+     */
+    private static String named(Placement p, String adapter, String key, Box envelope, List<Box> entrances) {
+        String name = "placement #" + p.id() + " of " + p.structureType();
+        if (!p.builtInParts()) {
+            return name;
+        }
+        ExternalRecord probe = new ExternalRecord(adapter, key, ExternalStructureGate.Decision.PROCEED, envelope, entrances);
+        int reached = 0;
+        int pending = 0;
+        for (Part part : p.parts()) {
+            Box area = part.area();
+            List<Box> inArea = new ArrayList<>();
+            for (Box b : p.everything().boxes()) {
+                Box clipped = Box.between(Math.max(b.minX(), area.minX()), b.minY(), Math.max(b.minZ(), area.minZ()),
+                        Math.min(b.maxX(), area.maxX()), b.maxY(), Math.min(b.maxZ(), area.maxZ()));
+                if (clipped.minX() <= clipped.maxX() && clipped.minZ() <= clipped.maxZ()) {
+                    inArea.add(clipped);
+                }
+            }
+            if (!inArea.isEmpty() && probe.tooClose(VolumeSet.of(inArea), EXTERNAL_MARGIN)) {
+                reached++;
+                if (part.state() == PartState.PENDING) {
+                    pending++;
+                }
+            }
+        }
+        return name + " (" + p.partsBuilt() + " of " + p.parts().size() + " parts built; it reaches " + reached + (reached == 1 ? " part, " : " parts, ")
+                + pending + " of them pending)";
     }
 
     /**
@@ -627,14 +678,38 @@ public final class PlacementLedger {
                 return "placement #" + other.id();
             }
         }
-        for (ExternalRecord e : externalIndex.near(extra.bounds())) {
-            if (e.holdsSpace() && e.tooClose(extra, 0)) {
-                return "the external structure " + e.adapter() + " " + e.key();
-            }
+        String external = externalIn(extra);
+        if (external != null) {
+            return external;
         }
         // Foundation cells lie in the placement's own columns, so its place in the index stays right.
         placement.extendFoundation(extra);
         changed.run();
+        return null;
+    }
+
+    /**
+     * The first external structure allowed to generate whose envelope or one of whose entrance
+     * approaches meets the space, as {@code the external structure <adapter> <key>}; null when
+     * there is none. No margin applies: this asks what the space would write into.
+     */
+    @Nullable
+    public String externalIn(VolumeSet space) {
+        if (space.isEmpty()) {
+            return null;
+        }
+        for (ExternalRecord e : externalIndex.near(space.bounds())) {
+            if (!e.holdsSpace()) {
+                continue;
+            }
+            boolean meets = space.intersects(e.envelope());
+            for (Box entrance : e.entrances()) {
+                meets |= space.intersects(entrance);
+            }
+            if (meets) {
+                return "the external structure " + e.adapter() + " " + e.key();
+            }
+        }
         return null;
     }
 

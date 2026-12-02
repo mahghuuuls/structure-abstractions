@@ -48,6 +48,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * or needs a foundation deeper than the type allows, or a foundation the plan did not record that
  * would reach the space of another placement ("ground
  * changed");</li>
+ * <li>an external structure was recorded where the part would write while it was pending: one
+ * its mod builds without asking first, or one whose built extent grew ("world changed");</li>
  * <li>its structure type or template went away or changed ("missing definition", "template
  * changed").</li>
  * </ul>
@@ -105,9 +107,9 @@ public final class PartBuilder {
             suspend(ledger, p, part, "template changed", "its template " + template.id() + " is not the one it was planned with");
             return;
         }
-        WorldTerrain terrain = new WorldTerrain(world, newTerrain, vanilla);
         Box area = part.area();
-        Check check = check(terrain, p, part, type, template, area);
+        WorldTerrain terrain = new WorldTerrain(world, newTerrain, vanilla);
+        Check check = check(terrain, ledger, p, part, type, template, area);
         if (check.reason != null) {
             suspend(ledger, p, part, check.reason, check.detail);
             return;
@@ -185,9 +187,13 @@ public final class PartBuilder {
     }
 
     /** The check of a part's real blocks before it is written; see the class description. */
-    static Check check(Terrain terrain, Placement p, Part part, StructureType type, Template template, Box area) {
+    static Check check(Terrain terrain, PlacementLedger ledger, Placement p, Part part, StructureType type, Template template, Box area) {
         if (!part.change().isEmpty()) {
             return Check.fail("world changed", part.change());
+        }
+        String external = ledger.externalIn(writtenIn(p, area));
+        if (external != null) {
+            return Check.fail("world changed", external + " was recorded in its space while the part was pending");
         }
         TemplateView view = template.view(p.libraryRotation());
         Box columns = clip(view.extent().offset(p.anchorX(), 0, p.anchorZ()), area);
@@ -233,6 +239,18 @@ public final class PartBuilder {
             }
         }
         return new Check(null, "", foundation, VolumeSet.of(extra));
+    }
+
+    /** What a part may write: the placement's structure and terrain-change space inside the area's columns. */
+    static VolumeSet writtenIn(Placement p, Box area) {
+        List<Box> boxes = new java.util.ArrayList<>();
+        for (Box b : p.structureSpace().union(p.terrainChangeSpace()).boxes()) {
+            Box in = clip(b, area);
+            if (in != null) {
+                boxes.add(in);
+            }
+        }
+        return VolumeSet.of(boxes);
     }
 
     /** The part of a box inside a population area's columns, at the box's heights, or null when they do not meet. */

@@ -401,7 +401,7 @@ public final class CandidatePlanner {
 
     /**
      * Every check of a large candidate after the chance roll, in their fixed order, cheap ones
-     * first: dimension, biome, the reservation rules that hold at any height (spacing, limit),
+     * first: dimension, biome, the reservation rules that hold at any height (external, spacing, limit),
      * vanilla pieces that count at every height, new terrain (a chunk in the save that is not
      * loaded has unknown age and counts as old, as does a population area it would write into
      * that has populated already), the site checks (see {@link #site}), a higher-ranking
@@ -412,35 +412,15 @@ public final class CandidatePlanner {
                            Map<String, Boolean> sites) {
         StructureType type = d.type;
         Choice choice = d.choice;
-        StructureTypeSpec spec = type.spec();
         Template template = choice.template;
         Rotation rotation = choice.rotation;
         int anchorX = choice.anchorX;
         int anchorZ = choice.anchorZ;
-        if (!SiteRules.dimensionAllowed(spec, terrain.dimension(), terrain.hasSkyLight())) {
-            return Outcome.rejected(RejectionReason.DIMENSION);
-        }
         TemplateView view = template.view(rotation);
         Box columns = view.extent().offset(anchorX, 0, anchorZ);
-        if (!biomesAllowed(terrain, spec, columns, anchorX, anchorZ)) {
-            return Outcome.rejected(RejectionReason.BIOME);
-        }
-        // At height 0 for now: only rules that hold at any height are applied to it.
-        Candidate anyHeight = candidate(type, template, view, rotation, terrain.dimension(), anchorX, 0, anchorZ, Foundation.NONE, false);
-        RejectionReason geometry = ledger.refusalAtAnyHeight(anyHeight);
-        if (geometry != null) {
-            return Outcome.rejected(geometry);
-        }
-        int top = terrain.buildHeight() - 1;
-        List<VanillaStructureIndex.Piece> everyHeight = new ArrayList<>();
-        for (VanillaStructureIndex.Piece p : terrain.vanillaPieces(PlacementLedger.vanillaArea(anyHeight))) {
-            if (p.counted.minY() <= 0 && p.counted.maxY() >= top) {
-                everyHeight.add(p);
-            }
-        }
-        VanillaStructureIndex.Piece tall = PlacementLedger.nearVanilla(anyHeight, everyHeight, p -> p.counted);
-        if (tall != null) {
-            return Outcome.rejected(RejectionReason.VANILLA, tall.toString());
+        Outcome early = rulesBeforeGround(terrain, ledger, type, template, view, rotation, anchorX, anchorZ, false);
+        if (early != null) {
+            return early;
         }
         String old = oldTerrain(terrain, columns, view, anchorX, anchorZ, areaX, areaZ);
         if (old != null) {
@@ -461,6 +441,42 @@ public final class CandidatePlanner {
             return Outcome.rejected(result.reason());
         }
         return new Outcome(null, result.placement(), template, null, site.foundation);
+    }
+
+    /**
+     * The checks of a large candidate made before its ground is read, in their fixed order, for
+     * generation and for a test placement alike: dimension, biome, the ledger's rules that do
+     * not depend on height ("external", "spacing", "limit"), then the vanilla pieces that count
+     * at every height. Null when it passes them.
+     */
+    @Nullable
+    private static Outcome rulesBeforeGround(Terrain terrain, PlacementLedger ledger, StructureType type, Template template, TemplateView view,
+                                             Rotation rotation, int anchorX, int anchorZ, boolean test) {
+        StructureTypeSpec spec = type.spec();
+        if (!SiteRules.dimensionAllowed(spec, terrain.dimension(), terrain.hasSkyLight())) {
+            return Outcome.rejected(RejectionReason.DIMENSION);
+        }
+        if (!biomesAllowed(terrain, spec, view.extent().offset(anchorX, 0, anchorZ), anchorX, anchorZ)) {
+            return Outcome.rejected(RejectionReason.BIOME);
+        }
+        // At height 0 for now: only rules that hold at any height are applied to it.
+        Candidate anyHeight = candidate(type, template, view, rotation, terrain.dimension(), anchorX, 0, anchorZ, Foundation.NONE, test);
+        RejectionReason geometry = ledger.refusalAtAnyHeight(anyHeight);
+        if (geometry != null) {
+            return Outcome.rejected(geometry);
+        }
+        int top = terrain.buildHeight() - 1;
+        List<VanillaStructureIndex.Piece> everyHeight = new ArrayList<>();
+        for (VanillaStructureIndex.Piece p : terrain.vanillaPieces(PlacementLedger.vanillaArea(anyHeight))) {
+            if (p.counted.minY() <= 0 && p.counted.maxY() >= top) {
+                everyHeight.add(p);
+            }
+        }
+        VanillaStructureIndex.Piece tall = PlacementLedger.nearVanilla(anyHeight, everyHeight, p -> p.counted);
+        if (tall != null) {
+            return Outcome.rejected(RejectionReason.VANILLA, tall.toString());
+        }
+        return null;
     }
 
     /**
@@ -683,6 +699,13 @@ public final class CandidatePlanner {
                     return Outcome.notAttempted("chunk " + cx + ", " + cz + " under or next to the structure is not loaded or not yet"
                             + " decorated; run the command near the spot");
                 }
+            }
+        }
+        if (type.large()) {
+            // A large type is checked in the order generation decides it.
+            Outcome early = rulesBeforeGround(terrain, ledger, type, template, template.view(chosen), chosen, anchorX, anchorZ, true);
+            if (early != null) {
+                return early;
             }
         }
         return checkAndReserve(terrain, ledger, type, template, chosen, anchorX, anchorZ, true);

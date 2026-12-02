@@ -7,14 +7,16 @@
 - Structure types up to 64 by 64 columns. A type wider than 16 columns gets larger default terrain limits: up to 32 columns, ground variation 4 and foundation depth 6; up to 64 columns, ground variation 6 and foundation depth 8.
 - An underground placement mode for structure types: `underground(minY, maxY)`, with `undergroundShell` and `undergroundCover`, and the rejection reason `cave`.
 - `PlacementView.partsBuilt()` and `PlacementView.partsPending()`.
-- Structure types wider than 16 columns generate: each candidate is decided once, with the ground of chunks not generated yet read from a preview of the world's own generator, reserved whole, and built one part per population area as each area populates. A part is checked before it is written; a player's or an explosion's change in its space, or ground outside the type's limits, suspends the placement. Markers are handed off once when the last part is built, or when their chunk next loads. Of two such candidates close enough to conflict, the lower-ranked one (by its seeded chance roll) is refused when the higher-ranked one can stand there, so in most cases exploration order does not decide between them.
+- Structure types wider than 16 columns generate: each candidate is decided once, with the ground of chunks not generated yet read from a preview of the world's own generator, reserved whole, and built one part per population area as each area populates. A part is checked before it is written; a player's or an explosion's change in its space, a supported mod's structure recorded in its space since the plan, or ground outside the type's limits, suspends the placement. A candidate too close to a recorded supported mod's structure is refused before its ground is read, also in a test placement. Markers are handed off once when the last part is built, or when their chunk next loads. Of two such candidates close enough to conflict, the lower-ranked one (by its seeded chance roll) is refused when the higher-ranked one can stand there, so in most cases exploration order does not decide between them.
 - The game's lakes and springs are kept out of the chunks around a structure built in parts, while it exists.
 - Test placement of structure types wider than 16 columns, built at once.
+- With detailed logging on, the line for a supported mod's structure that is cancelled names the library placement it would meet, and for a placement built in parts how many of its parts are built.
 - `inspect`, `stats` and `suspended` show the parts of placements built in parts; `debug verify <id|all>` compares a placement's template blocks with the world.
 
 ### Changed
 
 - The ground height now passes over fire, as it passes over air. Where fire burns on the ground, a structure can sit one block lower than in 1.0.0.
+- The ground height now passes over huge mushrooms, as it passes over trees. In a roofed forest or on a mushroom island, a structure is no longer placed or refused as if a mushroom cap were ground.
 - Template capture allows up to 64 by 64 blocks.
 - The saved placement records use a new format. Worlds saved by 1.0.0 load unchanged. A world saved by this version cannot be opened again with 1.0.0: 1.0.0 refuses the newer records and places nothing in that dimension.
 
