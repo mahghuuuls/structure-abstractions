@@ -18,7 +18,6 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.World;
-import net.minecraft.world.WorldServer;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.BiomeDictionary;
@@ -268,7 +267,7 @@ final class PlanTerrain implements Terrain {
 
             @Override
             public boolean saved(int chunkX, int chunkZ) {
-                return world instanceof WorldServer && ((WorldServer) world).getChunkProvider().isChunkGeneratedAt(chunkX, chunkZ);
+                return LoadedChunks.saved(world, chunkX, chunkZ);
             }
 
             @Override

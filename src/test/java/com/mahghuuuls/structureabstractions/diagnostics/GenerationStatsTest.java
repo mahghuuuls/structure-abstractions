@@ -31,6 +31,24 @@ class GenerationStatsTest {
     }
 
     @Test
+    void aPlacementOfThisRunRetriedAndCompletedCountsOnlyAsSuspended() {
+        GenerationStats stats = new GenerationStats();
+        stats.approved(0, 4);
+        stats.approved(0, 5);
+        assertEquals(false, stats.outcomeCounted(0, 4));
+        stats.suspended(0, 4);
+        stats.suspended(0, 4); // its retry stopped again
+        stats.completed(0, 4); // a later retry or generation completed it
+        assertEquals(true, stats.outcomeCounted(0, 4));
+        assertEquals(false, stats.outcomeCounted(0, 5));
+        assertEquals(1, stats.suspensions());
+        assertEquals(0, stats.completions());
+        assertEquals(0, stats.earlierRunPlacementsFinished());
+        stats.reset();
+        assertEquals(false, stats.outcomeCounted(0, 4));
+    }
+
+    @Test
     void previewsInsideAnotherPopulationAreCounted() {
         GenerationStats stats = new GenerationStats();
         stats.previewed(10);

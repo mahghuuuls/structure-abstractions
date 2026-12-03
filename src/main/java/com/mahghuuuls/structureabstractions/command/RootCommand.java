@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -410,9 +411,10 @@ public final class RootCommand extends CommandBase {
             reasons.append(' ').append(reason.displayName()).append(' ').append(stats.rejections(reason)).append(',');
         }
         lines.add(reasons.substring(0, reasons.length() - 1));
-        // Unfinished: of the placements approved in this server run, those whose records still say
-        // approved or under construction. Read from the records, not from the counters, so
-        // approvals = completed + suspended + unfinished can fail. Dimensions are not loaded for this.
+        // Unfinished: of the placements approved in this server run whose outcome is not counted yet,
+        // those whose records still say approved or under construction. Read from the records, not
+        // from the counters, so approvals = completed + suspended + unfinished can fail. Dimensions
+        // are not loaded for this.
         long unfinished = 0;
         long notReadable = 0;
         for (Map.Entry<Integer, Set<Long>> e : stats.approvedThisRun().entrySet()) {
@@ -421,7 +423,13 @@ public final class RootCommand extends CommandBase {
             if (records == null) {
                 notReadable += e.getValue().size();
             } else {
-                unfinished += records.unfinishedAmong(e.getValue());
+                Set<Long> open = new HashSet<>();
+                for (long id : e.getValue()) {
+                    if (!stats.outcomeCounted(e.getKey(), id)) {
+                        open.add(id);
+                    }
+                }
+                unfinished += records.unfinishedAmong(open);
             }
         }
         lines.add("suspended " + stats.suspensions() + ", unfinished " + unfinished

@@ -31,7 +31,6 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.Rotation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
-import net.minecraft.world.WorldServer;
 import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.event.world.ExplosionEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
@@ -114,38 +113,42 @@ public final class PartBuilder {
         StructureType type = definitions.get(p.structureType());
         Template template = definitions.template(p.structureType(), p.template());
         if (type == null || template == null) {
-            suspend(ledger, p, part, "missing definition", "its structure type or template is not registered now", !p.test());
+            suspend(ledger, p, part, "missing definition", "its structure type or template is not registered now");
             return;
         }
         if (!BuiltBlocks.sameTemplate(template, p)) {
-            suspend(ledger, p, part, "template changed", "its template " + template.id() + " is not the one it was planned with", !p.test());
+            suspend(ledger, p, part, "template changed", "its template " + template.id() + " is not the one it was planned with");
             return;
         }
         Box area = part.area();
         WorldTerrain terrain = new WorldTerrain(world, newTerrain, vanilla);
         Check check = check(terrain, ledger, p, part, type, template, area);
         if (check.reason != null) {
-            suspend(ledger, p, part, check.reason, check.detail, !p.test());
+            suspend(ledger, p, part, check.reason, check.detail);
             return;
         }
-        if (!extendFoundation(ledger, p, part, check, !p.test())) {
+        if (!extendFoundation(ledger, p, part, check)) {
             return;
         }
         write(world, p, template, check.foundation, area);
-        finishPart(world, ledger, p, part, type, template, area, start, !p.test());
+        // Statistics count world generation only: a test placement's parts and those an operator's retry writes are not timed.
+        if (!p.test()) {
+            stats.partBuilt(System.nanoTime() - start);
+        }
+        finishPart(world, ledger, p, part, type, template, area);
     }
 
     /**
      * Records the foundation cells the check found beyond the plan; when they would reach another
      * placement's space the placement is suspended instead and false is returned.
      */
-    private boolean extendFoundation(PlacementLedger ledger, Placement p, Part part, Check check, boolean counted) {
+    private boolean extendFoundation(PlacementLedger ledger, Placement p, Part part, Check check) {
         if (check.extra.isEmpty()) {
             return true;
         }
         String inTheWay = ledger.extendFoundation(p, check.extra);
         if (inTheWay != null) {
-            suspend(ledger, p, part, "ground changed", "the ground is lower than planned and its foundation would reach " + inTheWay, counted);
+            suspend(ledger, p, part, "ground changed", "the ground is lower than planned and its foundation would reach " + inTheWay);
             return false;
         }
         return true;
@@ -161,36 +164,30 @@ public final class PartBuilder {
             if (p.state() == PlacementState.SUSPENDED) {
                 return;
             }
-            long start = System.nanoTime();
             write(world, p, template, foundation, part.area());
-            finishPart(world, ledger, p, part, type, template, part.area(), start, !p.test());
+            finishPart(world, ledger, p, part, type, template, part.area());
         }
     }
 
     /**
      * Records the written part, rechecks its entrance routes, and completes the placement after its
-     * last part. Statistics count world generation only, and a retried placement's outcome only
-     * once ({@code counted}).
+     * last part.
      */
-    private void finishPart(World world, PlacementLedger ledger, Placement p, Part part, StructureType type, Template template, Box area,
-                            long start, boolean counted) {
+    private void finishPart(World world, PlacementLedger ledger, Placement p, Part part, StructureType type, Template template, Box area) {
         ledger.setPartState(p, part, PartState.BUILT);
         if (p.state() == PlacementState.APPROVED) {
             ledger.setState(p, PlacementState.UNDER_CONSTRUCTION, "");
-        }
-        if (counted) {
-            stats.partBuilt(System.nanoTime() - start);
         }
         log.partWritten(p.id(), p.structureType(), part.chunkX(), part.chunkZ(), area.minX(), area.minZ(), area.maxX(), area.maxZ(), p.partsBuilt(),
                 p.parts().size());
         BlockPos obstruction = PlacementBuilder.obstruction(world, p, template, area);
         if (obstruction != null) {
             suspend(ledger, p, null, "access obstructed", "a block that the template does not place lies in an entrance route at "
-                    + xyz(obstruction), counted);
+                    + xyz(obstruction));
             return;
         }
         if (p.partsBuilt() == p.parts().size()) {
-            complete(world, ledger, p, type, template, counted);
+            complete(world, ledger, p, type, template);
         }
     }
 
@@ -219,13 +216,12 @@ public final class PartBuilder {
 
             @Override
             public boolean populated(int chunkX, int chunkZ) {
-                net.minecraft.world.chunk.Chunk chunk = LoadedChunks.get(world, chunkX, chunkZ);
-                return chunk != null && chunk.isTerrainPopulated();
+                return LoadedChunks.populated(world, chunkX, chunkZ);
             }
 
             @Override
             public boolean saved(int chunkX, int chunkZ) {
-                return world instanceof WorldServer && ((WorldServer) world).getChunkProvider().isChunkGeneratedAt(chunkX, chunkZ);
+                return LoadedChunks.saved(world, chunkX, chunkZ);
             }
         };
     }
@@ -250,6 +246,8 @@ public final class PartBuilder {
         /** Why the placement stays suspended with nothing changed, or null. */
         @Nullable
         final String refusal;
+        /** True when the refusal is only for now: a chunk it needs is not loaded. */
+        final boolean forNow;
         /** The part whose check failed now, or null. */
         @Nullable
         final Part failed;
@@ -260,8 +258,10 @@ public final class PartBuilder {
         final List<Part> parts;
         final List<Check> checks;
 
-        private Retry(@Nullable String refusal, @Nullable Part failed, @Nullable Check failure, List<Part> parts, List<Check> checks) {
+        private Retry(@Nullable String refusal, boolean forNow, @Nullable Part failed, @Nullable Check failure, List<Part> parts,
+                      List<Check> checks) {
             this.refusal = refusal;
+            this.forNow = forNow;
             this.failed = failed;
             this.failure = failure;
             this.parts = parts;
@@ -269,7 +269,11 @@ public final class PartBuilder {
         }
 
         static Retry refuse(String why) {
-            return new Retry(why, null, null, new ArrayList<>(), new ArrayList<>());
+            return new Retry(why, false, null, null, new ArrayList<>(), new ArrayList<>());
+        }
+
+        static Retry standNear() {
+            return new Retry(STAND_NEAR, true, null, null, new ArrayList<>(), new ArrayList<>());
         }
     }
 
@@ -297,12 +301,12 @@ public final class PartBuilder {
             }
             if (part.state() == PartState.PENDING && !chunks.populated(part.chunkX(), part.chunkZ())) {
                 if (!chunks.loaded(part.chunkX(), part.chunkZ()) && chunks.saved(part.chunkX(), part.chunkZ())) {
-                    return Retry.refuse(STAND_NEAR);
+                    return Retry.standNear();
                 }
                 continue;
             }
             if (!areaLoaded(chunks, part)) {
-                return Retry.refuse(STAND_NEAR);
+                return Retry.standNear();
             }
             now.add(part);
         }
@@ -310,11 +314,11 @@ public final class PartBuilder {
         for (Part part : now) {
             Check check = check(terrain, ledger, p, part, type, template, part.area());
             if (check.reason != null) {
-                return new Retry(null, part, check, new ArrayList<>(), new ArrayList<>());
+                return new Retry(null, false, part, check, new ArrayList<>(), new ArrayList<>());
             }
             checks.add(check);
         }
-        return new Retry(null, null, null, now, checks);
+        return new Retry(null, false, null, null, now, checks);
     }
 
     /**
@@ -337,8 +341,6 @@ public final class PartBuilder {
         if (!BuiltBlocks.sameTemplate(template, p)) {
             return name + " stays suspended: its template " + template.id() + " is not the one it was planned with.";
         }
-        // Counted when it was suspended in this server run; one from an earlier run is counted among those finished from earlier runs.
-        boolean counted = !p.test() && !stats.approvedThisRun(p.dimension(), p.id());
         ChunkStatus chunks = chunksOf(world);
         if (p.stateReason().equals("access obstructed")) {
             for (Part part : p.parts()) {
@@ -364,15 +366,15 @@ public final class PartBuilder {
         }
         Retry plan = planRetry(new WorldTerrain(world, newTerrain, vanilla), chunks, ledger, p, type, template);
         if (plan.refusal != null) {
-            return name + " stays suspended" + (plan.refusal.equals(STAND_NEAR) ? " for now" : "") + ": " + plan.refusal + ".";
+            return name + " stays suspended" + (plan.forNow ? " for now" : "") + ": " + plan.refusal + ".";
         }
         if (plan.failed != null) {
-            suspend(ledger, p, plan.failed, plan.failure.reason, plan.failure.detail, counted);
+            suspend(ledger, p, plan.failed, plan.failure.reason, plan.failure.detail);
             return name + " stays suspended (" + plan.failure.reason + "): part " + plan.failed.chunkX() + " " + plan.failed.chunkZ() + ": "
                     + plan.failure.detail + ("world changed".equals(plan.failure.reason) ? "; release it instead." : ".");
         }
         for (int i = 0; i < plan.parts.size(); i++) {
-            if (!extendFoundation(ledger, p, plan.parts.get(i), plan.checks.get(i), counted)) {
+            if (!extendFoundation(ledger, p, plan.parts.get(i), plan.checks.get(i))) {
                 return name + " stays suspended (" + p.stateReason() + "); the log says why.";
             }
         }
@@ -380,18 +382,22 @@ public final class PartBuilder {
         log.partsRetried(p.id(), p.structureType(), plan.parts.size(), p.parts().size() - p.partsBuilt() - plan.parts.size());
         try {
             for (int i = 0; i < plan.parts.size() && p.state() != PlacementState.SUSPENDED; i++) {
-                long start = System.nanoTime();
                 Part part = plan.parts.get(i);
                 write(world, p, template, plan.checks.get(i).foundation, part.area());
-                finishPart(world, ledger, p, part, type, template, part.area(), start, counted);
+                finishPart(world, ledger, p, part, type, template, part.area());
             }
             if (plan.parts.isEmpty() && p.partsBuilt() == p.parts().size()) {
-                complete(world, ledger, p, type, template, counted);
+                complete(world, ledger, p, type, template);
             }
         } catch (RuntimeException e) {
-            // As in generation: a failure costs only this placement, and the parts already written stay recorded as built.
+            // A failure costs only this placement. It is suspended again, so the operator can retry or release it; the parts already
+            // written stay recorded as built, and a part whose write failed is written again by the next retry.
             log.generationFailure(p.structureType(), e);
-            return name + " failed while its parts were written; " + p.partsBuilt() + " of " + p.parts().size() + " part(s) are built; the log says why.";
+            if (p.state() != PlacementState.SUSPENDED) {
+                suspend(ledger, p, null, "interrupted", "its retry failed while its parts were written: " + e);
+            }
+            return name + " stays suspended (interrupted): its retry failed while its parts were written; " + p.partsBuilt() + " of "
+                    + p.parts().size() + " part(s) are built; the log says why.";
         }
         if (p.state() == PlacementState.SUSPENDED) {
             return name + " stays suspended (" + p.stateReason() + "); the log says why.";
@@ -592,19 +598,20 @@ public final class PartBuilder {
      * that already holds content suspends it; otherwise it is completed and its markers are
      * handed off or queued.
      */
-    private void complete(World world, PlacementLedger ledger, Placement p, StructureType type, Template template, boolean counted) {
+    private void complete(World world, PlacementLedger ledger, Placement p, StructureType type, Template template) {
         List<Marker> markers = MarkerHandoff.markersAt(template, p);
         for (Marker m : markers) {
             BlockPos at = new BlockPos(m.x(), m.y(), m.z());
             net.minecraft.world.chunk.Chunk chunk = LoadedChunks.get(world, at.getX() >> 4, at.getZ() >> 4);
             if (chunk != null && PlacementBuilder.holdsContent(chunk.getTileEntity(at, net.minecraft.world.chunk.Chunk.EnumCreateEntityType.CHECK))) {
                 suspend(ledger, p, null, "content before completion", "the container at marker " + m.name() + " at " + xyz(at)
-                        + " held content before the placement was complete", counted);
+                        + " held content before the placement was complete");
                 return;
             }
         }
         ledger.setState(p, PlacementState.COMPLETED, "");
-        if (counted) {
+        // Statistics count world generation only; they count each placement's first outcome in a run once.
+        if (!p.test()) {
             stats.completed(p.dimension(), p.id());
         }
         handoff.completed(world, ledger, p, type, template);
@@ -612,19 +619,19 @@ public final class PartBuilder {
     }
 
     /** Suspends the placement; the part that failed its check, when there is one, is recorded failed. */
-    private void suspend(PlacementLedger ledger, Placement p, @Nullable Part part, String reason, String detail, boolean counted) {
+    private void suspend(PlacementLedger ledger, Placement p, @Nullable Part part, String reason, String detail) {
         if (part != null) {
             ledger.setPartState(p, part, PartState.FAILED);
         }
         ledger.setState(p, PlacementState.SUSPENDED, reason);
-        if (counted) {
+        if (!p.test()) {
             stats.suspended(p.dimension(), p.id());
         }
         log.placementSuspended(p.id(), p.structureType(), p.anchorX(), p.anchorY(), p.anchorZ(), reason,
                 (part == null ? "" : "part " + part.chunkX() + " " + part.chunkZ() + ": ") + detail);
     }
 
-    // The change watch: player and explosion changes in the reserved space of a pending part.
+    // The change watch: player and explosion changes in the reserved space of a part not built yet, pending or failed.
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onPlace(BlockEvent.PlaceEvent event) {
@@ -638,13 +645,13 @@ public final class PartBuilder {
         changed(event.getWorld(), at, "a player broke " + event.getState().getBlock().getRegistryName() + " at " + xyz(at));
     }
 
-    /** Blocks an explosion listed in the space of a pending part, with what they were, checked at the end of the tick. */
+    /** Blocks an explosion listed in the space of a part not built yet, with what they were, checked at the end of the tick. */
     private final List<Object[]> blasted = new java.util.ArrayList<>();
 
     /**
      * An explosion lists every position its blast reaches, air included, and also when it breaks
-     * nothing (with mob griefing off, for example). So the blocks it lists in the space of a
-     * pending part are remembered, and only those it really changed count, at the end of the tick.
+     * nothing (with mob griefing off, for example). So the blocks it lists in the space of a part
+     * not built yet are remembered, and only those it really changed count, at the end of the tick.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onExplosion(ExplosionEvent.Detonate event) {

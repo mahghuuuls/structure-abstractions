@@ -29,6 +29,20 @@ public final class LoadedChunks {
         return ((WorldServer) world).getChunkProvider().loadedChunks.get(ChunkPos.asLong(chunkX, chunkZ));
     }
 
+    /** True when the chunk is loaded and populated. */
+    public static boolean populated(World world, int chunkX, int chunkZ) {
+        Chunk chunk = get(world, chunkX, chunkZ);
+        return chunk != null && chunk.isTerrainPopulated();
+    }
+
+    /**
+     * True when the chunk is loaded or saved: the game answers from its loaded chunks and the
+     * region file's chunk table, without loading the chunk.
+     */
+    public static boolean saved(World world, int chunkX, int chunkZ) {
+        return world instanceof WorldServer && ((WorldServer) world).getChunkProvider().isChunkGeneratedAt(chunkX, chunkZ);
+    }
+
     /** The block at a position in a loaded chunk, or null when its chunk is not loaded. */
     @Nullable
     public static IBlockState state(World world, BlockPos pos) {
