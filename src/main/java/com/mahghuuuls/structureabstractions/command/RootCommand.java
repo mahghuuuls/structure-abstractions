@@ -629,8 +629,7 @@ public final class RootCommand extends CommandBase {
             return Collections.singletonList("Placement #" + p.id() + " released: its space and occurrence slot are free; no block was changed.");
         }
         if (p.builtInParts()) {
-            return Collections.singletonList("Placement #" + p.id() + " stays suspended: it is built in parts, and retrying a placement built in"
-                    + " parts is not available yet; release it instead.");
+            return Collections.singletonList(planner.parts().retry(world, ledger, p));
         }
         Template template = definitions.template(p.structureType(), p.template());
         if (template == null) {

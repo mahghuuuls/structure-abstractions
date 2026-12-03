@@ -16,6 +16,7 @@
 - `stats` shows in how many chunks the game was stopped from trying to place dungeons, fossils and gravel veins near underground placements. Lakes and springs are counted with those kept away from every structure built in parts.
 - With detailed logging on, the line for a supported mod's structure that is cancelled names the library placement it would meet, and for a placement built in parts how many of its parts are built.
 - `inspect`, `stats` and `suspended` show the parts of placements built in parts; `debug verify <id|all>` compares a placement's template blocks with the world.
+- `resolve retry` works for a suspended structure built in parts: with the chunks of its parts loaded, it checks the stopped part again on the real blocks, and the parts whose chunks populated while it was suspended, and writes them when all pass. A structure with a part not yet built where a player or an explosion changed a block is not retried; release it instead.
 
 ### Changed
 

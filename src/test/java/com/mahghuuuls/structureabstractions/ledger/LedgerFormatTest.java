@@ -209,18 +209,21 @@ class LedgerFormatTest {
     }
 
     @Test
-    void pendingPartsAndQueuedMarkersAreFoundByArea() throws Exception {
+    void unbuiltPartsAndQueuedMarkersAreFoundByArea() throws Exception {
         PlacementLedger ledger = ledger();
         Placement hall = ledger.reserve(body(HALL, 8, 8, 32, 32, OccurrenceLimit.UNLIMITED).inParts()).placement();
         assertEquals(4, hall.parts().size(), "32 by 32 aligned with population areas meets 2 by 2");
-        assertEquals(Collections.singletonList(hall), ledger.pendingPartsIn(0, 0));
-        assertEquals(Collections.singletonList(hall), ledger.pendingPartsIn(1, 1));
-        assertTrue(ledger.pendingPartsIn(2, 2).isEmpty());
+        assertEquals(Collections.singletonList(hall), ledger.unbuiltPartsIn(0, 0));
+        assertEquals(Collections.singletonList(hall), ledger.unbuiltPartsIn(1, 1));
+        assertTrue(ledger.unbuiltPartsIn(2, 2).isEmpty());
         Placement small = ledger.reserve(body(new ResourceLocation("test:ruin"), 200, 200, 9, 9, OccurrenceLimit.UNLIMITED)).placement();
-        assertTrue(ledger.pendingPartsIn(Box.populationAreaChunk(200), Box.populationAreaChunk(200)).isEmpty(),
+        assertTrue(ledger.unbuiltPartsIn(Box.populationAreaChunk(200), Box.populationAreaChunk(200)).isEmpty(),
                 "a placement built in one step is never built by parts");
         ledger.setPartState(hall, hall.part(0, 0), PartState.BUILT);
-        assertTrue(ledger.pendingPartsIn(0, 0).isEmpty(), "a written part leaves the index");
+        assertTrue(ledger.unbuiltPartsIn(0, 0).isEmpty(), "a written part leaves the index");
+        ledger.setPartState(hall, hall.part(1, 1), PartState.FAILED);
+        assertEquals(Collections.singletonList(hall), ledger.unbuiltPartsIn(1, 1), "a failed part stays in the index, so it stays watched");
+        assertTrue(ledger.recordPartChange(hall, hall.part(1, 1), "a player placed minecraft:dirt at 31 62 31"), "a failed part takes a change");
         assertEquals(1, ledger.withPendingParts());
 
         assertTrue(ledger.recordPartChange(hall, hall.part(1, 0), "a player placed minecraft:chest at 30 61 10"));
@@ -229,8 +232,9 @@ class LedgerFormatTest {
         LedgerCodec.read(LedgerCodec.write(ledger), loaded);
         Placement h = loaded.get(hall.id());
         assertEquals("a player placed minecraft:chest at 30 61 10", h.part(1, 0).change(), "a recorded change is saved");
-        assertEquals(Collections.singletonList(h), loaded.pendingPartsIn(1, 0), "the index is rebuilt on load");
-        assertTrue(loaded.pendingPartsIn(0, 0).isEmpty());
+        assertEquals(Collections.singletonList(h), loaded.unbuiltPartsIn(1, 0), "the index is rebuilt on load");
+        assertTrue(loaded.unbuiltPartsIn(0, 0).isEmpty());
+        assertEquals(Collections.singletonList(h), loaded.unbuiltPartsIn(1, 1), "a failed part is indexed on load");
 
         for (Part part : hall.parts()) {
             if (part.state() == PartState.PENDING) {

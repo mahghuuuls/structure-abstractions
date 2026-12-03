@@ -7,7 +7,9 @@ Reads the library's placement records with its own reader, independent of the li
 - no two placements' occupied spaces (structure plus terrain-change space) meet;
 - no placement's occupied space meets another's entrance routes or their supports;
 - every entrance route cell in the world is air or a ladder, and every supporting cell is a
-  solid block (not air, not a liquid); one ENTRANCE line per placement gives the counts;
+  solid block (not air, not a liquid); one ENTRANCE line per placement gives the counts; for a
+  placement built in parts, a cell in the population area of a part not built yet is counted apart,
+  since that part is not written yet;
 - with --gaps, the horizontal gap (empty columns, the larger of the X and Z gaps) between the
   structure spaces of every two placements against the larger of their two recorded clearances
   (32 when a record has none), and the smallest gap seen. Pairs that stand over common columns
@@ -56,6 +58,16 @@ def shares(p, q):
     return allowed and any(columns_meet(a, b) for a in boxes(p, "structure") for b in boxes(q, "structure"))
 
 
+def unbuilt(p):
+    """For a placement built in parts, the population areas (x1, z1, x2, z2) of its parts not built yet."""
+    return [(q["chunk"][0] * 16 + 8, q["chunk"][1] * 16 + 8, q["chunk"][0] * 16 + 23, q["chunk"][1] * 16 + 23)
+            for q in p.get("parts", []) if p.get("inParts") and isinstance(q, dict) and q["state"] != "BUILT"]
+
+
+def waiting(areas, x, z):
+    return any(a[0] <= x <= a[2] and a[1] <= z <= a[3] for a in areas)
+
+
 def main():
     world_folder = sys.argv[1]
     gaps = "--gaps" in sys.argv
@@ -73,12 +85,16 @@ def main():
                 problems.append("#%d and #%d occupied spaces meet" % (p["id"], q["id"]))
             if any_meet(occ, boxes(q, "routes", "support")) or any_meet(occ_q, boxes(p, "routes", "support")):
                 problems.append("#%d and #%d: one occupies the other's entrance" % (p["id"], q["id"]))
-        air = ladders = solid = 0
+        air = ladders = solid = later = 0
+        areas = unbuilt(p)
         for r in boxes(p, "routes"):
             for x in range(r[0], r[3] + 1):
                 for y in range(r[1], r[4] + 1):
                     for z in range(r[2], r[5] + 1):
                         route_cells += 1
+                        if waiting(areas, x, z):
+                            later += 1
+                            continue
                         got = world.block(x, y, z)
                         if got is None or got[0] not in PASSABLE:
                             problems.append("#%d route cell %d %d %d is %s" % (p["id"], x, y, z, got))
@@ -90,12 +106,16 @@ def main():
             for x in range(r[0], r[3] + 1):
                 for y in range(r[1], r[4] + 1):
                     for z in range(r[2], r[5] + 1):
+                        if waiting(areas, x, z):
+                            later += 1
+                            continue
                         got = world.block(x, y, z)
                         if got is None or got[0] == 0 or got[0] in (8, 9, 10, 11):
                             problems.append("#%d support cell %d %d %d is %s" % (p["id"], x, y, z, got))
                         else:
                             solid += 1
-        print("ENTRANCE #%d %s: route cells air %d, ladder %d; support cells solid %d" % (p["id"], p["type"], air, ladders, solid))
+        print("ENTRANCE #%d %s: route cells air %d, ladder %d; support cells solid %d%s" % (
+            p["id"], p["type"], air, ladders, solid, "; cells in parts not built yet %d" % later if later else ""))
     smallest = None
     close = []
     shared = []

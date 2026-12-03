@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.ledger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,6 +56,31 @@ class OccurrenceLimitTest {
 
     private static Candidate at(ResourceLocation type, int dimension, int x, OccurrenceLimit limit) {
         return at(type, dimension, x, false, limit, NO_SPACING);
+    }
+
+    @Test
+    void releasingAPlacementBuiltInPartsFreesItsSpaceAndSlotAndKeepsItsParts() {
+        PlacementLedger ledger = ledger(0, slots());
+        OccurrenceLimit unique = OccurrenceLimit.of(1, true);
+        Candidate wide = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 40, 4, 40)), VolumeSet.empty(),
+                new ArrayList<Box>(), VolumeSet.empty(), NO_SPACING, false, unique).inParts();
+        Placement p = ledger.reserve(wide).placement();
+        assertTrue(p.builtInParts() && p.parts().size() > 2, "a wide placement built in parts");
+        Part built = p.parts().get(0);
+        Part failed = p.parts().get(1);
+        ledger.setPartState(p, built, PartState.BUILT);
+        ledger.setState(p, PlacementState.UNDER_CONSTRUCTION, "");
+        ledger.setPartState(p, failed, PartState.FAILED);
+        ledger.setState(p, PlacementState.SUSPENDED, "ground changed");
+        assertEquals(RejectionReason.LIMIT, ledger.reserve(at(RUIN, 0, 200, unique)).reason(), "control: the suspended one holds the slot");
+
+        ledger.release(p);
+        assertFalse(p.holdsSpace());
+        assertTrue(ledger.reserve(at(RUIN, 0, 10, unique)).reserved(), "its space and its slot are free");
+        assertEquals(PartState.BUILT, built.state(), "its parts stay as they were: a release writes nothing");
+        assertEquals(PartState.FAILED, failed.state());
+        assertEquals(PartState.PENDING, p.parts().get(2).state());
+        assertEquals(PlacementState.RELEASED, p.state());
     }
 
     @Test

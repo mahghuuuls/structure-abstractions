@@ -16,8 +16,9 @@ import com.mahghuuuls.structureabstractions.api.RejectionReason;
  * <p>
  * Scope rule for approvals = completed + suspended + unfinished: completions and suspensions
  * count only placements approved in this server run. A placement approved in an earlier run
- * that completes or is suspended now (recovery, a pause point across a restart) is counted
- * apart, in {@link #earlierRunPlacementsFinished()}.
+ * that completes or is suspended now (recovery, a pause point across a restart, an operator's
+ * retry) is counted apart, in {@link #earlierRunPlacementsFinished()}, once however often it is
+ * suspended, retried or completed in this run.
  */
 public final class GenerationStats {
 
@@ -30,7 +31,8 @@ public final class GenerationStats {
     private long adapterCancellations;
     private long adapterRecords;
     private long clashReports;
-    private long earlierRunPlacementsFinished;
+    /** The placements approved in an earlier run that completed or were suspended in this one, by dimension. */
+    private final Map<Integer, Set<Long>> earlierRunFinished = new HashMap<>();
     /** The placements approved in this server run, by dimension, so their present state can be looked up. */
     private final Map<Integer, Set<Long>> approvedThisRun = new HashMap<>();
     private final Map<RejectionReason, Long> rejections = new EnumMap<>(RejectionReason.class);
@@ -69,7 +71,7 @@ public final class GenerationStats {
         adapterCancellations = 0;
         adapterRecords = 0;
         clashReports = 0;
-        earlierRunPlacementsFinished = 0;
+        earlierRunFinished.clear();
         rejections.clear();
         approvedThisRun.clear();
         checkNanos = 0;
@@ -117,7 +119,7 @@ public final class GenerationStats {
         if (approvedThisRun(dimension, placementId)) {
             completions++;
         } else {
-            earlierRunPlacementsFinished++;
+            earlierRunFinished.computeIfAbsent(dimension, d -> new LinkedHashSet<>()).add(placementId);
         }
     }
 
@@ -126,7 +128,7 @@ public final class GenerationStats {
         if (approvedThisRun(dimension, placementId)) {
             suspensions++;
         } else {
-            earlierRunPlacementsFinished++;
+            earlierRunFinished.computeIfAbsent(dimension, d -> new LinkedHashSet<>()).add(placementId);
         }
     }
 
@@ -136,9 +138,13 @@ public final class GenerationStats {
         return ids != null && ids.contains(placementId);
     }
 
-    /** Placements approved in an earlier server run that completed or were suspended in this one. */
+    /** Placements approved in an earlier server run that completed or were suspended in this one, each counted once. */
     public long earlierRunPlacementsFinished() {
-        return earlierRunPlacementsFinished;
+        long n = 0;
+        for (Set<Long> ids : earlierRunFinished.values()) {
+            n += ids.size();
+        }
+        return n;
     }
 
     /** An external structure an adapter cancelled (library-first). */

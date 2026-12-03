@@ -1,5 +1,6 @@
 package com.mahghuuuls.structureabstractions.generation;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -30,6 +31,7 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.Rotation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.event.world.ExplosionEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
@@ -43,8 +45,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * the reason, and writes nothing of the part when:
  * <ul>
  * <li>a player or an explosion changed a block in the placement's reserved space inside the area
- * while the part was pending ("world changed"; recorded by the change watch below, since natural
- * decoration of the area cannot be told apart from a change by reading the blocks);</li>
+ * while the part was not built ("world changed"; recorded by the change watch below, since
+ * natural decoration of the area cannot be told apart from a change by reading the blocks);</li>
  * <li>a chunk of the area is not new terrain ("old terrain");</li>
  * <li>for an underground placement, a block of its structure space, shell or cover in the area
  * no longer holds: air, a liquid, a fossil or a block that can fall ("ground changed");</li>
@@ -60,6 +62,14 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * After writing, the part's entrance routes are rechecked ("access obstructed"). When the last
  * part is written the placement's markers in loaded chunks are checked for content, the placement
  * is completed and its markers are handed off by the {@link MarkerHandoff}.
+ * <p>
+ * An operator's retry ({@link #retry}) runs the same check again on the real blocks, for the part
+ * that failed and for the pending parts whose population went by while the placement was
+ * suspended, and writes them when every one passes. The change watch keeps watching a part that
+ * failed, so a retry never writes over what a player or an explosion changed while the placement
+ * was suspended. A placement with a part not yet written where such a change was recorded is not
+ * retried: what was changed cannot be told, and that part's check would always stop it; the
+ * answer names release.
  */
 public final class PartBuilder {
 
@@ -83,7 +93,7 @@ public final class PartBuilder {
 
     /** Builds the pending parts in the population area of the populating chunk. A failure costs only its placement. */
     public void buildIn(World world, PlacementLedger ledger, int chunkX, int chunkZ) {
-        for (Placement p : ledger.pendingPartsIn(chunkX, chunkZ)) {
+        for (Placement p : ledger.unbuiltPartsIn(chunkX, chunkZ)) {
             if (p.state() != PlacementState.APPROVED && p.state() != PlacementState.UNDER_CONSTRUCTION) {
                 continue;
             }
@@ -104,29 +114,41 @@ public final class PartBuilder {
         StructureType type = definitions.get(p.structureType());
         Template template = definitions.template(p.structureType(), p.template());
         if (type == null || template == null) {
-            suspend(ledger, p, part, "missing definition", "its structure type or template is not registered now");
+            suspend(ledger, p, part, "missing definition", "its structure type or template is not registered now", !p.test());
             return;
         }
         if (!BuiltBlocks.sameTemplate(template, p)) {
-            suspend(ledger, p, part, "template changed", "its template " + template.id() + " is not the one it was planned with");
+            suspend(ledger, p, part, "template changed", "its template " + template.id() + " is not the one it was planned with", !p.test());
             return;
         }
         Box area = part.area();
         WorldTerrain terrain = new WorldTerrain(world, newTerrain, vanilla);
         Check check = check(terrain, ledger, p, part, type, template, area);
         if (check.reason != null) {
-            suspend(ledger, p, part, check.reason, check.detail);
+            suspend(ledger, p, part, check.reason, check.detail, !p.test());
             return;
         }
-        if (!check.extra.isEmpty()) {
-            String inTheWay = ledger.extendFoundation(p, check.extra);
-            if (inTheWay != null) {
-                suspend(ledger, p, part, "ground changed", "the ground is lower than planned and its foundation would reach " + inTheWay);
-                return;
-            }
+        if (!extendFoundation(ledger, p, part, check, !p.test())) {
+            return;
         }
         write(world, p, template, check.foundation, area);
-        finishPart(world, ledger, p, part, type, template, area, start);
+        finishPart(world, ledger, p, part, type, template, area, start, !p.test());
+    }
+
+    /**
+     * Records the foundation cells the check found beyond the plan; when they would reach another
+     * placement's space the placement is suspended instead and false is returned.
+     */
+    private boolean extendFoundation(PlacementLedger ledger, Placement p, Part part, Check check, boolean counted) {
+        if (check.extra.isEmpty()) {
+            return true;
+        }
+        String inTheWay = ledger.extendFoundation(p, check.extra);
+        if (inTheWay != null) {
+            suspend(ledger, p, part, "ground changed", "the ground is lower than planned and its foundation would reach " + inTheWay, counted);
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -141,19 +163,22 @@ public final class PartBuilder {
             }
             long start = System.nanoTime();
             write(world, p, template, foundation, part.area());
-            finishPart(world, ledger, p, part, type, template, part.area(), start);
+            finishPart(world, ledger, p, part, type, template, part.area(), start, !p.test());
         }
     }
 
-    /** Records the written part, rechecks its entrance routes, and completes the placement after its last part. */
+    /**
+     * Records the written part, rechecks its entrance routes, and completes the placement after its
+     * last part. Statistics count world generation only, and a retried placement's outcome only
+     * once ({@code counted}).
+     */
     private void finishPart(World world, PlacementLedger ledger, Placement p, Part part, StructureType type, Template template, Box area,
-                            long start) {
+                            long start, boolean counted) {
         ledger.setPartState(p, part, PartState.BUILT);
         if (p.state() == PlacementState.APPROVED) {
             ledger.setState(p, PlacementState.UNDER_CONSTRUCTION, "");
         }
-        if (!p.test()) {
-            // Statistics count world generation only.
+        if (counted) {
             stats.partBuilt(System.nanoTime() - start);
         }
         log.partWritten(p.id(), p.structureType(), part.chunkX(), part.chunkZ(), area.minX(), area.minZ(), area.maxX(), area.maxZ(), p.partsBuilt(),
@@ -161,12 +186,221 @@ public final class PartBuilder {
         BlockPos obstruction = PlacementBuilder.obstruction(world, p, template, area);
         if (obstruction != null) {
             suspend(ledger, p, null, "access obstructed", "a block that the template does not place lies in an entrance route at "
-                    + obstruction.getX() + " " + obstruction.getY() + " " + obstruction.getZ());
+                    + xyz(obstruction), counted);
             return;
         }
         if (p.partsBuilt() == p.parts().size()) {
-            complete(world, ledger, p, type, template);
+            complete(world, ledger, p, type, template, counted);
         }
+    }
+
+    /**
+     * What a retry knows of a chunk without loading it: whether it is loaded, whether it has
+     * populated, and whether it is in the save. A retry reads and writes a part's population area
+     * only when its four chunks are loaded.
+     */
+    interface ChunkStatus {
+        /** True when the chunk is loaded. */
+        boolean loaded(int chunkX, int chunkZ);
+
+        /** True when the chunk is loaded and has populated. */
+        boolean populated(int chunkX, int chunkZ);
+
+        /** True when the chunk is in the save, loaded or not. */
+        boolean saved(int chunkX, int chunkZ);
+    }
+
+    private static ChunkStatus chunksOf(World world) {
+        return new ChunkStatus() {
+            @Override
+            public boolean loaded(int chunkX, int chunkZ) {
+                return LoadedChunks.get(world, chunkX, chunkZ) != null;
+            }
+
+            @Override
+            public boolean populated(int chunkX, int chunkZ) {
+                net.minecraft.world.chunk.Chunk chunk = LoadedChunks.get(world, chunkX, chunkZ);
+                return chunk != null && chunk.isTerrainPopulated();
+            }
+
+            @Override
+            public boolean saved(int chunkX, int chunkZ) {
+                return world instanceof WorldServer && ((WorldServer) world).getChunkProvider().isChunkGeneratedAt(chunkX, chunkZ);
+            }
+        };
+    }
+
+    /** A population area spans its own chunk and the next one on each axis. */
+    private static boolean areaLoaded(ChunkStatus chunks, Part part) {
+        for (int cx = part.chunkX(); cx <= part.chunkX() + 1; cx++) {
+            for (int cz = part.chunkZ(); cz <= part.chunkZ() + 1; cz++) {
+                if (!chunks.loaded(cx, cz)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** The answer when a chunk a retry needs is not loaded. */
+    static final String STAND_NEAR = "stand near it, so the chunks of its parts are loaded, and retry";
+
+    /** What a retry found before any block is written. */
+    static final class Retry {
+        /** Why the placement stays suspended with nothing changed, or null. */
+        @Nullable
+        final String refusal;
+        /** The part whose check failed now, or null. */
+        @Nullable
+        final Part failed;
+        /** That part's failed check, or null. */
+        @Nullable
+        final Check failure;
+        /** The parts to write now, in the placement's order, each with its passed check. */
+        final List<Part> parts;
+        final List<Check> checks;
+
+        private Retry(@Nullable String refusal, @Nullable Part failed, @Nullable Check failure, List<Part> parts, List<Check> checks) {
+            this.refusal = refusal;
+            this.failed = failed;
+            this.failure = failure;
+            this.parts = parts;
+            this.checks = checks;
+        }
+
+        static Retry refuse(String why) {
+            return new Retry(why, null, null, new ArrayList<>(), new ArrayList<>());
+        }
+    }
+
+    /**
+     * Works out a retry of a suspended placement built in parts, reading no chunk that is not
+     * loaded and changing nothing. The parts to write now are the failed ones and the pending ones
+     * whose population went by while the placement was suspended; a pending part whose chunk has
+     * not populated waits for its population. It is refused, first, when a player or an explosion
+     * changed a block in the space of a part not yet written, since that part's check would always
+     * stop it, and when a chunk it needs is not loaded, including a saved chunk of a pending part,
+     * whose population cannot be told without loading it. Every part to write is checked as before
+     * it is first written; the first that fails is named.
+     */
+    static Retry planRetry(Terrain terrain, ChunkStatus chunks, PlacementLedger ledger, Placement p, StructureType type, Template template) {
+        for (Part part : p.parts()) {
+            if (part.state() != PartState.BUILT && !part.change().isEmpty()) {
+                return Retry.refuse("a player or an explosion changed the space of its part " + part.chunkX() + " " + part.chunkZ() + " ("
+                        + part.change() + "); release it instead");
+            }
+        }
+        List<Part> now = new ArrayList<>();
+        for (Part part : p.parts()) {
+            if (part.state() == PartState.BUILT) {
+                continue;
+            }
+            if (part.state() == PartState.PENDING && !chunks.populated(part.chunkX(), part.chunkZ())) {
+                if (!chunks.loaded(part.chunkX(), part.chunkZ()) && chunks.saved(part.chunkX(), part.chunkZ())) {
+                    return Retry.refuse(STAND_NEAR);
+                }
+                continue;
+            }
+            if (!areaLoaded(chunks, part)) {
+                return Retry.refuse(STAND_NEAR);
+            }
+            now.add(part);
+        }
+        List<Check> checks = new ArrayList<>();
+        for (Part part : now) {
+            Check check = check(terrain, ledger, p, part, type, template, part.area());
+            if (check.reason != null) {
+                return new Retry(null, part, check, new ArrayList<>(), new ArrayList<>());
+            }
+            checks.add(check);
+        }
+        return new Retry(null, null, null, now, checks);
+    }
+
+    /**
+     * An operator's retry of a suspended placement built in parts; see {@link #planRetry}. A
+     * placement suspended because an entrance route was blocked has the routes of its built parts
+     * checked again first, and one suspended because a container held content before completion
+     * needs its markers' chunks loaded. When every check passes, the parts are written, the
+     * placement goes on and the pending parts are written as their chunks populate; a part that
+     * fails suspends it again with the new reason. Nothing is written before every check passed.
+     *
+     * @return the answer for the operator
+     */
+    public String retry(World world, PlacementLedger ledger, Placement p) {
+        String name = "Placement #" + p.id();
+        StructureType type = definitions.get(p.structureType());
+        Template template = definitions.template(p.structureType(), p.template());
+        if (type == null || template == null) {
+            return name + " stays suspended: structure type " + p.structureType() + " or its template is not registered.";
+        }
+        if (!BuiltBlocks.sameTemplate(template, p)) {
+            return name + " stays suspended: its template " + template.id() + " is not the one it was planned with.";
+        }
+        // Counted when it was suspended in this server run; one from an earlier run is counted among those finished from earlier runs.
+        boolean counted = !p.test() && !stats.approvedThisRun(p.dimension(), p.id());
+        ChunkStatus chunks = chunksOf(world);
+        if (p.stateReason().equals("access obstructed")) {
+            for (Part part : p.parts()) {
+                if (part.state() != PartState.BUILT) {
+                    continue;
+                }
+                if (!areaLoaded(chunks, part)) {
+                    return name + " stays suspended for now: " + STAND_NEAR + ".";
+                }
+                BlockPos at = PlacementBuilder.obstruction(world, p, template, part.area());
+                if (at != null) {
+                    return name + " stays suspended (access obstructed): a block that the template does not place lies in an entrance route at "
+                            + xyz(at) + ".";
+                }
+            }
+        }
+        if (p.stateReason().equals("content before completion")) {
+            for (Marker m : MarkerHandoff.markersAt(template, p)) {
+                if (!chunks.loaded(m.x() >> 4, m.z() >> 4)) {
+                    return name + " stays suspended for now: " + STAND_NEAR + ".";
+                }
+            }
+        }
+        Retry plan = planRetry(new WorldTerrain(world, newTerrain, vanilla), chunks, ledger, p, type, template);
+        if (plan.refusal != null) {
+            return name + " stays suspended" + (plan.refusal.equals(STAND_NEAR) ? " for now" : "") + ": " + plan.refusal + ".";
+        }
+        if (plan.failed != null) {
+            suspend(ledger, p, plan.failed, plan.failure.reason, plan.failure.detail, counted);
+            return name + " stays suspended (" + plan.failure.reason + "): part " + plan.failed.chunkX() + " " + plan.failed.chunkZ() + ": "
+                    + plan.failure.detail + ("world changed".equals(plan.failure.reason) ? "; release it instead." : ".");
+        }
+        for (int i = 0; i < plan.parts.size(); i++) {
+            if (!extendFoundation(ledger, p, plan.parts.get(i), plan.checks.get(i), counted)) {
+                return name + " stays suspended (" + p.stateReason() + "); the log says why.";
+            }
+        }
+        ledger.setState(p, p.partsBuilt() > 0 ? PlacementState.UNDER_CONSTRUCTION : PlacementState.APPROVED, "");
+        log.partsRetried(p.id(), p.structureType(), plan.parts.size(), p.parts().size() - p.partsBuilt() - plan.parts.size());
+        try {
+            for (int i = 0; i < plan.parts.size() && p.state() != PlacementState.SUSPENDED; i++) {
+                long start = System.nanoTime();
+                Part part = plan.parts.get(i);
+                write(world, p, template, plan.checks.get(i).foundation, part.area());
+                finishPart(world, ledger, p, part, type, template, part.area(), start, counted);
+            }
+            if (plan.parts.isEmpty() && p.partsBuilt() == p.parts().size()) {
+                complete(world, ledger, p, type, template, counted);
+            }
+        } catch (RuntimeException e) {
+            // As in generation: a failure costs only this placement, and the parts already written stay recorded as built.
+            log.generationFailure(p.structureType(), e);
+            return name + " failed while its parts were written; " + p.partsBuilt() + " of " + p.parts().size() + " part(s) are built; the log says why.";
+        }
+        if (p.state() == PlacementState.SUSPENDED) {
+            return name + " stays suspended (" + p.stateReason() + "); the log says why.";
+        }
+        if (p.completed()) {
+            return name + " completed.";
+        }
+        return name + " goes on: " + plan.parts.size() + " part(s) written now; " + p.partsPending()
+                + " part(s) are written as their chunks populate.";
     }
 
     /** What the check before writing found: a reason with its detail, or the foundation to write. */
@@ -358,19 +592,19 @@ public final class PartBuilder {
      * that already holds content suspends it; otherwise it is completed and its markers are
      * handed off or queued.
      */
-    private void complete(World world, PlacementLedger ledger, Placement p, StructureType type, Template template) {
+    private void complete(World world, PlacementLedger ledger, Placement p, StructureType type, Template template, boolean counted) {
         List<Marker> markers = MarkerHandoff.markersAt(template, p);
         for (Marker m : markers) {
             BlockPos at = new BlockPos(m.x(), m.y(), m.z());
             net.minecraft.world.chunk.Chunk chunk = LoadedChunks.get(world, at.getX() >> 4, at.getZ() >> 4);
             if (chunk != null && PlacementBuilder.holdsContent(chunk.getTileEntity(at, net.minecraft.world.chunk.Chunk.EnumCreateEntityType.CHECK))) {
-                suspend(ledger, p, null, "content before completion", "the container at marker " + m.name() + " at " + at.getX() + " " + at.getY()
-                        + " " + at.getZ() + " held content before the placement was complete");
+                suspend(ledger, p, null, "content before completion", "the container at marker " + m.name() + " at " + xyz(at)
+                        + " held content before the placement was complete", counted);
                 return;
             }
         }
         ledger.setState(p, PlacementState.COMPLETED, "");
-        if (!p.test()) {
+        if (counted) {
             stats.completed(p.dimension(), p.id());
         }
         handoff.completed(world, ledger, p, type, template);
@@ -378,12 +612,12 @@ public final class PartBuilder {
     }
 
     /** Suspends the placement; the part that failed its check, when there is one, is recorded failed. */
-    private void suspend(PlacementLedger ledger, Placement p, @Nullable Part part, String reason, String detail) {
+    private void suspend(PlacementLedger ledger, Placement p, @Nullable Part part, String reason, String detail, boolean counted) {
         if (part != null) {
             ledger.setPartState(p, part, PartState.FAILED);
         }
         ledger.setState(p, PlacementState.SUSPENDED, reason);
-        if (!p.test()) {
+        if (counted) {
             stats.suspended(p.dimension(), p.id());
         }
         log.placementSuspended(p.id(), p.structureType(), p.anchorX(), p.anchorY(), p.anchorZ(), reason,
@@ -424,7 +658,7 @@ public final class PartBuilder {
         }
         for (BlockPos at : event.getAffectedBlocks()) {
             IBlockState before = LoadedChunks.state(world, at);
-            if (before != null && before.getMaterial() != net.minecraft.block.material.Material.AIR && inPendingSpace(ledger, at)) {
+            if (before != null && before.getMaterial() != net.minecraft.block.material.Material.AIR && inUnbuiltSpace(ledger, at)) {
                 blasted.add(new Object[] {world, at.toImmutable(), before});
             }
         }
@@ -452,8 +686,8 @@ public final class PartBuilder {
         blasted.clear();
     }
 
-    private static boolean inPendingSpace(PlacementLedger ledger, BlockPos at) {
-        for (Placement p : ledger.pendingPartsIn(Box.populationAreaChunk(at.getX()), Box.populationAreaChunk(at.getZ()))) {
+    private static boolean inUnbuiltSpace(PlacementLedger ledger, BlockPos at) {
+        for (Placement p : ledger.unbuiltPartsIn(Box.populationAreaChunk(at.getX()), Box.populationAreaChunk(at.getZ()))) {
             if (p.holdsSpace() && p.everything().contains(at.getX(), at.getY(), at.getZ())) {
                 return true;
             }
@@ -461,7 +695,10 @@ public final class PartBuilder {
         return false;
     }
 
-    /** Records a change at a position for every pending part whose population area and reserved space hold it. Reads no chunk. */
+    /**
+     * Records a change at a position for every part not built yet, pending or failed, whose
+     * population area and reserved space hold it. Reads no chunk.
+     */
     void changed(World world, BlockPos at, String change) {
         if (world.isRemote) {
             return;
@@ -472,7 +709,7 @@ public final class PartBuilder {
         }
         int cx = Box.populationAreaChunk(at.getX());
         int cz = Box.populationAreaChunk(at.getZ());
-        for (Placement p : ledger.pendingPartsIn(cx, cz)) {
+        for (Placement p : ledger.unbuiltPartsIn(cx, cz)) {
             if (!p.holdsSpace() || !p.everything().contains(at.getX(), at.getY(), at.getZ())) {
                 continue;
             }

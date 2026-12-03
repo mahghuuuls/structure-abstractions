@@ -26,8 +26,9 @@ import net.minecraft.world.World;
  * line per missing type says its records are kept. Every other unfinished placement built in one
  * step waits until the chunks it spans are loaded, then the builder checks it and lets it go on or
  * suspends it. A placement built in parts is left to its parts: each is checked before it is
- * written, when its population area populates; its built parts are not checked when a world
- * loads yet.
+ * written, when its population area populates. Its built parts are not checked when a world
+ * loads: a part is never written again, and each part writes only inside its own population
+ * area, so a block changed in a built part is never overwritten.
  * Completed placements are never looked at: recovery never rebuilds, refills or replaces them.
  */
 public final class RecoveryService {

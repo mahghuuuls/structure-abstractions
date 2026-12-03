@@ -76,8 +76,8 @@ public final class PlacementLedger {
     private int widestShell;
     /** The candidates of this dimension already decided, so none is decided twice. */
     private final DecidedAnchors decided = new DecidedAnchors();
-    /** Placements built in parts, by the population area of each pending part. */
-    private final Map<Long, Set<Placement>> pendingByArea = new HashMap<>();
+    /** Placements built in parts, by the population area of each part not built yet (pending or failed). */
+    private final Map<Long, Set<Placement>> unbuiltByArea = new HashMap<>();
     /** Placements with queued marker handoffs, by the chunk each marker waits for. */
     private final Map<Long, Set<Placement>> handoffsByChunk = new HashMap<>();
 
@@ -519,19 +519,19 @@ public final class PlacementLedger {
         if (!placement.parts().contains(part)) {
             throw new IllegalArgumentException(part + " is not a part of placement " + placement.id());
         }
-        if (part.state() == PartState.PENDING && state != PartState.PENDING) {
-            unindex(pendingByArea, Part.areaKey(part.chunkX(), part.chunkZ()), placement);
-        } else if (part.state() != PartState.PENDING && state == PartState.PENDING) {
-            pendingByArea.computeIfAbsent(Part.areaKey(part.chunkX(), part.chunkZ()), k -> new LinkedHashSet<>()).add(placement);
+        if (part.state() != PartState.BUILT && state == PartState.BUILT) {
+            unindex(unbuiltByArea, Part.areaKey(part.chunkX(), part.chunkZ()), placement);
+        } else if (part.state() == PartState.BUILT && state != PartState.BUILT) {
+            unbuiltByArea.computeIfAbsent(Part.areaKey(part.chunkX(), part.chunkZ()), k -> new LinkedHashSet<>()).add(placement);
         }
         part.setState(state);
         changed.run();
     }
 
     /**
-     * Records the first change a player or an explosion made in the reserved space of a pending
-     * part, so the part's check before writing suspends the placement. A later change, or one in
-     * a part that is not pending, is not recorded.
+     * Records the first change a player or an explosion made in the reserved space of a part not
+     * built yet, pending or failed, so the part's check before writing suspends the placement and
+     * a retry is refused. A later change, or one in a built part, is not recorded.
      *
      * @return true when this change was recorded
      */
@@ -539,7 +539,7 @@ public final class PlacementLedger {
         if (placements.get(placement.id()) != placement || !placement.parts().contains(part)) {
             throw new IllegalArgumentException(part + " is not a part of placement " + placement.id() + " in this ledger");
         }
-        if (part.state() != PartState.PENDING || !part.change().isEmpty()) {
+        if (part.state() == PartState.BUILT || !part.change().isEmpty()) {
             return false;
         }
         part.setChange(change);
@@ -547,9 +547,12 @@ public final class PlacementLedger {
         return true;
     }
 
-    /** The placements built in parts with a pending part in the population area of that chunk, in the order they were recorded. */
-    public List<Placement> pendingPartsIn(int chunkX, int chunkZ) {
-        Set<Placement> found = pendingByArea.get(Part.areaKey(chunkX, chunkZ));
+    /**
+     * The placements built in parts with a part not built yet, pending or failed, in the population
+     * area of that chunk, in the order they were recorded.
+     */
+    public List<Placement> unbuiltPartsIn(int chunkX, int chunkZ) {
+        Set<Placement> found = unbuiltByArea.get(Part.areaKey(chunkX, chunkZ));
         return found == null ? Collections.<Placement>emptyList() : new ArrayList<>(found);
     }
 
@@ -887,8 +890,8 @@ public final class PlacementLedger {
         placementIndex.add(placement, placement.everything().bounds());
         if (placement.builtInParts()) {
             for (Part part : placement.parts()) {
-                if (part.state() == PartState.PENDING) {
-                    pendingByArea.computeIfAbsent(Part.areaKey(part.chunkX(), part.chunkZ()), k -> new LinkedHashSet<>()).add(placement);
+                if (part.state() != PartState.BUILT) {
+                    unbuiltByArea.computeIfAbsent(Part.areaKey(part.chunkX(), part.chunkZ()), k -> new LinkedHashSet<>()).add(placement);
                 }
             }
         }

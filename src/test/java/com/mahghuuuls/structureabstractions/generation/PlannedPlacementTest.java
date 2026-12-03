@@ -42,6 +42,7 @@ import com.mahghuuuls.structureabstractions.ledger.Part;
 import com.mahghuuuls.structureabstractions.ledger.PartState;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
+import com.mahghuuuls.structureabstractions.ledger.PlacementState;
 import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
 
 import net.minecraft.block.state.IBlockState;
@@ -963,6 +964,164 @@ class PlannedPlacementTest {
         assertEquals("world changed", PartBuilder.check(new Ground(64), ledger, p, part, type, template, area).reason);
         assertFalse(ledger.recordPartChange(p, part, "a second change"), "the first change is kept");
         assertEquals(PartState.PENDING, part.state(), "the check itself records nothing");
+    }
+
+    /** Every chunk loaded unless listed unloaded; populated and saved only when listed (a loaded chunk is saved). */
+    private static final class Chunks implements PartBuilder.ChunkStatus {
+        final Set<Long> unloaded = new HashSet<>();
+        final Set<Long> populated = new HashSet<>();
+        final Set<Long> saved = new HashSet<>();
+
+        static long key(int chunkX, int chunkZ) {
+            return ChunkPos.asLong(chunkX, chunkZ);
+        }
+
+        @Override
+        public boolean loaded(int chunkX, int chunkZ) {
+            return !unloaded.contains(key(chunkX, chunkZ));
+        }
+
+        @Override
+        public boolean populated(int chunkX, int chunkZ) {
+            return loaded(chunkX, chunkZ) && populated.contains(key(chunkX, chunkZ));
+        }
+
+        @Override
+        public boolean saved(int chunkX, int chunkZ) {
+            return loaded(chunkX, chunkZ) || saved.contains(key(chunkX, chunkZ));
+        }
+    }
+
+    /** A planned hall with its first part built and its second stopped by its check. */
+    private Placement stoppedHall(StructureType type, PlacementLedger ledger) {
+        Placement p = planned(type, ledger);
+        assertTrue(p.parts().size() > 3, "a hall of several parts");
+        ledger.setPartState(p, p.parts().get(0), PartState.BUILT);
+        ledger.setState(p, PlacementState.UNDER_CONSTRUCTION, "");
+        ledger.setPartState(p, p.parts().get(1), PartState.FAILED);
+        ledger.setState(p, PlacementState.SUSPENDED, "ground changed");
+        return p;
+    }
+
+    @Test
+    void aRetryChecksTheStoppedPartAgainAndThePartsWhosePopulationWentBy() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        PlacementLedger ledger = ledger();
+        Placement p = stoppedHall(type, ledger);
+        Template template = type.templates().get(0);
+        Part stopped = p.parts().get(1);
+        Part wentBy = p.parts().get(2);
+        Chunks chunks = new Chunks();
+        chunks.populated.add(Chunks.key(stopped.chunkX(), stopped.chunkZ()));
+
+        PartBuilder.Retry still = PartBuilder.planRetry(new Ground(57), chunks, ledger, p, type, template);
+        assertEquals(stopped, still.failed, "the cause is still there");
+        assertEquals("ground changed", still.failure.reason);
+        assertTrue(still.parts.isEmpty(), "nothing to write");
+
+        PartBuilder.Retry fixed = PartBuilder.planRetry(new Ground(64), chunks, ledger, p, type, template);
+        assertNull(fixed.refusal);
+        assertNull(fixed.failed);
+        assertEquals(Collections.singletonList(stopped), fixed.parts, "only the stopped part: the others have not populated");
+        assertEquals(1, fixed.checks.size());
+
+        chunks.populated.add(Chunks.key(wentBy.chunkX(), wentBy.chunkZ()));
+        assertEquals(Arrays.asList(stopped, wentBy), PartBuilder.planRetry(new Ground(64), chunks, ledger, p, type, template).parts,
+                "a part whose population went by while the placement was suspended is written with it");
+
+        Ground old = new Ground(64);
+        old.oldChunks = true;
+        assertEquals("old terrain", PartBuilder.planRetry(old, chunks, ledger, p, type, template).failure.reason);
+
+        assertEquals(PlacementState.SUSPENDED, p.state(), "working out a retry changes nothing");
+        assertEquals(PartState.FAILED, stopped.state());
+        assertEquals(PartState.PENDING, wentBy.state());
+        assertEquals(PartState.BUILT, p.parts().get(0).state());
+    }
+
+    @Test
+    void aRetryNeedsTheChunksOfItsPartsLoaded() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        PlacementLedger ledger = ledger();
+        Placement p = stoppedHall(type, ledger);
+        Template template = type.templates().get(0);
+        Part stopped = p.parts().get(1);
+        Part last = p.parts().get(p.parts().size() - 1);
+
+        Chunks far = new Chunks();
+        far.unloaded.add(Chunks.key(stopped.chunkX() + 1, stopped.chunkZ() + 1));
+        assertEquals(PartBuilder.STAND_NEAR, PartBuilder.planRetry(new Ground(64), far, ledger, p, type, template).refusal,
+                "a population area spans the next chunk on each axis too");
+
+        Chunks notGenerated = new Chunks();
+        notGenerated.unloaded.add(Chunks.key(last.chunkX(), last.chunkZ()));
+        PartBuilder.Retry waits = PartBuilder.planRetry(new Ground(64), notGenerated, ledger, p, type, template);
+        assertNull(waits.refusal, "a pending part whose chunk was never generated waits for its population");
+        assertEquals(Collections.singletonList(stopped), waits.parts);
+
+        Chunks savedFar = new Chunks();
+        savedFar.unloaded.add(Chunks.key(last.chunkX(), last.chunkZ()));
+        savedFar.saved.add(Chunks.key(last.chunkX(), last.chunkZ()));
+        assertEquals(PartBuilder.STAND_NEAR, PartBuilder.planRetry(new Ground(64), savedFar, ledger, p, type, template).refusal,
+                "whether a saved chunk populated cannot be told without loading it");
+    }
+
+    @Test
+    void aPartStoppedByAPlayersChangeIsNotRetried() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        PlacementLedger ledger = ledger();
+        Placement p = planned(type, ledger);
+        Template template = type.templates().get(0);
+        Part changed = p.parts().get(0);
+        assertTrue(ledger.recordPartChange(p, changed, "a player broke minecraft:stone at 1 2 3"));
+        ledger.setPartState(p, changed, PartState.FAILED);
+        ledger.setState(p, PlacementState.SUSPENDED, "world changed");
+
+        PartBuilder.Retry refused = PartBuilder.planRetry(new Ground(64), new Chunks(), ledger, p, type, template);
+        assertNotNull(refused.refusal);
+        assertTrue(refused.refusal.contains("a player broke minecraft:stone at 1 2 3") && refused.refusal.endsWith("release it instead"),
+                refused.refusal);
+        assertTrue(refused.parts.isEmpty());
+        assertEquals(PartState.FAILED, changed.state());
+
+        // A pending part changed while the placement was suspended refuses the retry before any part is checked, whether its
+        // population went by or not: its check would always stop the placement.
+        PlacementLedger other = ledger();
+        Placement q = stoppedHall(type, other);
+        Part pending = q.parts().get(2);
+        assertTrue(other.recordPartChange(q, pending, "an explosion removed minecraft:stone at 4 5 6"), "the change watch keeps watching");
+        Ground stillChanged = new Ground(57);
+        PartBuilder.Retry waiting = PartBuilder.planRetry(stillChanged, new Chunks(), other, q, type, template);
+        assertNotNull(waiting.refusal, "its chunk has not populated");
+        assertTrue(waiting.refusal.contains("part " + pending.chunkX() + " " + pending.chunkZ()) && waiting.refusal.endsWith("release it instead"),
+                waiting.refusal);
+        Chunks chunks = new Chunks();
+        chunks.populated.add(Chunks.key(pending.chunkX(), pending.chunkZ()));
+        PartBuilder.Retry populated = PartBuilder.planRetry(stillChanged, chunks, other, q, type, template);
+        assertEquals(waiting.refusal, populated.refusal, "named before the failed part's ground, which would also stop it");
+        assertNull(populated.failed);
+        assertEquals(PartState.PENDING, pending.state(), "a refusal changes nothing");
+    }
+
+    @Test
+    void aChangeInTheStoppedPartWhileSuspendedRefusesTheRetry() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        PlacementLedger ledger = ledger();
+        Placement p = stoppedHall(type, ledger);
+        Template template = type.templates().get(0);
+        Part stopped = p.parts().get(1);
+        PartBuilder.Retry before = PartBuilder.planRetry(new Ground(64), new Chunks(), ledger, p, type, template);
+        assertNull(before.refusal, "control: the stopped part would be retried");
+        assertNull(before.failed, "control: its check passes");
+        assertTrue(before.parts.contains(stopped));
+
+        assertTrue(ledger.unbuiltPartsIn(stopped.chunkX(), stopped.chunkZ()).contains(p), "the change watch still finds the stopped part");
+        assertTrue(ledger.recordPartChange(p, stopped, "a player placed minecraft:chest at 7 8 9"), "and records a change in it");
+        PartBuilder.Retry after = PartBuilder.planRetry(new Ground(64), new Chunks(), ledger, p, type, template);
+        assertNotNull(after.refusal, "a retry would write over the chest");
+        assertTrue(after.refusal.contains("a player placed minecraft:chest at 7 8 9") && after.refusal.endsWith("release it instead"), after.refusal);
+        assertTrue(after.parts.isEmpty());
+        assertEquals(PartState.FAILED, stopped.state(), "a refusal changes nothing");
     }
 
     @Test

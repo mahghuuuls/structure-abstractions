@@ -213,6 +213,12 @@ public final class DiagnosticLog {
         }
     }
 
+    /** A suspended placement built in parts that passed an operator's retry and goes on. */
+    public void partsRetried(long placementId, ResourceLocation type, int written, int waiting) {
+        sink.info("Placement #" + placementId + " of " + type + " passed its retry check and goes on: " + written + " part(s) written now, "
+                + waiting + " part(s) written as their chunks populate");
+    }
+
     /** A change in the reserved space of a part not yet written, recorded for the part's check; detailed logging only. */
     public void partChange(long placementId, ResourceLocation type, int chunkX, int chunkZ, String change) {
         if (detailed) {

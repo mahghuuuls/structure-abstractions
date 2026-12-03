@@ -17,6 +17,8 @@ class GenerationStatsTest {
         stats.completed(0, 9); // approved in an earlier run
         stats.suspended(-1, 2); // id 2 was approved in dimension 0, not -1
         stats.completed(1, 1); // id 1 was approved in dimension 0, not 1
+        stats.suspended(0, 9); // suspended, retried and completed again in this run: still one placement
+        stats.completed(0, 9);
         assertEquals(1, stats.completions());
         assertEquals(1, stats.suspensions());
         assertEquals(3, stats.earlierRunPlacementsFinished());
