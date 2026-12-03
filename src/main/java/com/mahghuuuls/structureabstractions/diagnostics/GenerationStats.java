@@ -1,6 +1,5 @@
 package com.mahghuuuls.structureabstractions.diagnostics;
 
-import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,8 +21,8 @@ import com.mahghuuuls.structureabstractions.api.RejectionReason;
  * completes or is suspended now (recovery, a pause point across a restart, an operator's retry)
  * is counted apart, in {@link #earlierRunPlacementsFinished()}. Unfinished placements are read
  * from the records, among {@link #openApprovals()}. Markers handed off count every hand-off of a
- * placement that is not a test; check, build and part times count world generation only, not an
- * operator's retry.
+ * placement that is not a test; check, build and part times count world generation, with the
+ * recovery of an interrupted build at load, and not an operator's retry.
  */
 public final class GenerationStats {
 
@@ -117,11 +116,6 @@ public final class GenerationStats {
         approvedThisRun.computeIfAbsent(dimension, d -> new LinkedHashSet<>()).add(placementId);
     }
 
-    /** The placements approved in this server run, by dimension. */
-    public Map<Integer, Set<Long>> approvedThisRun() {
-        return Collections.unmodifiableMap(approvedThisRun);
-    }
-
     /** A placement whose construction completed; counted only when it is the placement's first outcome in this run. */
     public void completed(int dimension, long placementId) {
         if (!firstOutcome(dimension, placementId)) {
@@ -175,7 +169,7 @@ public final class GenerationStats {
     }
 
     /** Whether the placement was approved in this server run, so its outcome counts in this run's totals. */
-    public boolean approvedThisRun(int dimension, long placementId) {
+    private boolean approvedThisRun(int dimension, long placementId) {
         Set<Long> ids = approvedThisRun.get(dimension);
         return ids != null && ids.contains(placementId);
     }

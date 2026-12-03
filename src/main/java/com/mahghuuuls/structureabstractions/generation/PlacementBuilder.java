@@ -100,7 +100,7 @@ public final class PlacementBuilder {
         final Template template;
         final Foundation foundation;
         Step next = Step.BEFORE_FIRST_BLOCK;
-        /** Whether statistics time this build: world generation only, not a test placement or an operator's retry. */
+        /** Whether statistics time this build: world generation and recovery at load, not a test placement or an operator's retry. */
         boolean timed;
         /** The step this build last stopped at; reaching it again means go on. */
         @Nullable

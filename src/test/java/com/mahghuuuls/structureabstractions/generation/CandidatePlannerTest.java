@@ -751,17 +751,17 @@ class CandidatePlannerTest {
         }
         assertEquals(64, stats.approvals());
         assertTrue(stats.totalRejections() > 0);
-        assertEquals(new java.util.HashSet<>(java.util.Arrays.asList(0, -1)), stats.approvedThisRun().keySet());
-        assertEquals(32, stats.approvedThisRun().get(0).size());
-        assertEquals(32, stats.approvedThisRun().get(-1).size());
+        assertEquals(new java.util.HashSet<>(java.util.Arrays.asList(0, -1)), stats.openApprovals().keySet());
+        assertEquals(32, stats.openApprovals().get(0).size());
+        assertEquals(32, stats.openApprovals().get(-1).size());
         for (Placement p : overworld.all()) {
-            assertTrue(stats.approvedThisRun().get(0).contains(p.id()));
+            assertTrue(stats.openApprovals().get(0).contains(p.id()));
         }
         for (Placement p : nether.all()) {
-            assertTrue(stats.approvedThisRun().get(-1).contains(p.id()));
+            assertTrue(stats.openApprovals().get(-1).contains(p.id()));
         }
         stats.reset();
-        assertTrue(stats.approvedThisRun().isEmpty(), "a new server run starts empty");
+        assertTrue(stats.openApprovals().isEmpty(), "a new server run starts empty");
     }
 
     @Test

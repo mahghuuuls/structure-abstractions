@@ -20,6 +20,7 @@
 
 ### Changed
 
+- `stats` counts each structure's first outcome since the server started once, also when a retry stops it again or completes it, and `unfinished` leaves those structures out. The markers a retry hands off are counted, and a retry's build time is not, whichever server run approved the structure. In 1.0.0 this depended on that run.
 - The ground height now passes over fire, as it passes over air. Where fire burns on the ground, a structure can sit one block lower than in 1.0.0.
 - The ground height now passes over huge mushrooms, as it passes over trees. In a roofed forest or on a mushroom island, a structure is no longer placed or refused as if a mushroom cap were ground.
 - Template capture allows up to 64 by 64 blocks.

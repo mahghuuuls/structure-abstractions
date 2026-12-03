@@ -394,8 +394,8 @@ public final class PartBuilder {
             // written stay recorded as built, and a part whose write failed is written again by the next retry.
             log.generationFailure(p.structureType(), e);
             if (p.completed()) {
-                // Completed before the failure: its blocks and markers are in place, so it stays completed.
-                return name + " completed; a failure after its completion is in the log.";
+                // Completed before the failure: its blocks are in place, so it stays completed; the log says which markers were handed off.
+                return name + " completed; a failure after its completion, and which markers were handed off, are in the log.";
             }
             if (p.state() != PlacementState.SUSPENDED) {
                 suspend(ledger, p, null, "interrupted", "its retry failed while its parts were written: " + e);
@@ -614,7 +614,7 @@ public final class PartBuilder {
             }
         }
         ledger.setState(p, PlacementState.COMPLETED, "");
-        // Statistics count world generation only; they count each placement's first outcome in a run once.
+        // Statistics count no test placement; they count each placement's first outcome in a run once.
         if (!p.test()) {
             stats.completed(p.dimension(), p.id());
         }
