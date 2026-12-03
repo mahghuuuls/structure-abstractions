@@ -30,6 +30,7 @@
 
 - On a superflat world with lakes, lava lakes or dungeons turned on, the game makes those without the events the library uses, so they are not kept out of underground structures or structures built in parts. Such a structure can get water, lava or air in it. When a part finds this before it is built, the structure is suspended. Normal worlds are not affected.
 - A lower-ranked candidate (of a structure type wider than 16 columns, or underground) is refused when a higher-ranked one that cannot stand with it passes its own dimension, biome, ground and vanilla structure checks at that moment. The higher-ranked one can still be refused when it is decided itself, before or after: for old terrain, for a third structure nearby, or even by those same checks. Then neither stands. A structure of the library already built where the higher-ranked one would stand can also change whether it counts. In these cases the order in which the world is explored decides which structures stand.
+- When writing one part of a structure built in parts fails with an error during world generation, the error is logged and the structure stays under construction. That part is not written again, so the structure never completes, and `resolve release` cannot free its space and occurrence slot, because the structure is not suspended.
 
 ## 1.0.0
 
