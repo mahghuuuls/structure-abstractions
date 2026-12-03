@@ -120,7 +120,7 @@ A handler is not called again after a reload or a normal restart. After a crash 
 - `types`: each structure type, its settings, or why it is disabled.
 - `locate <type>`: completed placements of a type in your dimension, nearest first.
 - `inspect [id]`: one placement, or the one you stand in, with its spaces and markers.
-- `stats`: counts since the server started, rejections per reason, and check and build times. Each structure's first outcome since the server started, completed or suspended, is counted once, also after a retry; markers handed off count every hand-off, a retry's too; build times count world generation and the recovery of an interrupted build when the server starts, not a retry.
+- `stats`: counts since the server started, rejections per reason, and check and build times. Each structure's first outcome since the server started, completed or suspended, is counted once, also after a retry; markers handed off count every hand-off, a retry's too; build times count world generation and the recovery of an interrupted build when its world loads, not a retry.
 - `adapters`: each adapter's state and what it promises.
 - `externals [radius]`: structures from supported mods recorded or cancelled near you.
 - `testplace <type> <x> <z> [rotation]`: places a structure at a chosen spot under every placement rule. It is marked as a test and takes no occurrence slot.
