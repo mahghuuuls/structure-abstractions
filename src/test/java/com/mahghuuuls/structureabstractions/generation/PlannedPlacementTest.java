@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -16,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
 
@@ -1133,21 +1136,56 @@ class PlannedPlacementTest {
 
     @Test
     void anOutrankedCandidateNamesItsRivalAndTheRuleTheTwoWouldBreak() {
-        // Halls 48 wide with spacing 0 on flat ground: candidates of nearby chunks overlap where they
-        // would stand, so the only rule between two of them is "reserved".
-        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
-        java.util.regex.Pattern named = java.util.regex.Pattern.compile("the candidate of " + java.util.regex.Pattern.quote(type.id().toString())
-                + " made by chunk (-?\\d+) (-?\\d+) ranks higher, could stand there and the two cannot both be reserved \\((\\w+)\\)");
-        int outranked = 0;
-        for (CandidatePlanner.Outcome o : planner.decideIn(new World().terrain(), ledger(), 5, 5, Collections.singletonList(type))) {
-            if (o.reason == RejectionReason.SPACING && o.detail != null) {
-                java.util.regex.Matcher m = named.matcher(o.detail);
-                assertTrue(m.matches(), o.detail);
-                assertEquals(RejectionReason.RESERVED.displayName(), m.group(3), o.detail);
-                outranked++;
+        // Halls 48 wide of two types with spacing 0 on flat ground: candidates of nearby chunks
+        // overlap where they would stand, so the only rule between two of them is "reserved".
+        StructureType hall = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        StructureType other = new StructureType(new ResourceLocation("test:hall_b"), StructureTypeSpec.builder().chance(1).spacing(0)
+                .template(HALL).build(), Collections.singletonList(floor(48)), EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
+        List<StructureType> types = Arrays.asList(hall, other);
+        PlanTerrain terrain = new World().terrain();
+        // The candidates the call decides, in its order: per type, by chunk x then z, those whose
+        // deciding columns meet the area.
+        int min = Box.populationAreaMin(5);
+        Box area = Box.between(min, 0, min, min + Box.POPULATION_AREA_SIZE - 1, 0, min + Box.POPULATION_AREA_SIZE - 1);
+        List<CandidatePlanner.Drawn> decided = new ArrayList<>();
+        for (StructureType type : types) {
+            int reach = (type.largestSide() + Box.POPULATION_AREA_SIZE - 2) / Box.POPULATION_AREA_SIZE;
+            for (int ox = 5 - reach; ox <= 5; ox++) {
+                for (int oz = 5 - reach; oz <= 5; oz++) {
+                    CandidatePlanner.Drawn d = CandidatePlanner.Drawn.of(terrain.seed(), type, ox, oz);
+                    if (d != null && d.decidingColumns.withinColumns(area) != null) {
+                        decided.add(d);
+                    }
+                }
             }
         }
+        List<CandidatePlanner.Outcome> outcomes = planner.decideIn(terrain, ledger(), 5, 5, types);
+        assertEquals(decided.size(), outcomes.size(), "one outcome per candidate, in the same order");
+        Pattern named = Pattern.compile("the candidate of (\\S+) made by chunk (-?\\d+) (-?\\d+) ranks higher, could stand there and the two"
+                + " cannot both be reserved \\((\\w+)\\)");
+        int outranked = 0;
+        boolean acrossTypes = false;
+        for (int i = 0; i < outcomes.size(); i++) {
+            CandidatePlanner.Outcome o = outcomes.get(i);
+            if (o.reason != RejectionReason.SPACING || o.detail == null) {
+                continue;
+            }
+            Matcher m = named.matcher(o.detail);
+            assertTrue(m.matches(), o.detail);
+            CandidatePlanner.Drawn own = decided.get(i);
+            StructureType namedType = m.group(1).equals(hall.id().toString()) ? hall : other;
+            assertTrue(m.group(1).equals(namedType.id().toString()), o.detail);
+            int x = Integer.parseInt(m.group(2));
+            int z = Integer.parseInt(m.group(3));
+            assertFalse(namedType == own.type && x == own.originX && z == own.originZ, "it names another candidate: " + o.detail);
+            CandidatePlanner.Drawn rival = CandidatePlanner.Drawn.of(terrain.seed(), namedType, x, z);
+            assertTrue(rival != null && rival.outranks(own), "it names one that ranks higher: " + o.detail);
+            assertEquals(RejectionReason.RESERVED.displayName(), m.group(4), o.detail);
+            acrossTypes |= namedType != own.type;
+            outranked++;
+        }
         assertTrue(outranked > 0, "some candidate is outranked");
+        assertTrue(acrossTypes, "some candidate is outranked by one of the other type");
     }
 
     @Test
