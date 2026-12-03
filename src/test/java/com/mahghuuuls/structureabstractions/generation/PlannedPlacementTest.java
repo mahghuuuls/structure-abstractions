@@ -1132,6 +1132,25 @@ class PlannedPlacementTest {
     }
 
     @Test
+    void anOutrankedCandidateNamesItsRivalAndTheRuleTheTwoWouldBreak() {
+        // Halls 48 wide with spacing 0 on flat ground: candidates of nearby chunks overlap where they
+        // would stand, so the only rule between two of them is "reserved".
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        java.util.regex.Pattern named = java.util.regex.Pattern.compile("the candidate of " + java.util.regex.Pattern.quote(type.id().toString())
+                + " made by chunk (-?\\d+) (-?\\d+) ranks higher, could stand there and the two cannot both be reserved \\((\\w+)\\)");
+        int outranked = 0;
+        for (CandidatePlanner.Outcome o : planner.decideIn(new World().terrain(), ledger(), 5, 5, Collections.singletonList(type))) {
+            if (o.reason == RejectionReason.SPACING && o.detail != null) {
+                java.util.regex.Matcher m = named.matcher(o.detail);
+                assertTrue(m.matches(), o.detail);
+                assertEquals(RejectionReason.RESERVED.displayName(), m.group(3), o.detail);
+                outranked++;
+            }
+        }
+        assertTrue(outranked > 0, "some candidate is outranked");
+    }
+
+    @Test
     void thePopulatingAreaItselfMayBePopulatedAlready() {
         StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
         World world = new World();

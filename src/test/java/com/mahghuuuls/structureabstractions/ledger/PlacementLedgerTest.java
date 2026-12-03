@@ -328,6 +328,25 @@ class PlacementLedgerTest {
     }
 
     @Test
+    void aFoundationDoesNotGrowIntoAnotherPlacementsSpaceOrEntranceRoute() {
+        // A ruin body at y 20..23 under a hall in parts at y 40..43, over the same columns.
+        PlacementLedger ledger = ledger();
+        Placement low = ledger.reserve(body(0, 20, 0, clearance(0))).placement();
+        Placement hall = ledger.reserve(body(0, 40, 0, clearance(0)).inParts()).placement();
+        assertEquals("placement #" + low.id(), ledger.extendFoundation(hall, VolumeSet.of(Box.between(0, 23, 0, 0, 39, 0))),
+                "a foundation column down into the ruin's space");
+        assertNull(ledger.extendFoundation(hall, VolumeSet.of(Box.between(0, 24, 0, 0, 39, 0))), "down to just above it");
+        // A ruin whose entrance route (x 24, y 25..30, z -2..-1) lies outside its body, under a hall in parts.
+        Candidate withRoute = new Candidate(RUIN, RUIN, 0, 20, 20, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(20, 20, 0, 9, 4, 9)),
+                VolumeSet.empty(), Collections.singletonList(Box.between(24, 25, -2, 24, 30, -1)), VolumeSet.empty(), clearance(0), false);
+        Placement ruin = ledger.reserve(withRoute).placement();
+        Placement over = ledger.reserve(body(20, 40, -9, clearance(0)).inParts()).placement();
+        assertEquals("placement #" + ruin.id(), ledger.extendFoundation(over, VolumeSet.of(Box.between(24, 30, -1, 24, 39, -1))),
+                "a foundation column down into the entrance route");
+        assertNull(ledger.extendFoundation(over, VolumeSet.of(Box.between(24, 31, -1, 24, 39, -1))), "down to just above the route");
+    }
+
+    @Test
     void reasonsComeInOrderReservedAccessSpacing() {
         // A recorded ruin with an entrance route outside its body (x 4, y 65..66, z -3..-1).
         Candidate withApproach = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 9, 8, 9)),
