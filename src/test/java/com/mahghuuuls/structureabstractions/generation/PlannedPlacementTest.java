@@ -602,6 +602,27 @@ class PlannedPlacementTest {
     }
 
     @Test
+    void aRivalWithAWideShellIsFoundAndKeptApart() {
+        // A crypt with a shell of 30 keeps rock far past its own columns: a candidate of another
+        // type whose space would lie in that rock is its rival, whichever is decided first.
+        ResourceLocation wide = new ResourceLocation("test:crypt_wide");
+        List<StructureType> types = java.util.Arrays.asList(
+                crypt(16, StructureTypeSpec.builder().chance(0.5).spacing(0).underground(10, 40)),
+                crypt(wide, 16, StructureTypeSpec.builder().chance(0.2).spacing(0).underground(10, 40).undergroundShell(30)));
+        Set<String> anchors = new TreeSet<>();
+        List<Placement> forward = exploreUnderground(types, new World(), ledger(), false, true);
+        for (Placement p : forward) {
+            anchors.add(p.structureType() + " " + p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+        }
+        assertTrue(anchors.stream().anyMatch(a -> a.startsWith(wide.toString())), "the fixture approves a wide crypt: " + anchors);
+        Set<String> backward = new TreeSet<>();
+        for (Placement p : exploreUnderground(types, new World(), ledger(), true, true)) {
+            backward.add(p.structureType() + " " + p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+        }
+        assertEquals(anchors, backward, "the same crypts from either direction");
+    }
+
+    @Test
     void twoCandidatesWhoseGroupsMayStackAreRivalsWhenTheyMeetAtTheirHeights() {
         // The groups let them share columns, but where they meet at the heights found, only the
         // higher-ranked may stand, whichever is decided first.

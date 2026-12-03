@@ -310,6 +310,24 @@ class PlacementLedgerTest {
     }
 
     @Test
+    void aFoundationDoesNotGrowIntoTheRockAnUndergroundPlacementKeepsSolid() {
+        // A crypt body at y 20..23 with a shell of 2 and a cover of 4 keeps rock up to y 27; a hall
+        // in parts stands over it at y 40.
+        PlacementLedger ledger = ledger();
+        Placement crypt = ledger.reserve(body(0, 20, 0, clearance(0)).inParts().underground(2, 4)).placement();
+        Placement hall = ledger.reserve(body(0, 40, 0, clearance(0)).inParts()).placement();
+        assertEquals("placement #" + crypt.id(), ledger.extendFoundation(hall, VolumeSet.of(Box.between(0, 27, 0, 0, 39, 0))),
+                "a foundation column down into the cover");
+        assertNull(ledger.extendFoundation(hall, VolumeSet.of(Box.between(0, 28, 0, 0, 39, 0))), "down to just above the cover");
+        // A shell of 8 reaches past the index's 512-block region border.
+        PlacementLedger border = ledger();
+        Placement deep = border.reserve(body(500, 20, 0, clearance(0)).inParts().underground(8, 4)).placement();
+        Placement over = border.reserve(body(509, 40, 0, clearance(0)).inParts()).placement();
+        assertEquals("placement #" + deep.id(), border.extendFoundation(over, VolumeSet.of(Box.between(513, 25, 0, 513, 39, 0))),
+                "found across the border");
+    }
+
+    @Test
     void reasonsComeInOrderReservedAccessSpacing() {
         // A recorded ruin with an entrance route outside its body (x 4, y 65..66, z -3..-1).
         Candidate withApproach = new Candidate(RUIN, RUIN, 0, 0, 60, 0, Rotation.NONE, VolumeSet.of(Box.ofSize(0, 60, 0, 9, 8, 9)),

@@ -537,8 +537,9 @@ public final class CandidatePlanner {
         }
         Drawn rival = outranking(terrain, large, d, site.candidate, sites);
         if (rival != null) {
+            RejectionReason pair = PlacementLedger.between(site.candidate, sites.get(rival.type.id() + " " + rival.originX + " " + rival.originZ).candidate);
             return Outcome.rejected(RejectionReason.SPACING, "the candidate of " + rival.type.id() + " made by chunk " + rival.originX + " "
-                    + rival.originZ + " ranks higher, could stand there and the two cannot both be reserved");
+                    + rival.originZ + " ranks higher, could stand there and the two cannot both be reserved (" + pair.displayName() + ")");
         }
         ReserveResult result = ledger.reserve(site.candidate);
         if (!result.reserved()) {

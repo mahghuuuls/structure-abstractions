@@ -171,7 +171,7 @@ public final class PlacementLedger {
      * Entrance protections may meet each other: both stay free, and so may the rock two
      * underground placements keep solid. Occupied and changed space never meets anything else even
      * under a column-sharing exception. The rules between two at their heights have one owner,
-     * the private {@code between}.
+     * {@link #between(Candidate, Candidate)} and the form of it this method uses.
      */
     public ReserveResult reserve(Candidate candidate) {
         if (candidate.dimension != dimension) {
@@ -727,8 +727,9 @@ public final class PlacementLedger {
      * Adds foundation cells to a placement built in parts, when the real ground under a part is
      * lower than planned but within the type's foundation depth: they join its foundation and
      * terrain-change space, so later candidates keep out of them. Refused, changing nothing, when
-     * another placement that holds space occupies, changes or protects one of the cells, or an
-     * external structure allowed to generate has one in its envelope or entrance approaches.
+     * another placement that holds space occupies, changes, protects or keeps solid underground
+     * (its shell and cover) one of the cells, or an external structure allowed to generate has one
+     * in its envelope or entrance approaches.
      *
      * @return what is in the way, or null when the cells were added
      */
@@ -740,8 +741,8 @@ public final class PlacementLedger {
         if (extra.isEmpty()) {
             return null;
         }
-        for (Placement other : placementIndex.near(extra.bounds())) {
-            if (other != placement && other.holdsSpace() && other.everything().intersects(extra)) {
+        for (Placement other : placementIndex.near(RegionIndex.widen(extra.bounds(), widestShell))) {
+            if (other != placement && other.holdsSpace() && (other.everything().intersects(extra) || other.keptSolid().intersects(extra))) {
                 return "placement #" + other.id();
             }
         }
