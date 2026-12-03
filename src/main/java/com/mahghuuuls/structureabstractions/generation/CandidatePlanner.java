@@ -284,11 +284,12 @@ public final class CandidatePlanner {
      * foundation, entrances, vanilla pieces), and cannot be reserved with this one at the heights
      * both were found ({@link PlacementLedger#between}); null when there is none. Its old-terrain
      * check, its own rivals and the reservations are not looked at, so this looks one level deep
-     * only. Site answers are kept for the call in {@code sites}.
+     * only. Site answers are kept for the call in {@code sites}, by {@link #siteKey}.
      */
     @Nullable
-    private Drawn outranking(PlanTerrain terrain, List<StructureType> large, Drawn d, Candidate found, Map<String, Site> sites) {
+    private Rival outranking(PlanTerrain terrain, List<StructureType> large, Drawn d, Candidate found, Map<String, Site> sites) {
         Drawn best = null;
+        RejectionReason bestReason = null;
         for (StructureType other : large) {
             SpacingRule mine = spacingRule(d.type.spec());
             SpacingRule theirs = spacingRule(other.spec());
@@ -313,14 +314,32 @@ public final class CandidatePlanner {
                             || !biomesAllowed(terrain, other.spec(), rival.columns, rival.choice.anchorX, rival.choice.anchorZ)) {
                         continue;
                     }
-                    Site site = sites.computeIfAbsent(other.id() + " " + ox + " " + oz, k -> site(terrain, rival.type, rival.choice, false));
-                    if (site.reason == null && PlacementLedger.between(found, site.candidate) != null) {
+                    Site site = sites.computeIfAbsent(siteKey(other, ox, oz), k -> site(terrain, rival.type, rival.choice, false));
+                    RejectionReason pair = site.reason == null ? PlacementLedger.between(found, site.candidate) : null;
+                    if (pair != null) {
                         best = rival;
+                        bestReason = pair;
                     }
                 }
             }
         }
-        return best;
+        return best == null ? null : new Rival(best, bestReason);
+    }
+
+    /** The key of a candidate's site answer in the map of one planning call. */
+    private static String siteKey(StructureType type, int originX, int originZ) {
+        return type.id() + " " + originX + " " + originZ;
+    }
+
+    /** The candidate that outranks another, and the rule the two would break at their heights. */
+    private static final class Rival {
+        final Drawn drawn;
+        final RejectionReason reason;
+
+        Rival(Drawn drawn, RejectionReason reason) {
+            this.drawn = drawn;
+            this.reason = reason;
+        }
     }
 
     /**
@@ -531,15 +550,15 @@ public final class CandidatePlanner {
             return Outcome.rejected(RejectionReason.OLD_TERRAIN, old);
         }
         Site site = site(terrain, type, choice, true);
-        sites.put(type.id() + " " + d.originX + " " + d.originZ, site);
+        sites.put(siteKey(type, d.originX, d.originZ), site);
         if (site.reason != null) {
             return Outcome.rejected(site.reason, site.detail);
         }
-        Drawn rival = outranking(terrain, large, d, site.candidate, sites);
+        Rival rival = outranking(terrain, large, d, site.candidate, sites);
         if (rival != null) {
-            RejectionReason pair = PlacementLedger.between(site.candidate, sites.get(rival.type.id() + " " + rival.originX + " " + rival.originZ).candidate);
-            return Outcome.rejected(RejectionReason.SPACING, "the candidate of " + rival.type.id() + " made by chunk " + rival.originX + " "
-                    + rival.originZ + " ranks higher, could stand there and the two cannot both be reserved (" + pair.displayName() + ")");
+            Drawn r = rival.drawn;
+            return Outcome.rejected(RejectionReason.SPACING, "the candidate of " + r.type.id() + " made by chunk " + r.originX + " "
+                    + r.originZ + " ranks higher, could stand there and the two cannot both be reserved (" + rival.reason.displayName() + ")");
         }
         ReserveResult result = ledger.reserve(site.candidate);
         if (!result.reserved()) {

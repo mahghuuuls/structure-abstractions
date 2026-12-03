@@ -244,13 +244,26 @@ public final class PlacementLedger {
      */
     @Nullable
     private static RejectionReason between(Claim one, Claim other) {
+        RejectionReason meeting = meeting(one, other);
+        if (meeting != null) {
+            return meeting;
+        }
+        return one.spacing.tooClose(one.space, other.spacing, other.space) ? RejectionReason.SPACING : null;
+    }
+
+    /**
+     * The rules of {@link #between(Claim, Claim)} that need the two to meet: "reserved" or
+     * "access"; null when they do not meet.
+     */
+    @Nullable
+    private static RejectionReason meeting(Claim one, Claim other) {
         if (one.occupied.intersects(other.occupied) || one.occupied.intersects(other.solid) || one.solid.intersects(other.occupied)) {
             return RejectionReason.RESERVED;
         }
         if (one.occupied.intersects(other.protection) || one.protection.intersects(other.occupied)) {
             return RejectionReason.ACCESS;
         }
-        return one.spacing.tooClose(one.space, other.spacing, other.space) ? RejectionReason.SPACING : null;
+        return null;
     }
 
     /** What the reservation rules compare of one placement or candidate at its height. */
@@ -258,6 +271,8 @@ public final class PlacementLedger {
         final VolumeSet occupied;
         final VolumeSet protection;
         final VolumeSet solid;
+        /** Null for {@link #cells}, which only {@link #meeting} compares. */
+        @Nullable
         final SpacingRule spacing;
         final VolumeSet space;
 
@@ -275,6 +290,11 @@ public final class PlacementLedger {
 
         static Claim of(Placement p) {
             return new Claim(p.occupied(), p.accessProtection(), p.keptSolid(), p.spacing(), p.structureSpace());
+        }
+
+        /** Cells a placement would change, with no space, protection or spacing of their own. */
+        static Claim cells(VolumeSet changed) {
+            return new Claim(changed, VolumeSet.empty(), VolumeSet.empty(), null, VolumeSet.empty());
         }
     }
 
@@ -727,9 +747,10 @@ public final class PlacementLedger {
      * Adds foundation cells to a placement built in parts, when the real ground under a part is
      * lower than planned but within the type's foundation depth: they join its foundation and
      * terrain-change space, so later candidates keep out of them. Refused, changing nothing, when
-     * another placement that holds space occupies, changes, protects or keeps solid underground
-     * (its shell and cover) one of the cells, or an external structure allowed to generate has one
-     * in its envelope or entrance approaches.
+     * the cells meet another placement that holds space by the rules of {@link #between(Claim,
+     * Claim)} that need a meeting (what it occupies, changes, protects or keeps solid
+     * underground), or an external structure allowed to generate has one in its envelope or
+     * entrance approaches.
      *
      * @return what is in the way, or null when the cells were added
      */
@@ -741,8 +762,9 @@ public final class PlacementLedger {
         if (extra.isEmpty()) {
             return null;
         }
+        Claim cells = Claim.cells(extra);
         for (Placement other : placementIndex.near(RegionIndex.widen(extra.bounds(), widestShell))) {
-            if (other != placement && other.holdsSpace() && (other.everything().intersects(extra) || other.keptSolid().intersects(extra))) {
+            if (other != placement && other.holdsSpace() && meeting(cells, Claim.of(other)) != null) {
                 return "placement #" + other.id();
             }
         }

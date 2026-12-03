@@ -1124,10 +1124,11 @@ class PlannedPlacementTest {
         boolean named = false;
         for (CandidatePlanner.Outcome o : planner.decideIn(new World().terrain(), ledger(), 5, 5, Collections.singletonList(type))) {
             if (o.reason == RejectionReason.SPACING && o.detail != null) {
-                named |= o.detail.contains("ranks higher, could stand there and the two cannot both be reserved");
+                // The detail names the rule the two would break where they would stand.
+                named |= o.detail.matches(".* ranks higher, could stand there and the two cannot both be reserved \\((reserved|access|spacing)\\)");
             }
         }
-        assertTrue(named);
+        assertTrue(named, "an outranked candidate names the one above it and the rule between them");
     }
 
     @Test
