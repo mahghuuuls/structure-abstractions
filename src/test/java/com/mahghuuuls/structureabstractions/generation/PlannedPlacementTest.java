@@ -1050,8 +1050,9 @@ class PlannedPlacementTest {
 
         Chunks far = new Chunks();
         far.unloaded.add(Chunks.key(stopped.chunkX() + 1, stopped.chunkZ() + 1));
-        assertEquals(PartBuilder.STAND_NEAR, PartBuilder.planRetry(new Ground(64), far, ledger, p, type, template).refusal,
-                "a population area spans the next chunk on each axis too");
+        PartBuilder.Retry standNear = PartBuilder.planRetry(new Ground(64), far, ledger, p, type, template);
+        assertEquals(PartBuilder.STAND_NEAR, standNear.refusal, "a population area spans the next chunk on each axis too");
+        assertTrue(standNear.forNow, "standing near is a refusal for now");
 
         Chunks notGenerated = new Chunks();
         notGenerated.unloaded.add(Chunks.key(last.chunkX(), last.chunkZ()));
@@ -1081,6 +1082,7 @@ class PlannedPlacementTest {
         assertNotNull(refused.refusal);
         assertTrue(refused.refusal.contains("a player broke minecraft:stone at 1 2 3") && refused.refusal.endsWith("release it instead"),
                 refused.refusal);
+        assertFalse(refused.forNow, "a change is not a refusal for now");
         assertTrue(refused.parts.isEmpty());
         assertEquals(PartState.FAILED, changed.state());
 

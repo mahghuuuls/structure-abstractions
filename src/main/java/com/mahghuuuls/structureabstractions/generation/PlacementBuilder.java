@@ -100,12 +100,8 @@ public final class PlacementBuilder {
         final Template template;
         final Foundation foundation;
         Step next = Step.BEFORE_FIRST_BLOCK;
-        /**
-         * Whether statistics count this build's completion or suspension: world generation only,
-         * and not again for a placement an operator retries, which was counted when it was
-         * suspended.
-         */
-        boolean counted;
+        /** Whether statistics time this build: world generation only, not a test placement or an operator's retry. */
+        boolean timed;
         /** The step this build last stopped at; reaching it again means go on. */
         @Nullable
         Step pausedAt;
@@ -118,7 +114,7 @@ public final class PlacementBuilder {
             this.type = type;
             this.template = template;
             this.foundation = foundation;
-            this.counted = !placement.test();
+            this.timed = !placement.test();
         }
     }
 
@@ -148,7 +144,7 @@ public final class PlacementBuilder {
 
     /**
      * Builds and finishes the placement, or with pause points on, builds it up to its first stop.
-     * Statistics count world generation only, so a test placement is not counted.
+     * Statistics count no test placement.
      *
      * @param foundation the foundation the planner worked out for this placement; its boxes are
      *                   part of the placement's terrain-change space
@@ -221,10 +217,9 @@ public final class PlacementBuilder {
         Job job = new Job(world, ledger, placement, type, template,
                 Foundation.fromRecord(placement.foundation(), view, placement.anchorX(), placement.anchorY(), placement.anchorZ()));
         boolean retried = placement.state() == PlacementState.SUSPENDED;
-        if (retried && stats.approvedThisRun(placement.dimension(), placement.id())) {
-            // Counted as suspended in this server run already; a placement from an earlier run is
-            // counted among those finished from earlier runs.
-            job.counted = false;
+        if (retried) {
+            // An operator's retry is not world generation; its outcome is counted by the statistics' own rule.
+            job.timed = false;
         }
         if (step == null || step == Step.FINISHED) {
             suspend(job, "interrupted", "its build stopped without recording where it stood, as after a crash or a forced stop");
@@ -426,7 +421,7 @@ public final class PlacementBuilder {
             return Step.FINISHED;
         } finally {
             job.nanos += System.nanoTime() - start;
-            if (job.next == Step.FINISHED && job.counted) {
+            if (job.next == Step.FINISHED && job.timed) {
                 stats.buildTime(job.nanos);
             }
         }
@@ -520,7 +515,7 @@ public final class PlacementBuilder {
             }
         }
         job.ledger.setState(p, PlacementState.COMPLETED, "");
-        if (job.counted) {
+        if (!p.test()) {
             stats.completed(p.dimension(), p.id());
         }
         for (Marker m : markers) {
@@ -529,7 +524,7 @@ public final class PlacementBuilder {
             if (handler == null || !job.ledger.claimMarker(p, m.name())) {
                 continue;
             }
-            if (job.counted) {
+            if (!p.test()) {
                 stats.markerHandedOff();
             }
             BlockPos at = new BlockPos(m.x(), m.y(), m.z());
@@ -610,7 +605,7 @@ public final class PlacementBuilder {
             job.ledger.setProgress(p, Step.BEFORE_CHECKS.name(), EMPTY_FINGERPRINT);
         }
         job.ledger.setState(p, PlacementState.SUSPENDED, reason);
-        if (job.counted) {
+        if (!p.test()) {
             stats.suspended(p.dimension(), p.id());
         }
         log.placementSuspended(p.id(), job.type.id(), p.anchorX(), p.anchorY(), p.anchorZ(), reason, detail);

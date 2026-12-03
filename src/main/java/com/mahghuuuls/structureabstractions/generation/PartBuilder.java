@@ -393,6 +393,10 @@ public final class PartBuilder {
             // A failure costs only this placement. It is suspended again, so the operator can retry or release it; the parts already
             // written stay recorded as built, and a part whose write failed is written again by the next retry.
             log.generationFailure(p.structureType(), e);
+            if (p.completed()) {
+                // Completed before the failure: its blocks and markers are in place, so it stays completed.
+                return name + " completed; a failure after its completion is in the log.";
+            }
             if (p.state() != PlacementState.SUSPENDED) {
                 suspend(ledger, p, null, "interrupted", "its retry failed while its parts were written: " + e);
             }

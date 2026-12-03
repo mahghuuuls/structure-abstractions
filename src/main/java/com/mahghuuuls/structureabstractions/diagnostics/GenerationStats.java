@@ -21,8 +21,9 @@ import com.mahghuuuls.structureabstractions.api.RejectionReason;
  * only placements approved in this server run. A placement approved in an earlier run that
  * completes or is suspended now (recovery, a pause point across a restart, an operator's retry)
  * is counted apart, in {@link #earlierRunPlacementsFinished()}. Unfinished placements are read
- * from the records, among the approvals of this run whose outcome is not counted
- * ({@link #outcomeCounted}).
+ * from the records, among {@link #openApprovals()}. Markers handed off count every hand-off of a
+ * placement that is not a test; check, build and part times count world generation only, not an
+ * operator's retry.
  */
 public final class GenerationStats {
 
@@ -147,6 +148,24 @@ public final class GenerationStats {
 
     private boolean firstOutcome(int dimension, long placementId) {
         return outcomes.computeIfAbsent(dimension, d -> new HashSet<>()).add(placementId);
+    }
+
+    /**
+     * The placements approved in this server run whose outcome, completed or suspended, is not
+     * counted yet, by dimension: the records say which of them are still unfinished.
+     */
+    public Map<Integer, Set<Long>> openApprovals() {
+        Map<Integer, Set<Long>> open = new HashMap<>();
+        for (Map.Entry<Integer, Set<Long>> e : approvedThisRun.entrySet()) {
+            Set<Long> ids = new LinkedHashSet<>();
+            for (long id : e.getValue()) {
+                if (!outcomeCounted(e.getKey(), id)) {
+                    ids.add(id);
+                }
+            }
+            open.put(e.getKey(), ids);
+        }
+        return open;
     }
 
     /** Whether the placement's outcome, completed or suspended, is counted in this run already. */

@@ -41,6 +41,8 @@ class GenerationStatsTest {
         stats.completed(0, 4); // a later retry or generation completed it
         assertEquals(true, stats.outcomeCounted(0, 4));
         assertEquals(false, stats.outcomeCounted(0, 5));
+        assertEquals(java.util.Collections.singleton(5L), stats.openApprovals().get(0),
+                "the unfinished placements are looked up only among approvals with no counted outcome");
         assertEquals(1, stats.suspensions());
         assertEquals(0, stats.completions());
         assertEquals(0, stats.earlierRunPlacementsFinished());

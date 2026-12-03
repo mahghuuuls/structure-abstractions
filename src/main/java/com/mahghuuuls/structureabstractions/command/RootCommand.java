@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -411,25 +410,19 @@ public final class RootCommand extends CommandBase {
             reasons.append(' ').append(reason.displayName()).append(' ').append(stats.rejections(reason)).append(',');
         }
         lines.add(reasons.substring(0, reasons.length() - 1));
-        // Unfinished: of the placements approved in this server run whose outcome is not counted yet,
-        // those whose records still say approved or under construction. Read from the records, not
-        // from the counters, so approvals = completed + suspended + unfinished can fail. Dimensions
-        // are not loaded for this.
+        // Unfinished: of the approvals of this server run with no counted outcome, those whose records
+        // still say approved or under construction. Whether a placement is still unfinished comes
+        // from the records, not from the counters, so approvals = completed + suspended + unfinished
+        // can fail. Dimensions are not loaded for this.
         long unfinished = 0;
         long notReadable = 0;
-        for (Map.Entry<Integer, Set<Long>> e : stats.approvedThisRun().entrySet()) {
+        for (Map.Entry<Integer, Set<Long>> e : stats.openApprovals().entrySet()) {
             World world = DimensionManager.getWorld(e.getKey());
             PlacementLedger records = world == null ? null : Ledgers.of(world);
             if (records == null) {
                 notReadable += e.getValue().size();
             } else {
-                Set<Long> open = new HashSet<>();
-                for (long id : e.getValue()) {
-                    if (!stats.outcomeCounted(e.getKey(), id)) {
-                        open.add(id);
-                    }
-                }
-                unfinished += records.unfinishedAmong(open);
+                unfinished += records.unfinishedAmong(e.getValue());
             }
         }
         lines.add("suspended " + stats.suspensions() + ", unfinished " + unfinished
@@ -636,6 +629,10 @@ public final class RootCommand extends CommandBase {
             ledger.release(p);
             return Collections.singletonList("Placement #" + p.id() + " released: its space and occurrence slot are free; no block was changed.");
         }
+        // Two retries: a placement built in one step goes on from the step it recorded; one built in
+        // parts has each part not yet built checked again on the real blocks, in its own population
+        // area. One path, with a one-step placement as a placement of one part, would change how
+        // one-step placements are saved and recovered, also in worlds saved by 1.0.0.
         if (p.builtInParts()) {
             return Collections.singletonList(planner.parts().retry(world, ledger, p));
         }
