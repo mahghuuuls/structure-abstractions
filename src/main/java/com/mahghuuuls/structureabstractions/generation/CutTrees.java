@@ -27,7 +27,8 @@ import net.minecraft.world.IBlockAccess;
  * diagonal; a group with no block standing on ground is removed. Then each leaf block the game
  * generated within {@value #LEAF_REACH} blocks of a removed tree block is judged as the game's leaf
  * decay judges it: with no log {@value #LEAF_REACH} or fewer steps away through leaves, it is
- * removed. Last, a snow layer that lay on a removed tree block, a cocoa pod that hung on one and a
+ * removed; when only a block that cannot be read may hold it, it gets the game's decay check
+ * instead, so the game's leaf decay judges it once it can read those blocks. Last, a snow layer that lay on a removed tree block, a cocoa pod that hung on one and a
  * vine side that hung on one are taken away, as the game takes them away when their support goes.
  * Template blocks are not written yet when this runs, and leaves a player placed do not decay, so
  * neither is removed.
@@ -35,9 +36,9 @@ import net.minecraft.world.IBlockAccess;
  * <p>It reads and writes only through an {@link Access}, which answers for the columns the build
  * writes and for loaded chunks only, so nothing outside them is read, written or loaded. A tree
  * part outside those columns stays, and the part inside is judged by what lies inside. A block
- * that cannot be read may be a log, so a leaf it may hold stays as it is. The game itself, on each
- * removal, gives the decay check to leaves near a removed log or leaf; its leaf decay then removes
- * the ones no log holds.
+ * that cannot be read may be a log, so a leaf it may hold stays, with the decay check. The game
+ * itself, on a removal, also gives the decay check to leaves near a removed log or leaf when it
+ * finds their area loaded, but a build in population cannot count on that.
  */
 final class CutTrees {
 
@@ -96,6 +97,8 @@ final class CutTrees {
         int wood;
         /** Leaf blocks removed. */
         int leaves;
+        /** Leaf blocks kept only for a block that cannot be read, given the game's decay check. */
+        int leavesMarked;
         /** Snow layers, cocoa pods and vines removed, and vines that lost a side. */
         int attached;
         /** Groups next to a cut that stand on ground, left as they are. */
@@ -185,7 +188,7 @@ final class CutTrees {
     /**
      * Removes each generated leaf within {@value #LEAF_REACH} blocks of a removed block that no
      * log keeps: no log is {@value #LEAF_REACH} or fewer steps away through leaves. A block that
-     * cannot be read may be a log, so a leaf it may keep stays. The search box reaches twice that
+     * cannot be read may be a log, so a leaf it may keep stays and gets the decay check. The search box reaches twice that
      * far from the removed blocks, so every log that could keep one of those leaves lies inside it.
      * Returns the leaves removed.
      */
@@ -220,7 +223,8 @@ final class CutTrees {
                 leaf[i] = BlockKinds.leaves(s, blocks, pos);
             }
         }
-        int[] steps = steps(states, holds, leaf, sx, sy, sz);
+        int[] byLogs = steps(states, holds, leaf, false, sx, sy, sz);
+        int[] mayBe = steps(states, holds, leaf, true, sx, sy, sz);
         boolean[] near = new boolean[size];
         for (BlockPos p : removed) {
             for (int dz = -LEAF_REACH; dz <= LEAF_REACH; dz++) {
@@ -233,12 +237,17 @@ final class CutTrees {
         }
         List<BlockPos> gone = new ArrayList<>();
         for (int i = 0; i < size; i++) {
-            if (!near[i] || steps[i] >= 0 || states[i] == null || !BlockKinds.generatedLeaves(states[i])) {
+            if (!near[i] || byLogs[i] >= 0 || states[i] == null || !BlockKinds.generatedLeaves(states[i])) {
                 continue;
             }
             int x = x0 + i % sx, y = y0 + (i / sx) % sy, z = z0 + i / (sx * sy);
-            world.set(x, y, z, AIR);
-            gone.add(new BlockPos(x, y, z));
+            if (mayBe[i] < 0) {
+                world.set(x, y, z, AIR);
+                gone.add(new BlockPos(x, y, z));
+            } else if (!BlockKinds.decayChecked(states[i])) {
+                world.set(x, y, z, BlockKinds.withDecayCheck(states[i]));
+                result.leavesMarked++;
+            }
         }
         result.leaves += gone.size();
         return gone;
@@ -246,15 +255,15 @@ final class CutTrees {
 
     /**
      * The steps through leaves from each block of the box to the nearest block that holds leaves,
-     * up to {@value #LEAF_REACH}; -1 where none is that near. A block that cannot be read counts as
-     * one that holds leaves.
+     * up to {@value #LEAF_REACH}; -1 where none is that near. With {@code unknownHolds}, a block
+     * that cannot be read counts as one that holds leaves.
      */
-    private static int[] steps(IBlockState[] states, boolean[] holds, boolean[] leaf, int sx, int sy, int sz) {
+    private static int[] steps(IBlockState[] states, boolean[] holds, boolean[] leaf, boolean unknownHolds, int sx, int sy, int sz) {
         int size = states.length;
         int[] steps = new int[size];
         ArrayDeque<Integer> queue = new ArrayDeque<>();
         for (int i = 0; i < size; i++) {
-            if (states[i] == null || holds[i]) {
+            if (unknownHolds && states[i] == null || holds[i]) {
                 steps[i] = 0;
                 queue.add(i);
             } else {

@@ -473,7 +473,7 @@ public final class PlacementBuilder {
             clear(world, box, cut);
         }
         CutTrees.Result r = CutTrees.remove(access(world, columns), cut);
-        log.treesCut(p.id(), p.structureType(), r.wood, r.leaves, r.attached, r.groupsStanding, r.groupsAtEdge, r.stopped);
+        log.treesCut(p.id(), p.structureType(), r.wood, r.leaves, r.leavesMarked, r.attached, r.groupsStanding, r.groupsAtEdge, r.stopped);
     }
 
     /** Turns every block of the box that is not air into air, and records each tree block it removed in {@code cut}. */

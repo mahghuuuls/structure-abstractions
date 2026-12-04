@@ -92,6 +92,16 @@ final class BlockKinds {
                 && state.getValue(BlockLeaves.DECAYABLE);
     }
 
+    /** True when the leaf carries the game's decay check. */
+    static boolean decayChecked(IBlockState leaf) {
+        return leaf.getPropertyKeys().contains(BlockLeaves.CHECK_DECAY) && leaf.getValue(BlockLeaves.CHECK_DECAY);
+    }
+
+    /** The leaf with the game's decay check set, as the game sets it next to a log that is removed. */
+    static IBlockState withDecayCheck(IBlockState leaf) {
+        return leaf.getPropertyKeys().contains(BlockLeaves.CHECK_DECAY) ? leaf.withProperty(BlockLeaves.CHECK_DECAY, true) : leaf;
+    }
+
     /** The summary of a chunk as it is now, with its height map. */
     static ChunkSummary summarize(Chunk chunk) {
         return ChunkSummary.of(chunk.x, chunk.z, (x, y, z) -> of(chunk.getBlockState(x, y, z)), chunk::getHeightValue);

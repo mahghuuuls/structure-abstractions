@@ -246,13 +246,22 @@ class CutTreesTest {
     }
 
     @Test
-    void aLeafNextToBlocksThatCannotBeReadStaysAsItIs() {
+    void aLeafNextToBlocksThatCannotBeReadStaysWithTheDecayCheck() {
         World w = new World(2);
         w.tree(0, 0, 9, LEAF);
-        CutTrees.remove(w, w.clear(0, 0, 2, 4));
-        assertEquals(LEAF, w.at(2, 8, 0), "a log may lie past the columns, so a leaf at their edge stays, unchanged");
+        IBlockState checked = LEAF.withProperty(BlockLeaves.CHECK_DECAY, true);
+        w.put(2, 9, 0, checked);
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        assertEquals(checked, w.at(2, 8, 0), "a log may lie past the columns, so a leaf at their edge stays, for the game's leaf decay");
+        assertEquals(checked, w.at(2, 9, 0), "a leaf that has the check already keeps it");
         assertNull(w.get(3, 8, 0));
         assertEquals(AIR, w.at(-2, 8, 0), "a leaf with no log within reach is removed");
+        // Leaves within 4 steps through leaves of the unreadable column x 3 stay with the check: x -1 to 2 of the tree's
+        // leaves, 19 in each of the layers y 7 to 9 (the trunk stood in the middle) and 20 at y 10, less the leaf at x -1, z 0
+        // of each of those three layers, which the removed trunk puts 5 steps away; one had the check already.
+        assertEquals(3 * 18 + 20 - 1, r.leavesMarked);
+        assertEquals(3 * 18 + 20, w.count(checked));
+        assertEquals(AIR, w.at(-1, 8, 0), "behind the removed trunk a leaf is 5 steps from the unreadable blocks");
     }
 
     @Test
