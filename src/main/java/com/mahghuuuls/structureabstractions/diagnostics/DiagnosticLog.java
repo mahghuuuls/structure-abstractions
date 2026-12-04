@@ -218,8 +218,9 @@ public final class DiagnosticLog {
      * always logged, as some cut tree parts may be left; otherwise detailed logging only, and
      * only when something was cut.
      */
-    public void treesCut(long placementId, ResourceLocation type, int wood, int leaves, int standing, int atEdge, boolean stopped) {
-        String counts = wood + " log or huge mushroom block(s) and " + leaves + " leaf block(s) removed, " + standing
+    public void treesCut(long placementId, ResourceLocation type, int wood, int leaves, int marked, int standing, int atEdge, boolean stopped) {
+        String counts = wood + " log or huge mushroom block(s) and " + leaves + " leaf block(s) removed, " + marked
+                + " leaf block(s) at the columns' edge left to the game's leaf decay, " + standing
                 + " group(s) standing on ground kept, " + atEdge + " removed group(s) reaching past the columns written";
         if (stopped) {
             sink.warn("Placement #" + placementId + " of " + type + ": the search for cut trees stopped at its bound, so some cut tree parts "

@@ -9,6 +9,7 @@ import java.util.Set;
 import javax.annotation.Nullable;
 
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
 import net.minecraft.util.math.BlockPos;
 
 /**
@@ -23,7 +24,9 @@ import net.minecraft.util.math.BlockPos;
  * <p>It reads and writes only through an {@link Access}, which answers for the columns the build
  * writes and for loaded chunks only, so nothing outside them is read, written or loaded. A tree
  * part outside those columns stays, and the part inside is judged by what lies inside. Where a
- * search reaches beyond them for a leaf, the unknown block counts as a log, so such a leaf stays.
+ * search reaches beyond them for a leaf, the unknown block may be a log, so such a leaf stays; when
+ * no log it can read holds that leaf, it gets the game's decay check, and the game's own leaf decay
+ * removes it later if nothing holds it.
  */
 final class CutTrees {
 
@@ -37,6 +40,8 @@ final class CutTrees {
      */
     static final int MOST_BLOCKS = 32768;
 
+    private static final IBlockState AIR = Blocks.AIR.getDefaultState();
+
     private CutTrees() {
     }
 
@@ -46,8 +51,8 @@ final class CutTrees {
         @Nullable
         IBlockState get(int x, int y, int z);
 
-        /** Turns the block into air; only asked for a block that {@link #get} answered. */
-        void setAir(int x, int y, int z);
+        /** Sets the block; only asked for a block that {@link #get} answered. */
+        void set(int x, int y, int z, IBlockState state);
     }
 
     /** What one call removed and left. */
@@ -56,6 +61,8 @@ final class CutTrees {
         int wood;
         /** Leaf blocks removed. */
         int leaves;
+        /** Leaf blocks kept only because a block beyond the columns may hold them, given the game's decay check. */
+        int leavesMarked;
         /** Groups next to a cut that stand on ground, left as they are. */
         int groupsStanding;
         /** Groups removed that reach beyond the build's columns, where their outer part stays. */
@@ -119,7 +126,7 @@ final class CutTrees {
                     continue;
                 }
                 for (BlockPos at : group) {
-                    world.setAir(at.getX(), at.getY(), at.getZ());
+                    world.set(at.getX(), at.getY(), at.getZ(), AIR);
                 }
                 removed.addAll(group);
                 result.wood += group.size();
@@ -128,17 +135,18 @@ final class CutTrees {
                 }
             }
         }
-        result.leaves = removeLeaves(world, removed);
+        removeLeaves(world, removed, result);
         return result;
     }
 
     /**
      * Removes each generated leaf within {@value #LEAF_REACH} blocks of a removed block that no
-     * log keeps: no log is {@value #LEAF_REACH} or fewer steps away through leaves. The search
-     * box reaches twice that far from the removed blocks, so every log that could keep one of
-     * those leaves lies inside it.
+     * log keeps: no log is {@value #LEAF_REACH} or fewer steps away through leaves. A block that
+     * cannot be read may be a log: a leaf it may keep stays, and when no log it can read keeps
+     * that leaf, the leaf gets the game's decay check. The search box reaches twice that far from
+     * the removed blocks, so every log that could keep one of those leaves lies inside it.
      */
-    private static int removeLeaves(Access world, List<BlockPos> removed) {
+    private static void removeLeaves(Access world, List<BlockPos> removed, Result result) {
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
         int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
         for (BlockPos p : removed) {
@@ -155,14 +163,48 @@ final class CutTrees {
         int size = sx * sy * sz;
         IBlockState[] states = new IBlockState[size];
         boolean[] unknown = new boolean[size];
+        for (int i = 0; i < size; i++) {
+            states[i] = world.get(x0 + i % sx, y0 + (i / sx) % sy, z0 + i / (sx * sy));
+            unknown[i] = states[i] == null;
+        }
+        int[] byLogs = steps(states, unknown, false, sx, sy, sz);
+        int[] mayBe = steps(states, unknown, true, sx, sy, sz);
+        boolean[] near = new boolean[size];
+        for (BlockPos p : removed) {
+            for (int dz = -LEAF_REACH; dz <= LEAF_REACH; dz++) {
+                for (int dy = -LEAF_REACH; dy <= LEAF_REACH; dy++) {
+                    for (int dx = -LEAF_REACH; dx <= LEAF_REACH; dx++) {
+                        near[(p.getX() + dx - x0) + (p.getY() + dy - y0) * sx + (p.getZ() + dz - z0) * sx * sy] = true;
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < size; i++) {
+            if (!near[i] || unknown[i] || byLogs[i] >= 0 || !BlockKinds.generatedLeaves(states[i])) {
+                continue;
+            }
+            int x = x0 + i % sx, y = y0 + (i / sx) % sy, z = z0 + i / (sx * sy);
+            if (mayBe[i] < 0) {
+                world.set(x, y, z, AIR);
+                result.leaves++;
+            } else if (!BlockKinds.decayChecked(states[i])) {
+                world.set(x, y, z, BlockKinds.withDecayCheck(states[i]));
+                result.leavesMarked++;
+            }
+        }
+    }
+
+    /**
+     * The steps through leaves from each block of the box to the nearest log, up to
+     * {@value #LEAF_REACH}; -1 where none is that near. With {@code unknownHolds}, a block that
+     * cannot be read counts as a log.
+     */
+    private static int[] steps(IBlockState[] states, boolean[] unknown, boolean unknownHolds, int sx, int sy, int sz) {
+        int size = states.length;
         int[] steps = new int[size];
         ArrayDeque<Integer> queue = new ArrayDeque<>();
         for (int i = 0; i < size; i++) {
-            int x = x0 + i % sx, y = y0 + (i / sx) % sy, z = z0 + i / (sx * sy);
-            states[i] = world.get(x, y, z);
-            unknown[i] = states[i] == null;
-            // A log keeps leaves; so may a block that cannot be read.
-            if (unknown[i] || BlockKinds.keepsLeaves(states[i])) {
+            if (unknown[i] ? unknownHolds : BlockKinds.keepsLeaves(states[i])) {
                 steps[i] = 0;
                 queue.add(i);
             } else {
@@ -188,24 +230,7 @@ final class CutTrees {
                 }
             }
         }
-        boolean[] near = new boolean[size];
-        for (BlockPos p : removed) {
-            for (int dz = -LEAF_REACH; dz <= LEAF_REACH; dz++) {
-                for (int dy = -LEAF_REACH; dy <= LEAF_REACH; dy++) {
-                    for (int dx = -LEAF_REACH; dx <= LEAF_REACH; dx++) {
-                        near[(p.getX() + dx - x0) + (p.getY() + dy - y0) * sx + (p.getZ() + dz - z0) * sx * sy] = true;
-                    }
-                }
-            }
-        }
-        int count = 0;
-        for (int i = 0; i < size; i++) {
-            if (near[i] && steps[i] < 0 && !unknown[i] && BlockKinds.generatedLeaves(states[i])) {
-                world.setAir(x0 + i % sx, y0 + (i / sx) % sy, z0 + i / (sx * sy));
-                count++;
-            }
-        }
-        return count;
+        return steps;
     }
 
     /** The 26 blocks around a block. */

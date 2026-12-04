@@ -501,15 +501,15 @@ public final class PlacementBuilder {
             }
 
             @Override
-            public void setAir(int x, int y, int z) {
-                world.setBlockState(pos.setPos(x, y, z), Blocks.AIR.getDefaultState(), FLAGS);
+            public void set(int x, int y, int z, IBlockState state) {
+                world.setBlockState(pos.setPos(x, y, z), state, FLAGS);
             }
         }, cut);
     }
 
     /** Logs what taking away cut trees did: always when the search stopped at its bound, otherwise with detailed logging. */
     static void reportCut(DiagnosticLog log, Placement p, CutTrees.Result cut) {
-        log.treesCut(p.id(), p.structureType(), cut.wood, cut.leaves, cut.groupsStanding, cut.groupsAtEdge, cut.stopped);
+        log.treesCut(p.id(), p.structureType(), cut.wood, cut.leaves, cut.leavesMarked, cut.groupsStanding, cut.groupsAtEdge, cut.stopped);
     }
 
     /** The columns of the population area of the chunk at {@code chunkX}, {@code chunkZ}. */
