@@ -12,8 +12,12 @@ import javax.annotation.Nullable;
 
 import org.junit.jupiter.api.Test;
 
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+
 import net.minecraft.block.BlockHorizontal;
 import net.minecraft.block.BlockLeaves;
+import net.minecraft.block.BlockSnow;
 import net.minecraft.block.BlockVine;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -41,14 +45,23 @@ class CutTreesTest {
     /** A vine on the north face of the block south of it. */
     private static final IBlockState VINE_ON_SOUTH = Blocks.VINE.getDefaultState().withProperty(BlockVine.SOUTH, true);
 
-    /** A small world: every block not set is air; blocks with x above {@code maxX} cannot be read, as outside the columns. */
+    /**
+     * A small world: every block not set is air; the build's region is the columns with x up to
+     * {@code maxX}, without the preserve space, and a block outside it cannot be read.
+     */
     private static final class World implements CutTrees.Access {
         final Map<BlockPos, IBlockState> blocks = new HashMap<>();
         final int maxX;
+        CutTrees.Region region;
         int writesOutside;
 
         World(int maxX) {
             this.maxX = maxX;
+            this.region = new CutTrees.Region(Box.between(-1000, 0, -1000, maxX, 255, 1000), VolumeSet.empty());
+        }
+
+        void preserve(Box box) {
+            region = new CutTrees.Region(Box.between(-1000, 0, -1000, maxX, 255, 1000), VolumeSet.of(box));
         }
 
         void put(int x, int y, int z, IBlockState state) {
@@ -63,12 +76,12 @@ class CutTreesTest {
         @Override
         @Nullable
         public IBlockState get(int x, int y, int z) {
-            return x > maxX || y < 0 || y > 255 ? null : at(x, y, z);
+            return region.contains(x, y, z) ? at(x, y, z) : null;
         }
 
         @Override
         public void set(int x, int y, int z, IBlockState state) {
-            if (x > maxX) {
+            if (!region.contains(x, y, z)) {
                 writesOutside++;
             }
             if (state.getBlock() == Blocks.AIR) {
@@ -173,6 +186,56 @@ class CutTreesTest {
         }
         assertEquals(AIR, w.at(-2, 8, 0), "a leaf of the cut tree far from the standing one is removed");
         assertEquals(AIR, w.at(-1, 9, -2));
+    }
+
+    @Test
+    void aLeafMoreThanFourBlocksFromEveryRemovedBlockIsNotJudged() {
+        World w = new World(1000);
+        w.tree(0, 0, 9, LEAF);
+        // A standing tree whose leaves do not touch the cut tree's; the corners of its top layer are 5 steps from its trunk.
+        w.tree(7, 0, 9, LEAF);
+        CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        assertEquals(AIR, w.at(2, 10, 2), "the cut tree's leaves go");
+        // Held by no log, but 5 or more blocks from every block the clear space or the group step removed: not judged.
+        assertEquals(LEAF, w.at(5, 10, 2), "a corner 5 blocks from the cut trunk stays as the game left it");
+        assertEquals(LEAF, w.at(5, 10, -2));
+        assertEquals(LEAF, w.at(9, 10, 2));
+        assertEquals(LEAF, w.at(9, 10, -2));
+        assertEquals(LOG, w.at(7, 9, 0));
+    }
+
+    @Test
+    void aPreserveSpaceKeepsTheTreePartInsideIt() {
+        World w = new World(1000);
+        w.tree(0, 0, 9, LEAF);
+        Box preserve = Box.between(-2, 9, -2, 2, 10, 2);
+        w.preserve(preserve);
+        Map<BlockPos, IBlockState> before = new HashMap<>(w.blocks);
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        assertEquals(0, w.writesOutside, "nothing is written inside the preserve space");
+        for (Map.Entry<BlockPos, IBlockState> e : before.entrySet()) {
+            BlockPos p = e.getKey();
+            if (preserve.contains(p.getX(), p.getY(), p.getZ())) {
+                assertEquals(e.getValue(), w.at(p.getX(), p.getY(), p.getZ()), "the block in the preserve space stays at " + p);
+            }
+        }
+        assertEquals(4, r.wood, "the cut logs below the preserve space go");
+        assertEquals(AIR, w.at(0, 8, 0));
+        assertEquals(1, r.groupsAtEdge, "the group reaches into the preserve space, where its top stays");
+        assertEquals(LEAF.withProperty(BlockLeaves.CHECK_DECAY, true), w.at(-2, 8, 0),
+                "a leaf below the preserve space, which may hold it, stays with the game's decay check");
+    }
+
+    @Test
+    void aSnowLayerOnASnowLayerThatGoesGoesToo() {
+        World w = new World(1000);
+        w.tree(0, 0, 9, LEAF);
+        w.put(0, 11, 0, SNOW.withProperty(BlockSnow.LAYERS, 8));
+        w.put(0, 12, 0, SNOW);
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        assertEquals(AIR, w.at(0, 11, 0), "the snow on the removed leaf goes");
+        assertEquals(AIR, w.at(0, 12, 0), "the snow that lay on that snow goes too");
+        assertEquals(2, r.attached);
     }
 
     @Test

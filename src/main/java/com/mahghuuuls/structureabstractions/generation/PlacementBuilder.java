@@ -45,11 +45,13 @@ import net.minecraft.world.World;
  * away what they cut loose from trees ({@link CutTrees}), fills the foundation, then writes the
  * non-air template blocks, rotated, with their tile entity data.
  * Captured air is never written, so the world's own blocks stay wherever the template has air
- * outside a clear space. Nothing is written inside a preserve space: a {@link Template} cannot
- * hold blocks or clear spaces there, and the planner leaves preserve spaces out of the
- * foundation. Every write lies inside the columns of the template's extent, which the planner
- * placed inside the population area or, for a test placement, inside chunks it found loaded and
- * decorated.
+ * outside a clear space, except the tree parts, snow, vines and cocoa that the clear spaces cut
+ * loose. Nothing is written inside a preserve space: a {@link Template} cannot hold blocks or clear
+ * spaces there, the planner leaves preserve spaces out of the foundation, and the cut-tree step
+ * leaves them as they are. The template's blocks, clear spaces and foundation lie inside the
+ * columns of its extent, which the planner placed inside the population area or, for a test
+ * placement, inside chunks it found loaded and decorated. The cut-tree step reads and writes inside
+ * the columns it is given: the population area during world generation, otherwise the footprint.
  *
  * <p>Finishing checks that every entrance route holds only air or the template's own blocks and
  * that no container at a marker already holds content; a placement that fails either check is
@@ -440,7 +442,9 @@ public final class PlacementBuilder {
 
     private void clearAndFound(Job job) {
         Placement p = job.placement;
-        clearSpaces(job.world, job.template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes(), job.columns, log, p);
+        TemplateView view = job.template.view(p.libraryRotation());
+        clearSpaces(job.world, view.clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes(), job.columns,
+                view.preserve().offset(p.anchorX(), p.anchorY(), p.anchorZ()), log, p);
         Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
         for (Foundation.Fill fill : job.foundation.fills()) {
             fill(job.world, fill, rotation);
@@ -464,15 +468,15 @@ public final class PlacementBuilder {
 
     /**
      * Clears the clear boxes, then takes away what they cut loose from trees ({@link CutTrees}),
-     * reading and writing for that only inside the columns given and only in loaded chunks, and
-     * logs what it took away.
+     * reading and writing for that only inside the columns given, outside the preserve spaces and
+     * only in loaded chunks, and logs what it took away.
      */
-    static void clearSpaces(World world, Iterable<Box> boxes, Box columns, DiagnosticLog log, Placement p) {
+    static void clearSpaces(World world, Iterable<Box> boxes, Box columns, VolumeSet preserve, DiagnosticLog log, Placement p) {
         CutTrees.Cut cut = new CutTrees.Cut();
         for (Box box : boxes) {
             clear(world, box, cut);
         }
-        CutTrees.Result r = CutTrees.remove(access(world, columns), cut);
+        CutTrees.Result r = CutTrees.remove(access(world, new CutTrees.Region(columns, preserve)), cut);
         log.treesCut(p.id(), p.structureType(), r.wood, r.leaves, r.leavesMarked, r.attached, r.groupsStanding, r.groupsAtEdge, r.stopped);
     }
 
@@ -493,14 +497,14 @@ public final class PlacementBuilder {
         }
     }
 
-    /** The world as {@link CutTrees} may see and change it: inside the columns given and in loaded chunks only. */
-    private static CutTrees.Access access(World world, Box columns) {
+    /** The world as {@link CutTrees} may see and change it: inside the region given and in loaded chunks only. */
+    private static CutTrees.Access access(World world, CutTrees.Region region) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         return new CutTrees.Access() {
             @Override
             @Nullable
             public IBlockState get(int x, int y, int z) {
-                if (!inColumns(x, y, z)) {
+                if (!region.contains(x, y, z)) {
                     return null;
                 }
                 return LoadedChunks.state(world, pos.setPos(x, y, z));
@@ -508,8 +512,8 @@ public final class PlacementBuilder {
 
             @Override
             public void set(int x, int y, int z, IBlockState state) {
-                // Never outside the columns, whatever the caller asks.
-                if (inColumns(x, y, z)) {
+                // Never outside the region, whatever the caller asks.
+                if (region.contains(x, y, z)) {
                     world.setBlockState(pos.setPos(x, y, z), state, FLAGS);
                 }
             }
@@ -517,10 +521,6 @@ public final class PlacementBuilder {
             @Override
             public IBlockAccess blocks() {
                 return world;
-            }
-
-            private boolean inColumns(int x, int y, int z) {
-                return y >= 0 && y <= 255 && x >= columns.minX() && x <= columns.maxX() && z >= columns.minZ() && z <= columns.maxZ();
             }
         };
     }

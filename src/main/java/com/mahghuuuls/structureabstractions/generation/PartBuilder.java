@@ -587,7 +587,8 @@ public final class PartBuilder {
         writePart(p, template, foundation, area, new Writes() {
             @Override
             public void clearSpaces(List<Box> boxes, Box columns) {
-                PlacementBuilder.clearSpaces(world, boxes, PlacementBuilder.columnsOf(columns), log, p);
+                PlacementBuilder.clearSpaces(world, boxes, PlacementBuilder.columnsOf(columns),
+                        template.view(p.libraryRotation()).preserve().offset(p.anchorX(), p.anchorY(), p.anchorZ()), log, p);
             }
 
             @Override

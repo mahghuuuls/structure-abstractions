@@ -8,6 +8,9 @@ import java.util.Set;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockCocoa;
 import net.minecraft.block.BlockSnow;
@@ -33,9 +36,10 @@ import net.minecraft.world.IBlockAccess;
  * Template blocks are not written yet when this runs, and leaves a player placed do not decay, so
  * neither is removed.
  *
- * <p>It reads and writes only through an {@link Access}, which answers for the columns the build
- * writes and for loaded chunks only, so nothing outside them is read, written or loaded. A tree
- * part outside those columns stays, and the part inside is judged by what lies inside. A block
+ * <p>It reads and writes only through an {@link Access}, which answers for the build's
+ * {@link Region} (the columns the build writes, without its preserve spaces) and for loaded chunks
+ * only, so nothing outside them is read, written or loaded. A tree part outside those columns or
+ * inside a preserve space stays, and the part inside is judged by what lies inside. A block
  * that cannot be read may be a log, so a leaf it may hold stays, with the decay check. The game
  * itself, on a removal, also gives the decay check to leaves near a removed log or leaf when it
  * finds their area loaded, but a build in population cannot count on that.
@@ -47,8 +51,9 @@ final class CutTrees {
 
     /**
      * Most blocks the group search looks at in one build. A forest of large trees cut by a large
-     * clear space stays well below it; past it nothing more is removed, so the search never runs
-     * long and never judges a group it did not see whole.
+     * clear space stays well below it; past it no more groups are removed, so the search never runs
+     * long and never judges a group it did not see whole. The leaves, snow layers, cocoa pods and
+     * vines near the blocks already removed are still judged.
      */
     static final int MOST_BLOCKS = 32768;
 
@@ -60,7 +65,7 @@ final class CutTrees {
 
     /** The world as one build may see and change it. */
     interface Access {
-        /** The block, or null when it lies outside the build's columns, outside the world's height, or in a chunk that is not loaded. */
+        /** The block, or null when it lies outside the build's {@link Region} or in a chunk that is not loaded. */
         @Nullable
         IBlockState get(int x, int y, int z);
 
@@ -70,6 +75,26 @@ final class CutTrees {
         /** The world the blocks are asked about, for the game's rule of which blocks hold leaves and are leaves; may be null in a test. */
         @Nullable
         IBlockAccess blocks();
+    }
+
+    /**
+     * The blocks one build may read and change for its cut trees: the columns it writes, within the
+     * world's height, without its preserve spaces, whose world blocks stay as they are. A block
+     * outside the region is one that cannot be read.
+     */
+    static final class Region {
+        private final Box columns;
+        private final VolumeSet preserve;
+
+        Region(Box columns, VolumeSet preserve) {
+            this.columns = columns;
+            this.preserve = preserve;
+        }
+
+        boolean contains(int x, int y, int z) {
+            return y >= 0 && y <= 255 && x >= columns.minX() && x <= columns.maxX() && z >= columns.minZ() && z <= columns.maxZ()
+                    && !preserve.contains(x, y, z);
+        }
     }
 
     /** The tree blocks a build's clear step removed. */
@@ -337,8 +362,9 @@ final class CutTrees {
             if (now == AIR) {
                 gone.add(at);
             }
-            // A vine below may have hung on this one.
+            // A vine below may have hung on this one, and a snow layer above may have lain on it.
             queue.add(at.down());
+            queue.add(at.up());
         }
     }
 
