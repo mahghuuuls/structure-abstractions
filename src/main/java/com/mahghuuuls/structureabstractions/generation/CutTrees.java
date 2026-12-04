@@ -355,12 +355,10 @@ final class CutTrees {
                 now = now.withProperty(side, false);
             }
         }
-        if (vine.getValue(BlockVine.UP) && gone.contains(at.up())) {
-            now = now.withProperty(BlockVine.UP, false);
-        }
         if (!hadSide) {
-            // A vine on a ceiling only: it goes with the block above.
-            return vine.getValue(BlockVine.UP) && gone.contains(at.up()) ? AIR : vine;
+            // A vine with no side hangs on the block above it. The saved state never says so: the game
+            // works out that part of a vine only when asked for the shown state, so it is not read here.
+            return gone.contains(at.up()) ? AIR : vine;
         }
         return anySide ? now : AIR;
     }

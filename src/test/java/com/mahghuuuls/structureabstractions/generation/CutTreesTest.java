@@ -294,6 +294,37 @@ class CutTreesTest {
     }
 
     @Test
+    void aVineHangingFromAVineThatStaysStays() {
+        World w = new World(1000);
+        w.put(0, 0, 0, DIRT);
+        for (int y = 1; y <= 4; y++) {
+            w.put(0, y, 0, LOG);
+        }
+        // A brick on the stump holds the top vine; the two vines below it hang from it.
+        w.put(0, 5, 0, BRICK);
+        for (int y = 3; y <= 5; y++) {
+            w.put(0, y, -1, VINE_ON_SOUTH);
+        }
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        for (int y = 3; y <= 5; y++) {
+            assertEquals(VINE_ON_SOUTH, w.at(0, y, -1), "a vine hanging from the vine above stays, at y " + y);
+        }
+        assertEquals(0, r.attached);
+    }
+
+    @Test
+    void aVineWithNoSideGoesWithTheBlockAboveIt() {
+        World w = new World(1000);
+        w.tree(0, 0, 9, LEAF);
+        // As the game saves it: a vine under a leaf, with no side.
+        IBlockState hanging = Blocks.VINE.getDefaultState();
+        w.put(1, 6, 0, hanging);
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        assertEquals(AIR, w.at(1, 6, 0), "the vine under a removed leaf goes");
+        assertEquals(1, r.attached);
+    }
+
+    @Test
     void theCapOfACutHugeMushroomIsRemoved() {
         World w = new World(1000);
         IBlockState stem = Blocks.BROWN_MUSHROOM_BLOCK.getDefaultState();
