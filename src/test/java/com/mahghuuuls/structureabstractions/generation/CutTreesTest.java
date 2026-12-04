@@ -10,7 +10,6 @@ import java.util.Map;
 
 import javax.annotation.Nullable;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import net.minecraft.block.BlockHorizontal;
@@ -26,8 +25,8 @@ import net.minecraft.world.IBlockAccess;
 
 class CutTreesTest {
 
-    @BeforeAll
-    static void bootstrap() {
+    // The block constants below need the game's registries, so they are set up before them.
+    static {
         Bootstrap.register();
     }
 
