@@ -542,11 +542,11 @@ public final class PartBuilder {
 
     /** What a part writes, in order; the world writes it, and a test can record it. */
     interface Writes {
-        /** Turns the box's blocks that are not air into air. */
-        void clear(Box box);
-
-        /** Takes away what the clear spaces just cleared cut loose from trees, inside the area's columns ({@link CutTrees}). */
-        void cutTrees(Box area);
+        /**
+         * Turns the blocks of the clear boxes that are not air into air, then takes away what they
+         * cut loose from trees, inside the area's columns ({@link CutTrees}).
+         */
+        void clearSpaces(List<Box> boxes, Box area);
 
         /** Fills one foundation stretch. */
         void fill(Foundation.Fill fill);
@@ -556,17 +556,18 @@ public final class PartBuilder {
     }
 
     /**
-     * Hands a part's writes to {@code out}: the clear spaces, the cut trees, the foundation and the
+     * Hands a part's writes to {@code out}: the clear spaces with what they cut, the foundation and the
      * non-air template blocks, each only where it lies inside the area's columns, in that order.
      */
     static void writePart(Placement p, Template template, Foundation foundation, Box area, Writes out) {
+        List<Box> clear = new ArrayList<>();
         for (Box box : template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes()) {
             Box b = box.withinColumns(area);
             if (b != null) {
-                out.clear(b);
+                clear.add(b);
             }
         }
-        out.cutTrees(area);
+        out.clearSpaces(clear, area);
         for (Foundation.Fill fill : foundation.fills()) {
             if (inColumns(area, fill.box.minX(), fill.box.minZ())) {
                 out.fill(fill);
@@ -583,16 +584,10 @@ public final class PartBuilder {
     private void write(World world, Placement p, Template template, Foundation foundation, Box area) {
         Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        List<BlockPos> cut = new ArrayList<>();
         writePart(p, template, foundation, area, new Writes() {
             @Override
-            public void clear(Box box) {
-                PlacementBuilder.clear(world, box, cut);
-            }
-
-            @Override
-            public void cutTrees(Box columns) {
-                PlacementBuilder.reportCut(log, p, PlacementBuilder.cutTrees(world, cut, Box.between(columns.minX(), 0, columns.minZ(), columns.maxX(), 255, columns.maxZ())));
+            public void clearSpaces(List<Box> boxes, Box columns) {
+                PlacementBuilder.clearSpaces(world, boxes, PlacementBuilder.columnsOf(columns), log, p);
             }
 
             @Override

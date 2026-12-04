@@ -37,6 +37,7 @@ import net.minecraft.tileentity.TileEntityLockableLoot;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.Rotation;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
 /**
@@ -439,11 +440,7 @@ public final class PlacementBuilder {
 
     private void clearAndFound(Job job) {
         Placement p = job.placement;
-        List<BlockPos> cut = new ArrayList<>();
-        for (Box box : job.template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes()) {
-            clear(job.world, box, cut);
-        }
-        reportCut(log, p, cutTrees(job.world, cut, job.columns));
+        clearSpaces(job.world, job.template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes(), job.columns, log, p);
         Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
         for (Foundation.Fill fill : job.foundation.fills()) {
             fill(job.world, fill, rotation);
@@ -463,10 +460,24 @@ public final class PlacementBuilder {
         }
     }
 
-    // The write steps both builders use: clear a box, take away cut trees, fill a foundation column, write a template block.
+    // The write steps both builders use: clear the clear spaces with what they cut, fill a foundation column, write a template block.
 
-    /** Turns every block of the box that is not air into air, and adds each log and huge mushroom block it removed to {@code cut}. */
-    static void clear(World world, Box box, List<BlockPos> cut) {
+    /**
+     * Clears the clear boxes, then takes away what they cut loose from trees ({@link CutTrees}),
+     * reading and writing for that only inside the columns given and only in loaded chunks, and
+     * logs what it took away.
+     */
+    static void clearSpaces(World world, Iterable<Box> boxes, Box columns, DiagnosticLog log, Placement p) {
+        CutTrees.Cut cut = new CutTrees.Cut();
+        for (Box box : boxes) {
+            clear(world, box, cut);
+        }
+        CutTrees.Result r = CutTrees.remove(access(world, columns), cut);
+        log.treesCut(p.id(), p.structureType(), r.wood, r.leaves, r.attached, r.groupsStanding, r.groupsAtEdge, r.stopped);
+    }
+
+    /** Turns every block of the box that is not air into air, and records each tree block it removed in {@code cut}. */
+    private static void clear(World world, Box box, CutTrees.Cut cut) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int x = box.minX(); x <= box.maxX(); x++) {
             for (int y = box.minY(); y <= box.maxY(); y++) {
@@ -474,9 +485,7 @@ public final class PlacementBuilder {
                     pos.setPos(x, y, z);
                     IBlockState state = world.getBlockState(pos);
                     if (!state.getBlock().isAir(state, world, pos)) {
-                        if (BlockKinds.treeWood(state)) {
-                            cut.add(pos.toImmutable());
-                        }
+                        cut.add(pos, state, world);
                         world.setBlockState(pos, Blocks.AIR.getDefaultState(), FLAGS);
                     }
                 }
@@ -484,17 +493,14 @@ public final class PlacementBuilder {
         }
     }
 
-    /**
-     * Takes away what the cleared blocks in {@code cut} held up ({@link CutTrees}), reading and
-     * writing only inside the columns given and only in loaded chunks.
-     */
-    static CutTrees.Result cutTrees(World world, List<BlockPos> cut, Box columns) {
+    /** The world as {@link CutTrees} may see and change it: inside the columns given and in loaded chunks only. */
+    private static CutTrees.Access access(World world, Box columns) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        return CutTrees.remove(new CutTrees.Access() {
+        return new CutTrees.Access() {
             @Override
             @Nullable
             public IBlockState get(int x, int y, int z) {
-                if (y < 0 || y > 255 || x < columns.minX() || x > columns.maxX() || z < columns.minZ() || z > columns.maxZ()) {
+                if (!inColumns(x, y, z)) {
                     return null;
                 }
                 return LoadedChunks.state(world, pos.setPos(x, y, z));
@@ -502,25 +508,36 @@ public final class PlacementBuilder {
 
             @Override
             public void set(int x, int y, int z, IBlockState state) {
-                world.setBlockState(pos.setPos(x, y, z), state, FLAGS);
+                // Never outside the columns, whatever the caller asks.
+                if (inColumns(x, y, z)) {
+                    world.setBlockState(pos.setPos(x, y, z), state, FLAGS);
+                }
             }
-        }, cut);
-    }
 
-    /** Logs what taking away cut trees did: always when the search stopped at its bound, otherwise with detailed logging. */
-    static void reportCut(DiagnosticLog log, Placement p, CutTrees.Result cut) {
-        log.treesCut(p.id(), p.structureType(), cut.wood, cut.leaves, cut.leavesMarked, cut.groupsStanding, cut.groupsAtEdge, cut.stopped);
+            @Override
+            public IBlockAccess blocks() {
+                return world;
+            }
+
+            private boolean inColumns(int x, int y, int z) {
+                return y >= 0 && y <= 255 && x >= columns.minX() && x <= columns.maxX() && z >= columns.minZ() && z <= columns.maxZ();
+            }
+        };
     }
 
     /** The columns of the population area of the chunk at {@code chunkX}, {@code chunkZ}. */
     static Box populationColumns(int chunkX, int chunkZ) {
-        return Box.ofSize(Box.populationAreaMin(chunkX), 0, Box.populationAreaMin(chunkZ), Box.POPULATION_AREA_SIZE, 256, Box.POPULATION_AREA_SIZE);
+        return columnsOf(Box.ofSize(Box.populationAreaMin(chunkX), 0, Box.populationAreaMin(chunkZ), Box.POPULATION_AREA_SIZE, 1, Box.POPULATION_AREA_SIZE));
+    }
+
+    /** The whole height of the columns of a box. */
+    static Box columnsOf(Box area) {
+        return Box.between(area.minX(), 0, area.minZ(), area.maxX(), 255, area.maxZ());
     }
 
     /** The columns of a placement's template extent. */
     static Box footprintColumns(Placement p, Template template) {
-        Box e = template.view(p.libraryRotation()).extent().offset(p.anchorX(), p.anchorY(), p.anchorZ());
-        return Box.between(e.minX(), 0, e.minZ(), e.maxX(), 255, e.maxZ());
+        return columnsOf(template.view(p.libraryRotation()).extent().offset(p.anchorX(), p.anchorY(), p.anchorZ()));
     }
 
     /** Fills one foundation stretch with the block of the floor column above it. */

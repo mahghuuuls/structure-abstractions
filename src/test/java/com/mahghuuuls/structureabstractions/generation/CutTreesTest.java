@@ -5,9 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import javax.annotation.Nullable;
@@ -15,11 +13,16 @@ import javax.annotation.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import net.minecraft.block.BlockHorizontal;
 import net.minecraft.block.BlockLeaves;
+import net.minecraft.block.BlockVine;
+import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.IBlockAccess;
 
 class CutTreesTest {
 
@@ -28,13 +31,16 @@ class CutTreesTest {
         Bootstrap.register();
     }
 
+    private static final IBlockState AIR = Blocks.AIR.getDefaultState();
     private static final IBlockState LOG = Blocks.LOG.getDefaultState();
     /** A leaf as the game generates it in a tree: decaying, its decay check not set. */
     private static final IBlockState LEAF = Blocks.LEAVES.getDefaultState().withProperty(BlockLeaves.CHECK_DECAY, false);
-    private static final IBlockState MARKED = LEAF.withProperty(BlockLeaves.CHECK_DECAY, true);
     private static final IBlockState PLAYER_LEAF = LEAF.withProperty(BlockLeaves.DECAYABLE, false);
     private static final IBlockState DIRT = Blocks.DIRT.getDefaultState();
     private static final IBlockState BRICK = Blocks.STONEBRICK.getDefaultState();
+    private static final IBlockState SNOW = Blocks.SNOW_LAYER.getDefaultState();
+    /** A vine on the north face of the block south of it. */
+    private static final IBlockState VINE_ON_SOUTH = Blocks.VINE.getDefaultState().withProperty(BlockVine.SOUTH, true);
 
     /** A small world: every block not set is air; blocks with x above {@code maxX} cannot be read, as outside the columns. */
     private static final class World implements CutTrees.Access {
@@ -52,7 +58,7 @@ class CutTreesTest {
 
         IBlockState at(int x, int y, int z) {
             IBlockState s = blocks.get(new BlockPos(x, y, z));
-            return s == null ? Blocks.AIR.getDefaultState() : s;
+            return s == null ? AIR : s;
         }
 
         @Override
@@ -73,7 +79,13 @@ class CutTreesTest {
             }
         }
 
-        /** A tree on dirt at x, z: a trunk from y 1 to {@code top}, leaves in a square of radius 2 over its top three layers. */
+        @Override
+        @Nullable
+        public IBlockAccess blocks() {
+            return null;
+        }
+
+        /** A tree on dirt at x, z: a trunk from y 1 to {@code top}, leaves in a square of radius 2 over its top three layers and above it. */
         void tree(int x, int z, int top, IBlockState leaf) {
             put(x, 0, z, DIRT);
             for (int y = 1; y <= top; y++) {
@@ -90,14 +102,15 @@ class CutTreesTest {
             }
         }
 
-        /** Clears y {@code from} to {@code to} of column x, z, as a clear space does, and returns the logs it removed. */
-        List<BlockPos> clear(int x, int z, int from, int to) {
-            List<BlockPos> cut = new ArrayList<>();
+        /** Clears y {@code from} to {@code to} of column x, z, as a clear space does, and returns the tree blocks it removed. */
+        CutTrees.Cut clear(int x, int z, int from, int to) {
+            CutTrees.Cut cut = new CutTrees.Cut();
             for (int y = from; y <= to; y++) {
-                if (BlockKinds.treeWood(at(x, y, z))) {
-                    cut.add(new BlockPos(x, y, z));
+                BlockPos p = new BlockPos(x, y, z);
+                if (blocks.containsKey(p)) {
+                    cut.add(p, at(x, y, z), null);
                 }
-                blocks.remove(new BlockPos(x, y, z));
+                blocks.remove(p);
             }
             return cut;
         }
@@ -108,47 +121,108 @@ class CutTreesTest {
     }
 
     @Test
+    void theClearStepRecordsLogsHugeMushroomBlocksAndLeavesOnly() {
+        CutTrees.Cut cut = new CutTrees.Cut();
+        cut.add(new BlockPos(0, 1, 0), LOG, null);
+        cut.add(new BlockPos(0, 2, 0), Blocks.RED_MUSHROOM_BLOCK.getDefaultState(), null);
+        cut.add(new BlockPos(0, 3, 0), LEAF, null);
+        cut.add(new BlockPos(0, 4, 0), PLAYER_LEAF, null);
+        cut.add(new BlockPos(0, 5, 0), BRICK, null);
+        cut.add(new BlockPos(0, 6, 0), DIRT, null);
+        assertEquals(2, cut.wood.size());
+        assertEquals(2, cut.leaves.size(), "a leaf a player placed is still a leaf the cut went through");
+        assertFalse(cut.isEmpty());
+        assertTrue(new CutTrees.Cut().isEmpty());
+    }
+
+    @Test
     void theTopOfACutTreeAndItsLeavesAreRemoved() {
         World w = new World(1000);
         w.tree(0, 0, 9, LEAF);
-        List<BlockPos> cut = w.clear(0, 0, 2, 4);
-        CutTrees.Result r = CutTrees.remove(w, cut);
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
         assertEquals(LOG, w.at(0, 1, 0), "the stump below the clear space stands on ground and stays");
         for (int y = 5; y <= 9; y++) {
-            assertEquals(Blocks.AIR.getDefaultState(), w.at(0, y, 0), "the trunk above the cut is removed at y " + y);
+            assertEquals(AIR, w.at(0, y, 0), "the trunk above the cut is removed at y " + y);
         }
         assertEquals(0, w.count(LEAF), "no leaf is kept by a log any more");
-        assertEquals(0, w.count(MARKED));
-        assertEquals(0, r.leavesMarked);
         assertEquals(5, r.wood);
+        assertEquals(4 * 25 - 3, r.leaves);
         assertEquals(0, r.groupsAtEdge);
         assertFalse(r.stopped);
     }
 
     @Test
-    void aStandingTreeBesideTheCutOneKeepsItsLogsAndLeaves() {
+    void theCutTopBesideAStandingTreeGoesAndTheStandingTreeKeepsItsLeaves() {
         World w = new World(1000);
         w.tree(0, 0, 9, LEAF);
-        // Its leaves touch the cut tree's leaves; one of its logs touches the cut tree's trunk on a diagonal too.
+        // Its leaves touch the cut tree's leaves at x 2; no log joins the two trees.
+        w.tree(4, 0, 9, LEAF);
+        Map<BlockPos, IBlockState> before = new HashMap<>(w.blocks);
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        assertEquals(5, r.wood, "the cut top is removed");
+        assertEquals(AIR, w.at(0, 9, 0));
+        for (int y = 1; y <= 9; y++) {
+            assertEquals(LOG, w.at(4, y, 0), "the standing trunk stays at y " + y);
+        }
+        assertEquals(1, r.groupsStanding, "the stump is the one group next to the cut left standing");
+        for (Map.Entry<BlockPos, IBlockState> e : before.entrySet()) {
+            BlockPos p = e.getKey();
+            // Its leaves at y 7 to 9 are 4 or fewer steps from its trunk; the corners of its top layer are 5, as the game makes them.
+            if (e.getValue() == LEAF && p.getX() >= 2 && p.getY() <= 9) {
+                assertEquals(LEAF, w.at(p.getX(), p.getY(), p.getZ()), "a leaf of the standing tree stays at " + p);
+            }
+        }
+        assertEquals(AIR, w.at(-2, 8, 0), "a leaf of the cut tree far from the standing one is removed");
+        assertEquals(AIR, w.at(-1, 9, -2));
+    }
+
+    @Test
+    void aBranchJoinedToAStandingTreeKeepsTheCutTop() {
+        World w = new World(1000);
+        w.tree(0, 0, 9, LEAF);
         w.tree(4, 0, 9, LEAF);
         w.put(1, 8, 1, LOG);
         w.put(2, 8, 1, LOG);
         w.put(3, 8, 1, LOG);
-        Map<BlockPos, IBlockState> before = new HashMap<>(w.blocks);
         CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
-        for (int y = 1; y <= 9; y++) {
-            assertEquals(LOG, w.at(4, y, 0), "the standing trunk stays at y " + y);
-        }
-        assertEquals(LOG, w.at(1, 8, 1), "a branch joined to the standing tree stays, and so does the top it joins");
+        assertEquals(0, r.wood, "the top rests on the standing tree through the branch");
         assertEquals(LOG, w.at(0, 9, 0));
-        assertTrue(r.groupsStanding >= 1);
-        // Every leaf within 4 steps through leaves of a log still there stays.
-        for (Map.Entry<BlockPos, IBlockState> e : before.entrySet()) {
-            if (e.getValue() == LEAF && e.getKey().getX() >= 2) {
-                assertEquals(LEAF, w.at(e.getKey().getX(), e.getKey().getY(), e.getKey().getZ()), "leaf of the standing tree at " + e.getKey());
-            }
+        assertEquals(LOG, w.at(1, 8, 1));
+        assertEquals(LEAF, w.at(-2, 8, 0), "a leaf within 4 of the top's logs stays");
+    }
+
+    @Test
+    void aLeafFourStepsFromALogStaysAndFiveStepsGoes() {
+        World w = new World(1000);
+        w.put(0, 0, 0, DIRT);
+        for (int y = 1; y <= 5; y++) {
+            w.put(0, y, 0, LOG);
         }
-        assertEquals(0, r.leavesMarked, "a leaf a log holds gets no decay check");
+        for (int x = 1; x <= 6; x++) {
+            w.put(x, 5, 0, LEAF);
+        }
+        // The clear space removed a leaf above the row; no log was cut.
+        w.put(3, 6, 0, LEAF);
+        CutTrees.Result r = CutTrees.remove(w, w.clear(3, 0, 6, 6));
+        assertEquals(LEAF, w.at(4, 5, 0), "4 steps through leaves from the log");
+        assertEquals(AIR, w.at(5, 5, 0), "5 steps");
+        assertEquals(AIR, w.at(6, 5, 0));
+        assertEquals(2, r.leaves);
+        assertEquals(0, r.wood);
+    }
+
+    @Test
+    void aLeafReachesALogOnlyThroughLeaves() {
+        World w = new World(1000);
+        w.put(0, 0, 0, DIRT);
+        for (int y = 1; y <= 5; y++) {
+            w.put(0, y, 0, LOG);
+        }
+        // Air at x 1: the game's leaf decay does not look through it.
+        w.put(2, 5, 0, LEAF);
+        w.put(2, 6, 0, LEAF);
+        CutTrees.remove(w, w.clear(2, 0, 6, 6));
+        assertEquals(AIR, w.at(2, 5, 0));
     }
 
     @Test
@@ -165,23 +239,59 @@ class CutTreesTest {
         assertEquals(0, w.writesOutside, "nothing is written outside the columns");
         assertEquals(LOG, w.at(3, 8, 0), "the part of the branch outside the columns stays");
         assertEquals(LOG, w.at(4, 8, 0));
-        assertEquals(Blocks.AIR.getDefaultState(), w.at(2, 8, 0), "the part inside, which stands on nothing, is removed");
+        assertEquals(AIR, w.at(2, 8, 0), "the part inside, which stands on nothing, is removed");
         assertEquals(1, r.groupsAtEdge);
         assertEquals(BRICK, w.at(0, 12, 0), "a block that is no tree stays");
-        assertTrue(w.count(PLAYER_LEAF) > 0 && w.count(PLAYER_LEAF) == (int) w.blocks.values().stream().filter(s -> s.getMaterial()
-                == net.minecraft.block.material.Material.LEAVES).count(), "leaves that do not decay stay");
+        assertTrue(w.count(PLAYER_LEAF) > 0 && w.count(PLAYER_LEAF) == (int) w.blocks.values().stream()
+                .filter(s -> s.getMaterial() == Material.LEAVES).count(), "leaves that do not decay stay");
     }
 
     @Test
-    void aLeafNextToBlocksThatCannotBeReadStays() {
+    void aLeafNextToBlocksThatCannotBeReadStaysAsItIs() {
         World w = new World(2);
         w.tree(0, 0, 9, LEAF);
-        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
-        assertEquals(MARKED, w.at(2, 8, 0), "a log may lie past the columns, so a leaf at their edge stays, with the game's decay check");
+        CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        assertEquals(LEAF, w.at(2, 8, 0), "a log may lie past the columns, so a leaf at their edge stays, unchanged");
         assertNull(w.get(3, 8, 0));
-        assertTrue(r.leavesMarked > 0);
-        assertEquals(r.leavesMarked, w.count(MARKED), "only leaves kept for that reason are marked");
-        assertEquals(Blocks.AIR.getDefaultState(), w.at(-2, 8, 0), "a leaf with no log within reach is removed");
+        assertEquals(AIR, w.at(-2, 8, 0), "a leaf with no log within reach is removed");
+    }
+
+    @Test
+    void whatLayOnOrHungFromARemovedTreeBlockGoes() {
+        World w = new World(1000);
+        w.tree(0, 0, 9, LEAF);
+        // Snow on a top leaf that goes, and snow beside it on a brick that stays.
+        w.put(1, 11, 0, SNOW);
+        w.put(3, 9, 0, BRICK);
+        w.put(3, 10, 0, SNOW);
+        // Vines on the trunk's north face, from the stump up; the lower ones hang on the vine above too.
+        for (int y = 1; y <= 6; y++) {
+            w.put(0, y, -1, VINE_ON_SOUTH);
+        }
+        // A cocoa pod on the trunk's east face, above the cut.
+        IBlockState cocoa = Blocks.COCOA.getDefaultState().withProperty(BlockHorizontal.FACING, EnumFacing.WEST);
+        w.put(1, 6, 0, cocoa);
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        assertEquals(AIR, w.at(1, 11, 0), "the snow on a removed leaf goes");
+        assertEquals(SNOW, w.at(3, 10, 0), "the snow on the brick stays");
+        for (int y = 2; y <= 6; y++) {
+            assertEquals(AIR, w.at(0, y, -1), "a vine whose log is gone goes, at y " + y);
+        }
+        assertEquals(VINE_ON_SOUTH, w.at(0, 1, -1), "the vine on the stump stays");
+        assertEquals(AIR, w.at(1, 6, 0), "the cocoa pod on a removed log goes");
+        assertEquals(1 + 5 + 1, r.attached);
+    }
+
+    @Test
+    void aVineKeepsTheSidesThatStillHaveSupport() {
+        World w = new World(1000);
+        w.tree(0, 0, 9, LEAF);
+        w.put(-1, 6, -1, BRICK);
+        // On the trunk to the south and on the brick to the west.
+        IBlockState twoSides = VINE_ON_SOUTH.withProperty(BlockVine.WEST, true);
+        w.put(0, 6, -1, twoSides);
+        CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        assertEquals(twoSides.withProperty(BlockVine.SOUTH, false), w.at(0, 6, -1));
     }
 
     @Test
@@ -199,7 +309,7 @@ class CutTreesTest {
         }
         CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 3));
         assertEquals(stem, w.at(0, 1, 0), "the stem below stands on ground");
-        assertEquals(Blocks.AIR.getDefaultState(), w.at(1, 7, 1), "the cap is removed");
+        assertEquals(AIR, w.at(1, 7, 1), "the cap is removed");
         assertEquals(3 + 9, r.wood);
     }
 

@@ -10,6 +10,8 @@ import net.minecraft.block.BlockLog;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.chunk.Chunk;
 
 /**
@@ -68,30 +70,26 @@ final class BlockKinds {
         return kind == ChunkSummary.Kind.SOLID || kind == ChunkSummary.Kind.FALLING;
     }
 
-    /** A leaf block of any kind; the game's leaf decay looks for a log through these. */
-    static boolean leaves(IBlockState state) {
-        return state.getMaterial() == Material.LEAVES;
+    /**
+     * A leaf block of any kind, as the game's leaf decay asks the block itself; the decay looks
+     * for a log through these. {@code blocks} may be null for the game's own blocks.
+     */
+    static boolean leaves(IBlockState state, @Nullable IBlockAccess blocks, BlockPos pos) {
+        return state.getBlock().isLeaves(state, blocks, pos);
     }
 
-    /** A block that keeps leaves from decaying: a log, as in the game's leaf decay. */
-    static boolean keepsLeaves(IBlockState state) {
-        return state.getBlock() instanceof BlockLog;
+    /**
+     * A block that keeps leaves from decaying, as the game's leaf decay asks the block itself: a
+     * log, or a modded block that says so. {@code blocks} may be null for the game's own blocks.
+     */
+    static boolean keepsLeaves(IBlockState state, @Nullable IBlockAccess blocks, BlockPos pos) {
+        return state.getBlock().canSustainLeaves(state, blocks, pos);
     }
 
     /** A leaf block the game generated: one that decays. Leaves a player placed do not. */
     static boolean generatedLeaves(IBlockState state) {
         return state.getBlock() instanceof BlockLeaves && state.getPropertyKeys().contains(BlockLeaves.DECAYABLE)
                 && state.getValue(BlockLeaves.DECAYABLE);
-    }
-
-    /** A generated leaf that the game's leaf decay will judge on its next random tick. */
-    static boolean decayChecked(IBlockState leaf) {
-        return leaf.getPropertyKeys().contains(BlockLeaves.CHECK_DECAY) && leaf.getValue(BlockLeaves.CHECK_DECAY);
-    }
-
-    /** The generated leaf with the game's decay check set, as the game sets it next to a log that is removed. */
-    static IBlockState withDecayCheck(IBlockState leaf) {
-        return leaf.getPropertyKeys().contains(BlockLeaves.CHECK_DECAY) ? leaf.withProperty(BlockLeaves.CHECK_DECAY, true) : leaf;
     }
 
     /** The summary of a chunk as it is now, with its height map. */

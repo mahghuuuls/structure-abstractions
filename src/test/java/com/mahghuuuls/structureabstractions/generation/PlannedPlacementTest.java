@@ -1394,20 +1394,17 @@ class PlannedPlacementTest {
             List<String> order = new ArrayList<>();
             PartBuilder.writePart(p, template, foundation, area, new PartBuilder.Writes() {
                 @Override
-                public void clear(Box box) {
+                public void clearSpaces(List<Box> boxes, Box columns) {
                     order.add("clear");
-                    assertTrue(box.withinColumns(area).equals(box), "a cleared box lies inside its area: " + box);
-                    for (int x = box.minX(); x <= box.maxX(); x++) {
-                        for (int z = box.minZ(); z <= box.maxZ(); z++) {
-                            cleared.merge(x + " " + z, 1, Integer::sum);
+                    assertEquals(area, columns, "cut trees are taken away inside the part's own area");
+                    for (Box box : boxes) {
+                        assertTrue(box.withinColumns(area).equals(box), "a cleared box lies inside its area: " + box);
+                        for (int x = box.minX(); x <= box.maxX(); x++) {
+                            for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                                cleared.merge(x + " " + z, 1, Integer::sum);
+                            }
                         }
                     }
-                }
-
-                @Override
-                public void cutTrees(Box columns) {
-                    assertEquals(area, columns, "cut trees are taken away inside the part's own area");
-                    order.add("cut");
                 }
 
                 @Override
@@ -1426,10 +1423,9 @@ class PlannedPlacementTest {
                     written.merge(x + " " + t.worldY(block.y()) + " " + z, 1, Integer::sum);
                 }
             });
-            int cut = order.indexOf("cut");
-            assertTrue(cut >= 0 && cut == order.lastIndexOf("cut"), "cut trees are taken away once per part");
-            assertTrue(order.lastIndexOf("clear") < cut && (order.indexOf("fill") < 0 || order.indexOf("fill") > cut),
-                    "after the clear spaces and before the foundation: " + order);
+            int clear = order.indexOf("clear");
+            assertTrue(clear >= 0 && clear == order.lastIndexOf("clear"), "the clear spaces and what they cut are one step per part");
+            assertTrue(order.indexOf("fill") < 0 || order.indexOf("fill") > clear, "before the foundation: " + order);
         }
         assertEquals(48 * 48, written.size(), "every template block is written");
         assertTrue(written.values().stream().allMatch(n -> n == 1), "and each once");

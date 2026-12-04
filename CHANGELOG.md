@@ -28,7 +28,7 @@
 
 ### Fixed
 
-- When a structure's clear space cut through a tree or a huge mushroom, its top was left floating over the structure. Now the part left above the cut is removed, with the leaves that no log keeps. Only the columns the build writes change, so a part of the tree beyond them stays.
+- When a structure's clear space cut through a tree or a huge mushroom, its top was left floating over the structure. Now the part left above the cut is removed, with the leaves that no log keeps and the snow, vines and cocoa pods that lay on or hung from what was removed. The library changes only the columns the build writes, so a part of the tree beyond them stays; loose leaves just past those columns may then decay, as they do when a player cuts a tree.
 
 ### Known Issues
 
