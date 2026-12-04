@@ -213,6 +213,22 @@ public final class DiagnosticLog {
         }
     }
 
+    /**
+     * What taking away the cut trees of one build or part did. A search stopped at its bound is
+     * always logged, as some cut tree parts may be left; otherwise detailed logging only, and
+     * only when something was cut.
+     */
+    public void treesCut(long placementId, ResourceLocation type, int wood, int leaves, int standing, int atEdge, boolean stopped) {
+        String counts = wood + " log or huge mushroom block(s) and " + leaves + " leaf block(s) removed, " + standing
+                + " group(s) standing on ground kept, " + atEdge + " removed group(s) reaching past the columns written";
+        if (stopped) {
+            sink.warn("Placement #" + placementId + " of " + type + ": the search for cut trees stopped at its bound, so some cut tree parts "
+                    + "above it may be left; " + counts);
+        } else if (detailed && (wood > 0 || leaves > 0 || standing > 0)) {
+            sink.info("Placement #" + placementId + " of " + type + " cut trees: " + counts);
+        }
+    }
+
     /** A suspended placement built in parts that passed an operator's retry check; its parts are written next. */
     public void partsRetried(long placementId, ResourceLocation type, int written, int waiting) {
         sink.info("Placement #" + placementId + " of " + type + " passed its retry check: " + written + " part(s) to write now, "

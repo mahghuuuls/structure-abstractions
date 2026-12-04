@@ -26,6 +26,10 @@
 - Template capture allows up to 64 by 64 blocks.
 - The saved placement records use a new format. Worlds saved by 1.0.0 load unchanged. A world saved by this version cannot be opened again with 1.0.0: 1.0.0 refuses the newer records and places nothing in that dimension.
 
+### Fixed
+
+- When a structure's clear space cut through a tree or a huge mushroom, its top was left floating over the structure. Now the part left above the cut is removed, with the leaves that no log keeps. Only the columns the build writes change, so a part of the tree beyond them stays.
+
 ### Known Issues
 
 - On a superflat world with lakes, lava lakes or dungeons turned on, the game makes those without the events the library uses, so they are not kept out of underground structures or structures built in parts. Such a structure can get water, lava or air in it. When a part finds this before it is built, the structure is suspended. Normal worlds are not affected.

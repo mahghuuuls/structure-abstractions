@@ -1391,9 +1391,11 @@ class PlannedPlacementTest {
         Map<String, Integer> cleared = new HashMap<>();
         for (Part part : p.parts()) {
             Box area = part.area();
+            List<String> order = new ArrayList<>();
             PartBuilder.writePart(p, template, foundation, area, new PartBuilder.Writes() {
                 @Override
                 public void clear(Box box) {
+                    order.add("clear");
                     assertTrue(box.withinColumns(area).equals(box), "a cleared box lies inside its area: " + box);
                     for (int x = box.minX(); x <= box.maxX(); x++) {
                         for (int z = box.minZ(); z <= box.maxZ(); z++) {
@@ -1403,7 +1405,14 @@ class PlannedPlacementTest {
                 }
 
                 @Override
+                public void cutTrees(Box columns) {
+                    assertEquals(area, columns, "cut trees are taken away inside the part's own area");
+                    order.add("cut");
+                }
+
+                @Override
                 public void fill(Foundation.Fill fill) {
+                    order.add("fill");
                     assertTrue(fill.box.minX() >= area.minX() && fill.box.minX() <= area.maxX() && fill.box.minZ() >= area.minZ()
                             && fill.box.minZ() <= area.maxZ(), "a foundation stretch lies inside its area");
                     filled.merge(fill.box.minX() + " " + fill.box.minZ(), 1, Integer::sum);
@@ -1417,6 +1426,10 @@ class PlannedPlacementTest {
                     written.merge(x + " " + t.worldY(block.y()) + " " + z, 1, Integer::sum);
                 }
             });
+            int cut = order.indexOf("cut");
+            assertTrue(cut >= 0 && cut == order.lastIndexOf("cut"), "cut trees are taken away once per part");
+            assertTrue(order.lastIndexOf("clear") < cut && (order.indexOf("fill") < 0 || order.indexOf("fill") > cut),
+                    "after the clear spaces and before the foundation: " + order);
         }
         assertEquals(48 * 48, written.size(), "every template block is written");
         assertTrue(written.values().stream().allMatch(n -> n == 1), "and each once");

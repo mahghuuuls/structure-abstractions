@@ -545,6 +545,9 @@ public final class PartBuilder {
         /** Turns the box's blocks that are not air into air. */
         void clear(Box box);
 
+        /** Takes away what the clear spaces just cleared cut loose from trees, inside the area's columns ({@link CutTrees}). */
+        void cutTrees(Box area);
+
         /** Fills one foundation stretch. */
         void fill(Foundation.Fill fill);
 
@@ -553,8 +556,8 @@ public final class PartBuilder {
     }
 
     /**
-     * Hands a part's writes to {@code out}: the clear spaces, the foundation and the non-air
-     * template blocks, each only where it lies inside the area's columns, in that order.
+     * Hands a part's writes to {@code out}: the clear spaces, the cut trees, the foundation and the
+     * non-air template blocks, each only where it lies inside the area's columns, in that order.
      */
     static void writePart(Placement p, Template template, Foundation foundation, Box area, Writes out) {
         for (Box box : template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes()) {
@@ -563,6 +566,7 @@ public final class PartBuilder {
                 out.clear(b);
             }
         }
+        out.cutTrees(area);
         for (Foundation.Fill fill : foundation.fills()) {
             if (inColumns(area, fill.box.minX(), fill.box.minZ())) {
                 out.fill(fill);
@@ -576,13 +580,19 @@ public final class PartBuilder {
         }
     }
 
-    private static void write(World world, Placement p, Template template, Foundation foundation, Box area) {
+    private void write(World world, Placement p, Template template, Foundation foundation, Box area) {
         Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        List<BlockPos> cut = new ArrayList<>();
         writePart(p, template, foundation, area, new Writes() {
             @Override
             public void clear(Box box) {
-                PlacementBuilder.clear(world, box);
+                PlacementBuilder.clear(world, box, cut);
+            }
+
+            @Override
+            public void cutTrees(Box columns) {
+                PlacementBuilder.reportCut(log, p, PlacementBuilder.cutTrees(world, cut, Box.between(columns.minX(), 0, columns.minZ(), columns.maxX(), 255, columns.maxZ())));
             }
 
             @Override

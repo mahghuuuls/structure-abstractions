@@ -127,7 +127,7 @@ public final class CandidatePlanner {
     public void placeIn(World world, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
         Outcome outcome = evaluate(new WorldTerrain(world, newTerrain, vanilla), ledger, chunkX, chunkZ, type);
         if (outcome.placement != null) {
-            builder.build(world, ledger, outcome.placement, type, outcome.template, outcome.foundation);
+            builder.build(world, ledger, outcome.placement, type, outcome.template, outcome.foundation, PlacementBuilder.populationColumns(chunkX, chunkZ));
         }
     }
 
@@ -819,7 +819,8 @@ public final class CandidatePlanner {
             parts.buildWhole(world, ledger, outcome.placement, type, outcome.template, outcome.foundation);
             return TestPlacement.placed(outcome.placement, null);
         }
-        PlacementBuilder.Step stop = builder.build(world, ledger, outcome.placement, type, outcome.template, outcome.foundation);
+        PlacementBuilder.Step stop = builder.build(world, ledger, outcome.placement, type, outcome.template, outcome.foundation,
+                PlacementBuilder.footprintColumns(outcome.placement, outcome.template));
         return TestPlacement.placed(outcome.placement, stop == PlacementBuilder.Step.FINISHED ? null : stop.label);
     }
 

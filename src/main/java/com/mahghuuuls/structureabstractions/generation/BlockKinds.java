@@ -1,8 +1,11 @@
 package com.mahghuuuls.structureabstractions.generation;
 
+import javax.annotation.Nullable;
+
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockFalling;
 import net.minecraft.block.BlockHugeMushroom;
+import net.minecraft.block.BlockLeaves;
 import net.minecraft.block.BlockLog;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -51,7 +54,34 @@ final class BlockKinds {
         Material material = state.getMaterial();
         return material == Material.AIR || material == Material.FIRE || material == Material.LEAVES || material == Material.PLANTS
                 || material == Material.VINE || material == Material.SNOW || material == Material.WEB || material == Material.CACTUS
-                || material == Material.GOURD || state.getBlock() instanceof BlockLog || state.getBlock() instanceof BlockHugeMushroom;
+                || material == Material.GOURD || treeWood(state);
+    }
+
+    /** A log or a huge mushroom block: the wood of a tree or a huge mushroom, which the ground rule passes over. */
+    static boolean treeWood(@Nullable IBlockState state) {
+        return state != null && (state.getBlock() instanceof BlockLog || state.getBlock() instanceof BlockHugeMushroom);
+    }
+
+    /** A block that holds up a tree or a huge mushroom: ground to the ground rule, solid or falling. */
+    static boolean ground(IBlockState state) {
+        ChunkSummary.Kind kind = of(state);
+        return kind == ChunkSummary.Kind.SOLID || kind == ChunkSummary.Kind.FALLING;
+    }
+
+    /** A leaf block of any kind; the game's leaf decay looks for a log through these. */
+    static boolean leaves(IBlockState state) {
+        return state.getMaterial() == Material.LEAVES;
+    }
+
+    /** A block that keeps leaves from decaying: a log, as in the game's leaf decay. */
+    static boolean keepsLeaves(IBlockState state) {
+        return state.getBlock() instanceof BlockLog;
+    }
+
+    /** A leaf block the game generated: one that decays. Leaves a player placed do not. */
+    static boolean generatedLeaves(IBlockState state) {
+        return state.getBlock() instanceof BlockLeaves && state.getPropertyKeys().contains(BlockLeaves.DECAYABLE)
+                && state.getValue(BlockLeaves.DECAYABLE);
     }
 
     /** The summary of a chunk as it is now, with its height map. */
