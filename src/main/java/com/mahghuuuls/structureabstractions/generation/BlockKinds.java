@@ -15,9 +15,10 @@ import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.chunk.Chunk;
 
 /**
- * The one place game blocks are sorted into the kinds of {@link ChunkSummary}. {@link WorldTerrain}
- * and the chunk summaries both use it, with {@link GroundRule}, so the planner and the checks
- * before each part read ground the same way.
+ * The one place game blocks are sorted into kinds: the kinds of {@link ChunkSummary}, which
+ * {@link WorldTerrain} and the chunk summaries both use, with {@link GroundRule}, so the planner and the
+ * checks before each part read ground the same way; and the tree wood, leaves and leaf decay states
+ * that the clear step and {@link CutTrees} use.
  */
 final class BlockKinds {
 

@@ -473,6 +473,60 @@ class CutTreesTest {
     }
 
     @Test
+    void aGroupAsLargeAsTheBoundIsRemoved() {
+        World w = new World(1000);
+        w.put(0, 0, 0, DIRT);
+        w.put(0, 1, 0, LOG);
+        w.put(0, 2, 0, LOG);
+        // A floating block of exactly as many logs as the search may look at, joined to the cut trunk.
+        int side = 32;
+        for (int x = 0; x < side; x++) {
+            for (int y = 3; y < 3 + side; y++) {
+                for (int z = 0; z < side; z++) {
+                    w.put(x, y, z, LOG);
+                }
+            }
+        }
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 1, 2));
+        assertFalse(r.stopped);
+        assertEquals(AIR, w.at(side - 1, 2 + side, side - 1), "the whole group goes");
+        assertEquals(0, w.count(LOG));
+    }
+
+    @Test
+    void theGroupsRemovedBeforeTheBoundStillHaveTheirLeavesAndSnowJudged() {
+        World w = new World(1000);
+        // A small tree whose top the cut leaves floating; the clear step meets it first.
+        w.put(-10, 0, 0, DIRT);
+        for (int y = 1; y <= 10; y++) {
+            w.put(-10, y, 0, LOG);
+        }
+        // A leaf near the top only, more than 4 blocks from the cut, and snow on the top.
+        w.put(-12, 10, 0, LEAF);
+        w.put(-10, 11, 0, SNOW);
+        // Then a floating block of logs larger than the bound.
+        w.put(0, 0, 0, DIRT);
+        w.put(0, 1, 0, LOG);
+        w.put(0, 2, 0, LOG);
+        int side = 33;
+        for (int x = 0; x < side; x++) {
+            for (int y = 3; y < 3 + side; y++) {
+                for (int z = 0; z < side; z++) {
+                    w.put(x, y, z, LOG);
+                }
+            }
+        }
+        CutTrees.Cut cut = w.clear(-10, 0, 2, 2);
+        cut.wood.addAll(w.clear(0, 0, 1, 2).wood);
+        CutTrees.Result r = CutTrees.remove(w, cut);
+        assertTrue(r.stopped);
+        assertEquals(AIR, w.at(-10, 10, 0), "the small top was removed before the bound");
+        assertEquals(LOG, w.at(10, 10, 10), "the large group stays");
+        assertEquals(AIR, w.at(-12, 10, 0), "a leaf near a group removed before the bound is still judged");
+        assertEquals(AIR, w.at(-10, 11, 0), "snow on a group removed before the bound still goes");
+    }
+
+    @Test
     void aVineBesideOrUnderBlocksThatCannotBeReadStays() {
         // The columns end at x 1.
         World w = new World(1);

@@ -33,8 +33,8 @@ import net.minecraft.world.IBlockAccess;
  * removed; when only a block that cannot be read may hold it, it gets the game's decay check
  * instead, so the game's leaf decay judges it once it can read those blocks. Last, a snow layer that lay on a removed tree block, a cocoa pod that hung on one and a
  * vine side that hung on one are taken away, as the game takes them away when their support goes.
- * Template blocks are not written yet when this runs, and leaves a player placed do not decay, so
- * neither is removed.
+ * This placement's template blocks are not written yet when this runs, and leaves a player placed do not
+ * decay, so neither is removed.
  *
  * <p>It reads and writes only through an {@link Access}, which answers for the build's
  * {@link Region} (the columns the build writes, without its preserve spaces) and for loaded chunks
