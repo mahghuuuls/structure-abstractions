@@ -28,7 +28,7 @@ import net.minecraft.world.IBlockAccess;
  * clear spaces it records each tree block it removed: logs, huge mushroom blocks and leaves. From
  * the removed logs and huge mushroom blocks this finds every group of them connected, also on a
  * diagonal; a group with no block standing on ground is removed. Then each leaf block the game
- * generated within {@value #LEAF_REACH} blocks of a block the clear spaces or the group step removed is judged as the game's leaf
+ * generated within {@value #LEAF_REACH} blocks of a tree block the clear spaces removed or of a block of a removed group is judged as the game's leaf
  * decay judges it: with no log {@value #LEAF_REACH} or fewer steps away through leaves, it is
  * removed; when only a block that cannot be read may hold it, it gets the game's decay check
  * instead, so the game's leaf decay judges it once it can read those blocks. Last, a snow layer that lay on a removed tree block, a cocoa pod that hung on one and a
