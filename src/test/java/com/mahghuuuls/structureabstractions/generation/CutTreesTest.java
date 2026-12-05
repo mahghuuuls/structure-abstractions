@@ -19,7 +19,6 @@ import net.minecraft.block.BlockHorizontal;
 import net.minecraft.block.BlockLeaves;
 import net.minecraft.block.BlockSnow;
 import net.minecraft.block.BlockVine;
-import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
@@ -227,6 +226,21 @@ class CutTreesTest {
     }
 
     @Test
+    void aGroupOverABlockThatCannotBeReadStays() {
+        World w = new World(1000);
+        w.tree(0, 0, 9, LEAF);
+        // A branch of the cut top lies over a preserve space; what the space holds may carry it, so the top stays.
+        w.put(1, 5, 0, LOG);
+        w.preserve(Box.between(1, 4, 0, 1, 4, 0));
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        assertEquals(0, r.wood);
+        assertEquals(2, r.groupsStanding, "the stump and the top over the preserve space");
+        assertEquals(LOG, w.at(0, 9, 0));
+        assertEquals(LOG, w.at(1, 5, 0));
+        assertEquals(LEAF, w.at(-2, 8, 0), "the top's logs still hold its leaves");
+    }
+
+    @Test
     void aSnowLayerOnASnowLayerThatGoesGoesToo() {
         World w = new World(1000);
         w.tree(0, 0, 9, LEAF);
@@ -296,16 +310,28 @@ class CutTreesTest {
         w.put(2, 8, 0, LOG);
         w.put(3, 8, 0, LOG);
         w.put(4, 8, 0, LOG);
-        w.put(0, 12, 0, BRICK);
+        // Blocks that are no tree, on and beside removed trunk blocks: the step looks at both places.
+        w.put(0, 10, 0, BRICK);
+        w.put(1, 5, 0, BRICK);
+        Map<BlockPos, IBlockState> before = new HashMap<>(w.blocks);
         CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 4));
         assertEquals(0, w.writesOutside, "nothing is written outside the columns");
         assertEquals(LOG, w.at(3, 8, 0), "the part of the branch outside the columns stays");
         assertEquals(LOG, w.at(4, 8, 0));
         assertEquals(AIR, w.at(2, 8, 0), "the part inside, which stands on nothing, is removed");
         assertEquals(1, r.groupsAtEdge);
-        assertEquals(BRICK, w.at(0, 12, 0), "a block that is no tree stays");
-        assertTrue(w.count(PLAYER_LEAF) > 0 && w.count(PLAYER_LEAF) == (int) w.blocks.values().stream()
-                .filter(s -> s.getMaterial() == Material.LEAVES).count(), "leaves that do not decay stay");
+        assertEquals(AIR, w.at(0, 9, 0), "the trunk under the brick is removed");
+        assertEquals(BRICK, w.at(0, 10, 0), "a block that is no tree, on a removed log, stays");
+        assertEquals(BRICK, w.at(1, 5, 0), "a block that is no tree, beside a removed log, stays");
+        int playerLeaves = 0;
+        for (Map.Entry<BlockPos, IBlockState> e : before.entrySet()) {
+            BlockPos p = e.getKey();
+            if (e.getValue() == PLAYER_LEAF) {
+                playerLeaves++;
+                assertEquals(PLAYER_LEAF, w.at(p.getX(), p.getY(), p.getZ()), "a leaf that does not decay stays as it was at " + p);
+            }
+        }
+        assertTrue(playerLeaves > 50);
     }
 
     @Test

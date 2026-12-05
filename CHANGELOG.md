@@ -28,14 +28,14 @@
 
 ### Fixed
 
-- When a structure's clear space cut through a tree or a huge mushroom, its top was left floating over the structure. Now the part left above the cut is removed, with the leaves that no log keeps and the snow, vines and cocoa pods that lay on or hung from what was removed. The library changes only the columns the build writes, so a part of the tree beyond them stays; loose leaves just past those columns may then decay, as they do when a player cuts a tree.
+- When a structure's clear space cut through a tree or a huge mushroom, its top was left floating over the structure. Now the part left above the cut is removed, with the leaves that no log keeps and the snow, vines and cocoa pods that lay on or hung from what was removed. The library changes only the columns the build writes and leaves a template's preserve spaces as they are, so a part of the tree beyond those columns or inside a preserve space stays; loose leaves there may then decay, as they do when a player cuts a tree.
 
 ### Known Issues
 
 - On a superflat world with lakes, lava lakes or dungeons turned on, the game makes those without the events the library uses, so they are not kept out of underground structures or structures built in parts. Such a structure can get water, lava or air in it. When a part finds this before it is built, the structure is suspended. Normal worlds are not affected.
 - A lower-ranked candidate (of a structure type wider than 16 columns, or underground) is refused when a higher-ranked one that cannot stand with it passes its own dimension, biome, ground and vanilla structure checks at that moment. The higher-ranked one can still be refused when it is decided itself, before or after: for old terrain, for a third structure nearby, or even by those same checks. Then neither stands. A structure of the library already built where the higher-ranked one would stand can also change whether it counts. In these cases the order in which the world is explored decides which structures stand.
 - When writing one part of a structure built in parts fails with an error during world generation, the error is logged and the structure stays unfinished: some of that part's blocks may be written, but the part is not recorded as built, and generation does not try it again. Unless the structure is suspended later for another reason, for example when another of its parts fails its check, it does not complete, and `resolve release` cannot free its space and occurrence slot.
-- Rarely, a few leaves of a cut tree stay floating near the edge of a structure and do not decay. On a test route this happened at 1 of 39 structures, with 8 leaves.
+- Rarely, a few leaves of a cut tree stay floating near the edge of a structure and do not decay. On the test routes this happened at 1 of 35 to 39 structures, with 1 to 8 leaves.
 
 ## 1.0.0
 
