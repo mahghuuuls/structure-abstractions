@@ -314,7 +314,8 @@ class CutTreesTest {
         w.put(2, 8, 0, LOG);
         w.put(3, 8, 0, LOG);
         w.put(4, 8, 0, LOG);
-        // Blocks that are no tree, on and beside removed trunk blocks: the step looks at both places.
+        // Blocks that are no tree, on and beside removed trunk blocks: the step looks at both places. A template's own
+        // blocks are not in the world yet when the step runs: the builders write them after it.
         w.put(0, 10, 0, BRICK);
         w.put(1, 5, 0, BRICK);
         Map<BlockPos, IBlockState> before = new HashMap<>(w.blocks);
@@ -495,5 +496,30 @@ class CutTreesTest {
         assertFalse(region.contains(2, -1, 2));
         assertFalse(region.contains(2, 256, 2));
         assertFalse(region.contains(5, 15, 2));
+        assertFalse(region.contains(-1, 15, 2));
+        assertFalse(region.contains(2, 15, -1));
+        assertFalse(region.contains(2, 15, 5));
+        assertTrue(region.contains(0, 15, 0));
+        assertTrue(region.contains(4, 15, 4));
+    }
+
+    @Test
+    void aLeafFourBlocksFromTheCutIsJudgedByEveryLogThatCanHoldIt() {
+        World w = new World(1000);
+        // A standing trunk 8 blocks from the cut, with a row of leaves reaching to 4 blocks from it.
+        w.put(8, 0, 0, DIRT);
+        for (int y = 1; y <= 5; y++) {
+            w.put(8, y, 0, LOG);
+        }
+        for (int x = 4; x <= 7; x++) {
+            w.put(x, 5, 0, LEAF);
+        }
+        // A loose leaf exactly 4 blocks from the one block the clear space removed.
+        w.put(0, 5, 4, LEAF);
+        w.put(0, 5, 0, LEAF);
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 5, 5));
+        assertEquals(LEAF, w.at(4, 5, 0), "4 steps through leaves from a log 8 blocks from the cut: it stays");
+        assertEquals(AIR, w.at(0, 5, 4), "a leaf no log holds, 4 blocks from the cut, goes");
+        assertEquals(1, r.leaves);
     }
 }
