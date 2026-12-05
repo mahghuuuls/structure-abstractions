@@ -53,6 +53,23 @@ class DiagnosticLogTest {
     }
 
     @Test
+    void aCutTreeSearchStoppedAtItsBoundIsAlwaysLogged() {
+        DiagnosticLog log = log(false);
+        ResourceLocation ruin = new ResourceLocation("test:ruin");
+        log.treesCut(1, ruin, 2, 3, 0, 1, 1, 0, false);
+        assertTrue(lines.isEmpty(), "what was cut is detailed logging only");
+        log.treesCut(1, ruin, 0, 0, 0, 0, 0, 0, true);
+        assertEquals(1, lines.size());
+        assertTrue(lines.get(0).startsWith("WARN Placement #1 of test:ruin: the search for cut trees stopped at its bound"), lines.get(0));
+        log.setDetailed(true);
+        log.treesCut(2, ruin, 0, 0, 0, 0, 0, 0, false);
+        assertEquals(1, lines.size(), "nothing cut, nothing logged");
+        log.treesCut(2, ruin, 2, 3, 0, 1, 1, 0, false);
+        assertTrue(lines.get(1).startsWith("INFO Placement #2 of test:ruin cut trees: 2 log or huge mushroom block(s) and 3 leaf block(s) removed"),
+                lines.get(1));
+    }
+
+    @Test
     void aGenerationFailureIsLoggedOncePerTypeUntilReset() {
         DiagnosticLog log = log(false);
         ResourceLocation ruin = new ResourceLocation("test:ruin");

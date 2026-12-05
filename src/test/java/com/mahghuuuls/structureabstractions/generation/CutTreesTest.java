@@ -480,6 +480,7 @@ class CutTreesTest {
         w.put(0, 2, 0, LOG);
         // A floating block of exactly as many logs as the search may look at, joined to the cut trunk.
         int side = 32;
+        assertEquals(CutTrees.MOST_BLOCKS, side * side * side);
         for (int x = 0; x < side; x++) {
             for (int y = 3; y < 3 + side; y++) {
                 for (int z = 0; z < side; z++) {
