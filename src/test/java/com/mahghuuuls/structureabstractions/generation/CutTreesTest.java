@@ -192,14 +192,15 @@ class CutTreesTest {
     }
 
     @Test
-    void aLeafMoreThanFourBlocksFromEveryRemovedBlockIsNotJudged() {
+    void aLeafMoreThanFourBlocksFromTheCutAndTheRemovedGroupsIsNotJudged() {
         World w = new World(1000);
         w.tree(0, 0, 9, LEAF);
         // A standing tree whose leaves do not touch the cut tree's; the corners of its top layer are 5 steps from its trunk.
         w.tree(7, 0, 9, LEAF);
         CutTrees.remove(w, w.clear(0, 0, 2, 4));
         assertEquals(AIR, w.at(2, 10, 2), "the cut tree's leaves go");
-        // Held by no log, but 5 or more blocks from every block the clear space or the group step removed: not judged.
+        // Held by no log, but 5 or more blocks from every block the clear space or the group step removed: not judged,
+        // though it is 3 blocks from leaves the leaf step removed. A natural corner leaf like it stays in the game too.
         assertEquals(LEAF, w.at(5, 10, 2), "a corner 5 blocks from the cut trunk stays as the game left it");
         assertEquals(LEAF, w.at(5, 10, -2));
         assertEquals(LEAF, w.at(9, 10, 2));
@@ -514,12 +515,16 @@ class CutTreesTest {
         for (int x = 4; x <= 7; x++) {
             w.put(x, 5, 0, LEAF);
         }
-        // A loose leaf exactly 4 blocks from the one block the clear space removed.
+        // Loose leaves exactly 4 blocks from the one block the clear space removed, along z, x and y.
         w.put(0, 5, 4, LEAF);
+        w.put(-4, 5, 0, LEAF);
+        w.put(0, 9, 0, LEAF);
         w.put(0, 5, 0, LEAF);
         CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 5, 5));
         assertEquals(LEAF, w.at(4, 5, 0), "4 steps through leaves from a log 8 blocks from the cut: it stays");
         assertEquals(AIR, w.at(0, 5, 4), "a leaf no log holds, 4 blocks from the cut, goes");
-        assertEquals(1, r.leaves);
+        assertEquals(AIR, w.at(-4, 5, 0));
+        assertEquals(AIR, w.at(0, 9, 0));
+        assertEquals(3, r.leaves);
     }
 }

@@ -1417,6 +1417,7 @@ class PlannedPlacementTest {
 
                 @Override
                 public void block(TemplateBlock block, com.mahghuuuls.structureabstractions.geometry.TemplateTransform t) {
+                    order.add("block");
                     int x = t.worldX(block.x(), block.z());
                     int z = t.worldZ(block.x(), block.z());
                     assertTrue(x >= area.minX() && x <= area.maxX() && z >= area.minZ() && z <= area.maxZ(), "a block lies inside its area");
@@ -1426,6 +1427,8 @@ class PlannedPlacementTest {
             int clear = order.indexOf("clear");
             assertTrue(clear >= 0 && clear == order.lastIndexOf("clear"), "the clear spaces and what they cut are one step per part");
             assertTrue(order.indexOf("fill") < 0 || order.indexOf("fill") > clear, "before the foundation: " + order);
+            // The template's own blocks come after the cut-tree step, so it cannot take a template log or leaf away.
+            assertTrue(order.contains("block") && order.indexOf("block") > clear, "before the template blocks: " + order);
         }
         assertEquals(48 * 48, written.size(), "every template block is written");
         assertTrue(written.values().stream().allMatch(n -> n == 1), "and each once");
