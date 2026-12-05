@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 ### Added
 
 - Structure types up to 64 by 64 columns. A type wider than 16 columns gets larger default terrain limits: up to 32 columns, ground variation 4 and foundation depth 6; up to 64 columns, ground variation 6 and foundation depth 8.
 - An underground placement mode for structure types: `underground(minY, maxY)`, with `undergroundShell` and `undergroundCover`, and the rejection reason `cave`.
-- `PlacementView.partsBuilt()` and `PlacementView.partsPending()`.
+- `PlacementView.partsBuilt()` and `PlacementView.partsPending()`. No API method returns a `PlacementView` yet.
 - Structure types wider than 16 columns generate: each candidate is decided once, with the ground of chunks not generated yet read from a preview of the world's own generator, reserved whole, and built one part per population area as each area populates. A part is checked before it is written; a player's or an explosion's change in its space, a supported mod's structure recorded in its space since the plan, or ground outside the type's limits, suspends the placement. A candidate too close to a recorded supported mod's structure is refused before its ground is read. A test placement of such a type is checked in the same order as generation: dimension, biome, supported mods' structures, spacing and vanilla structures before the ground. Markers are handed off once when the last part is built, or when their chunk next loads.
 - The game's lakes and springs are kept out of the chunks around a structure built in parts, while it exists.
 - Underground structure types generate: each candidate is decided once and tries every anchor height of its range, from a seeded start, until its structure space, shell and cover are all solid ground (bedrock counts as solid; cobblestone, mossy cobblestone, bone blocks and spawners do not, since dungeons and fossils are made of them). It is refused with `liquid` or `cave` when no height fits. It keeps 8 blocks below villages and temples, measured from their deepest possible floor. No other structure of the library is placed in its shell or cover, whatever the types' spacing. It is built one part per population area, and a part whose ground has opened since the plan suspends the placement.
@@ -28,14 +28,19 @@
 
 ### Fixed
 
-- When a structure's clear space cut through a tree or a huge mushroom, its top was left floating over the structure. Now the part left above the cut is removed, with the leaves that no log keeps and the vines that hung from what was removed. The library changes only the columns the build writes and leaves a template's preserve spaces as they are, so a part of the tree beyond those columns or inside a preserve space stays; loose leaves there may then decay, as they do when a player cuts a tree. A cut part that rests on a preserve space also stays, even if the cut leaves it floating.
+- When a structure's clear space cut through a tree or a huge mushroom, its top was left floating over the structure. Now the part left above the cut is removed, with the leaves that no log keeps and the vines that hung from what was removed. The library changes only the columns the build writes: during world generation, the population area being populated; for a structure built in one step, its own columns in a test placement, `resolve retry`, or a build finished after a server restart. It also leaves a template's preserve spaces as they are. So a part of the tree beyond those columns or inside a preserve space stays; loose leaves there may then decay, as they do when a player cuts a tree. For a structure built in parts, trees are cut one part at a time, each part in its own population area, also in a test placement or a retry, so loose leaves can stay over a newly built part until the game's leaf decay removes them, once a player is near. A cut tree part that rests on a preserve space also stays, even if it is left floating. A cut top that a log joins to a standing tree stays with that tree. For one build, or one part of a structure built in parts, the library looks at no more than 32,768 blocks of the trees next to its cuts; past that, cut tree parts may be left, and the server log shows a warning.
+
+### Compatibility
+
+- Tested on Cleanroom 0.7.14-alpha, with the same builds of the supported mods as 1.0.0.
 
 ### Known Issues
 
+- In mega taiga biomes, the game places its forest rocks after a structure built in parts is planned. A rock on the ground of a part not built yet can put that ground outside the type's limits, and the structure is then suspended unfinished.
 - On a superflat world with lakes, lava lakes or dungeons turned on, the game makes those without the events the library uses, so they are not kept out of underground structures or structures built in parts. Such a structure can get water, lava or air in it. When a part finds this before it is built, the structure is suspended. Normal worlds are not affected.
 - A lower-ranked candidate (of a structure type wider than 16 columns, or underground) is refused when a higher-ranked one that cannot stand with it passes its own dimension, biome, ground and vanilla structure checks at that moment. The higher-ranked one can still be refused when it is decided itself, before or after: for old terrain, for a third structure nearby, or even by those same checks. Then neither stands. A structure of the library already built where the higher-ranked one would stand can also change whether it counts. In these cases the order in which the world is explored decides which structures stand.
 - When writing one part of a structure built in parts fails with an error during world generation, the error is logged and the structure stays unfinished: some of that part's blocks may be written, but the part is not recorded as built, and generation does not try it again. Unless the structure is suspended later for another reason, for example when another of its parts fails its check, it does not complete, and `resolve release` cannot free its space and occurrence slot.
-- Rarely, a few leaves of a cut tree stay floating near the edge of a structure and do not decay. On the test routes this happened at up to 3 of 35 to 39 structures, with 1 to 8 leaves at each; the cause is not established for all of them.
+- Rarely, a few leaves of a cut tree stay floating near the edge of a structure and do not decay. On each test route of 35 to 39 structures, this happened at no more than 3 of them, with 1 to 8 leaves at each; the cause is not established for all of them.
 
 ## 1.0.0
 
