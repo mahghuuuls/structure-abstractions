@@ -185,6 +185,10 @@ class CutTreesTest {
         }
         assertEquals(AIR, w.at(-2, 8, 0), "a leaf of the cut tree far from the standing one is removed");
         assertEquals(AIR, w.at(-1, 9, -2));
+        // Over the standing trunk's top every path to a log takes a step up.
+        assertEquals(LEAF, w.at(4, 10, 0), "the leaf on the standing trunk's top stays");
+        assertEquals(LEAF, w.at(3, 10, 1));
+        assertEquals(LEAF, w.at(5, 10, -1));
     }
 
     @Test
@@ -456,9 +460,40 @@ class CutTreesTest {
             }
         }
         w.put(0, 2, 0, LOG);
+        // A leaf no log holds, near the cut log.
+        w.put(-3, 2, 0, LEAF);
         CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 2, 2));
         assertTrue(r.stopped);
         assertEquals(0, r.wood);
         assertEquals(LOG, w.at(10, 10, 10));
+        assertEquals(AIR, w.at(-3, 2, 0), "past the bound the leaves near what was removed are still judged");
+        assertEquals(1, r.leaves);
+    }
+
+    @Test
+    void aVineBesideOrUnderBlocksThatCannotBeReadStays() {
+        // The columns end at x 1.
+        World w = new World(1);
+        w.tree(0, 0, 9, LEAF);
+        // On the trunk to the west and on an unread block to the east: it loses only the west side.
+        IBlockState twoSides = Blocks.VINE.getDefaultState().withProperty(BlockVine.WEST, true).withProperty(BlockVine.EAST, true);
+        w.put(1, 6, 0, twoSides);
+        // On the trunk to the south, under a preserve space: what the space holds may carry it.
+        w.put(0, 6, -1, VINE_ON_SOUTH);
+        w.preserve(Box.between(0, 7, -1, 0, 7, -1));
+        CutTrees.remove(w, w.clear(0, 0, 2, 4));
+        assertEquals(AIR, w.at(0, 9, 0), "the cut top goes");
+        assertEquals(twoSides.withProperty(BlockVine.WEST, false), w.at(1, 6, 0));
+        assertEquals(VINE_ON_SOUTH, w.at(0, 6, -1));
+    }
+
+    @Test
+    void theRegionEndsAtTheWorldsHeight() {
+        CutTrees.Region region = new CutTrees.Region(Box.between(0, 10, 0, 4, 20, 4), VolumeSet.empty());
+        assertTrue(region.contains(2, 0, 2), "the columns run the world's whole height");
+        assertTrue(region.contains(2, 255, 2));
+        assertFalse(region.contains(2, -1, 2));
+        assertFalse(region.contains(2, 256, 2));
+        assertFalse(region.contains(5, 15, 2));
     }
 }

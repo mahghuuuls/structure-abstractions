@@ -128,7 +128,7 @@ final class CutTrees {
         int attached;
         /** Groups next to a cut that stand on ground, left as they are. */
         int groupsStanding;
-        /** Groups removed that reach beyond the build's columns, where their outer part stays. */
+        /** Groups removed that touch a block the build may not read (past its columns, in a preserve space, beyond the world's height, unloaded), where that part stays. */
         int groupsAtEdge;
         /** True when the search stopped at {@link #MOST_BLOCKS}; the groups not yet judged were left. */
         boolean stopped;
