@@ -28,7 +28,7 @@
 
 ### Fixed
 
-- When a structure's clear space cut through a tree or a huge mushroom, its top was left floating over the structure. Now the part left above the cut is removed, with the leaves that no log keeps and the snow, vines and cocoa pods that lay on or hung from what was removed. The library changes only the columns the build writes and leaves a template's preserve spaces as they are, so a part of the tree beyond those columns or inside a preserve space stays; loose leaves there may then decay, as they do when a player cuts a tree. A cut part that rests on a preserve space also stays, even if the cut leaves it floating.
+- When a structure's clear space cut through a tree or a huge mushroom, its top was left floating over the structure. Now the part left above the cut is removed, with the leaves that no log keeps and the vines that hung from what was removed. The library changes only the columns the build writes and leaves a template's preserve spaces as they are, so a part of the tree beyond those columns or inside a preserve space stays; loose leaves there may then decay, as they do when a player cuts a tree. A cut part that rests on a preserve space also stays, even if the cut leaves it floating.
 
 ### Known Issues
 
