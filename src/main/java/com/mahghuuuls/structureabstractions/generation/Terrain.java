@@ -72,6 +72,13 @@ interface Terrain {
      */
     boolean isLoadedAndDecorated(int chunkX, int chunkZ);
 
+    /**
+     * True while the game decorates a chunk somewhere in the save. The game marks a chunk as
+     * decorated before it starts, so until it has finished {@link #isLoadedAndDecorated} also holds
+     * for a chunk whose trees and lakes are still to come.
+     */
+    boolean decorationRunning();
+
     ResourceLocation biome(int x, int z);
 
     /** The biome's Forge biome dictionary type names, upper case. */

@@ -167,6 +167,61 @@ def hall():
     })
 
 
+def house():
+    """A house 32 wide, 24 long and 12 high, in one room with an upper floor along the walls. Its logs, stairs and
+    chests have a direction, so a wrong turn shows. The entrance is on the north side."""
+    palette = [
+        ("minecraft:planks", {"variant": "oak"}),                                                        # 0
+        ("minecraft:stonebrick", {"variant": "stonebrick"}),                                             # 1
+        ("minecraft:log", {"variant": "spruce", "axis": "y"}),                                           # 2
+        ("minecraft:log", {"variant": "spruce", "axis": "x"}),                                           # 3
+        ("minecraft:log", {"variant": "spruce", "axis": "z"}),                                           # 4
+        ("minecraft:oak_stairs", {"facing": "south", "half": "bottom", "shape": "straight"}),            # 5
+        ("minecraft:oak_stairs", {"facing": "north", "half": "bottom", "shape": "straight"}),            # 6
+        ("minecraft:chest", {"facing": "south"}),                                                        # 7
+        ("minecraft:furnace", {"facing": "west"}),                                                       # 8
+        ("minecraft:bookshelf", {}),                                                                     # 9
+    ]
+    wide, high, long = 32, 12, 24
+    blocks = {}
+    for x in range(wide):
+        for z in range(long):
+            blocks[(x, 0, z)] = 1 if (x + z) % 5 == 0 else 0
+            corner = x in (0, 10, 21, wide - 1) and z in (0, long - 1)
+            edge = x in (0, wide - 1) or z in (0, long - 1)
+            gap = z == 0 and 14 <= x <= 17
+            for y in range(1, 8):
+                if corner:
+                    blocks[(x, y, z)] = 2
+                elif edge and not (gap and y <= 3):
+                    blocks[(x, y, z)] = 0
+            # The upper floor, 5 deep along the walls, and a ring of beams above the walls.
+            if not edge and (x <= 5 or x >= wide - 6 or z <= 5 or z >= long - 6):
+                blocks[(x, 4, z)] = 0
+            if edge:
+                blocks[(x, 8, z)] = 3 if z in (0, long - 1) else 4
+            # The roof: a row of stairs on the north and south side at each height, planks above.
+            for step in range(3):
+                if z == step:
+                    blocks[(x, 9 + step, z)] = 5
+                elif z == long - 1 - step:
+                    blocks[(x, 9 + step, z)] = 6
+            if 3 <= z <= long - 4:
+                blocks[(x, 11, z)] = 0
+    blocks[(2, 1, 2)] = 7
+    blocks[(29, 1, 12)] = 8
+    for x in range(3, 8):
+        blocks[(x, 1, 22)] = 9
+    write_structure("house", (wide, high, long), palette, sorted(blocks.items()))
+    write_sidecar("house", {
+        "format": 1,
+        "ground_level": 0,
+        "markers": [{"name": "spawn", "pos": [12, 1, 10], "facing": "east"}, {"name": "loot", "pos": [2, 1, 2], "facing": "south"}],
+        "access": [{"route": [[14, 1, 0], [17, 3, 0]], "support": [[[14, 0, 0], [17, 0, 0]]]}],
+        "clear": [[[0, 1, 0], [wide - 1, high - 1, long - 1]]],
+    })
+
+
 def fixtures():
     stone = [("minecraft:stonebrick", {"variant": "stonebrick"})]
     write_structure("fixture_missing_block", (3, 1, 3), [("missingmod:block", {})], [((1, 0, 1), 0)])
@@ -254,6 +309,9 @@ def fixtures():
     # a natural change the clash check must not report.
     write_structure("fixture_sand", (3, 3, 3), stone + [("minecraft:sand", {})],
                     [((x, 0, z), 0) for x in range(3) for z in range(3)] + [((1, 2, 1), 1)])
+    # One block that fails when it is placed, in the middle of the others.
+    write_structure("fixture_throwing", (3, 1, 3), stone + [("structureabstractionspilot:throwing", {})],
+                    [((x, 0, z), 1 if x == 1 and z == 1 else 0) for x in range(3) for z in range(3)])
     write_structure("fixture_no_blocks", (3, 1, 3), stone, [])
     write_structure("fixture_bad_property", (3, 1, 3), [("minecraft:stonebrick", {"variant": "not_a_variant"}),
                                                        ("minecraft:stonebrick", {"colour": "red"})],
@@ -264,5 +322,6 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     ruin()
     hall()
+    house()
     fixtures()
     print("templates written to " + OUT)

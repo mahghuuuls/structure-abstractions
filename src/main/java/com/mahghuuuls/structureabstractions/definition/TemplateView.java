@@ -116,6 +116,15 @@ public final class TemplateView {
         return markers;
     }
 
+    /** The markers moved to an anchor. */
+    public List<Marker> markersAt(int anchorX, int anchorY, int anchorZ) {
+        List<Marker> moved = new ArrayList<>(markers.size());
+        for (Marker m : markers) {
+            moved.add(new Marker(m.name(), anchorX + m.x(), anchorY + m.y(), anchorZ + m.z(), m.facingIndex()));
+        }
+        return moved;
+    }
+
     /** The entrance routes moved to an anchor. */
     public List<Box> accessRoutesAt(int anchorX, int anchorY, int anchorZ) {
         List<Box> moved = new ArrayList<>(accessRoutes.size());

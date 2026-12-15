@@ -1,5 +1,6 @@
 package com.mahghuuuls.structureabstractions.ledger;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -56,14 +57,37 @@ public final class PlacementLedger {
         void release(int dimension, ResourceLocation type);
     }
 
+    /** Where requested placements are saved, apart from this ledger's own saved data. */
+    public interface RequestRecords {
+        /** Saves a placement whose build is about to start; only when this returns may it be reserved. */
+        void begin(Placement placement) throws IOException;
+
+        /** A requested placement changed. */
+        void changed(Placement placement);
+    }
+
+    /** For a ledger that is never asked for a requested placement. */
+    private static final RequestRecords NO_REQUESTS = new RequestRecords() {
+        @Override
+        public void begin(Placement placement) throws IOException {
+            throw new IOException("this ledger saves no requested placement");
+        }
+
+        @Override
+        public void changed(Placement placement) {
+            throw new IllegalStateException("this ledger holds no requested placement");
+        }
+    };
+
     /** Empty columns kept between library placements and external envelopes (REQ-026). */
     static final int EXTERNAL_MARGIN = 4;
 
     private final int dimension;
     private final IdSource ids;
     private final SaveSlots slots;
+    private final RequestRecords requests;
     private final Runnable changed;
-    /** This dimension's records, counted per type as occurrence slots; only the source for {@link #syncSlots}. */
+    /** This dimension's records, requested ones apart, counted per type as occurrence slots; only the source for {@link #syncSlots}. */
     private final Map<ResourceLocation, Integer> recordedSlots = new HashMap<>();
     private final Map<Long, Placement> placements = new LinkedHashMap<>();
     private final RegionIndex<Placement> placementIndex = new RegionIndex<>();
@@ -89,19 +113,35 @@ public final class PlacementLedger {
         this(dimension, ids, new SaveLedger(SaveLedger.NAME), changed);
     }
 
-    /**
-     * @param slots   the save-wide occurrence counts
-     * @param changed called after every change, so the owner can mark its saved data dirty
-     */
+    /** A ledger that is never asked for a requested placement; for tests and tools. */
     public PlacementLedger(int dimension, IdSource ids, SaveSlots slots, Runnable changed) {
+        this(dimension, ids, slots, NO_REQUESTS, changed);
+    }
+
+    /**
+     * @param slots    the save-wide occurrence counts, requested placements included
+     * @param requests where requested placements are saved
+     * @param changed  called after every change of anything else, so the owner can mark its saved data dirty
+     */
+    public PlacementLedger(int dimension, IdSource ids, SaveSlots slots, RequestRecords requests, Runnable changed) {
         this.dimension = dimension;
         this.ids = ids;
         this.slots = slots;
+        this.requests = requests;
         this.changed = changed;
     }
 
     public int dimension() {
         return dimension;
+    }
+
+    /** Tells the one place the placement is saved in that it changed. */
+    private void recordChanged(Placement placement) {
+        if (placement.request() != null) {
+            requests.changed(placement);
+        } else {
+            changed.run();
+        }
     }
 
     /**
@@ -168,6 +208,7 @@ public final class PlacementLedger {
      * dimension. A test candidate is never limited and takes no slot. The slot
      * is taken in the same step as the reservation.</li>
      * </ul>
+     * A requested candidate that passes is saved first; when that fails nothing is recorded.
      * Entrance protections may meet each other: both stay free, and so may the rock two
      * underground placements keep solid. Occupied and changed space never meets anything else even
      * under a column-sharing exception. The rules between two at their heights have one owner,
@@ -217,6 +258,17 @@ public final class PlacementLedger {
                 candidate.spacing, candidate.test, candidate.mode, candidate.builtInParts, candidate.parts(), PlacementState.APPROVED, "");
         placement.setBuildRecord(candidate.foundation, candidate.templateIdentity);
         placement.setPlan(candidate.plan());
+        if (candidate.requestKey != null) {
+            placement.setRequest(new RequestRecord(candidate.requestKey, candidate.requestMarkers));
+            try {
+                requests.begin(placement);
+            } catch (IOException e) {
+                return ReserveResult.notSaved(e.toString());
+            }
+            // Its slot is counted from the request records, which hold it now.
+            add(placement);
+            return ReserveResult.reserved(placement);
+        }
         add(placement);
         if (takesSlot(placement)) {
             slots.take(dimension, placement.structureType());
@@ -525,7 +577,7 @@ public final class PlacementLedger {
             unbuiltByArea.computeIfAbsent(Part.areaKey(part.chunkX(), part.chunkZ()), k -> new LinkedHashSet<>()).add(placement);
         }
         part.setState(state);
-        changed.run();
+        recordChanged(placement);
     }
 
     /**
@@ -543,7 +595,7 @@ public final class PlacementLedger {
             return false;
         }
         part.setChange(change);
-        changed.run();
+        recordChanged(placement);
         return true;
     }
 
@@ -605,7 +657,7 @@ public final class PlacementLedger {
         }
         placement.queueHandoff(new PendingHandoff(marker, chunkX, chunkZ));
         handoffsByChunk.computeIfAbsent(Part.areaKey(chunkX, chunkZ), k -> new LinkedHashSet<>()).add(placement);
-        changed.run();
+        recordChanged(placement);
     }
 
     /**
@@ -638,7 +690,7 @@ public final class PlacementLedger {
         }
         boolean claimed = claimMarker(placement, marker);
         if (removed && !claimed) {
-            changed.run();
+            recordChanged(placement);
         }
         return claimed;
     }
@@ -657,10 +709,10 @@ public final class PlacementLedger {
             throw new IllegalArgumentException("only an operator's release releases a placement; see release");
         }
         placement.setState(state, reason);
-        if (!placement.builtInParts()) {
-            placement.parts().get(0).setState(Placement.partStateOf(state));
+        if (state == PlacementState.COMPLETED && placement.request() != null) {
+            placement.request().completed();
         }
-        changed.run();
+        recordChanged(placement);
     }
 
     /**
@@ -681,7 +733,7 @@ public final class PlacementLedger {
             return false;
         }
         placement.markerHandedOff(marker);
-        changed.run();
+        recordChanged(placement);
         return true;
     }
 
@@ -694,7 +746,7 @@ public final class PlacementLedger {
             throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
         }
         placement.setProgress(step, fingerprint);
-        changed.run();
+        recordChanged(placement);
     }
 
     /** Records the clash monitor's state for a completed placement, so a watch survives a restart. */
@@ -703,7 +755,7 @@ public final class PlacementLedger {
             throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
         }
         placement.setClash(clash);
-        changed.run();
+        recordChanged(placement);
     }
 
     /**
@@ -717,12 +769,15 @@ public final class PlacementLedger {
         if (placement.state() != PlacementState.SUSPENDED) {
             throw new IllegalStateException("placement " + placement.id() + " is " + placement.state() + "; only a suspended placement is released");
         }
-        if (takesSlot(placement)) {
+        if (placement.request() != null) {
+            // Its slot is counted from the request records, so its state alone frees it.
+            placement.request().released(placement.stateReason());
+        } else if (takesSlot(placement)) {
             slots.release(dimension, placement.structureType());
             recordedSlots.merge(placement.structureType(), -1, Integer::sum);
         }
         placement.setState(PlacementState.RELEASED, "released by an operator");
-        changed.run();
+        recordChanged(placement);
     }
 
     @Nullable
@@ -777,7 +832,7 @@ public final class PlacementLedger {
         }
         // Foundation cells lie in the placement's own columns, so its place in the index stays right.
         placement.extendFoundation(extra);
-        changed.run();
+        recordChanged(placement);
         return null;
     }
 
@@ -843,10 +898,11 @@ public final class PlacementLedger {
     }
 
     /**
-     * The one rule for occurrence slots: every placement world generation made takes one and keeps
-     * it whatever happens to its blocks, until an operator releases it; test placements take none.
+     * The one rule for occurrence slots: every placement world generation made or a mod requested
+     * takes one and keeps it whatever happens to its blocks, until an operator releases it; test
+     * placements take none.
      */
-    private static boolean takesSlot(Placement placement) {
+    static boolean takesSlot(Placement placement) {
         return !placement.test() && placement.state() != PlacementState.RELEASED;
     }
 
@@ -865,6 +921,9 @@ public final class PlacementLedger {
 
     /** Adds a placement read from saved data. */
     void restore(Placement placement) {
+        if (placements.containsKey(placement.id())) {
+            throw new IllegalStateException("placement id " + placement.id() + " is in use twice");
+        }
         add(placement);
     }
 
@@ -880,7 +939,7 @@ public final class PlacementLedger {
 
     private void add(Placement placement) {
         placements.put(placement.id(), placement);
-        if (takesSlot(placement)) {
+        if (placement.request() == null && takesSlot(placement)) {
             recordedSlots.merge(placement.structureType(), 1, Integer::sum);
         }
         largestClearance = Math.max(largestClearance, placement.spacing().clearance());

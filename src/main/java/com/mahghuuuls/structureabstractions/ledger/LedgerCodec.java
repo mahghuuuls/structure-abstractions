@@ -19,7 +19,7 @@ import net.minecraftforge.common.util.Constants;
 
 /**
  * The saved form of a dimension's placements. Owns the format and its version; nothing else
- * reads or writes these tags.
+ * reads or writes these tags. {@link RequestStore} saves each of its placements in the same form.
  */
 final class LedgerCodec {
 
@@ -54,77 +54,10 @@ final class LedgerCodec {
         root.setInteger("format", FORMAT);
         NBTTagList list = new NBTTagList();
         for (Placement p : ledger.all()) {
-            NBTTagCompound t = new NBTTagCompound();
-            t.setLong("id", p.id());
-            t.setString("type", p.structureType().toString());
-            t.setString("template", p.template().toString());
-            t.setInteger("dim", p.dimension());
-            t.setIntArray("anchor", new int[] {p.anchorX(), p.anchorY(), p.anchorZ()});
-            t.setInteger("rotation", p.libraryRotation().quarterTurns());
-            t.setTag("structure", boxes(p.structureSpace().boxes()));
-            t.setTag("terrain", boxes(p.terrainChangeSpace().boxes()));
-            t.setTag("routes", boxes(p.accessRoutes()));
-            t.setTag("support", boxes(p.accessSupport().boxes()));
-            t.setInteger("clearance", p.spacing().clearance());
-            if (p.spacing().group() != null) {
-                t.setString("group", p.spacing().group());
+            // Requested placements are saved in the request file only.
+            if (p.request() == null) {
+                list.appendTag(writePlacement(p));
             }
-            NBTTagList shares = new NBTTagList();
-            for (String g : p.spacing().sharesColumnsWith()) {
-                shares.appendTag(new NBTTagString(g));
-            }
-            t.setTag("shares", shares);
-            t.setBoolean("test", p.test());
-            t.setString("state", p.state().name());
-            NBTTagList markers = new NBTTagList();
-            for (String m : p.markersHandedOff()) {
-                markers.appendTag(new NBTTagString(m));
-            }
-            t.setTag("markers", markers);
-            if (!p.progress().isEmpty()) {
-                t.setString("progress", p.progress());
-                t.setLong("fingerprint", p.fingerprint());
-            }
-            t.setTag("foundation", boxes(p.foundation().boxes()));
-            t.setLong("templateIdentity", p.templateIdentity());
-            if (p.clash() != null) {
-                ClashRecord c = p.clash();
-                NBTTagCompound clash = new NBTTagCompound();
-                clash.setString("state", c.state().name());
-                clash.setIntArray("columns", c.columns());
-                clash.setIntArray("hashes", c.hashes());
-                clash.setIntArray("excluded", c.excluded());
-                clash.setInteger("total", c.totalColumns());
-                clash.setInteger("changed", c.changedColumns());
-                clash.setIntArray("first", new int[] {c.firstX(), c.firstZ()});
-                t.setTag("clash", clash);
-            }
-            t.setString("reason", p.stateReason());
-            t.setString("mode", p.mode().name());
-            t.setBoolean("inParts", p.builtInParts());
-            if (p.builtInParts()) {
-                t.setIntArray("plan", p.plan());
-            }
-            NBTTagList parts = new NBTTagList();
-            for (Part part : p.parts()) {
-                NBTTagCompound pt = new NBTTagCompound();
-                pt.setIntArray("chunk", new int[] {part.chunkX(), part.chunkZ()});
-                pt.setString("state", part.state().name());
-                if (!part.change().isEmpty()) {
-                    pt.setString("change", part.change());
-                }
-                parts.appendTag(pt);
-            }
-            t.setTag("parts", parts);
-            NBTTagList handoffs = new NBTTagList();
-            for (PendingHandoff h : p.pendingHandoffs()) {
-                NBTTagCompound ht = new NBTTagCompound();
-                ht.setString("marker", h.marker());
-                ht.setIntArray("chunk", new int[] {h.chunkX(), h.chunkZ()});
-                handoffs.appendTag(ht);
-            }
-            t.setTag("handoffs", handoffs);
-            list.appendTag(t);
         }
         root.setTag("placements", list);
         NBTTagList decided = new NBTTagList();
@@ -150,6 +83,81 @@ final class LedgerCodec {
         return root;
     }
 
+    /** The saved form of one placement, in format {@value #FORMAT}. */
+    static NBTTagCompound writePlacement(Placement p) {
+        NBTTagCompound t = new NBTTagCompound();
+        t.setLong("id", p.id());
+        t.setString("type", p.structureType().toString());
+        t.setString("template", p.template().toString());
+        t.setInteger("dim", p.dimension());
+        t.setIntArray("anchor", new int[] {p.anchorX(), p.anchorY(), p.anchorZ()});
+        t.setInteger("rotation", p.libraryRotation().quarterTurns());
+        t.setTag("structure", boxes(p.structureSpace().boxes()));
+        t.setTag("terrain", boxes(p.terrainChangeSpace().boxes()));
+        t.setTag("routes", boxes(p.accessRoutes()));
+        t.setTag("support", boxes(p.accessSupport().boxes()));
+        t.setInteger("clearance", p.spacing().clearance());
+        if (p.spacing().group() != null) {
+            t.setString("group", p.spacing().group());
+        }
+        NBTTagList shares = new NBTTagList();
+        for (String g : p.spacing().sharesColumnsWith()) {
+            shares.appendTag(new NBTTagString(g));
+        }
+        t.setTag("shares", shares);
+        t.setBoolean("test", p.test());
+        t.setString("state", p.state().name());
+        NBTTagList markers = new NBTTagList();
+        for (String m : p.markersHandedOff()) {
+            markers.appendTag(new NBTTagString(m));
+        }
+        t.setTag("markers", markers);
+        if (!p.progress().isEmpty()) {
+            t.setString("progress", p.progress());
+            t.setLong("fingerprint", p.fingerprint());
+        }
+        t.setTag("foundation", boxes(p.foundation().boxes()));
+        t.setLong("templateIdentity", p.templateIdentity());
+        if (p.clash() != null) {
+            ClashRecord c = p.clash();
+            NBTTagCompound clash = new NBTTagCompound();
+            clash.setString("state", c.state().name());
+            clash.setIntArray("columns", c.columns());
+            clash.setIntArray("hashes", c.hashes());
+            clash.setIntArray("excluded", c.excluded());
+            clash.setInteger("total", c.totalColumns());
+            clash.setInteger("changed", c.changedColumns());
+            clash.setIntArray("first", new int[] {c.firstX(), c.firstZ()});
+            t.setTag("clash", clash);
+        }
+        t.setString("reason", p.stateReason());
+        t.setString("mode", p.mode().name());
+        t.setBoolean("inParts", p.builtInParts());
+        if (p.builtInParts()) {
+            t.setIntArray("plan", p.plan());
+        }
+        NBTTagList parts = new NBTTagList();
+        for (Part part : p.parts()) {
+            NBTTagCompound pt = new NBTTagCompound();
+            pt.setIntArray("chunk", new int[] {part.chunkX(), part.chunkZ()});
+            pt.setString("state", part.state().name());
+            if (!part.change().isEmpty()) {
+                pt.setString("change", part.change());
+            }
+            parts.appendTag(pt);
+        }
+        t.setTag("parts", parts);
+        NBTTagList handoffs = new NBTTagList();
+        for (PendingHandoff h : p.pendingHandoffs()) {
+            NBTTagCompound ht = new NBTTagCompound();
+            ht.setString("marker", h.marker());
+            ht.setIntArray("chunk", new int[] {h.chunkX(), h.chunkZ()});
+            handoffs.appendTag(ht);
+        }
+        t.setTag("handoffs", handoffs);
+        return t;
+    }
+
     static void read(NBTTagCompound root, PlacementLedger into) throws UnreadableLedgerException {
         int format = root.hasKey("format") ? root.getInteger("format") : FORMAT;
         if (format > FORMAT) {
@@ -159,88 +167,9 @@ final class LedgerCodec {
         java.util.Set<Long> seen = new java.util.HashSet<>();
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound t = list.getCompoundTagAt(i);
-            int[] anchor = t.getIntArray("anchor");
-            if (anchor.length != 3 || !t.hasKey("id") || t.getString("type").isEmpty()) {
-                throw new UnreadableLedgerException("placement entry " + i + " is incomplete");
-            }
-            if (!seen.add(t.getLong("id"))) {
-                throw new UnreadableLedgerException("placement id " + t.getLong("id") + " appears twice");
-            }
-            if (t.getTagList("structure", Constants.NBT.TAG_INT_ARRAY).tagCount() == 0) {
-                throw new UnreadableLedgerException("placement " + t.getLong("id") + " has no structure space");
-            }
-            PlacementState state;
-            try {
-                state = PlacementState.valueOf(t.getString("state"));
-            } catch (IllegalArgumentException e) {
-                throw new UnreadableLedgerException("placement " + t.getLong("id") + " has unknown state " + t.getString("state"));
-            }
-            VolumeSet structure = VolumeSet.of(readBoxes(t, "structure"));
-            VolumeSet terrain = VolumeSet.of(readBoxes(t, "terrain"));
-            StructureTypeSpec.PlacementMode mode;
-            boolean inParts;
-            List<Part> parts;
-            if (format >= FIRST_WITH_PARTS) {
-                mode = mode(t, t.getLong("id"));
-                if (!t.hasKey("inParts")) {
-                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " does not say whether it is built in parts");
-                }
-                inParts = t.getBoolean("inParts");
-                parts = parts(t, t.getLong("id"));
-                if (mode == StructureTypeSpec.PlacementMode.UNDERGROUND && !inParts) {
-                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " is underground but built in one step");
-                }
-                if (!inParts && parts.size() != 1) {
-                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " is built in one step but has " + parts.size() + " parts");
-                }
-                if (!inParts) {
-                    // The part of a placement built in one step follows its state; it is set from
-                    // the state, not trusted as saved.
-                    parts.get(0).setState(Placement.partStateOf(state));
-                }
-            } else {
-                // Saved before parts existed: every such placement was built in one step on the
-                // ground surface, so it is one part in the state the placement was recorded in.
-                mode = StructureTypeSpec.PlacementMode.SURFACE;
-                inParts = false;
-                parts = java.util.Collections.singletonList(Part.whole(structure.union(terrain), Placement.partStateOf(state)));
-            }
-            Placement placement = new Placement(t.getLong("id"), new ResourceLocation(t.getString("type")),
-                    new ResourceLocation(t.getString("template")), t.getInteger("dim"), anchor[0], anchor[1], anchor[2],
-                    Rotation.byQuarterTurns(t.getInteger("rotation")), structure, terrain, readBoxes(t, "routes"),
-                    VolumeSet.of(readBoxes(t, "support")), spacing(t, t.getLong("id")), t.getBoolean("test"), mode, inParts, parts, state,
-                    t.getString("reason"));
-            // Entries written before format 3 have no list: none of their markers was handed off.
-            NBTTagList markers = t.getTagList("markers", Constants.NBT.TAG_STRING);
-            for (int m = 0; m < markers.tagCount(); m++) {
-                placement.markerHandedOff(markers.getStringTagAt(m));
-            }
-            // Entries written before format 4, or never stopped, have no progress.
-            if (t.hasKey("progress")) {
-                placement.setProgress(t.getString("progress"), t.getLong("fingerprint"));
-            }
-            placement.setBuildRecord(VolumeSet.of(readBoxes(t, "foundation")), t.getLong("templateIdentity"));
-            // Entries written before format 5, or never watched, have no clash record.
-            if (t.hasKey("clash", Constants.NBT.TAG_COMPOUND)) {
-                placement.setClash(clash(t.getCompoundTag("clash"), t.getLong("id")));
-            }
-            // Entries written before format 6 have no queue: nothing waited for its chunk then.
-            NBTTagList handoffs = t.getTagList("handoffs", Constants.NBT.TAG_COMPOUND);
-            for (int h = 0; h < handoffs.tagCount(); h++) {
-                NBTTagCompound ht = handoffs.getCompoundTagAt(h);
-                int[] chunk = ht.getIntArray("chunk");
-                if (ht.getString("marker").isEmpty() || chunk.length != 2) {
-                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " has an incomplete queued handoff");
-                }
-                placement.queueHandoff(new PendingHandoff(ht.getString("marker"), chunk[0], chunk[1]));
-            }
-            if (inParts) {
-                int[] plan = t.getIntArray("plan");
-                if (plan.length != Placement.PLAN_SIZE) {
-                    throw new UnreadableLedgerException("placement " + t.getLong("id") + " is built in parts but "
-                            + (plan.length == 0 ? "has no plan settings" : "its plan settings have " + plan.length + " values, not " + Placement.PLAN_SIZE));
-                }
-                placement.setPlan(plan);
+            Placement placement = readPlacement(t, i, format);
+            if (!seen.add(placement.id())) {
+                throw new UnreadableLedgerException("placement id " + placement.id() + " appears twice");
             }
             into.restore(placement);
         }
@@ -277,6 +206,91 @@ final class LedgerCodec {
             }
             into.decided().restore(key, bits);
         }
+    }
+
+    /** One saved placement, written in the given format; {@code i} is its place in its list, for messages. */
+    static Placement readPlacement(NBTTagCompound t, int i, int format) throws UnreadableLedgerException {
+        int[] anchor = t.getIntArray("anchor");
+        if (anchor.length != 3 || !t.hasKey("id") || t.getString("type").isEmpty()) {
+            throw new UnreadableLedgerException("placement entry " + i + " is incomplete");
+        }
+        if (t.getTagList("structure", Constants.NBT.TAG_INT_ARRAY).tagCount() == 0) {
+            throw new UnreadableLedgerException("placement " + t.getLong("id") + " has no structure space");
+        }
+        PlacementState state;
+        try {
+            state = PlacementState.valueOf(t.getString("state"));
+        } catch (IllegalArgumentException e) {
+            throw new UnreadableLedgerException("placement " + t.getLong("id") + " has unknown state " + t.getString("state"));
+        }
+        VolumeSet structure = VolumeSet.of(readBoxes(t, "structure"));
+        VolumeSet terrain = VolumeSet.of(readBoxes(t, "terrain"));
+        StructureTypeSpec.PlacementMode mode;
+        boolean inParts;
+        List<Part> parts;
+        if (format >= FIRST_WITH_PARTS) {
+            mode = mode(t, t.getLong("id"));
+            if (!t.hasKey("inParts")) {
+                throw new UnreadableLedgerException("placement " + t.getLong("id") + " does not say whether it is built in parts");
+            }
+            inParts = t.getBoolean("inParts");
+            parts = parts(t, t.getLong("id"));
+            if (mode == StructureTypeSpec.PlacementMode.UNDERGROUND && !inParts) {
+                throw new UnreadableLedgerException("placement " + t.getLong("id") + " is underground but built in one step");
+            }
+            if (!inParts && parts.size() != 1) {
+                throw new UnreadableLedgerException("placement " + t.getLong("id") + " is built in one step but has " + parts.size() + " parts");
+            }
+            if (!inParts) {
+                // The part of a placement built in one step follows its state; it is set from
+                // the state, not trusted as saved.
+                parts.get(0).setState(Placement.partStateOf(state));
+            }
+        } else {
+            // Saved before parts existed: every such placement was built in one step on the
+            // ground surface, so it is one part in the state the placement was recorded in.
+            mode = StructureTypeSpec.PlacementMode.SURFACE;
+            inParts = false;
+            parts = java.util.Collections.singletonList(Part.whole(structure.union(terrain), Placement.partStateOf(state)));
+        }
+        Placement placement = new Placement(t.getLong("id"), new ResourceLocation(t.getString("type")),
+                new ResourceLocation(t.getString("template")), t.getInteger("dim"), anchor[0], anchor[1], anchor[2],
+                Rotation.byQuarterTurns(t.getInteger("rotation")), structure, terrain, readBoxes(t, "routes"),
+                VolumeSet.of(readBoxes(t, "support")), spacing(t, t.getLong("id")), t.getBoolean("test"), mode, inParts, parts, state,
+                t.getString("reason"));
+        // Entries written before format 3 have no list: none of their markers was handed off.
+        NBTTagList markers = t.getTagList("markers", Constants.NBT.TAG_STRING);
+        for (int m = 0; m < markers.tagCount(); m++) {
+            placement.markerHandedOff(markers.getStringTagAt(m));
+        }
+        // Entries written before format 4, or never stopped, have no progress.
+        if (t.hasKey("progress")) {
+            placement.setProgress(t.getString("progress"), t.getLong("fingerprint"));
+        }
+        placement.setBuildRecord(VolumeSet.of(readBoxes(t, "foundation")), t.getLong("templateIdentity"));
+        // Entries written before format 5, or never watched, have no clash record.
+        if (t.hasKey("clash", Constants.NBT.TAG_COMPOUND)) {
+            placement.setClash(clash(t.getCompoundTag("clash"), t.getLong("id")));
+        }
+        // Entries written before format 6 have no queue: nothing waited for its chunk then.
+        NBTTagList handoffs = t.getTagList("handoffs", Constants.NBT.TAG_COMPOUND);
+        for (int h = 0; h < handoffs.tagCount(); h++) {
+            NBTTagCompound ht = handoffs.getCompoundTagAt(h);
+            int[] chunk = ht.getIntArray("chunk");
+            if (ht.getString("marker").isEmpty() || chunk.length != 2) {
+                throw new UnreadableLedgerException("placement " + t.getLong("id") + " has an incomplete queued handoff");
+            }
+            placement.queueHandoff(new PendingHandoff(ht.getString("marker"), chunk[0], chunk[1]));
+        }
+        if (inParts) {
+            int[] plan = t.getIntArray("plan");
+            if (plan.length != Placement.PLAN_SIZE) {
+                throw new UnreadableLedgerException("placement " + t.getLong("id") + " is built in parts but "
+                        + (plan.length == 0 ? "has no plan settings" : "its plan settings have " + plan.length + " values, not " + Placement.PLAN_SIZE));
+            }
+            placement.setPlan(plan);
+        }
+        return placement;
     }
 
     private static StructureTypeSpec.PlacementMode mode(NBTTagCompound t, long id) throws UnreadableLedgerException {

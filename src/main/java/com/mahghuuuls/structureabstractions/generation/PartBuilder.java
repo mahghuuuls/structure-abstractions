@@ -131,7 +131,7 @@ public final class PartBuilder {
             return;
         }
         write(world, p, template, check.foundation, area);
-        // Statistics count world generation only: a test placement's parts and those an operator's retry writes are not timed.
+        // A test placement's parts and those an operator's retry writes are not timed.
         if (!p.test()) {
             stats.partBuilt(System.nanoTime() - start);
         }
@@ -155,7 +155,7 @@ public final class PartBuilder {
     }
 
     /**
-     * Writes every part of a test placement now, in chunks the planner found loaded and decorated,
+     * Writes every part of a test or requested placement now, in chunks the planner found loaded and decorated,
      * with the foundation it worked out from the real blocks. Each part is recorded built as it is
      * written.
      */
@@ -164,7 +164,11 @@ public final class PartBuilder {
             if (p.state() == PlacementState.SUSPENDED) {
                 return;
             }
+            long start = System.nanoTime();
             write(world, p, template, foundation, part.area());
+            if (!p.test()) {
+                stats.partBuilt(System.nanoTime() - start);
+            }
             finishPart(world, ledger, p, part, type, template, part.area());
         }
     }
@@ -281,7 +285,8 @@ public final class PartBuilder {
      * Works out a retry of a suspended placement built in parts, reading no chunk that is not
      * loaded and changing nothing. The parts to write now are the failed ones and the pending ones
      * whose population went by while the placement was suspended; a pending part whose chunk has
-     * not populated waits for its population. It is refused, first, when a player or an explosion
+     * not populated waits for its population, except for a requested placement, which is never built
+     * by generation: its retry waits until the chunk of every unwritten part is decorated. It is refused, first, when a player or an explosion
      * changed a block in the space of a part not yet written, since that part's check would always
      * stop it, and when a chunk it needs is not loaded, including a saved chunk of a pending part,
      * whose population cannot be told without loading it. Every part to write is checked as before
@@ -298,6 +303,9 @@ public final class PartBuilder {
         for (Part part : p.parts()) {
             if (part.state() == PartState.BUILT) {
                 continue;
+            }
+            if (p.request() != null && !chunks.populated(part.chunkX(), part.chunkZ())) {
+                return Retry.standNear();
             }
             if (part.state() == PartState.PENDING && !chunks.populated(part.chunkX(), part.chunkZ())) {
                 if (!chunks.loaded(part.chunkX(), part.chunkZ()) && chunks.saved(part.chunkX(), part.chunkZ())) {
@@ -389,7 +397,7 @@ public final class PartBuilder {
             if (plan.parts.isEmpty() && p.partsBuilt() == p.parts().size()) {
                 complete(world, ledger, p, type, template);
             }
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             // A failure costs only this placement. It is suspended again, so the operator can retry or release it; the parts already
             // written stay recorded as built, and a part whose write failed is written again by the next retry.
             log.generationFailure(p.structureType(), e);

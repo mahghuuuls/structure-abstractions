@@ -216,6 +216,11 @@ class PlannedPlacementTest {
         }
 
         @Override
+        public boolean decorationRunning() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<VanillaStructureIndex.Piece> vanillaPieces(Box area) {
             List<VanillaStructureIndex.Piece> near = new ArrayList<>();
             for (VanillaStructureIndex.Piece piece : pieces) {
@@ -896,6 +901,11 @@ class PlannedPlacementTest {
         }
 
         @Override
+        public boolean decorationRunning() {
+            return false;
+        }
+
+        @Override
         public ResourceLocation biome(int x, int z) {
             return new ResourceLocation("minecraft:plains");
         }
@@ -1001,6 +1011,24 @@ class PlannedPlacementTest {
         ledger.setPartState(p, p.parts().get(1), PartState.FAILED);
         ledger.setState(p, PlacementState.SUSPENDED, "ground changed");
         return p;
+    }
+
+    @Test
+    void aRetryOfARequestedPlacementWaitsForEveryChunkAsGenerationNeverBuildsItsParts() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        Template template = type.templates().get(0);
+        PlacementLedger ledger = com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess.ledgerForRequests(0);
+        Placement p = new CandidatePlanner(stats, log, null, null, null, null).evaluateRequest(new Ground(64), ledger, type, 0, 0, Rotation.NONE, "a").placement;
+        ledger.setState(p, PlacementState.SUSPENDED, "error while building");
+        Chunks chunks = new Chunks();
+        for (Part part : p.parts().subList(1, p.parts().size())) {
+            chunks.populated.add(Chunks.key(part.chunkX(), part.chunkZ()));
+        }
+        assertEquals(PartBuilder.STAND_NEAR, PartBuilder.planRetry(new Ground(64), chunks, ledger, p, type, template).refusal);
+        ledger.setPartState(p, p.parts().get(0), PartState.FAILED);
+        assertEquals(PartBuilder.STAND_NEAR, PartBuilder.planRetry(new Ground(64), chunks, ledger, p, type, template).refusal, "a stopped part too");
+        chunks.populated.add(Chunks.key(p.parts().get(0).chunkX(), p.parts().get(0).chunkZ()));
+        assertEquals(p.parts(), PartBuilder.planRetry(new Ground(64), chunks, ledger, p, type, template).parts);
     }
 
     @Test

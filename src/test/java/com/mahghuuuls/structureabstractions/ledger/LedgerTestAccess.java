@@ -1,13 +1,44 @@
 package com.mahghuuuls.structureabstractions.ledger;
 
+import java.io.File;
 import java.util.List;
 
 import com.mahghuuuls.structureabstractions.geometry.Box;
+
+import net.minecraft.world.MinecraftException;
 
 /** Lets tests in other packages reach the ledger's gate entries without a world. */
 public final class LedgerTestAccess {
 
     private LedgerTestAccess() {
+    }
+
+    /** The requested placements of a save that has none; nothing is ever written. */
+    static RequestStore noRequests() {
+        return new RequestStore(new File("no such folder", "requests.dat"), () -> {
+            throw new MinecraftException("this test saves no request");
+        });
+    }
+
+    /** A ledger that takes requested placements and keeps their records in memory only. */
+    public static PlacementLedger ledgerForRequests(int dimension) {
+        SaveLedger save = new SaveLedger(SaveLedger.NAME);
+        return new PlacementLedger(dimension, save, save, new PlacementLedger.RequestRecords() {
+            @Override
+            public void begin(Placement placement) {
+            }
+
+            @Override
+            public void changed(Placement placement) {
+            }
+        }, () -> { });
+    }
+
+    /** Treats the ledger's requested placements as a later server run does when it opens their records. */
+    public static void openAgain(PlacementLedger ledger) {
+        for (Placement p : ledger.all()) {
+            RequestStore.checkOpened(p);
+        }
     }
 
     /** As {@link ExternalStructureGate#record}. */

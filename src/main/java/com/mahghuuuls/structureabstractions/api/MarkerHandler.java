@@ -19,6 +19,10 @@ package com.mahghuuuls.structureabstractions.api;
  * marker whose chunk is not loaded is handed off once when that chunk next loads, also after a
  * restart. Its container is checked then: when it already holds content, that marker is not
  * handed off and a warning is logged, while markers handed off before stay handed off.
+ *
+ * <p>The markers of a structure placed by world generation are often handed off while the game
+ * decorates land. A placement request made then under a free key is answered "not ready"; ask in
+ * a later tick instead.
  */
 @FunctionalInterface
 public interface MarkerHandler {

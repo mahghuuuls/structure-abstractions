@@ -65,6 +65,7 @@ public final class StructureTypeSpec {
     private final Set<String> deniedBiomeTypes;
     private final BiomeCheck biomeCheck;
     private final double chance;
+    private final boolean onlyOnRequest;
     private final int spacing;
     private final String spacingGroup;
     private final Set<String> sharesColumnsWith;
@@ -94,6 +95,7 @@ public final class StructureTypeSpec {
         deniedBiomeTypes = Collections.unmodifiableSet(new LinkedHashSet<>(b.deniedBiomeTypes));
         biomeCheck = b.biomeCheck;
         chance = b.chance;
+        onlyOnRequest = b.onlyOnRequest;
         spacing = b.spacing;
         spacingGroup = b.spacingGroup;
         sharesColumnsWith = Collections.unmodifiableSet(new LinkedHashSet<>(b.sharesColumnsWith));
@@ -155,6 +157,11 @@ public final class StructureTypeSpec {
     /** Chance from 0 to 1 that an eligible chunk gets a candidate of this type. */
     public double chance() {
         return chance;
+    }
+
+    /** True when world generation never places this type; only a request or a test placement does. */
+    public boolean onlyOnRequest() {
+        return onlyOnRequest;
     }
 
     /** Minimum number of empty columns between this type's placements and other placements. */
@@ -277,6 +284,7 @@ public final class StructureTypeSpec {
         private final Set<String> deniedBiomeTypes = new LinkedHashSet<>();
         private BiomeCheck biomeCheck = BiomeCheck.FOOTPRINT;
         private double chance;
+        private boolean onlyOnRequest;
         private int spacing = DEFAULT_SPACING;
         private String spacingGroup;
         private final Set<String> sharesColumnsWith = new LinkedHashSet<>();
@@ -342,6 +350,15 @@ public final class StructureTypeSpec {
 
         public Builder chance(double value) {
             chance = value;
+            return this;
+        }
+
+        /**
+         * World generation never places this type, whatever its chance; only a request by a mod
+         * ({@link StructureAbstractionsApi#request}) or an operator's test placement does.
+         */
+        public Builder onlyOnRequest() {
+            onlyOnRequest = true;
             return this;
         }
 

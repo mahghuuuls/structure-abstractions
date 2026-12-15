@@ -4,7 +4,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import javax.annotation.Nullable;
+
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
@@ -41,6 +44,11 @@ public final class Candidate {
      * underground.
      */
     private final int[] plan;
+    /** The key of the mod's request this candidate answers, or null. */
+    @Nullable
+    final String requestKey;
+    /** For a requested candidate, its template's markers in world positions. */
+    final List<Marker> requestMarkers;
 
     /**
      * @param structureSpace     world structure space
@@ -82,14 +90,16 @@ public final class Candidate {
         this.mode = StructureTypeSpec.PlacementMode.SURFACE;
         this.builtInParts = false;
         this.plan = new int[Placement.PLAN_SIZE];
+        this.requestKey = null;
+        this.requestMarkers = Collections.emptyList();
     }
 
     private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts) {
-        this(c, foundation, templateIdentity, mode, builtInParts, c.plan);
+        this(c, foundation, templateIdentity, mode, builtInParts, c.plan, c.requestKey, c.requestMarkers);
     }
 
     private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts,
-                      int[] plan) {
+                      int[] plan, @Nullable String requestKey, List<Marker> requestMarkers) {
         this.type = c.type;
         this.template = c.template;
         this.dimension = c.dimension;
@@ -110,6 +120,18 @@ public final class Candidate {
         // Every underground placement is built in parts.
         this.builtInParts = builtInParts || mode == StructureTypeSpec.PlacementMode.UNDERGROUND;
         this.plan = plan.clone();
+        this.requestKey = requestKey;
+        this.requestMarkers = requestMarkers;
+    }
+
+    /**
+     * The same candidate as the answer to a mod's request under a key not used before in its
+     * dimension; a placement made from it is saved before it is reserved.
+     *
+     * @param markers the template's markers, turned and in world positions
+     */
+    public Candidate requested(String key, List<Marker> markers) {
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, plan, key, markers);
     }
 
     /**
@@ -122,7 +144,7 @@ public final class Candidate {
         values[Placement.PLAN_DEPTH] = foundationDepth;
         values[Placement.PLAN_HILLSIDE] = hillsideExcavation ? 1 : 0;
         values[Placement.PLAN_WATER] = allowWater ? 1 : 0;
-        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, values);
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, values, requestKey, requestMarkers);
     }
 
     /**
@@ -143,7 +165,8 @@ public final class Candidate {
         int[] values = plan.clone();
         values[Placement.PLAN_SHELL] = shell;
         values[Placement.PLAN_COVER] = cover;
-        return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.UNDERGROUND, builtInParts, values);
+        return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.UNDERGROUND, builtInParts, values, requestKey,
+                requestMarkers);
     }
 
     /** The settings a placement made from this candidate keeps. */

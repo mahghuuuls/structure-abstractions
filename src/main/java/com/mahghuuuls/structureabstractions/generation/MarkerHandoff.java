@@ -168,11 +168,7 @@ public final class MarkerHandoff {
 
     /** The template's markers turned and moved to the placement's anchor, in world positions. */
     static List<Marker> markersAt(Template template, Placement p) {
-        List<Marker> out = new ArrayList<>();
-        for (Marker m : template.view(p.libraryRotation()).markers()) {
-            out.add(new Marker(m.name(), p.anchorX() + m.x(), p.anchorY() + m.y(), p.anchorZ() + m.z(), m.facingIndex()));
-        }
-        return out;
+        return template.view(p.libraryRotation()).markersAt(p.anchorX(), p.anchorY(), p.anchorZ());
     }
 
     /** The first marker of that name, in world positions, as a placement built in one step hands it off. */

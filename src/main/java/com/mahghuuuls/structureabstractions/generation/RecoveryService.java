@@ -29,6 +29,7 @@ import net.minecraft.world.World;
  * written, when its population area populates. Its built parts are not checked when a world
  * loads: a part is never written again, and each part writes only inside its own population
  * area, so a block changed in a built part is never overwritten.
+ * A placement a mod requested never goes on by itself.
  * Completed placements are never looked at: recovery never rebuilds, refills or replaces them.
  */
 public final class RecoveryService {
@@ -61,7 +62,8 @@ public final class RecoveryService {
                 }
             } else if (unfinished(p) && !p.builtInParts()) {
                 // The builder checks the template's identity too; this only waits for the chunks.
-                // A placement built in parts has each part checked before it is written.
+                // A placement built in parts has each part checked before it is written, and an
+                // unfinished requested placement was suspended as its record was opened.
                 queue.add(p.id());
             }
         }

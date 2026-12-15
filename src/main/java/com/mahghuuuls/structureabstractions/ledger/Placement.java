@@ -55,6 +55,8 @@ public final class Placement implements PlacementView {
     private long templateIdentity;
     @Nullable
     private ClashRecord clash;
+    @Nullable
+    private RequestRecord request;
 
     Placement(long id, ResourceLocation type, ResourceLocation template, int dimension, int anchorX, int anchorY, int anchorZ,
               Rotation rotation, VolumeSet structureSpace, VolumeSet terrainChangeSpace, List<Box> accessRoutes,
@@ -348,9 +350,13 @@ public final class Placement implements PlacementView {
         return out;
     }
 
+    /** The one part of a placement built in one step follows its state. */
     void setState(PlacementState newState, String reason) {
         this.state = newState;
         this.stateReason = reason == null ? "" : reason;
+        if (!builtInParts) {
+            parts.get(0).setState(partStateOf(newState));
+        }
     }
 
     /**
@@ -406,6 +412,16 @@ public final class Placement implements PlacementView {
     @Nullable
     public ClashRecord clash() {
         return clash;
+    }
+
+    /** What a placement made on a mod's request keeps of that request, or null for every other placement. */
+    @Nullable
+    public RequestRecord request() {
+        return request;
+    }
+
+    void setRequest(RequestRecord request) {
+        this.request = request;
     }
 
     void setClash(@Nullable ClashRecord clash) {

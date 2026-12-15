@@ -6,7 +6,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.storage.WorldSavedData;
 
 /**
- * Saves one dimension's ledger in that dimension's {@code data} folder. The ledger is built on
+ * Saves one dimension's ledger in that dimension's {@code data} folder, apart from requested
+ * placements, which the {@link RequestStore} saves and which join the ledger here. The ledger is built on
  * first use, once the dimension and id source are known; until then the saved tags are kept
  * as read, so saving never loses them.
  */
@@ -19,6 +20,8 @@ public final class LedgerData extends WorldSavedData {
     private String unreadable;
     /** Whether {@link Ledgers} has read the file itself this server run. */
     boolean fileChecked;
+    /** Whether this dimension's requested placements were looked at since the dimension loaded. */
+    private boolean requestsOpened;
     /** Whether {@link Ledgers} has kept a copy of an unreadable file this server run, and where. */
     boolean copiedAside;
     @Nullable
@@ -43,13 +46,25 @@ public final class LedgerData extends WorldSavedData {
         return nbt;
     }
 
+    /** Has the dimension's requested placements checked, once each time the dimension loads and before anything uses them. */
+    void openRequests(RequestStore requests, int dimension) {
+        if (!requestsOpened) {
+            requestsOpened = true;
+            requests.opened(dimension);
+        }
+    }
+
     /** The ledger, or null when the saved data could not be read; see {@link #unreadableReason()}. */
     @Nullable
-    PlacementLedger ledger(int dimension, PlacementLedger.IdSource ids, PlacementLedger.SaveSlots slots) {
+    PlacementLedger ledger(int dimension, PlacementLedger.IdSource ids, PlacementLedger.SaveSlots slots, RequestStore requests) {
+        openRequests(requests, dimension);
         if (ledger == null && unreadable == null) {
-            PlacementLedger fresh = new PlacementLedger(dimension, ids, slots, this::markDirty);
+            PlacementLedger fresh = new PlacementLedger(dimension, ids, slots, requests, this::markDirty);
             try {
                 LedgerCodec.read(saved, fresh);
+                for (Placement p : requests.in(dimension)) {
+                    fresh.restore(p);
+                }
                 for (Placement p : fresh.all()) {
                     ids.keepAbove(p.id());
                 }

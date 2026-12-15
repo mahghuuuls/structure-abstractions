@@ -229,7 +229,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (reasons.isEmpty()) {
             warnMarkerHandlers(id, spec, templates, report);
             warnSurfaceSettings(id, spec, report);
-            if (spec.chance() == 0) {
+            if (spec.chance() == 0 && !spec.onlyOnRequest()) {
                 report.info("Structure type " + id + " has chance 0, so it generates only through test placement.");
             }
         }

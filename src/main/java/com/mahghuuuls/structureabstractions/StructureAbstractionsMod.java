@@ -1,10 +1,12 @@
 package com.mahghuuuls.structureabstractions;
 
+import java.io.IOException;
 import java.util.Arrays;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.mahghuuuls.structureabstractions.api.StructureAbstractionsApi;
 import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
 import com.mahghuuuls.structureabstractions.clash.ClashMonitor;
 import com.mahghuuuls.structureabstractions.command.CommandRegistration;
@@ -24,6 +26,7 @@ import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.PopulationWatch;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.RecoveryService;
+import com.mahghuuuls.structureabstractions.generation.RequestService;
 import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
 import com.mahghuuuls.structureabstractions.generation.TerrainPreview;
 import com.mahghuuuls.structureabstractions.generation.UndergroundShield;
@@ -67,6 +70,8 @@ public class StructureAbstractionsMod {
     private final GenerationStats stats = new GenerationStats();
     private LibraryConfig config;
     private DiagnosticLog log;
+    /** The last write of the request file failed, and the log says so. */
+    private boolean requestsNotSaved;
     private CommandRegistration commands;
     private AdapterRegistry adapters;
 
@@ -141,6 +146,7 @@ public class StructureAbstractionsMod {
         MinecraftForge.EVENT_BUS.register(previews.check());
         recovery = new RecoveryService(definitions, builder, log);
         generator = new StructureWorldGenerator(definitions, planner, log);
+        StructureAbstractionsApi.provide(new RequestService(definitions, planner, stats, log));
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
         // The highest weight runs last, after every other generator of the same chunk.
         GameRegistry.registerWorldGenerator(clash, Integer.MAX_VALUE);
@@ -163,6 +169,23 @@ public class StructureAbstractionsMod {
         } else {
             recovery.worldLoaded(event.getWorld(), ledger);
             clash.worldLoaded(event.getWorld(), ledger);
+        }
+    }
+
+    /** The game saves a world, also when a dimension unloads or the server stops: changed requested placements are saved too. */
+    @SubscribeEvent
+    public void onWorldSave(WorldEvent.Save event) {
+        if (event.getWorld().isRemote) {
+            return;
+        }
+        try {
+            Ledgers.saveRequests(event.getWorld());
+            requestsNotSaved = false;
+        } catch (IOException e) {
+            if (!requestsNotSaved) {
+                log.failure("The placement request file could not be written; it is tried again at every save, and this is not repeated: " + e);
+            }
+            requestsNotSaved = true;
         }
     }
 
@@ -201,6 +224,7 @@ public class StructureAbstractionsMod {
         recovery.reset();
         clash.reset();
         previews.reset();
+        requestsNotSaved = false;
         // A setting changed by command lasts until the next start, also in single player.
         log.setDetailed(config.detailedLogging());
     }

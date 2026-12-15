@@ -48,6 +48,9 @@ public final class StructureWorldGenerator implements IWorldGenerator {
         }
         List<StructureType> inParts = new ArrayList<>();
         for (StructureType type : definitions.types()) {
+            if (type.spec().onlyOnRequest()) {
+                continue;
+            }
             if (type.builtInParts()) {
                 inParts.add(type);
                 continue;

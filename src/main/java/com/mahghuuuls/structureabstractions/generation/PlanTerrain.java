@@ -197,6 +197,12 @@ final class PlanTerrain implements Terrain {
         return populated(chunkX, chunkZ);
     }
 
+    /** Planning is part of world generation. */
+    @Override
+    public boolean decorationRunning() {
+        return true;
+    }
+
     @Override
     public ResourceLocation biome(int x, int z) {
         return chunks.biome(x, z);

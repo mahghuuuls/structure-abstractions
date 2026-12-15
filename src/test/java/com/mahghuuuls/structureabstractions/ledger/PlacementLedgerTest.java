@@ -507,7 +507,7 @@ class PlacementLedgerTest {
         nextId = 1;
         PlacementLedger.IdSource counter = ids();
         SaveLedger save = new SaveLedger(SaveLedger.NAME);
-        assertTrue(good.ledger(0, counter, save) != null);
+        assertTrue(good.ledger(0, counter, save, LedgerTestAccess.noRequests()) != null);
         assertNull(good.unreadableReason());
         assertEquals(2, save.taken(RUIN), "loading the records raises the save-wide counts to what they show");
         assertEquals(3L, counter.next(), "ids continue above the highest loaded id even when the counter was lost");
@@ -516,14 +516,14 @@ class PlacementLedgerTest {
         duplicate.getTagList("placements", 10).getCompoundTagAt(1).setLong("id", 1);
         LedgerData dup = new LedgerData(LedgerData.NAME);
         dup.readFromNBT(duplicate);
-        assertNull(dup.ledger(0, ids(), new SaveLedger(SaveLedger.NAME)));
+        assertNull(dup.ledger(0, ids(), new SaveLedger(SaveLedger.NAME), LedgerTestAccess.noRequests()));
         assertTrue(dup.unreadableReason().contains("appears twice"), dup.unreadableReason());
 
         NBTTagCompound empty = saved.copy();
         empty.getTagList("placements", 10).getCompoundTagAt(0).setTag("structure", new net.minecraft.nbt.NBTTagList());
         LedgerData noSpace = new LedgerData(LedgerData.NAME);
         noSpace.readFromNBT(empty);
-        assertNull(noSpace.ledger(0, ids(), new SaveLedger(SaveLedger.NAME)));
+        assertNull(noSpace.ledger(0, ids(), new SaveLedger(SaveLedger.NAME), LedgerTestAccess.noRequests()));
         assertTrue(noSpace.unreadableReason().contains("no structure space"), noSpace.unreadableReason());
         assertEquals(empty, noSpace.writeToNBT(new NBTTagCompound()), "unreadable data is saved back unchanged, never overwritten");
     }
@@ -697,12 +697,12 @@ class PlacementLedgerTest {
         broken.setInteger("format", LedgerCodec.FORMAT + 1);
         data.readFromNBT(broken);
         data.markDirty();
-        assertNull(data.ledger(0, ids(), new SaveLedger(SaveLedger.NAME)));
+        assertNull(data.ledger(0, ids(), new SaveLedger(SaveLedger.NAME), LedgerTestAccess.noRequests()));
         assertFalse(data.isDirty(), "unreadable data is never saved");
 
         LedgerData empty = new LedgerData(LedgerData.NAME);
         empty.markUnreadable("the saved placement file cannot be read: test");
-        assertNull(empty.ledger(0, ids(), new SaveLedger(SaveLedger.NAME)), "a file Minecraft could not read gives no ledger, not an empty one");
+        assertNull(empty.ledger(0, ids(), new SaveLedger(SaveLedger.NAME), LedgerTestAccess.noRequests()), "a file Minecraft could not read gives no ledger, not an empty one");
         empty.markDirty();
         assertFalse(empty.isDirty());
         assertTrue(empty.unreadableReason().contains("cannot be read"));

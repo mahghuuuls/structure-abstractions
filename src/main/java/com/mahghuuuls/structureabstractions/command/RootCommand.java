@@ -293,6 +293,9 @@ public final class RootCommand extends CommandBase {
         List<String> lines = new ArrayList<>();
         lines.add("#" + p.id() + " " + p.structureType() + " template " + p.template() + " state " + p.state()
                 + (p.stateReason().isEmpty() ? "" : " (" + p.stateReason() + ")") + (p.test() ? " test" : ""));
+        if (p.request() != null) {
+            lines.add("requested under key " + p.request().key());
+        }
         lines.add("anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label() + " dimension " + p.dimension());
         lines.add("structure space " + p.structureSpace().boxes());
         lines.add("terrain-change space " + p.terrainChangeSpace().boxes());

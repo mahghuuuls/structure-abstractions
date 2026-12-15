@@ -5,6 +5,7 @@ import java.util.Set;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.api.PlacementAnswer;
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 
 import net.minecraft.util.ResourceLocation;
@@ -24,6 +25,8 @@ import net.minecraft.util.ResourceLocation;
  * only);</li>
  * <li>INFO for each line of a reply to an operator's command, so a session can be read back from
  * the log; nothing is logged unless an operator asked;</li>
+ * <li>INFO for each placement another mod requests, with its answer, and ERROR when one meets an
+ * unexpected error; WARN when the request file cannot be written at a save;</li>
  * <li>one line per candidate and per marker handoff only while detailed logging is on; with it
  * off, no line per candidate, per chunk or per placement.</li>
  * </ul>
@@ -182,10 +185,23 @@ public final class DiagnosticLog {
     }
 
     /** An unexpected failure of one structure type during generation, logged once per type per server run. */
-    public void generationFailure(ResourceLocation type, RuntimeException e) {
+    public void generationFailure(ResourceLocation type, Throwable e) {
         if (reportedFailures.add(type)) {
             sink.error("Structure type " + type + " failed during generation; later failures of this type are not logged", e);
         }
+    }
+
+    /** A mod's placement request and its answer, one line each; "not ready" with detailed logging only, as a mod may ask often while land generates. */
+    public void request(String key, String type, int dimension, int anchorX, int anchorZ, String rotation, PlacementAnswer answer) {
+        if (detailed || answer.status() != PlacementAnswer.Status.NOT_READY) {
+            sink.info("Placement request " + key + " for " + type + " in dimension " + dimension + " at anchor " + anchorX + " " + anchorZ + " rotation "
+                    + rotation + ": " + answer + (answer.requiredChunks() == null ? "" : "; it needs " + answer.requiredChunks()));
+        }
+    }
+
+    /** An unexpected error while a placement request was checked or built, such as another mod's block that throws. */
+    public void requestFailed(String key, ResourceLocation type, String result, Throwable cause) {
+        sink.error("Placement request " + key + " for " + type + " met an error: " + result, cause);
     }
 
     /** One line of a reply to an operator's command. */

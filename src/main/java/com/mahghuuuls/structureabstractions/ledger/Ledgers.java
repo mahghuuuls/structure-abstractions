@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
+import net.minecraft.world.storage.ISaveHandler;
 import net.minecraft.world.storage.MapStorage;
 
 /** Finds the ledger of a server world, creating its saved data on first use. */
@@ -28,11 +29,11 @@ public final class Ledgers {
     @Nullable
     public static PlacementLedger of(World world) {
         SaveLedger save = saveData(world);
-        if (save.unreadable != null) {
+        if (save.unreadable != null || save.requests().unreadableReason() != null) {
             return null;
         }
         LedgerData data = ledgerData(world);
-        PlacementLedger ledger = data.ledger(world.provider.getDimension(), save, save);
+        PlacementLedger ledger = data.ledger(world.provider.getDimension(), save, save, save.requests());
         if (ledger == null && !data.copiedAside) {
             data.copiedAside = true;
             data.copiedTo = copyAside(ledgerFile(world));
@@ -48,7 +49,25 @@ public final class Ledgers {
         if (save.unreadable != null) {
             return save.unreadable;
         }
+        if (save.requests().unreadableReason() != null) {
+            return save.requests().unreadableReason();
+        }
         return ledgerData(world).unreadableReason();
+    }
+
+    /**
+     * The placements of the save that mods requested, those of the world's dimension checked as
+     * they are opened. They can be read also while the dimension's ledger cannot.
+     */
+    public static RequestStore requests(World world) {
+        SaveLedger save = saveData(world);
+        ledgerData(world).openRequests(save.requests(), world.provider.getDimension());
+        return save.requests();
+    }
+
+    /** Writes the save's requested placements when one changed; called whenever the game saves a world. */
+    public static void saveRequests(World world) throws IOException {
+        saveData(world).requests().saveIfChanged();
     }
 
     /**
@@ -149,6 +168,10 @@ public final class Ledgers {
                     data.unreadable += "; a copy is kept as " + copy;
                 }
             }
+        }
+        if (data.requests() == null) {
+            ISaveHandler save = world.getSaveHandler();
+            data.setRequests(new RequestStore(save.getMapFileFromName(RequestStore.NAME), save::checkSessionLock));
         }
         return data;
     }

@@ -57,7 +57,9 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * box that exist, without loading any; {@code /pilotgo} moves the
  * player to another dimension.
  * {@code structureabstractions.pilot.rotations=north} allows the ruin only its built ("north")
- * rotation; {@code structureabstractions.pilot.sacommand=late} registers a command named
+ * rotation; {@code structureabstractions.pilot.requests=true} adds the types and commands of
+ * {@link RequestPilot}, which places structures on request;
+ * {@code structureabstractions.pilot.sacommand=late} registers a command named
  * {@code sa} after the library's, and {@code =early} a command with the alias {@code sa} before
  * it, standing in for another mod that owns that name. When Rex's Additional Structures is
  * installed, {@code /pilotrexs <template> <x> <z> [y]} makes Rex's own generator build one of
@@ -97,6 +99,7 @@ public class StructureAbstractionsPilotMod {
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         MinecraftForge.EVENT_BUS.register(this);
+        RequestPilot.start();
         if (CLASH) {
             // Between the library's builder (a low weight) and its clash check (the highest weight).
             GameRegistry.registerWorldGenerator(new ClashingGenerator(), 1000);
@@ -1601,6 +1604,7 @@ public class StructureAbstractionsPilotMod {
         event.registerServerCommand(new GoCommand());
         event.registerServerCommand(new PlaceCommand());
         event.registerServerCommand(new GeneratedCommand());
+        RequestPilot.registerCommands(event);
         if (Loader.isModLoaded("additionalstructures")) {
             event.registerServerCommand(new RexsFixtureCommand());
         }
@@ -1638,7 +1642,7 @@ public class StructureAbstractionsPilotMod {
         }
     }
 
-    private static void fillLootChest(MarkerContext context) {
+    static void fillLootChest(MarkerContext context) {
         TileEntity tile = context.world().getTileEntity(context.pos());
         if (tile instanceof TileEntityChest) {
             ((TileEntityChest) tile).setLootTable(LootTableList.CHESTS_SIMPLE_DUNGEON, context.world().rand.nextLong());
@@ -1657,7 +1661,7 @@ public class StructureAbstractionsPilotMod {
         return spec.build();
     }
 
-    private static ResourceLocation id(String path) {
+    static ResourceLocation id(String path) {
         return new ResourceLocation(MOD_ID, path);
     }
 }

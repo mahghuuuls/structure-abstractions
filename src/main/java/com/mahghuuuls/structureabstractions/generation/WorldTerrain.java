@@ -1,5 +1,6 @@
 package com.mahghuuuls.structureabstractions.generation;
 
+import java.lang.reflect.Field;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -14,6 +15,7 @@ import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.BiomeDictionary;
+import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 
 /**
  * {@link Terrain} read from a server world. During population the planner asks only for columns
@@ -49,6 +51,26 @@ final class WorldTerrain implements Terrain {
     public boolean isLoadedAndDecorated(int chunkX, int chunkZ) {
         Chunk chunk = world.getChunkProvider().getLoadedChunk(chunkX, chunkZ);
         return chunk != null && chunk.isTerrainPopulated();
+    }
+
+    @Override
+    public boolean decorationRunning() {
+        try {
+            return Decoration.CHUNK.get(null) != null;
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * The chunk whose decoration runs now, as Forge keeps it for its warning about cascading
+     * generation. Forge's events do not tell it: they end before the generators of mods run. Looked
+     * up when first asked for, so a game without this field fails requests and not world generation.
+     * When decoration fails with an error the game keeps the chunk here; should the server run on
+     * after that, no test or requested placement is made until the game is started again.
+     */
+    private static final class Decoration {
+        static final Field CHUNK = ObfuscationReflectionHelper.findField(Chunk.class, "populating");
     }
 
     @Override

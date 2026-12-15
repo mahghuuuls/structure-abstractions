@@ -3,6 +3,7 @@ package com.mahghuuuls.structureabstractions.generation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,9 +19,11 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
+import com.mahghuuuls.structureabstractions.api.RequiredChunks;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.AccessVolume;
 import com.mahghuuuls.structureabstractions.definition.Declarations;
+import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
@@ -30,6 +33,7 @@ import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.Candidate;
+import com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
@@ -73,6 +77,7 @@ class CandidatePlannerTest {
         final Map<Long, ResourceLocation> biomes = new HashMap<>();
         final Set<Long> oldChunks = new HashSet<>();
         final Set<Long> notReady = new HashSet<>();
+        boolean decorating;
         /** Air positions at or below a column's ground, such as a cave. */
         final Set<String> voids = new HashSet<>();
         /** Non-air positions above a column's ground that the ground rule passes over, such as tall grass. */
@@ -150,6 +155,11 @@ class CandidatePlannerTest {
         @Override
         public boolean isLoadedAndDecorated(int chunkX, int chunkZ) {
             return !notReady.contains(key(chunkX, chunkZ));
+        }
+
+        @Override
+        public boolean decorationRunning() {
+            return decorating;
         }
 
         @Override
@@ -577,6 +587,105 @@ class CandidatePlannerTest {
         assertTrue(planner.evaluateTest(eastNeighbour, ledger, type(always()), 7, 0, Rotation.NONE).notAttempted.contains("chunk 1, 0"),
                 "the floor ends at x 15, next to chunk 1");
         assertTrue(ledger.all().isEmpty());
+    }
+
+    @Test
+    void aRequestFollowsTheRulesAndIsCountedAndKeepsItsKeyAndTurnedMarkers() {
+        List<TemplateBlock> blocks = new ArrayList<>();
+        blocks.add(new TemplateBlock(0, 0, 0, null, null, false));
+        blocks.add(new TemplateBlock(4, 0, 2, null, null, false));
+        Declarations marked = new Declarations(0, VolumeSet.empty(), Collections.singletonList(new Marker("spawn", 1, 1, 2, Marker.facingIndexOf("south"))),
+                Collections.<AccessVolume>emptyList(), VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty());
+        StructureType house = new StructureType(new ResourceLocation("test:house"), StructureTypeSpec.builder().onlyOnRequest().build(),
+                Collections.singletonList(new Template(new ResourceLocation("test:house"), 5, 2, 3, blocks, marked)), EnumSet.allOf(Rotation.class),
+                Collections.<String>emptyList());
+        // A 5 by 3 template with its marker at 1, 2 facing south, worked out by hand for each quarter turn clockwise.
+        Object[][] expected = {{Rotation.NONE, 1, 2, "south"}, {Rotation.CLOCKWISE_90, 0, 1, "west"}, {Rotation.CLOCKWISE_180, 3, 0, "north"},
+                {Rotation.CLOCKWISE_270, 2, 3, "east"}};
+        for (Object[] e : expected) {
+            Placement p = planner.evaluateRequest(new FakeTerrain(), LedgerTestAccess.ledgerForRequests(0), house, 40, 60, (Rotation) e[0], "a").placement;
+            assertFalse(p.test());
+            assertEquals("a", p.request().key());
+            Marker m = p.request().markers().get(0);
+            assertEquals((int) e[1] + 40, m.x(), e[0] + " x");
+            assertEquals(65, m.y());
+            assertEquals((int) e[2] + 60, m.z(), e[0] + " z");
+            assertEquals(e[3], m.facingName(), e[0] + " facing");
+        }
+        assertEquals(4, stats.candidates());
+        assertEquals(4, stats.approvals());
+    }
+
+    @Test
+    void aRefusedRequestIsCountedAndRecordsNothing() {
+        FakeTerrain lake = new FakeTerrain();
+        lake.liquid.add(FakeTerrain.key(12, 12));
+        PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+        CandidatePlanner.Outcome o = planner.evaluateRequest(lake, ledger, type(always()), 8, 8, Rotation.NONE, "a");
+        assertEquals(RejectionReason.LIQUID, o.reason);
+        assertTrue(ledger.all().isEmpty());
+        assertEquals(1, stats.candidates());
+        assertEquals(1L, stats.rejections(RejectionReason.LIQUID));
+
+        StructureType unique = type(always().occurrenceLimit(1, StructureTypeSpec.LimitScope.SAVE));
+        PlacementLedger real = ledger();
+        assertNull(planner.evaluate(new FakeTerrain(), real, 0, 0, unique).reason);
+        assertEquals(RejectionReason.LIMIT, planner.evaluateRequest(new FakeTerrain(), real, unique, 400, 400, Rotation.NONE, "a").reason);
+    }
+
+    @Test
+    void aRequestIsNotReadyUntilEveryChunkOfTheToldRangeIsThereAndIsThenNotCounted() {
+        StructureType ruin = type(always());
+        RequiredChunks needed = NeededChunks.of(ruin, 100, -50, Rotation.NONE);
+        assertEquals("4 -5 to 6 -3", needed.minChunkX() + " " + needed.minChunkZ() + " to " + needed.maxChunkX() + " " + needed.maxChunkZ());
+        assertEquals(7, needed.generateMaxChunkX());
+        assertEquals(-2, needed.generateMaxChunkZ());
+        for (int cx = needed.minChunkX() - 1; cx <= needed.maxChunkX() + 1; cx++) {
+            for (int cz = needed.minChunkZ() - 1; cz <= needed.maxChunkZ() + 1; cz++) {
+                FakeTerrain oneMissing = new FakeTerrain();
+                oneMissing.notReady.add(FakeTerrain.key(cx, cz));
+                boolean inRange = cx >= needed.minChunkX() && cx <= needed.maxChunkX() && cz >= needed.minChunkZ() && cz <= needed.maxChunkZ();
+                PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+                CandidatePlanner.Outcome o = planner.evaluateRequest(oneMissing, ledger, ruin, 100, -50, Rotation.NONE, "a");
+                assertEquals(inRange, o.needed != null, "chunk " + cx + " " + cz);
+                assertEquals(inRange ? needed.toString() : null, o.needed == null ? null : o.needed.toString(), "the whole range is told");
+                assertEquals(inRange ? 0 : 1, ledger.all().size());
+            }
+        }
+        assertEquals(16, stats.candidates(), "only the 16 around the range were judged");
+    }
+
+    @Test
+    void aRequestIsNotReadyWhileTheGameDecoratesLandThoughEveryChunkIsMarkedDecorated() {
+        FakeTerrain terrain = new FakeTerrain();
+        terrain.decorating = true;
+        PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+        CandidatePlanner.Outcome o = planner.evaluateRequest(terrain, ledger, type(always()), 8, 8, Rotation.NONE, "a");
+        assertEquals(NeededChunks.of(type(always()), 8, 8, Rotation.NONE).toString(), o.needed.toString());
+        assertTrue(o.notAttempted.contains("later tick"), o.notAttempted);
+        assertTrue(ledger.all().isEmpty());
+        terrain.decorating = false;
+        assertNotNull(planner.evaluateRequest(terrain, ledger, type(always()), 8, 8, Rotation.NONE, "a").placement);
+    }
+
+    @Test
+    void theNeededChunksCoverEveryTemplateAndTurnWithTheStructure() {
+        List<TemplateBlock> longOnes = new ArrayList<>();
+        longOnes.add(new TemplateBlock(0, 0, 0, null, null, false));
+        longOnes.add(new TemplateBlock(40, 0, 0, null, null, false));
+        Template wide = new Template(new ResourceLocation("test:wide"), 41, 1, 1, longOnes, Declarations.none());
+        StructureType both = new StructureType(new ResourceLocation("test:both"), always().build(), java.util.Arrays.asList(template(), wide),
+                EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
+        RequiredChunks asBuilt = NeededChunks.of(both, 0, 0, Rotation.NONE);
+        assertEquals(2, asBuilt.maxChunkX(), "x 40 and one more");
+        assertEquals(0, asBuilt.maxChunkZ(), "z 8 and one more");
+        RequiredChunks turned = NeededChunks.of(both, 0, 0, Rotation.CLOCKWISE_90);
+        assertEquals(0, turned.maxChunkX());
+        assertEquals(2, turned.maxChunkZ());
+        assertEquals(-2, turned.minChunkX());
+        StructureType crypt = type(always().underground(10, 40).undergroundShell(3));
+        assertEquals(1, NeededChunks.of(crypt, 4, 4, Rotation.NONE).maxChunkX(), "x 12, the shell of 3 and one more");
+        assertEquals(0, NeededChunks.of(type(always()), 4, 4, Rotation.NONE).maxChunkX());
     }
 
     @Test

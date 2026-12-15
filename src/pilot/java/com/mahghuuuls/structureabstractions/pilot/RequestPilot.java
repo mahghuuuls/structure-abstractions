@@ -1,0 +1,465 @@
+package com.mahghuuuls.structureabstractions.pilot;
+
+import com.mahghuuuls.structureabstractions.api.MarkerContext;
+import com.mahghuuuls.structureabstractions.api.MarkerPosition;
+import com.mahghuuuls.structureabstractions.api.PlacementAnswer;
+import com.mahghuuuls.structureabstractions.api.PlacementView;
+import com.mahghuuuls.structureabstractions.api.RequiredChunks;
+import com.mahghuuuls.structureabstractions.api.StructureAbstractionsApi;
+import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Random;
+import java.util.TreeMap;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.command.CommandBase;
+import net.minecraft.command.CommandException;
+import net.minecraft.command.ICommandSender;
+import net.minecraft.command.WrongUsageException;
+import net.minecraft.init.Blocks;
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.nbt.NBTUtil;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.Rotation;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.text.TextComponentString;
+import net.minecraft.world.DimensionType;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldProviderSurface;
+import net.minecraft.world.WorldServer;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.IChunkProvider;
+import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
+import net.minecraft.world.gen.IChunkGenerator;
+import net.minecraft.world.gen.structure.template.PlacementSettings;
+import net.minecraft.world.gen.structure.template.Template;
+import net.minecraftforge.common.DimensionManager;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.Constants;
+import net.minecraftforge.event.RegistryEvent;
+import net.minecraftforge.event.world.ChunkEvent;
+import net.minecraftforge.fml.common.IWorldGenerator;
+import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.registry.GameRegistry;
+
+/**
+ * The part of the pilot that places structures on request, as another mod would, switched on by
+ * the JVM property {@code structureabstractions.pilot.requests=true}. It registers types placed
+ * only on request, a second dimension with the overworld's land (42), and these commands, for the console too:
+ * <ul>
+ * <li>{@code /pilotrequest <dimension> <type> <x> <z> <0|90|180|270> <key>} asks for a structure
+ * and prints the answer with what the pilot saw by itself: the chunks loaded during the call, the
+ * chunks whose blocks changed, its time, and for a placement how many blocks of the template are in
+ * the world, read from the template file and turned with the game's own code;</li>
+ * <li>{@code /pilotlookup <dimension> <key>} prints the answer of a lookup in the same form;</li>
+ * <li>{@code /pilotneeds <type> <x> <z> <0|90|180|270> [generate <dimension>]} prints the needed
+ * chunks and, with {@code generate}, loads exactly those in that dimension;</li>
+ * <li>{@code /pilotvanilla <dimension> <template> <x> <z>} places a template with the game's own
+ * code, only to compare the time.</li>
+ * <li>{@code /pilotinside <n>} makes the next n chunks the game decorates ask for a small ruin
+ * while they are decorated, as a mod's world generator could, and prints the answers to the chunks
+ * before; every one must be "not ready".</li>
+ * </ul>
+ * The key {@code (empty)} stands for an empty key and {@code (long)} for one of 201 characters.
+ */
+final class RequestPilot implements IWorldGenerator {
+
+    private static final boolean ON = "true".equals(System.getProperty("structureabstractions.pilot.requests"));
+    /** A copy of the overworld: the game's other dimensions have no sky light, and the library places nothing there. */
+    private static final int SECOND_DIMENSION = 42;
+    private static final RequestPilot INSTANCE = new RequestPilot();
+
+    private int chunksLoaded;
+    private int insideLeft;
+    private int insideAllMarked;
+    private final Map<String, Integer> insideAnswers = new TreeMap<>();
+
+    private RequestPilot() {
+    }
+
+    static void start() {
+        if (ON) {
+            MinecraftForge.EVENT_BUS.register(INSTANCE);
+            // After the library's own builder, which has a low weight.
+            GameRegistry.registerWorldGenerator(INSTANCE, 2000);
+            DimensionManager.registerDimension(SECOND_DIMENSION, DimensionType.register("pilot_second", "_pilot", SECOND_DIMENSION, WorldProviderSurface.class, false));
+        }
+    }
+
+    /** A block that fails when it is placed, as a block of a broken mod could. */
+    private static final class ThrowingBlock extends Block {
+        ThrowingBlock() {
+            super(Material.ROCK);
+            setRegistryName(StructureAbstractionsPilotMod.id("throwing"));
+        }
+
+        @Override
+        public void onBlockAdded(World world, BlockPos pos, IBlockState state) {
+            throw new IllegalStateException("the pilot's throwing block fails on purpose");
+        }
+    }
+
+    @SubscribeEvent
+    public void registerBlocks(RegistryEvent.Register<Block> event) {
+        event.getRegistry().register(new ThrowingBlock());
+    }
+
+    @SubscribeEvent
+    public void registerStructures(StructureRegistrationEvent event) {
+        // Chance 1, so "no candidate of it" can only hold because the type is placed only on request.
+        event.register(StructureAbstractionsPilotMod.id("house"), StructureTypeSpec.builder().template(StructureAbstractionsPilotMod.id("house"))
+                .allowDimensions(0).chance(1).onlyOnRequest().maxGroundVariation(6).foundationDepth(8).onMarker("spawn", RequestPilot::noteMarker)
+                .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
+        event.register(StructureAbstractionsPilotMod.id("request_ruin"), StructureTypeSpec.builder().template(StructureAbstractionsPilotMod.id("ruin"))
+                .allowDimensions(0).onlyOnRequest().rotations(Rotation.NONE, Rotation.CLOCKWISE_90).onMarker("loot", RequestPilot::noteMarker).build());
+        event.register(StructureAbstractionsPilotMod.id("request_unique"), StructureTypeSpec.builder().template(StructureAbstractionsPilotMod.id("fixture_slab"))
+                .allowDimensions(0, SECOND_DIMENSION).onlyOnRequest().occurrenceLimit(1, StructureTypeSpec.LimitScope.SAVE).maxGroundVariation(4).build());
+        event.register(StructureAbstractionsPilotMod.id("request_crypt"), StructureTypeSpec.builder().template(StructureAbstractionsPilotMod.id("crypt"))
+                .allowDimensions(0).onlyOnRequest().underground(10, 60).onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
+        event.register(StructureAbstractionsPilotMod.id("request_throwing"), StructureTypeSpec.builder()
+                .template(StructureAbstractionsPilotMod.id("fixture_throwing")).allowDimensions(0).onlyOnRequest().build());
+        event.register(StructureAbstractionsPilotMod.id("request_disabled"), StructureTypeSpec.builder()
+                .template(StructureAbstractionsPilotMod.id("fixture_missing_block")).allowDimensions(0).onlyOnRequest().build());
+    }
+
+    private static void noteMarker(MarkerContext marker) {
+        marker.world().getMinecraftServer().logInfo("pilot marker " + marker.marker() + " of placement #" + marker.placementId() + " handed off at "
+                + xyz(marker.pos()) + " facing " + marker.facing().getName());
+    }
+
+    @SubscribeEvent
+    public void onChunkLoad(ChunkEvent.Load event) {
+        if (!event.getWorld().isRemote) {
+            chunksLoaded++;
+        }
+    }
+
+    @Override
+    public void generate(Random random, int chunkX, int chunkZ, World world, IChunkGenerator generator, IChunkProvider provider) {
+        if (insideLeft <= 0 || world.provider.getDimension() != 0) {
+            return;
+        }
+        insideLeft--;
+        // The ruin is 9 wide: with this corner it needs this chunk and those two to the west and north.
+        ResourceLocation type = StructureAbstractionsPilotMod.id("request_ruin");
+        RequiredChunks needed = StructureAbstractionsApi.requiredChunks(type, chunkX << 4, chunkZ << 4, Rotation.NONE);
+        boolean marked = true;
+        for (int cx = needed.minChunkX(); cx <= needed.maxChunkX(); cx++) {
+            for (int cz = needed.minChunkZ(); cz <= needed.maxChunkZ(); cz++) {
+                Chunk chunk = provider.getLoadedChunk(cx, cz);
+                marked &= chunk != null && chunk.isTerrainPopulated();
+            }
+        }
+        insideAllMarked += marked ? 1 : 0;
+        PlacementAnswer answer = StructureAbstractionsApi.request(world, type, chunkX << 4, chunkZ << 4, Rotation.NONE, "inside " + chunkX + " " + chunkZ);
+        insideAnswers.merge(answer.status() + " (" + answer.text() + ")", 1, Integer::sum);
+    }
+
+    static void registerCommands(FMLServerStartingEvent event) {
+        if (ON) {
+            event.registerServerCommand(INSTANCE.new RequestCommand());
+            event.registerServerCommand(new LookupCommand());
+            event.registerServerCommand(new NeedsCommand());
+            event.registerServerCommand(new VanillaCommand());
+            event.registerServerCommand(INSTANCE.new InsideCommand());
+        }
+    }
+
+    private final class RequestCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotrequest";
+        }
+
+        /** Low enough for a function file, which runs several commands in one tick. */
+        @Override
+        public int getRequiredPermissionLevel() {
+            return 2;
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotrequest <dimension> <type> <x> <z> <0|90|180|270> <key>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 6) {
+                throw new WrongUsageException(getUsage(sender));
+            }
+            WorldServer world = world(server, args[0]);
+            ResourceLocation type = new ResourceLocation(args[1]);
+            int x = parseInt(args[2]);
+            int z = parseInt(args[3]);
+            Rotation rotation = rotation(args[4]);
+            String key = key(args, 5);
+            Map<Long, Integer> before = blocksByChunk(world);
+            int loadedBefore = world.getChunkProvider().getLoadedChunkCount();
+            chunksLoaded = 0;
+            long start = System.nanoTime();
+            PlacementAnswer answer = StructureAbstractionsApi.request(world, type, x, z, rotation, key);
+            long micros = (System.nanoTime() - start) / 1000;
+            int loads = chunksLoaded;
+            int loadedAfter = world.getChunkProvider().getLoadedChunkCount();
+            Map<Long, Integer> after = blocksByChunk(world);
+            int changed = 0;
+            for (Map.Entry<Long, Integer> chunk : after.entrySet()) {
+                changed += chunk.getValue().equals(before.get(chunk.getKey())) ? 0 : 1;
+            }
+            tell(server, sender, "pilot request " + key(args) + ": " + describe(world, answer) + " | chunk loads " + loads + ", loaded chunks "
+                    + loadedBefore + " then " + loadedAfter + ", chunks with changed blocks " + changed + ", " + micros + " us");
+        }
+    }
+
+    /** For each loaded chunk a number worked out from every block state in it. */
+    private static Map<Long, Integer> blocksByChunk(WorldServer world) {
+        Map<Long, Integer> out = new HashMap<>();
+        for (Chunk chunk : world.getChunkProvider().getLoadedChunks()) {
+            int hash = 0;
+            for (ExtendedBlockStorage section : chunk.getBlockStorageArray()) {
+                for (int i = 0; i < 4096; i++) {
+                    hash = 31 * hash + (section == Chunk.NULL_BLOCK_STORAGE ? 0 : Block.getStateId(section.get(i & 15, i >> 8, i >> 4 & 15)));
+                }
+            }
+            out.put(ChunkPos.asLong(chunk.x, chunk.z), hash);
+        }
+        return out;
+    }
+
+    /** Places a template with the game's own code on the ground at the spot, only to compare the time. */
+    private static final class VanillaCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotvanilla";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotvanilla <dimension> <template> <x> <z>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length != 4) {
+                throw new WrongUsageException(getUsage(sender));
+            }
+            WorldServer world = world(server, args[0]);
+            Template template = world.getStructureTemplateManager().getTemplate(server, new ResourceLocation(args[1]));
+            BlockPos at = new BlockPos(parseInt(args[2]), 0, parseInt(args[3]));
+            BlockPos corner = world.getTopSolidOrLiquidBlock(at).down();
+            long start = System.nanoTime();
+            template.addBlocksToWorld(world, corner, new PlacementSettings(), 2);
+            tell(server, sender, "pilot vanilla " + args[1] + " at " + xyz(corner) + ": " + (System.nanoTime() - start) / 1000 + " us");
+        }
+    }
+
+    private final class InsideCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotinside";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotinside <n>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length != 1) {
+                throw new WrongUsageException(getUsage(sender));
+            }
+            tell(server, sender, "pilot inside: " + insideAnswers + ", every needed chunk was marked decorated for " + insideAllMarked);
+            insideAnswers.clear();
+            insideAllMarked = 0;
+            insideLeft = parseInt(args[0], 0);
+        }
+    }
+
+    private static final class LookupCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotlookup";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotlookup <dimension> <key>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 2) {
+                throw new WrongUsageException(getUsage(sender));
+            }
+            WorldServer world = world(server, args[0]);
+            int loadedBefore = world.getChunkProvider().getLoadedChunkCount();
+            PlacementAnswer answer = StructureAbstractionsApi.lookup(world, key(args, 1));
+            int loadedAfter = world.getChunkProvider().getLoadedChunkCount();
+            tell(server, sender, "pilot lookup " + buildString(args, 1) + ": " + describe(world, answer) + " | loaded chunks " + loadedBefore + " then "
+                    + loadedAfter);
+        }
+    }
+
+    private static final class NeedsCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotneeds";
+        }
+
+        /** Low enough for a function file, which runs several commands in one tick. */
+        @Override
+        public int getRequiredPermissionLevel() {
+            return 2;
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotneeds <type> <x> <z> <0|90|180|270> [generate <dimension>]";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length != 4 && !(args.length == 6 && args[4].equals("generate"))) {
+                throw new WrongUsageException(getUsage(sender));
+            }
+            RequiredChunks needed = StructureAbstractionsApi.requiredChunks(new ResourceLocation(args[0]), parseInt(args[1]), parseInt(args[2]),
+                    rotation(args[3]));
+            String text = "pilot needs " + args[0] + " " + args[1] + " " + args[2] + " " + args[3] + ": " + needed;
+            if (args.length == 6 && needed != null) {
+                WorldServer world = world(server, args[5]);
+                int there = 0;
+                int n = 0;
+                long start = System.nanoTime();
+                for (int cx = needed.minChunkX(); cx <= needed.generateMaxChunkX(); cx++) {
+                    for (int cz = needed.minChunkZ(); cz <= needed.generateMaxChunkZ(); cz++) {
+                        if (world.getChunkProvider().isChunkGeneratedAt(cx, cz)) {
+                            there++;
+                        }
+                        world.getChunkProvider().provideChunk(cx, cz);
+                        n++;
+                    }
+                }
+                text += "; loaded " + n + " chunks, " + there + " of them existed before, in " + (System.nanoTime() - start) / 1000000 + " ms";
+            }
+            tell(server, sender, text);
+        }
+    }
+
+    private static WorldServer world(MinecraftServer server, String dimension) throws CommandException {
+        return server.getWorld(CommandBase.parseInt(dimension));
+    }
+
+    private static Rotation rotation(String degrees) throws CommandException {
+        switch (degrees) {
+            case "0":
+                return Rotation.NONE;
+            case "90":
+                return Rotation.CLOCKWISE_90;
+            case "180":
+                return Rotation.CLOCKWISE_180;
+            case "270":
+                return Rotation.COUNTERCLOCKWISE_90;
+            default:
+                throw new CommandException("pilot: no rotation " + degrees);
+        }
+    }
+
+    private static String key(String[] args, int from) {
+        String text = CommandBase.buildString(args, from);
+        if (text.equals("(long)")) {
+            StringBuilder key = new StringBuilder();
+            for (int i = 0; i < 201; i++) {
+                key.append('k');
+            }
+            return key.toString();
+        }
+        return text.equals("(empty)") ? "" : text;
+    }
+
+    private static String key(String[] args) {
+        return CommandBase.buildString(args, 5);
+    }
+
+    private static void tell(MinecraftServer server, ICommandSender sender, String text) {
+        sender.sendMessage(new TextComponentString(text));
+        server.logInfo(text);
+    }
+
+    private static String describe(World world, PlacementAnswer answer) {
+        StringBuilder text = new StringBuilder(answer.status().name()).append(" (").append(answer.text()).append(")");
+        if (answer.rejectionReason() != null) {
+            text.append(" reason ").append(answer.rejectionReason());
+        }
+        if (answer.requiredChunks() != null) {
+            text.append(" needs ").append(answer.requiredChunks());
+        }
+        PlacementView p = answer.placement();
+        if (p != null) {
+            text.append(" placement #").append(p.id()).append(" ").append(p.structureType()).append(" anchor ").append(xyz(p.anchor())).append(" ")
+                    .append(p.rotation()).append(" parts ").append(p.partsBuilt()).append(" built ").append(p.partsPending()).append(" pending");
+            text.append("; ").append(compare(world, p));
+        }
+        for (MarkerPosition m : answer.markers()) {
+            text.append("; marker ").append(m).append(" on ").append(world.isBlockLoaded(m.pos())
+                    ? world.getBlockState(m.pos()).getBlock().getRegistryName() : "a chunk not loaded");
+        }
+        return text.toString();
+    }
+
+    /** Compares every block of the template file, turned by the game's own code, with the world. */
+    private static String compare(World world, PlacementView p) {
+        NBTTagCompound root;
+        String path = "/assets/" + p.template().getNamespace() + "/structures/" + p.template().getPath() + ".nbt";
+        try (InputStream in = RequestPilot.class.getResourceAsStream(path)) {
+            if (in == null) {
+                return "template file not found";
+            }
+            root = CompressedStreamTools.readCompressed(in);
+        } catch (IOException e) {
+            return "template file not read: " + e;
+        }
+        NBTTagList size = root.getTagList("size", Constants.NBT.TAG_INT);
+        PlacementSettings settings = new PlacementSettings().setRotation(p.rotation());
+        BlockPos corner = Template.transformedBlockPos(settings, new BlockPos(size.getIntAt(0) - 1, 0, size.getIntAt(2) - 1));
+        BlockPos lowest = new BlockPos(Math.min(0, corner.getX()), 0, Math.min(0, corner.getZ()));
+        NBTTagList palette = root.getTagList("palette", Constants.NBT.TAG_COMPOUND);
+        NBTTagList blocks = root.getTagList("blocks", Constants.NBT.TAG_COMPOUND);
+        int same = 0;
+        int other = 0;
+        int notLoaded = 0;
+        String first = "";
+        for (int i = 0; i < blocks.tagCount(); i++) {
+            NBTTagCompound b = blocks.getCompoundTagAt(i);
+            NBTTagList at = b.getTagList("pos", Constants.NBT.TAG_INT);
+            IBlockState expected = NBTUtil.readBlockState(palette.getCompoundTagAt(b.getInteger("state"))).withRotation(p.rotation());
+            BlockPos pos = Template.transformedBlockPos(settings, new BlockPos(at.getIntAt(0), at.getIntAt(1), at.getIntAt(2))).subtract(lowest)
+                    .add(p.anchor());
+            if (!world.isBlockLoaded(pos)) {
+                notLoaded++;
+            } else if (world.getBlockState(pos) == expected || expected.getBlock() == Blocks.AIR && world.isAirBlock(pos)) {
+                same++;
+            } else {
+                other++;
+                first = first.isEmpty() ? " (first at " + xyz(pos) + ": " + world.getBlockState(pos) + " for " + expected + ")" : first;
+            }
+        }
+        return "template blocks " + blocks.tagCount() + ": " + same + " as in the file, " + other + " different" + first + ", " + notLoaded + " not loaded";
+    }
+
+    private static String xyz(BlockPos pos) {
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+}
