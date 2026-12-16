@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.2.0
+
+### Added
+
+- Placement on request: a mod can place one structure at a position and rotation that it chooses, with `StructureAbstractionsApi.request`. The rules of world generation apply, except the chance roll, and the whole structure is built before the call returns. `requiredChunks` says which chunks must be there first; a request loads none.
+- Each request has a key that the mod chooses. One key starts at most one build in a dimension of a save, also after a restart or a crash. `lookup` says what became of it, with the facts of the placement (`PlacementView`) and the position and facing of each marker. When the library cannot prove after a crash that the build finished, the answer is `UNRESOLVED`, and nothing is built again.
+- Two refusal reasons, for requests only: `visited` when a player ever had a chunk of the spot in view distance, and `occupied` when a block with saved data, such as a chest or a furnace, is in the structure's space.
+- `onlyOnRequest()` for structure types that world generation never places.
+- Pack templates: with `packTemplate`, the pack maker provides the template as a file in `config/structureabstractions/templates/`. The files are read when the game starts and checked like those in a jar.
+- `typeStatus` says whether a structure type is enabled, and if not, why. `templateMarkers` gives the markers of its templates before anything is placed.
+- The command `requests` lists the keys used in a dimension with their answers. `inspect` shows the key of a requested structure.
+
+### Changed
+
+- `testplace` of a structure type with several templates now needs the chunks of every template, not only of the one it places. So it can ask you to stand nearer to the spot than in 1.1.0.
+- Messages about a wrong template name its file, or the sidecar file when the fault is there.
+
+### Compatibility
+
+- Tested on Cleanroom 0.7.20-alpha, with the same builds of the supported mods as 1.1.0.
+- The API only adds to that of 1.1.0.
+- Worlds saved by 1.0.0 and 1.1.0 load unchanged. Do not open a world with requested structures in 1.1.0 again: 1.1.0 does not know them, so it does not keep other structures away from them. 1.0.0 places no structures in a world saved by 1.2.0.
+
+### Known Issues
+
+- In a few cases the library cannot know that a player was at a spot, and a request there is not refused with `visited`: a short visit under 1.1.0 or older that ended in a crash, and the far edge of a player's view when the server stopped while the player was there.
+- Positions and directions that a block of another mod keeps in its saved data still point at the place where the structure was captured. The README shows how a mod can correct them, with Simple Storage Network and Colossal Chests as the example.
+- The known issues of 1.1.0 are still there.
+
 ## 1.1.0
 
 ### Added

@@ -193,7 +193,7 @@ static boolean placeHouse(WorldServer world, int x, int z) {
 }
 ```
 
-- **The spot.** `x` and `z` are the lowest corner of the turned template. The library finds the height.
+- **The spot.** `x` and `z` are the lowest corner of the turned template. The library finds the height. When the type has several templates, the library picks one of them, and `placement().template()` says which. To choose it yourself, register one type for each template.
 - **The land.** A request never loads or generates land. `requiredChunks` says which chunks must be there. Load all of them, up to `generateMaxChunkX` and `generateMaxChunkZ`, because the game decorates a chunk only when its neighbours exist.
 - **The moment.** Ask on the server thread, from a server tick or a command. While the game makes land, for example in a world generator or in a marker handler of a structure that world generation placed, the answer is "not ready", also for another spot. Ask again in a later tick.
 - **The key.** The key is your name for this one structure. One key starts at most one build in a dimension of a save, also after a restart or a crash. Nothing frees a used key. Start it with your mod id. It has 1 to 200 characters and no control characters, such as a line break.
