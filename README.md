@@ -9,8 +9,8 @@ A Minecraft 1.12.2 library that places other mods' structures on new terrain wit
 ## Identity and installation
 
 - Mod ID `structureabstractions`, version 1.2.0, Java 8 bytecode, Forge 1.12.2 artifact.
-- Tested on [Cleanroom](https://github.com/CleanroomMC/Cleanroom) 0.7.14-alpha dedicated servers. On standard Forge, only a short dedicated server start without MixinBooter was tested: structures were placed, and the adapters stayed off.
-- Server side only. The library registers no blocks, items or packets, so clients without it can join (`acceptableRemoteVersions = "*"`). A mod that uses the library may still need its own client install for its own blocks or items.
+- Tested on [Cleanroom](https://github.com/CleanroomMC/Cleanroom) 0.7.20-alpha dedicated servers, and briefly in a single-player world. On standard Forge, only a short dedicated server start without MixinBooter was tested: structures were placed, and the adapters stayed off.
+- Server side only. The library registers no blocks, items or packets, so clients without it can join (`acceptableRemoteVersions = "*"`), also clients without Forge. A mod that uses the library may still need its own client install for its own blocks or items.
 - No required dependencies. The adapters for the supported mods, except Recurrent Complex, need [MixinBooter](https://www.curseforge.com/minecraft/mc-mods/mixin-booter), which Cleanroom includes. Without it, those adapters report `off: Mixin runtime missing` and the rest of the library works.
 - Only chunks generated while the library is installed get structures. Existing land is never changed.
 
@@ -18,7 +18,7 @@ A Minecraft 1.12.2 library that places other mods' structures on new terrain wit
 
 Everything in the package `com.mahghuuuls.structureabstractions.api` is the public API. Other packages are internal and can change. It has three parts: register structure types, get a call for each marker, and [place a structure on request](#place-a-structure-on-request).
 
-There is no Maven repository. Compile against the release jar, for example through [CurseMaven](https://www.cursemaven.com/) (`curse.maven:<slug>-<project id>:<file id>`) with your build's deobfuscation step (`rfg.deobf` on RetroFuturaGradle, `deobfCompile` on ForgeGradle 2.3). The `required-after` dependency makes the library load first and be present at runtime. The 1.1.0 API only adds to the 1.0.0 API. A type wider than 16 columns, or one that calls `underground`, needs 1.1.0: declare `required-after:structureabstractions@[1.1.0,)`. Requests and pack templates (`StructureAbstractionsApi`, `onlyOnRequest`, `packTemplate`) need 1.2.0.
+There is no Maven repository. Compile against the release jar, for example through [CurseMaven](https://www.cursemaven.com/) (`curse.maven:<slug>-<project id>:<file id>`) with your build's deobfuscation step (`rfg.deobf` on RetroFuturaGradle, `deobfCompile` on ForgeGradle 2.3). The `required-after` dependency makes the library load first and be present at runtime. The 1.1.0 and 1.2.0 APIs only add to the API before them. A type wider than 16 columns, or one that calls `underground`, needs 1.1.0: declare `required-after:structureabstractions@[1.1.0,)`. Requests and pack templates (`StructureAbstractionsApi`, `onlyOnRequest`, `packTemplate`) need 1.2.0.
 
 ### Register a structure type
 
@@ -293,6 +293,8 @@ For every adapter, when a library placement was decided first, the other mod's s
 An unreadable data file is copied aside as `<file>.unreadable` and never overwritten. Until the server starts with readable data, placement stays off: in that dimension for a ledger file, in every dimension for a file in the world folder.
 
 1.1.0 saves the ledger in a new format. Worlds saved by 1.0.0 load unchanged. A world saved by 1.1.0 cannot be opened again with 1.0.0: 1.0.0 refuses the newer ledger and places nothing in that dimension.
+
+1.2.0 keeps that format and adds the file of requested structures. Worlds saved by 1.0.0 and 1.1.0 load unchanged. Do not open a world with requested structures in 1.1.0 again: 1.1.0 does not know them, so it does not keep other structures away from them.
 
 ## Building
 
