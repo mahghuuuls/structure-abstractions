@@ -3,7 +3,10 @@ package com.mahghuuuls.structureabstractions.api;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 
-/** A marker's name, where it is and which way it faces. Immutable. */
+/**
+ * A marker's name, where it is and which way it faces: in the world for a {@link PlacementAnswer},
+ * in the template for {@link StructureAbstractionsApi#templateMarkers}. Immutable.
+ */
 public final class MarkerPosition {
 
     private final String name;

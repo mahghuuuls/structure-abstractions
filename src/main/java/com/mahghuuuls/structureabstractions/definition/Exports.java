@@ -10,7 +10,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
@@ -21,7 +20,6 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
-import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
@@ -103,53 +101,22 @@ public final class Exports {
         return new File(folder, name + ".capture.json");
     }
 
-    /**
-     * The game's environment with template files read from this folder: {@code
-     * assets/exports/structures/<name>.nbt} and {@code .sa.json} come from the export files; no
-     * other file is found.
-     */
-    public DefinitionEnvironment environment(DefinitionEnvironment game) {
-        String prefix = "assets/" + NAMESPACE + "/structures/";
-        return new DefinitionEnvironment() {
+    /** This folder as a source of templates: only an export's own files, under its {@link #id}. */
+    public TemplateFiles files() {
+        return new TemplateFiles() {
             @Nullable
             @Override
-            public InputStream open(String resourcePath) throws IOException {
-                if (!resourcePath.startsWith(prefix)) {
+            public InputStream open(ResourceLocation template, String ending) throws IOException {
+                if (!template.getNamespace().equals(NAMESPACE) || !validName(template.getPath())) {
                     return null;
                 }
-                File f = new File(folder, resourcePath.substring(prefix.length()));
-                return f.isFile() && f.getParentFile().equals(folder) ? new FileInputStream(f) : null;
+                File f = new File(folder, template.getPath() + ending);
+                return f.isFile() ? new FileInputStream(f) : null;
             }
 
             @Override
-            public NBTTagCompound updateStructureNbt(NBTTagCompound nbt) {
-                return game.updateStructureNbt(nbt);
-            }
-
-            @Nullable
-            @Override
-            public IBlockState resolveBlock(String name, Map<String, String> properties) {
-                return game.resolveBlock(name, properties);
-            }
-
-            @Override
-            public boolean isAir(IBlockState state) {
-                return game.isAir(state);
-            }
-
-            @Override
-            public boolean hasTileEntity(IBlockState state) {
-                return game.hasTileEntity(state);
-            }
-
-            @Override
-            public boolean biomeExists(ResourceLocation biome) {
-                return game.biomeExists(biome);
-            }
-
-            @Override
-            public boolean biomeTypeExists(String typeName) {
-                return game.biomeTypeExists(typeName);
+            public String place(ResourceLocation template, String ending) {
+                return new File(folder, template.getPath() + ending).getPath();
             }
         };
     }

@@ -39,6 +39,9 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     private final Map<ResourceLocation, StructureTypeSpec> registered = new LinkedHashMap<>();
     private final Map<ResourceLocation, StructureType> types = new LinkedHashMap<>();
     private boolean closed;
+    private DefinitionEnvironment env;
+    private TemplateFiles jars;
+    private PackTemplates packs;
 
     public DefinitionRegistry(Report report) {
         this.report = report;
@@ -62,15 +65,18 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     }
 
     /** Closes registration, then loads and checks every registered type. Call once. */
-    public void closeAndLoad(DefinitionEnvironment env) {
+    public void closeAndLoad(DefinitionEnvironment env, TemplateFiles jars, PackTemplates packs) {
         if (closed) {
             throw new IllegalStateException("registration is already closed");
         }
         closed = true;
+        this.env = env;
+        this.jars = jars;
+        this.packs = packs;
         for (Map.Entry<ResourceLocation, StructureTypeSpec> entry : registered.entrySet()) {
             StructureType type;
             try {
-                type = load(entry.getKey(), entry.getValue(), env, report);
+                type = load(entry.getKey(), entry.getValue(), report);
             } catch (RuntimeException | LinkageError e) {
                 // Another mod's block code can fail in unexpected ways; that disables only this type.
                 type = new StructureType(entry.getKey(), entry.getValue(), Collections.<Template>emptyList(),
@@ -145,11 +151,18 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
      * Loads and checks one template exactly as registration does, the size limit included,
      * without registering anything. Registration itself uses this check.
      */
-    public static TemplateCheck checkTemplate(ResourceLocation id, DefinitionEnvironment env) {
-        TemplateReader.Result result = TemplateReader.load(id, env);
+    public static TemplateCheck checkTemplate(ResourceLocation id, TemplateFiles files, DefinitionEnvironment env) {
+        String name = files.name(id, TemplateFiles.STRUCTURE);
+        TemplateReader.Result result;
+        try {
+            result = TemplateReader.load(id, files, env);
+        } catch (RuntimeException | LinkageError e) {
+            // Another mod's block code can fail in unexpected ways.
+            return new TemplateCheck(null, Collections.singletonList(name + " cannot be checked: " + e), Collections.<String>emptyList());
+        }
         List<String> problems = new ArrayList<>(result.problems);
         if (result.template != null) {
-            checkSize(result.template, problems);
+            checkSize(files.name(id, TemplateFiles.STRUCTURE, TemplateFiles.SIDECAR), result.template, problems);
         }
         return new TemplateCheck(problems.isEmpty() ? result.template : null, problems, result.notes);
     }
@@ -173,7 +186,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
      * @return the findings, or null when no type of that id was registered
      */
     @Nullable
-    public TypeCheck validate(ResourceLocation id, DefinitionEnvironment env) {
+    public TypeCheck validate(ResourceLocation id) {
         StructureTypeSpec spec = registered.get(id);
         if (spec == null) {
             return null;
@@ -197,14 +210,14 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         };
         List<String> problems;
         try {
-            problems = load(id, spec, env, collect).disabledReasons();
+            problems = load(id, spec, collect).disabledReasons();
         } catch (RuntimeException | LinkageError e) {
             problems = Collections.singletonList("loading failed: " + e);
         }
         return new TypeCheck(problems, warnings);
     }
 
-    private static StructureType load(ResourceLocation id, StructureTypeSpec spec, DefinitionEnvironment env, Report report) {
+    private StructureType load(ResourceLocation id, StructureTypeSpec spec, Report report) {
         List<String> reasons = new ArrayList<>();
         checkSpec(spec, reasons);
         warnUnknownNames(id, spec, env, report);
@@ -215,15 +228,18 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
 
         List<Template> templates = new ArrayList<>();
-        for (ResourceLocation templateId : spec.templates()) {
-            TemplateCheck check = checkTemplate(templateId, env);
-            reasons.addAll(check.problems);
-            for (String note : check.notes) {
-                report.warn("Structure type " + id + ": " + note);
-            }
-            if (check.template != null) {
-                templates.add(check.template);
-                checkUnderground(spec, check.template, reasons);
+        for (ResourceLocation template : spec.templates()) {
+            loadTemplate(id, spec, template, jars, templates, reasons, report);
+        }
+        for (ResourceLocation template : spec.packTemplates()) {
+            String wrong = PackTemplates.nameProblem(template);
+            if (wrong != null) {
+                reasons.add(wrong);
+            } else if (spec.templates().contains(template)) {
+                // Placements are recorded with the template's name, which must mean one file.
+                reasons.add("template " + template + " is given both as a template in a jar and as a pack template");
+            } else {
+                loadTemplate(id, spec, template, packs, templates, reasons, report);
             }
         }
         if (reasons.isEmpty()) {
@@ -236,8 +252,21 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         return new StructureType(id, spec, reasons.isEmpty() ? templates : Collections.<Template>emptyList(), rotations, reasons);
     }
 
+    private void loadTemplate(ResourceLocation type, StructureTypeSpec spec, ResourceLocation id, TemplateFiles files, List<Template> templates,
+                              List<String> reasons, Report report) {
+        TemplateCheck check = checkTemplate(id, files, env);
+        reasons.addAll(check.problems);
+        for (String note : check.notes) {
+            report.warn("Structure type " + type + ": " + note);
+        }
+        if (check.template != null) {
+            templates.add(check.template);
+            checkUnderground(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
+        }
+    }
+
     private static void checkSpec(StructureTypeSpec spec, List<String> reasons) {
-        if (spec.templates().isEmpty()) {
+        if (spec.templates().isEmpty() && spec.packTemplates().isEmpty()) {
             reasons.add("no template given");
         }
         if (!(spec.chance() >= 0 && spec.chance() <= 1)) {
@@ -309,10 +338,10 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
      * outside them is never written, so it does not count. A quarter turn only swaps width and
      * length, so one check covers every rotation.
      */
-    private static void checkSize(Template template, List<String> reasons) {
+    private static void checkSize(String name, Template template, List<String> reasons) {
         Box extent = template.extent();
         if (extent.sizeX() > StructureType.MAX_SIZE || extent.sizeZ() > StructureType.MAX_SIZE) {
-            reasons.add("template " + template.id() + " occupies, changes or protects " + extent.sizeX() + " by " + extent.sizeZ()
+            reasons.add(name + " occupies, changes or protects " + extent.sizeX() + " by " + extent.sizeZ()
                     + " columns; the limit is " + StructureType.MAX_SIZE + " by " + StructureType.MAX_SIZE + " in every rotation");
         }
     }
@@ -322,14 +351,14 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
      * range's lowest y up to its highest y, and the cover above it inside the world. A range that
      * is empty or starts too low is refused by the spec check, so it is not checked again here.
      */
-    private static void checkUnderground(StructureTypeSpec spec, Template template, List<String> reasons) {
+    private static void checkUnderground(String name, StructureTypeSpec spec, Template template, List<String> reasons) {
         if (spec.placementMode() != StructureTypeSpec.PlacementMode.UNDERGROUND || spec.undergroundShell() < 0 || spec.undergroundCover() < 0
                 || spec.undergroundMinY() < LOWEST_UNDERGROUND_Y || spec.undergroundMinY() > spec.undergroundMaxY()) {
             return;
         }
         int highestBase = spec.undergroundMaxY() - template.sizeY() + 1;
         if (spec.undergroundMinY() > highestBase) {
-            reasons.add("template " + template.id() + " is " + template.sizeY() + " blocks high and does not fit underground range y "
+            reasons.add(name + " is " + template.sizeY() + " blocks high and does not fit underground range y "
                     + spec.undergroundMinY() + " to " + spec.undergroundMaxY());
         } else if (spec.undergroundMaxY() + spec.undergroundCover() > HIGHEST_Y) {
             reasons.add("underground range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY() + " with a cover of "

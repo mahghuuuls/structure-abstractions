@@ -1,6 +1,5 @@
 package com.mahghuuuls.structureabstractions.definition;
 
-import java.io.InputStream;
 import java.util.Map;
 
 import javax.annotation.Nullable;
@@ -18,14 +17,8 @@ import net.minecraftforge.common.BiomeDictionary;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
-/** The running game's template files, registries and save-format updater. */
+/** The running game's registries and save-format updater. */
 public final class ForgeDefinitionEnvironment implements DefinitionEnvironment {
-
-    @Nullable
-    @Override
-    public InputStream open(String resourcePath) {
-        return ForgeDefinitionEnvironment.class.getClassLoader().getResourceAsStream(resourcePath);
-    }
 
     @Override
     public NBTTagCompound updateStructureNbt(NBTTagCompound nbt) {

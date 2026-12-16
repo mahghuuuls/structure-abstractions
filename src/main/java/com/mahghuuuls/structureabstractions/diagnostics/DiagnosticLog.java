@@ -100,9 +100,9 @@ public final class DiagnosticLog {
                 + " again (developer pause points); resume it with /structureabstractions debug resume " + placementId);
     }
 
-    /** Saved placements of a structure type or template that is not registered now; their records are kept. */
+    /** Saved placements of a structure type or template that is not registered or is disabled now; their records are kept. */
     public void missingDefinition(ResourceLocation type, int placements, int dimension) {
-        sink.warn("Structure type " + type + ", or the template of some of its placements, is not registered, so " + placements
+        sink.warn("Structure type " + type + ", or the template of some of its placements, is not registered or is disabled, so " + placements
                 + " placement record(s) in dimension " + dimension + " are kept as they are; unfinished ones are suspended with reason"
                 + " missing definition");
     }

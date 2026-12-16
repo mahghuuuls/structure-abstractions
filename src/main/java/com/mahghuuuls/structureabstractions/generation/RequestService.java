@@ -2,7 +2,9 @@ package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.annotation.Nullable;
 
@@ -12,10 +14,12 @@ import com.mahghuuuls.structureabstractions.api.PlacementAnswer.Status;
 import com.mahghuuuls.structureabstractions.api.PlacementView;
 import com.mahghuuuls.structureabstractions.api.RequiredChunks;
 import com.mahghuuuls.structureabstractions.api.StructureAbstractionsApi;
+import com.mahghuuuls.structureabstractions.api.TypeStatus;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
+import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
@@ -63,6 +67,26 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
         this.planner = planner;
         this.stats = stats;
         this.log = log;
+    }
+
+    @Override
+    public TypeStatus typeStatus(ResourceLocation type) {
+        StructureType known = type == null ? null : definitions.get(type);
+        return known == null ? TypeStatus.notRegistered() : TypeStatus.registered(known.disabledReasons());
+    }
+
+    @Override
+    public Map<ResourceLocation, List<MarkerPosition>> templateMarkers(ResourceLocation type) {
+        StructureType known = type == null ? null : definitions.get(type);
+        Map<ResourceLocation, List<MarkerPosition>> out = new LinkedHashMap<>();
+        for (Template template : known == null ? Collections.<Template>emptyList() : known.templates()) {
+            List<MarkerPosition> markers = new ArrayList<>();
+            for (Marker m : template.declarations().markers()) {
+                markers.add(new MarkerPosition(m.name(), new BlockPos(m.x(), m.y(), m.z()), EnumFacing.byHorizontalIndex(m.facingIndex())));
+            }
+            out.put(template.id(), Collections.unmodifiableList(markers));
+        }
+        return Collections.unmodifiableMap(out);
     }
 
     @Nullable

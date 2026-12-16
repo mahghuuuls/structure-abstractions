@@ -57,6 +57,7 @@ public final class StructureTypeSpec {
     public static final int DEFAULT_COVER = 4;
 
     private final List<ResourceLocation> templates;
+    private final List<ResourceLocation> packTemplates;
     private final Set<Integer> allowedDimensions;
     private final Set<Integer> deniedDimensions;
     private final Set<ResourceLocation> allowedBiomes;
@@ -87,6 +88,7 @@ public final class StructureTypeSpec {
 
     private StructureTypeSpec(Builder b) {
         templates = Collections.unmodifiableList(new ArrayList<>(b.templates));
+        packTemplates = Collections.unmodifiableList(new ArrayList<>(b.packTemplates));
         allowedDimensions = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedDimensions));
         deniedDimensions = Collections.unmodifiableSet(new LinkedHashSet<>(b.deniedDimensions));
         allowedBiomes = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedBiomes));
@@ -123,6 +125,11 @@ public final class StructureTypeSpec {
     /** Template resource locations, read from {@code assets/<namespace>/structures/<path>.nbt}. */
     public List<ResourceLocation> templates() {
         return templates;
+    }
+
+    /** Templates read from the pack template folder; see {@link Builder#packTemplate}. */
+    public List<ResourceLocation> packTemplates() {
+        return packTemplates;
     }
 
     public Set<Integer> allowedDimensions() {
@@ -276,6 +283,7 @@ public final class StructureTypeSpec {
     public static final class Builder {
 
         private final List<ResourceLocation> templates = new ArrayList<>();
+        private final List<ResourceLocation> packTemplates = new ArrayList<>();
         private final Set<Integer> allowedDimensions = new LinkedHashSet<>();
         private final Set<Integer> deniedDimensions = new LinkedHashSet<>();
         private final Set<ResourceLocation> allowedBiomes = new LinkedHashSet<>();
@@ -310,6 +318,21 @@ public final class StructureTypeSpec {
         /** Adds a template variant; variants share the type's limits. */
         public Builder template(ResourceLocation template) {
             templates.add(template);
+            return this;
+        }
+
+        /**
+         * Adds a template variant whose files a pack maker provides: {@code <path>.nbt} and the
+         * optional {@code <path>.sa.json} in {@code
+         * config/structureabstractions/templates/<namespace>/}. They are read once, when the game
+         * starts, from the config folder of that game: on a server, the server's. They are checked
+         * like a template in a jar; a missing or wrong file disables the type
+         * ({@link StructureAbstractionsApi#typeStatus}). A name has small letters, digits,
+         * {@code _ - .} and {@code /} only, no part of it ends with a dot, and it must not be the
+         * name of a {@link #template} of the same type.
+         */
+        public Builder packTemplate(ResourceLocation template) {
+            packTemplates.add(template);
             return this;
         }
 

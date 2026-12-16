@@ -1,5 +1,8 @@
 package com.mahghuuuls.structureabstractions.api;
 
+import java.util.List;
+import java.util.Map;
+
 import javax.annotation.Nullable;
 
 import net.minecraft.util.ResourceLocation;
@@ -23,6 +26,10 @@ public final class StructureAbstractionsApi {
 
     /** What the library provides behind this class. Not for other mods. */
     public interface Provider {
+        TypeStatus typeStatus(ResourceLocation type);
+
+        Map<ResourceLocation, List<MarkerPosition>> templateMarkers(ResourceLocation type);
+
         @Nullable
         RequiredChunks requiredChunks(ResourceLocation type, int anchorX, int anchorZ, Rotation rotation);
 
@@ -42,6 +49,25 @@ public final class StructureAbstractionsApi {
             throw new IllegalStateException("the library has provided its API already");
         }
         provider = library;
+    }
+
+    /**
+     * Whether a structure type can be placed, and why not. Needs no world. With pack templates the
+     * answer is about the files of the game it is asked in: what a player's own game says can
+     * differ from the server, and only the server places structures.
+     */
+    public static TypeStatus typeStatus(ResourceLocation type) {
+        return library().typeStatus(type);
+    }
+
+    /**
+     * The markers of a structure type, for each of its templates by name; a template without markers
+     * has an empty list. Positions and facings are those in the template as built, not turned and
+     * not in a world: 0 0 0 is its lowest corner. Needs no world. Empty when the type is not
+     * registered or disabled.
+     */
+    public static Map<ResourceLocation, List<MarkerPosition>> templateMarkers(ResourceLocation type) {
+        return library().templateMarkers(type);
     }
 
     /**

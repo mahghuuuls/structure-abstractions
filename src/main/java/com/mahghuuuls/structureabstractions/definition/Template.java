@@ -54,7 +54,7 @@ public final class Template {
         if (bounds == null) {
             throw new IllegalArgumentException("template " + id + " has no blocks other than air");
         }
-        List<String> preserveProblems = preserveProblems(id, declarations, blocks);
+        List<String> preserveProblems = preserveProblems("template " + id, declarations, blocks);
         if (!preserveProblems.isEmpty()) {
             throw new IllegalArgumentException(preserveProblems.get(0));
         }
@@ -79,21 +79,23 @@ public final class Template {
     /**
      * A preserve space keeps the world's own blocks, so no template block and no clear space may
      * lie in it; the author must decide which one is meant. Empty when the declarations agree.
+     *
+     * @param name how the problems name the template
      */
-    public static List<String> preserveProblems(ResourceLocation id, Declarations d, List<TemplateBlock> blocks) {
+    public static List<String> preserveProblems(String name, Declarations d, List<TemplateBlock> blocks) {
         List<String> problems = new java.util.ArrayList<>();
         if (d.preserve().isEmpty()) {
             return problems;
         }
         for (TemplateBlock b : blocks) {
             if (!b.air() && d.preserve().contains(b.x(), b.y(), b.z())) {
-                problems.add("template " + id + " has a block at " + b.x() + "," + b.y() + "," + b.z()
+                problems.add(name + " has a block at " + b.x() + "," + b.y() + "," + b.z()
                         + " inside a preserve space; a preserve space keeps the world's blocks, so it cannot hold template blocks");
                 break;
             }
         }
         if (d.preserve().intersects(d.clear())) {
-            problems.add("template " + id + " has a clear space that meets a preserve space; a place cannot be both cleared and kept");
+            problems.add(name + " has a clear space that meets a preserve space; a place cannot be both cleared and kept");
         }
         return problems;
     }

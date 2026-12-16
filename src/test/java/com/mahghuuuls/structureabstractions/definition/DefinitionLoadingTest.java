@@ -6,12 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.StringReader;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
@@ -23,11 +27,15 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.GZIPOutputStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.mahghuuuls.structureabstractions.api.MarkerPosition;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.api.TypeStatus;
+import com.mahghuuuls.structureabstractions.generation.RequestService;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
@@ -107,7 +115,7 @@ class DefinitionLoadingTest {
         FakeEnvironment env = new FakeEnvironment();
         env.template("test:ruin", structure(9, 8, 9, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {8, 7, 8, 0}}));
         env.sidecar("test:ruin", "{\"ground_level\": 4, \"markers\": [{\"name\": \"loot\", \"pos\": [2,1,6], \"facing\": \"east\"}]}");
-        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:ruin"), env);
+        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:ruin"), env, env);
         assertEquals(new ArrayList<String>(), result.problems);
         assertNotNull(result.template);
         assertEquals(9, result.template.sizeX());
@@ -120,7 +128,7 @@ class DefinitionLoadingTest {
     void missingBlocksAreReportedNotTurnedIntoAir() {
         FakeEnvironment env = new FakeEnvironment();
         env.template("test:a", structure(3, 1, 3, new String[] {"missingmod:block"}, new int[][] {{1, 0, 1, 0}}));
-        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env);
+        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env, env);
         assertNull(result.template);
         assertTrue(result.problems.get(0).contains("missingmod:block"), result.problems.toString());
     }
@@ -129,8 +137,8 @@ class DefinitionLoadingTest {
     void emptyOrMissingFilesAreReported() {
         FakeEnvironment env = new FakeEnvironment();
         env.raw("assets/test/structures/empty.nbt", new byte[0]);
-        assertNull(TemplateReader.load(new ResourceLocation("test:empty"), env).template);
-        TemplateReader.Result missing = TemplateReader.load(new ResourceLocation("test:nothing"), env);
+        assertNull(TemplateReader.load(new ResourceLocation("test:empty"), env, env).template);
+        TemplateReader.Result missing = TemplateReader.load(new ResourceLocation("test:nothing"), env, env);
         assertTrue(missing.problems.get(0).contains("not found"), missing.problems.toString());
     }
 
@@ -139,7 +147,7 @@ class DefinitionLoadingTest {
         FakeEnvironment env = new FakeEnvironment();
         env.template("test:a", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{1, 0, 1, 0}}));
         env.sidecar("test:a", "{\"markers\": [{\"name\": \"loot\", \"pos\": [5,0,0]}], \"clear\": [[[0,0,0],[2,1,2]]], \"ground_level\": 1}");
-        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env);
+        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env, env);
         assertNull(result.template);
         String all = String.join("\n", result.problems);
         assertTrue(all.contains("marker loot is outside"), all);
@@ -162,7 +170,7 @@ class DefinitionLoadingTest {
             FakeEnvironment env = new FakeEnvironment();
             env.template("test:a", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{1, 0, 1, 0}}));
             env.sidecar("test:a", sidecars[i]);
-            TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env);
+            TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env, env);
             String all = String.join("\n", result.problems);
             assertNull(result.template, sidecars[i]);
             assertTrue(all.contains(expected[i]), "expected " + expected[i] + " in " + all);
@@ -181,13 +189,13 @@ class DefinitionLoadingTest {
         FakeEnvironment airy = new FakeEnvironment();
         airy.template("test:a", structure(3, 1, 3, new String[] {"minecraft:stonebrick", "minecraft:air"}, new int[][] {{1, 0, 1, 0}, {0, 0, 0, 1}}));
         airy.sidecar("test:a", "{\"preserve\": [[[0,0,0],[0,0,0]]]}");
-        TemplateReader.Result kept = TemplateReader.load(new ResourceLocation("test:a"), airy);
+        TemplateReader.Result kept = TemplateReader.load(new ResourceLocation("test:a"), airy, airy);
         assertNotNull(kept.template, String.join("\n", kept.problems));
         for (int i = 0; i < sidecars.length; i++) {
             FakeEnvironment env = new FakeEnvironment();
             env.template("test:a", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{1, 0, 1, 0}}));
             env.sidecar("test:a", sidecars[i]);
-            TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env);
+            TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env, env);
             String all = String.join("\n", result.problems);
             if (expected[i] == null) {
                 assertNotNull(result.template, all);
@@ -202,14 +210,14 @@ class DefinitionLoadingTest {
     void validButEmptyStructureFilesAreReported() {
         FakeEnvironment env = new FakeEnvironment();
         env.template("test:noblocks", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {}));
-        TemplateReader.Result noBlocks = TemplateReader.load(new ResourceLocation("test:noblocks"), env);
+        TemplateReader.Result noBlocks = TemplateReader.load(new ResourceLocation("test:noblocks"), env, env);
         assertNull(noBlocks.template);
         assertTrue(noBlocks.problems.get(0).contains("has no blocks other than air"), noBlocks.problems.toString());
 
         NBTTagCompound noSize = structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}});
         noSize.removeTag("size");
         env.template("test:nosize", noSize);
-        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:nosize"), env);
+        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:nosize"), env, env);
         assertNull(result.template);
         assertTrue(result.problems.get(0).contains("no valid size"), result.problems.toString());
     }
@@ -220,10 +228,10 @@ class DefinitionLoadingTest {
         NBTTagCompound old = structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}});
         old.removeTag("DataVersion");
         env.template("test:old", old);
-        TemplateReader.load(new ResourceLocation("test:old"), env);
+        TemplateReader.load(new ResourceLocation("test:old"), env, env);
         assertEquals(500, env.lastDataVersion);
         env.template("test:new", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}}));
-        TemplateReader.load(new ResourceLocation("test:new"), env);
+        TemplateReader.load(new ResourceLocation("test:new"), env, env);
         assertEquals(1343, env.lastDataVersion);
     }
 
@@ -231,7 +239,7 @@ class DefinitionLoadingTest {
     void structureBlocksAreNoted() {
         FakeEnvironment env = new FakeEnvironment();
         env.template("test:a", structure(3, 1, 3, new String[] {"minecraft:structure_block"}, new int[][] {{0, 0, 0, 0}}));
-        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env);
+        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env, env);
         assertNotNull(result.template);
         assertTrue(result.notes.get(0).contains("structure_block"), result.notes.toString());
     }
@@ -241,12 +249,12 @@ class DefinitionLoadingTest {
         FakeEnvironment env = new FakeEnvironment();
         NBTTagCompound nbt = structure(2, 1, 2, new String[] {"minecraft:stonebrick"}, new int[][] {{5, 0, 0, 0}});
         env.template("test:a", nbt);
-        assertTrue(TemplateReader.load(new ResourceLocation("test:a"), env).problems.get(0).contains("outside its size"));
+        assertTrue(TemplateReader.load(new ResourceLocation("test:a"), env, env).problems.get(0).contains("outside its size"));
 
         NBTTagCompound withTile = structure(2, 1, 2, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}});
         withTile.getTagList("blocks", 10).getCompoundTagAt(0).setTag("nbt", new NBTTagCompound());
         env.template("test:b", withTile);
-        assertTrue(TemplateReader.load(new ResourceLocation("test:b"), env).problems.get(0).contains("unsupported block data"));
+        assertTrue(TemplateReader.load(new ResourceLocation("test:b"), env, env).problems.get(0).contains("unsupported block data"));
     }
 
     @Test
@@ -262,7 +270,7 @@ class DefinitionLoadingTest {
             }
             env.template("test:a", nbt);
             env.sidecar("test:a", "{\"markers\": [{\"name\": \"loot\", \"pos\": [1,0,1]}]}");
-            TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env);
+            TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env, env);
             String all = String.join("\n", result.problems);
             if (i < 2) {
                 assertNull(result.template, contents[i]);
@@ -285,7 +293,7 @@ class DefinitionLoadingTest {
             FakeEnvironment env = new FakeEnvironment();
             env.template("test:a", structure(3, 2, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {1, 0, 0, 0}, {2, 0, 0, 0}, {2, 1, 0, 0}}));
             env.sidecar("test:a", sidecars[i]);
-            TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env);
+            TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env, env);
             assertNotNull(result.template, String.join("\n", result.problems));
             String notes = String.join("\n", result.notes);
             if (expected[i] == null) {
@@ -301,8 +309,8 @@ class DefinitionLoadingTest {
         FakeEnvironment env = new FakeEnvironment();
         env.template("moda:ruin", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}}));
         env.template("modb:ruin", structure(5, 1, 5, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}}));
-        assertEquals(3, TemplateReader.load(new ResourceLocation("moda:ruin"), env).template.sizeX());
-        assertEquals(5, TemplateReader.load(new ResourceLocation("modb:ruin"), env).template.sizeX());
+        assertEquals(3, TemplateReader.load(new ResourceLocation("moda:ruin"), env, env).template.sizeX());
+        assertEquals(5, TemplateReader.load(new ResourceLocation("modb:ruin"), env, env).template.sizeX());
     }
 
     // Registry.
@@ -316,7 +324,7 @@ class DefinitionLoadingTest {
         StructureTypeSpec first = StructureTypeSpec.builder().template(new ResourceLocation("test:ruin")).chance(0.5).build();
         registry.register(new ResourceLocation("test:ruin"), first);
         registry.register(new ResourceLocation("test:ruin"), StructureTypeSpec.builder().build());
-        registry.closeAndLoad(env);
+        registry.closeAndLoad(env, env, NO_PACK);
         registry.register(new ResourceLocation("test:late"), first);
         assertEquals(2, report.errors.size(), report.errors.toString());
         assertTrue(report.errors.get(0).contains("already registered"));
@@ -335,7 +343,7 @@ class DefinitionLoadingTest {
         env.template("test:wide", structure(65, 1, 9, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {64, 0, 8, 0}}));
         registry.register(new ResourceLocation("test:good"), StructureTypeSpec.builder().template(new ResourceLocation("test:good")).chance(0.1).build());
         registry.register(new ResourceLocation("test:wide"), StructureTypeSpec.builder().template(new ResourceLocation("test:wide")).chance(0.1).build());
-        registry.closeAndLoad(env);
+        registry.closeAndLoad(env, env, NO_PACK);
         assertTrue(registry.get(new ResourceLocation("test:good")).enabled());
         StructureType wide = registry.get(new ResourceLocation("test:wide"));
         assertFalse(wide.enabled());
@@ -354,7 +362,7 @@ class DefinitionLoadingTest {
         registry.register(new ResourceLocation("test:long"), StructureTypeSpec.builder().template(new ResourceLocation("test:long")).chance(0.1)
                 .rotations(net.minecraft.util.Rotation.NONE, net.minecraft.util.Rotation.COUNTERCLOCKWISE_90).build());
         registry.register(new ResourceLocation("test:toolong"), StructureTypeSpec.builder().template(new ResourceLocation("test:toolong")).chance(0.1).build());
-        registry.closeAndLoad(env);
+        registry.closeAndLoad(env, env, NO_PACK);
         StructureType type = registry.get(new ResourceLocation("test:long"));
         assertTrue(type.enabled(), type.disabledReasons().toString());
         assertEquals(2, type.rotations().size());
@@ -408,7 +416,7 @@ class DefinitionLoadingTest {
         for (String name : new String[] {"captured", "marker", "onlyair"}) {
             registry.register(new ResourceLocation("test", name), StructureTypeSpec.builder().template(new ResourceLocation("test", name)).chance(0.1).build());
         }
-        registry.closeAndLoad(env);
+        registry.closeAndLoad(env, env, NO_PACK);
         StructureType captured = registry.get(new ResourceLocation("test:captured"));
         assertTrue(captured.enabled(), captured.disabledReasons().toString());
         Template t = captured.templates().get(0);
@@ -425,7 +433,7 @@ class DefinitionLoadingTest {
         FakeEnvironment env = new FakeEnvironment();
         env.template("test:a", structure(5, 4, 5, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {4, 1, 4, 0}}));
         env.sidecar("test:a", "{\"clear\": [[[0,2,0],[4,3,4]]], \"terrain_change\": [[[0,0,0],[0,0,0]]]}");
-        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env);
+        TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env, env);
         assertEquals(2, result.template.terrainChangeSpace().boxes().size());
         assertTrue(result.template.terrainChangeSpace().intersects(Box.between(2, 3, 2, 2, 3, 2)));
         assertEquals(Box.between(0, 0, 0, 4, 3, 4), result.template.extent());
@@ -447,7 +455,7 @@ class DefinitionLoadingTest {
         for (String name : new String[] {"margin", "route", "clear"}) {
             registry.register(new ResourceLocation("test", name), StructureTypeSpec.builder().template(new ResourceLocation("test", name)).chance(0.1).build());
         }
-        registry.closeAndLoad(env);
+        registry.closeAndLoad(env, env, NO_PACK);
         assertTrue(registry.get(new ResourceLocation("test:margin")).enabled(), registry.get(new ResourceLocation("test:margin")).disabledReasons().toString());
         assertTrue(registry.get(new ResourceLocation("test:route")).disabledReasons().get(0).contains("65 by 9"));
         assertTrue(registry.get(new ResourceLocation("test:clear")).disabledReasons().get(0).contains("65 by 9"));
@@ -470,7 +478,7 @@ class DefinitionLoadingTest {
         env.template("test:set", structure(64, 1, 64, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {63, 0, 63, 0}}));
         registry.register(new ResourceLocation("test:set"), StructureTypeSpec.builder().template(new ResourceLocation("test:set")).chance(0.1)
                 .maxGroundVariation(1).foundationDepth(0).build());
-        registry.closeAndLoad(env);
+        registry.closeAndLoad(env, env, NO_PACK);
         int[][] expected = {{2, 4}, {4, 6}, {4, 6}, {6, 8}, {6, 8}};
         for (int i = 0; i < sides.length; i++) {
             StructureType t = registry.get(new ResourceLocation("test:s" + sides[i][0] + "x" + sides[i][1]));
@@ -502,7 +510,7 @@ class DefinitionLoadingTest {
         registry.register(new ResourceLocation("test:top"), StructureTypeSpec.builder().template(crypt).chance(0.1).underground(200, 254).build());
         registry.register(new ResourceLocation("test:unused"), StructureTypeSpec.builder().template(crypt).chance(0.1).underground(10, 40)
                 .maxGroundVariation(3).allowWater(true).build());
-        registry.closeAndLoad(env);
+        registry.closeAndLoad(env, env, NO_PACK);
         StructureType ok = registry.get(new ResourceLocation("test:ok"));
         assertTrue(ok.enabled(), ok.disabledReasons().toString());
         assertTrue(ok.underground() && ok.builtInParts() && !ok.large(), "an underground type is built in parts at any size");
@@ -531,7 +539,7 @@ class DefinitionLoadingTest {
         env.template("test:a", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}}));
         DefinitionRegistry registry = new DefinitionRegistry(report);
         registry.register(new ResourceLocation("test:a"), StructureTypeSpec.builder().template(new ResourceLocation("test:a")).build());
-        registry.closeAndLoad(env);
+        registry.closeAndLoad(env, env, NO_PACK);
         assertTrue(registry.get(new ResourceLocation("test:a")).enabled());
         assertTrue(report.infos.stream().anyMatch(w -> w.contains("chance 0")), report.infos.toString());
         assertFalse(report.warns.stream().anyMatch(w -> w.contains("chance 0")), report.warns.toString());
@@ -545,8 +553,8 @@ class DefinitionLoadingTest {
         DefinitionRegistry registry = new DefinitionRegistry(new RecordingReport());
         registry.register(new ResourceLocation("test:boom"), StructureTypeSpec.builder().template(new ResourceLocation("test:boom")).chance(0.1).build());
         registry.register(new ResourceLocation("test:good"), StructureTypeSpec.builder().template(new ResourceLocation("test:good")).chance(0.1).build());
-        registry.closeAndLoad(env);
-        assertTrue(registry.get(new ResourceLocation("test:boom")).disabledReasons().get(0).startsWith("loading failed"));
+        registry.closeAndLoad(env, env, NO_PACK);
+        assertTrue(registry.get(new ResourceLocation("test:boom")).disabledReasons().get(0).startsWith("template test:boom cannot be checked"));
         assertTrue(registry.get(new ResourceLocation("test:good")).enabled());
     }
 
@@ -560,7 +568,7 @@ class DefinitionLoadingTest {
         registry.register(new ResourceLocation("test:none"), StructureTypeSpec.builder().chance(0.1).build());
         registry.register(new ResourceLocation("test:nulls"), StructureTypeSpec.builder().template(new ResourceLocation("test:a")).chance(0.1)
                 .biomeCheck(null).occurrenceLimit(0, null).onMarker("loot", null).build());
-        registry.closeAndLoad(env);
+        registry.closeAndLoad(env, env, NO_PACK);
         String nulls = String.join("\n", registry.get(new ResourceLocation("test:nulls")).disabledReasons());
         for (String expected : new String[] {"limit scope is missing", "biome check scope is missing", "marker loot has no handler"}) {
             assertTrue(nulls.contains(expected), "missing " + expected + " in " + nulls);
@@ -583,7 +591,7 @@ class DefinitionLoadingTest {
         registry.register(new ResourceLocation("test:a"), StructureTypeSpec.builder().template(new ResourceLocation("test:a")).chance(0.1)
                 .allowBiomes(new ResourceLocation("nomod:biome")).allowBiomeTypes("NOT_A_TYPE")
                 .onMarker("spawner", c -> { }).build());
-        registry.closeAndLoad(env);
+        registry.closeAndLoad(env, env, NO_PACK);
         assertTrue(registry.get(new ResourceLocation("test:a")).enabled());
         String all = String.join("\n", report.warns);
         assertTrue(all.contains("nomod:biome"), all);
@@ -826,7 +834,7 @@ class DefinitionLoadingTest {
         exports.writeSidecar("ruin_a", new Declarations(0, VolumeSet.empty(), Collections.singletonList(new Marker("loot", 1, 0, 1, 2)),
                 Collections.singletonList(new AccessVolume(Box.between(1, 1, 0, 1, 1, 0), VolumeSet.empty())), VolumeSet.empty(),
                 VolumeSet.empty(), VolumeSet.empty()));
-        DefinitionRegistry.TemplateCheck ok = DefinitionRegistry.checkTemplate(Exports.id("ruin_a"), exports.environment(game));
+        DefinitionRegistry.TemplateCheck ok = DefinitionRegistry.checkTemplate(Exports.id("ruin_a"), exports.files(), game);
         assertEquals(new ArrayList<String>(), ok.problems);
         assertNotNull(ok.template);
         assertEquals("loot", ok.template.declarations().markers().get(0).name());
@@ -836,15 +844,15 @@ class DefinitionLoadingTest {
         exports.writeSidecar("ruin_a", new Declarations(0, VolumeSet.empty(), Collections.<Marker>emptyList(),
                 Collections.singletonList(new AccessVolume(Box.between(1, 1, 0, 1, 1, 5), VolumeSet.empty())), VolumeSet.empty(),
                 VolumeSet.empty(), VolumeSet.empty()));
-        DefinitionRegistry.TemplateCheck bad = DefinitionRegistry.checkTemplate(Exports.id("ruin_a"), exports.environment(game));
+        DefinitionRegistry.TemplateCheck bad = DefinitionRegistry.checkTemplate(Exports.id("ruin_a"), exports.files(), game);
         assertNull(bad.template);
         assertEquals(1, bad.problems.size());
         assertTrue(bad.problems.get(0).contains("access route " + Box.between(1, 1, 0, 1, 1, 5) + " is outside the template"), bad.problems.get(0));
 
         // The export folder serves its own files and nothing else.
-        assertNull(exports.environment(game).open("assets/minecraft/structures/ruin_a.nbt"));
-        assertNull(exports.environment(game).open("assets/exports/structures/../ruin_a.nbt"));
-        assertNull(exports.environment(game).open("assets/exports/structures/missing.nbt"));
+        assertNull(exports.files().open(new ResourceLocation("minecraft:ruin_a"), ".nbt"));
+        assertNull(exports.files().open(new ResourceLocation("exports:../ruin_a"), ".nbt"));
+        assertNull(exports.files().open(new ResourceLocation("exports:missing"), ".nbt"));
 
         exports.writeInfo("ruin_a", new Exports.CaptureInfo(100, 64, -20, 3, 2, 3, -1));
         Exports.CaptureInfo info = exports.readInfo("ruin_a");
@@ -858,9 +866,275 @@ class DefinitionLoadingTest {
 
         // An export wider than the size limit is refused as registration would refuse it.
         exports.writeTemplate("wide", structure(65, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}, {64, 0, 0, 0}}));
-        DefinitionRegistry.TemplateCheck wide = DefinitionRegistry.checkTemplate(Exports.id("wide"), exports.environment(game));
+        DefinitionRegistry.TemplateCheck wide = DefinitionRegistry.checkTemplate(Exports.id("wide"), exports.files(), game);
         assertNull(wide.template);
         assertTrue(wide.problems.get(0).contains("65 by 1 columns"), wide.problems.toString());
+    }
+
+    // Pack templates.
+
+    /** A folder that does not exist, for tests without pack templates. */
+    private static final PackTemplates NO_PACK = new PackTemplates(new File("no-such-folder"));
+
+    private static void write(Path file, NBTTagCompound nbt) throws IOException {
+        Files.createDirectories(file.getParent());
+        try (OutputStream out = Files.newOutputStream(file)) {
+            CompressedStreamTools.writeCompressed(nbt, out);
+        }
+    }
+
+    private static StructureType packType(PackTemplates packs, FakeEnvironment env, StructureTypeSpec spec, RecordingReport report) {
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        registry.register(new ResourceLocation("test:type"), spec);
+        registry.closeAndLoad(env, env, packs);
+        return registry.get(new ResourceLocation("test:type"));
+    }
+
+    private static StructureTypeSpec pack(String id) {
+        return StructureTypeSpec.builder().packTemplate(new ResourceLocation(id)).onlyOnRequest().build();
+    }
+
+    @Test
+    void aPackTemplateIsReadFromItsFolderWithItsDeclarations(@TempDir Path dir) throws IOException {
+        PackTemplates packs = PackTemplates.inConfigFolder(dir.toFile());
+        Path folder = dir.resolve("structureabstractions/templates/origin/houses");
+        write(folder.resolve("oak.nbt"), structure(5, 3, 7, new String[] {"minecraft:planks"}, new int[][] {{0, 0, 0, 0}}));
+        Files.write(folder.resolve("oak.sa.json"), "{\"markers\": [{\"name\": \"spawn\", \"pos\": [2,1,6], \"facing\": \"east\"}]}"
+                .getBytes(StandardCharsets.UTF_8));
+        RecordingReport report = new RecordingReport();
+        StructureType type = packType(packs, new FakeEnvironment(), pack("origin:houses/oak"), report);
+        assertTrue(type.enabled(), type.disabledReasons().toString());
+        assertEquals(7, type.templates().get(0).sizeZ());
+        assertEquals("spawn", type.templates().get(0).declarations().markers().get(0).name());
+        assertEquals(new ResourceLocation("origin:houses/oak"), type.templates().get(0).id());
+    }
+
+    @Test
+    void aMissingOrBrokenPackTemplateDisablesItsTypeAndNamesTheFile(@TempDir Path dir) throws IOException {
+        PackTemplates packs = new PackTemplates(dir.toFile());
+        RecordingReport report = new RecordingReport();
+        StructureType missing = packType(packs, new FakeEnvironment(), pack("origin:oak"), report);
+        assertFalse(missing.enabled());
+        String file = dir.resolve("origin").resolve("oak.nbt").toFile().getAbsolutePath();
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:type is disabled") && w.contains(file)), report.warns.toString());
+
+        Files.createDirectories(dir.resolve("origin"));
+        Files.write(dir.resolve("origin/oak.nbt"), "not a structure".getBytes(StandardCharsets.UTF_8));
+        String unreadable = packType(packs, new FakeEnvironment(), pack("origin:oak"), new RecordingReport()).disabledReasons().get(0);
+        assertTrue(unreadable.contains("cannot be read") && unreadable.contains(file), unreadable);
+
+        // The checks of a template in a jar hold here too.
+        write(dir.resolve("origin/oak.nbt"), structure(65, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}, {64, 0, 0, 0}}));
+        String wide = packType(packs, new FakeEnvironment(), pack("origin:oak"), new RecordingReport()).disabledReasons().get(0);
+        assertTrue(wide.contains("65 by 1") && wide.contains(file), wide);
+    }
+
+    @Test
+    void everyReasonOfAPackTemplateNamesTheFileToPutRight(@TempDir Path dir) throws IOException {
+        PackTemplates packs = new PackTemplates(dir.toFile());
+        String file = dir.resolve("origin").resolve("oak.nbt").toFile().getAbsolutePath();
+        String sidecar = dir.resolve("origin").resolve("oak.sa.json").toFile().getAbsolutePath();
+        write(dir.resolve("origin/oak.nbt"), structure(3, 20, 3, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}));
+        StructureTypeSpec low = StructureTypeSpec.builder().packTemplate(new ResourceLocation("origin:oak")).underground(10, 20).onlyOnRequest().build();
+        assertOnlyReason(packType(packs, new FakeEnvironment(), low, new RecordingReport()), "does not fit underground range", file);
+
+        Files.write(dir.resolve("origin/oak.sa.json"), "{\"markrs\": []}".getBytes(StandardCharsets.UTF_8));
+        assertOnlyReason(packType(packs, new FakeEnvironment(), pack("origin:oak"), new RecordingReport()), "markrs", sidecar);
+        Files.write(dir.resolve("origin/oak.sa.json"), "{\"ground_level\": 20}".getBytes(StandardCharsets.UTF_8));
+        assertOnlyReason(packType(packs, new FakeEnvironment(), pack("origin:oak"), new RecordingReport()), "ground_level 20", sidecar);
+        // Either file can be the one to change.
+        String both = file + " or " + sidecar;
+        Files.write(dir.resolve("origin/oak.sa.json"), "{\"preserve\": [[[0,0,0],[0,0,0]]]}".getBytes(StandardCharsets.UTF_8));
+        assertOnlyReason(packType(packs, new FakeEnvironment(), pack("origin:oak"), new RecordingReport()), "preserve space", both);
+        Files.delete(dir.resolve("origin/oak.sa.json"));
+        write(dir.resolve("origin/oak.nbt"), structure(65, 1, 3, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}, {64, 0, 0, 0}}));
+        assertOnlyReason(packType(packs, new FakeEnvironment(), pack("origin:oak"), new RecordingReport()), "65 by 1", both);
+
+        // The container is in the structure file, the marker beside it is right.
+        NBTTagCompound full = structure(3, 1, 3, new String[] {"minecraft:chest"}, new int[][] {{0, 0, 0, 0}});
+        NBTTagCompound loot = new NBTTagCompound();
+        loot.setString("LootTable", "minecraft:chests/simple_dungeon");
+        full.getTagList("blocks", 10).getCompoundTagAt(0).setTag("nbt", loot);
+        write(dir.resolve("origin/oak.nbt"), full);
+        Files.write(dir.resolve("origin/oak.sa.json"), "{\"markers\": [{\"name\": \"loot\", \"pos\": [0,0,0], \"facing\": \"east\"}]}".getBytes(StandardCharsets.UTF_8));
+        assertOnlyReason(packType(packs, new FakeEnvironment(), pack("origin:oak"), new RecordingReport()), "container with content", file);
+        Files.delete(dir.resolve("origin/oak.sa.json"));
+
+        write(dir.resolve("origin/oak.nbt"), structure(3, 1, 3, new String[] {"boom:block"}, new int[][] {{0, 0, 0, 0}}));
+        assertOnlyReason(packType(packs, new FakeEnvironment(), pack("origin:oak"), new RecordingReport()), "a broken block from another mod", file);
+        write(dir.resolve("origin/oak.nbt"), structure(3, 1, 3, new String[] {"other:block"}, new int[][] {{0, 0, 0, 0}}));
+        assertOnlyReason(packType(packs, new FakeEnvironment(), pack("origin:oak"), new RecordingReport()), "needs block other:block", file);
+    }
+
+    private static void assertOnlyReason(StructureType type, String text, String file) {
+        assertEquals(1, type.disabledReasons().size(), type.disabledReasons().toString());
+        String reason = type.disabledReasons().get(0);
+        assertTrue(reason.contains(text) && reason.contains("(" + file + ")"), reason);
+    }
+
+    @Test
+    void aListLengthThatNoMemoryCanHoldDisablesOnlyItsType() throws IOException {
+        FakeEnvironment env = new FakeEnvironment();
+        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(raw))) {
+            out.writeByte(10);
+            out.writeUTF("");
+            out.writeByte(9);
+            out.writeUTF("blocks");
+            out.writeByte(10);
+            out.writeInt(Integer.MAX_VALUE);
+        }
+        env.raw("assets/test/structures/bad.nbt", raw.toByteArray());
+        env.template("test:good", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}}));
+        DefinitionRegistry registry = new DefinitionRegistry(new RecordingReport());
+        registry.register(new ResourceLocation("test:bad"), StructureTypeSpec.builder().template(new ResourceLocation("test:bad")).chance(0.1).build());
+        registry.register(new ResourceLocation("test:good"), StructureTypeSpec.builder().template(new ResourceLocation("test:good")).chance(0.1).build());
+        registry.closeAndLoad(env, env, NO_PACK);
+        assertTrue(registry.get(new ResourceLocation("test:bad")).disabledReasons().get(0).contains("damaged or too big"));
+        assertTrue(registry.get(new ResourceLocation("test:good")).enabled());
+    }
+
+    /** Every single wrong bit in a structure file or its sidecar gives an answer: usable or a list of problems, never an error. */
+    @Test
+    void noWrongBitInAFileStopsTheLoading() throws IOException {
+        FakeEnvironment env = new FakeEnvironment();
+        env.sidecar("test:a", "{\"ground_level\": 1, \"markers\": [{\"name\": \"spawn\", \"pos\": [2,1,1], \"facing\": \"east\"}], \"clear\": [[[0,1,0],[2,1,2]]]}");
+        NBTTagCompound nbt = structure(3, 2, 3, new String[] {"minecraft:stone", "minecraft:chest"}, new int[][] {{0, 0, 0, 0}, {1, 0, 1, 1}});
+        env.template("test:a", nbt);
+        ResourceLocation id = new ResourceLocation("test:a");
+        assertEquals(Collections.emptyList(), DefinitionRegistry.checkTemplate(id, env, env).problems, "control");
+        ByteArrayOutputStream plain = new ByteArrayOutputStream();
+        CompressedStreamTools.write(nbt, new DataOutputStream(plain));
+        byte[] structure = plain.toByteArray();
+        int refused = 0;
+        for (int bit = 0; bit < structure.length * 8; bit++) {
+            byte[] wrong = structure.clone();
+            wrong[bit >> 3] ^= 1 << (bit & 7);
+            ByteArrayOutputStream packed = new ByteArrayOutputStream();
+            try (OutputStream out = new GZIPOutputStream(packed)) {
+                out.write(wrong);
+            }
+            env.raw("assets/test/structures/a.nbt", packed.toByteArray());
+            refused += DefinitionRegistry.checkTemplate(id, env, env).problems.isEmpty() ? 0 : 1;
+        }
+        assertTrue(refused > structure.length, "most wrong bits are noticed: " + refused + " of " + structure.length * 8);
+        env.template("test:a", nbt);
+        byte[] sidecar = env.files.get("assets/test/structures/a.sa.json");
+        for (int bit = 0; bit < sidecar.length * 8; bit++) {
+            byte[] wrong = sidecar.clone();
+            wrong[bit >> 3] ^= 1 << (bit & 7);
+            env.raw("assets/test/structures/a.sa.json", wrong);
+            assertNotNull(DefinitionRegistry.checkTemplate(id, env, env).problems);
+        }
+    }
+
+    @Test
+    void aNameThatCouldLeaveTheTemplateFolderIsRefusedAndNothingIsRead(@TempDir Path dir) throws IOException {
+        Path folder = dir.resolve("templates");
+        write(folder.resolve("pack/ok.nbt"), structure(1, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}));
+        write(dir.resolve("outside.nbt"), structure(1, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}));
+        PackTemplates packs = new PackTemplates(folder.toFile());
+        for (String name : new String[] {"pack:../../outside", "pack:x/../../../outside", "..:outside", "pack:./ok", "pack:", "pack:/ok", "pack:ok/", "pack:b//ok", "pack:.../ok",
+                "pack:b\\ok", "pack:c:/ok", "pack:ok ", "pack:ok*", "pack:ok:stream", "pack:ok.", "pack:b./ok", "pack.:ok"}) {
+            ResourceLocation id = new ResourceLocation(name);
+            assertNotNull(PackTemplates.nameProblem(id), name);
+            assertThrows(IOException.class, () -> packs.open(id, TemplateFiles.STRUCTURE), name);
+            StructureType type = packType(packs, new FakeEnvironment(), StructureTypeSpec.builder().packTemplate(id).onlyOnRequest().build(),
+                    new RecordingReport());
+            assertEquals(Collections.singletonList(PackTemplates.nameProblem(id)), type.disabledReasons(), "the name is the only reason, and no file is tried");
+        }
+        for (String name : new String[] {"pack:ok", "pack:b/ok.v2", "my-pack:x_1/.hidden"}) {
+            assertNull(PackTemplates.nameProblem(new ResourceLocation(name)), name);
+        }
+    }
+
+    @Test
+    void aModCanReadWhetherATypeIsEnabledAndItsMarkersWithoutAWorld(@TempDir Path dir) throws IOException {
+        write(dir.resolve("origin/oak.nbt"), structure(5, 3, 7, new String[] {"minecraft:planks"}, new int[][] {{0, 0, 0, 0}}));
+        Files.write(dir.resolve("origin/oak.sa.json"), "{\"markers\": [{\"name\": \"spawn\", \"pos\": [2,1,6], \"facing\": \"east\"}]}"
+                .getBytes(StandardCharsets.UTF_8));
+        RecordingReport report = new RecordingReport();
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        registry.register(new ResourceLocation("test:good"), pack("origin:oak"));
+        registry.register(new ResourceLocation("test:bad"), pack("origin:missing"));
+        registry.closeAndLoad(new FakeEnvironment(), new FakeEnvironment(), new PackTemplates(dir.toFile()));
+        RequestService api = new RequestService(registry, null, null, null);
+
+        TypeStatus good = api.typeStatus(new ResourceLocation("test:good"));
+        assertEquals(TypeStatus.State.ENABLED, good.state());
+        assertTrue(good.reasons().isEmpty());
+        Map<ResourceLocation, List<MarkerPosition>> markers = api.templateMarkers(new ResourceLocation("test:good"));
+        assertEquals(Collections.singleton(new ResourceLocation("origin:oak")), markers.keySet());
+        assertEquals("[spawn at 2 1 6 facing east]", markers.get(new ResourceLocation("origin:oak")).toString());
+
+        TypeStatus bad = api.typeStatus(new ResourceLocation("test:bad"));
+        assertEquals(TypeStatus.State.DISABLED, bad.state());
+        assertEquals(1, bad.reasons().size());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:bad") && w.contains(bad.reasons().get(0))), "the log has the same reason");
+        assertTrue(api.templateMarkers(new ResourceLocation("test:bad")).isEmpty());
+
+        assertEquals(TypeStatus.State.NOT_REGISTERED, api.typeStatus(new ResourceLocation("test:none")).state());
+        assertEquals(TypeStatus.State.NOT_REGISTERED, api.typeStatus(null).state());
+        assertTrue(api.templateMarkers(new ResourceLocation("test:none")).isEmpty());
+    }
+
+    /** A link to a folder: a symbolic link, or a junction where Windows does not allow one. */
+    private static void linkFolder(Path link, Path target) throws IOException, InterruptedException {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (IOException | UnsupportedOperationException e) {
+            assertEquals(0, new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toString()).start().waitFor(), "no link made: " + e);
+        }
+    }
+
+    @Test
+    void aLinkThatLeadsOutOfTheTemplateFolderIsNotFollowed(@TempDir Path dir) throws Exception {
+        NBTTagCompound nbt = structure(1, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}});
+        write(dir.resolve("elsewhere/a.nbt"), nbt);
+        write(dir.resolve("templates/inside/a.nbt"), nbt);
+        Path out = dir.resolve("templates/out");
+        linkFolder(out, dir.resolve("elsewhere"));
+        Path whole = dir.resolve("linked");
+        linkFolder(whole, dir.resolve("templates"));
+        try {
+            assertTrue(Files.isRegularFile(out.resolve("a.nbt")), "the link works");
+            PackTemplates packs = new PackTemplates(dir.resolve("templates").toFile());
+            StructureType type = packType(packs, new FakeEnvironment(), pack("out:a"), new RecordingReport());
+            assertFalse(type.enabled());
+            assertTrue(type.disabledReasons().get(0).contains("leads out of the template folder"), type.disabledReasons().toString());
+            // A pack maker can keep the whole folder somewhere else.
+            assertTrue(packType(new PackTemplates(whole.toFile()), new FakeEnvironment(), pack("inside:a"), new RecordingReport()).enabled());
+        } finally {
+            Files.delete(out);
+            Files.delete(whole);
+        }
+    }
+
+    @Test
+    void oneNameForAJarTemplateAndAPackTemplateDisablesTheType(@TempDir Path dir) throws IOException {
+        FakeEnvironment env = new FakeEnvironment();
+        NBTTagCompound nbt = structure(1, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}});
+        env.template("test:a", nbt);
+        write(dir.resolve("test/a.nbt"), nbt);
+        ResourceLocation id = new ResourceLocation("test:a");
+        StructureType type = packType(new PackTemplates(dir.toFile()), env, StructureTypeSpec.builder().template(id).packTemplate(id).onlyOnRequest().build(),
+                new RecordingReport());
+        assertFalse(type.enabled());
+        assertTrue(type.disabledReasons().get(0).contains("both"), type.disabledReasons().toString());
+    }
+
+    @Test
+    void aPackFileReplacedWhileTheGameRunsChangesOnlyWhatValidateSays(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("origin/oak.nbt");
+        write(file, structure(3, 1, 3, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}));
+        DefinitionRegistry registry = new DefinitionRegistry(new RecordingReport());
+        ResourceLocation id = new ResourceLocation("test:type");
+        registry.register(id, pack("origin:oak"));
+        registry.closeAndLoad(new FakeEnvironment(), new FakeEnvironment(), new PackTemplates(dir.toFile()));
+        write(file, structure(65, 1, 3, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}, {64, 0, 2, 0}}));
+        assertTrue(registry.validate(id).problems.get(0).contains("65 by 3"));
+        assertTrue(registry.get(id).enabled());
+        assertEquals(3, registry.get(id).templates().get(0).sizeX());
     }
 
     @Test
@@ -873,25 +1147,25 @@ class DefinitionLoadingTest {
         r.register(new ResourceLocation("test:good"), StructureTypeSpec.builder().template(new ResourceLocation("test:good")).chance(0).build());
         r.register(new ResourceLocation("test:bad"), StructureTypeSpec.builder().template(new ResourceLocation("test:missing")).build());
         r.register(new ResourceLocation("test:odd"), StructureTypeSpec.builder().template(new ResourceLocation("test:good")).chance(2).build());
-        r.closeAndLoad(env);
+        r.closeAndLoad(env, env, NO_PACK);
         StructureType badAsLoaded = r.get(new ResourceLocation("test:bad"));
         int warns = report.warns.size();
         int infos = report.infos.size();
 
-        DefinitionRegistry.TypeCheck good = r.validate(new ResourceLocation("test:good"), env);
+        DefinitionRegistry.TypeCheck good = r.validate(new ResourceLocation("test:good"));
         assertEquals(new ArrayList<String>(), good.problems);
         assertTrue(good.warnings.get(0).contains("chance 0"), good.warnings.toString());
-        List<String> problems = r.validate(new ResourceLocation("test:bad"), env).problems;
+        List<String> problems = r.validate(new ResourceLocation("test:bad")).problems;
         assertEquals(1, problems.size(), problems.toString());
         assertTrue(problems.get(0).contains("not found"), problems.get(0));
-        assertEquals(Collections.singletonList("chance 2.0 is outside 0 to 1"), r.validate(new ResourceLocation("test:odd"), env).problems);
-        assertNull(r.validate(new ResourceLocation("test:none"), env));
+        assertEquals(Collections.singletonList("chance 2.0 is outside 0 to 1"), r.validate(new ResourceLocation("test:odd")).problems);
+        assertNull(r.validate(new ResourceLocation("test:none")));
         assertEquals(warns, report.warns.size(), "validate reports nothing through the registry's own report");
         assertEquals(infos, report.infos.size());
 
         // A template added after loading is checked as it is now; the registered type stays as loaded.
         env.template("test:missing", structure(2, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}));
-        assertEquals(new ArrayList<String>(), r.validate(new ResourceLocation("test:bad"), env).problems);
+        assertEquals(new ArrayList<String>(), r.validate(new ResourceLocation("test:bad")).problems);
         assertSame(badAsLoaded, r.get(new ResourceLocation("test:bad")));
         assertFalse(r.get(new ResourceLocation("test:bad")).enabled());
     }
@@ -950,7 +1224,7 @@ class DefinitionLoadingTest {
     }
 
     /** Files in memory; known blocks are those named "minecraft:..."; no block keeps tile data. */
-    private static final class FakeEnvironment implements DefinitionEnvironment {
+    private static final class FakeEnvironment implements DefinitionEnvironment, TemplateFiles {
         private final Map<String, byte[]> files = new HashMap<>();
         int lastDataVersion = -1;
 
@@ -961,11 +1235,11 @@ class DefinitionLoadingTest {
             } catch (IOException e) {
                 throw new IllegalStateException(e);
             }
-            files.put(TemplateReader.templatePath(new ResourceLocation(id)), out.toByteArray());
+            files.put(place(new ResourceLocation(id), STRUCTURE), out.toByteArray());
         }
 
         void sidecar(String id, String json) {
-            files.put(TemplateReader.sidecarPath(new ResourceLocation(id)), json.getBytes(StandardCharsets.UTF_8));
+            files.put(place(new ResourceLocation(id), SIDECAR), json.getBytes(StandardCharsets.UTF_8));
         }
 
         void raw(String path, byte[] bytes) {
@@ -973,9 +1247,14 @@ class DefinitionLoadingTest {
         }
 
         @Override
-        public InputStream open(String resourcePath) {
-            byte[] bytes = files.get(resourcePath);
+        public InputStream open(ResourceLocation template, String ending) {
+            byte[] bytes = files.get(place(template, ending));
             return bytes == null ? null : new ByteArrayInputStream(bytes);
+        }
+
+        @Override
+        public String place(ResourceLocation template, String ending) {
+            return new JarTemplates().place(template, ending);
         }
 
         @Override

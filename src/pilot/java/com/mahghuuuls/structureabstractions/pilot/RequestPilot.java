@@ -9,6 +9,8 @@ import com.mahghuuuls.structureabstractions.api.StructureAbstractionsApi;
 import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
@@ -50,6 +52,7 @@ import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.fml.common.IWorldGenerator;
+import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.GameRegistry;
@@ -68,6 +71,8 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
  * chunks and, with {@code generate}, loads exactly those in that dimension;</li>
  * <li>{@code /pilotvanilla <dimension> <template> <x> <z>} places a template with the game's own
  * code, only to compare the time.</li>
+ * <li>{@code /pilottype <type>} prints whether a type is enabled, why not, and the markers of its
+ * templates;</li>
  * <li>{@code /pilotinside <n>} makes the next n chunks the game decorates ask for a small ruin
  * while they are decorated, as a mod's world generator could, and prints the answers to the chunks
  * before; every one must be "not ready".</li>
@@ -136,6 +141,16 @@ final class RequestPilot implements IWorldGenerator {
                 .template(StructureAbstractionsPilotMod.id("fixture_throwing")).allowDimensions(0).onlyOnRequest().build());
         event.register(StructureAbstractionsPilotMod.id("request_disabled"), StructureTypeSpec.builder()
                 .template(StructureAbstractionsPilotMod.id("fixture_missing_block")).allowDimensions(0).onlyOnRequest().build());
+        event.register(StructureAbstractionsPilotMod.id("pack_house"), StructureTypeSpec.builder()
+                .packTemplate(StructureAbstractionsPilotMod.id("houses/pack_house")).allowDimensions(0).onlyOnRequest().maxGroundVariation(6)
+                .foundationDepth(8).onMarker("spawn", RequestPilot::noteMarker).build());
+        event.register(StructureAbstractionsPilotMod.id("pack_missing"), StructureTypeSpec.builder()
+                .packTemplate(StructureAbstractionsPilotMod.id("houses/not_there")).allowDimensions(0).onlyOnRequest().build());
+        event.register(StructureAbstractionsPilotMod.id("pack_outside"), StructureTypeSpec.builder()
+                .packTemplate(StructureAbstractionsPilotMod.id("../../../outside")).allowDimensions(0).onlyOnRequest().build());
+        event.register(StructureAbstractionsPilotMod.id("pack_twice"), StructureTypeSpec.builder()
+                .template(StructureAbstractionsPilotMod.id("house")).packTemplate(StructureAbstractionsPilotMod.id("house")).allowDimensions(0)
+                .onlyOnRequest().onMarker("spawn", RequestPilot::noteMarker).onMarker("loot", RequestPilot::noteMarker).build());
     }
 
     private static void noteAndFill(MarkerContext marker) {
@@ -182,6 +197,7 @@ final class RequestPilot implements IWorldGenerator {
             event.registerServerCommand(new LookupCommand());
             event.registerServerCommand(new NeedsCommand());
             event.registerServerCommand(new VanillaCommand());
+            event.registerServerCommand(new TypeCommand());
             event.registerServerCommand(INSTANCE.new InsideCommand());
             event.registerServerCommand(new StopPilot());
         }
@@ -295,6 +311,28 @@ final class RequestPilot implements IWorldGenerator {
             insideAnswers.clear();
             insideAllMarked = 0;
             insideLeft = parseInt(args[0], 0);
+        }
+    }
+
+    private static final class TypeCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilottype";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilottype <type>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length != 1) {
+                throw new WrongUsageException(getUsage(sender));
+            }
+            ResourceLocation type = new ResourceLocation(args[0]);
+            tell(server, sender, "pilot type " + type + ": " + StructureAbstractionsApi.typeStatus(type) + " | markers "
+                    + StructureAbstractionsApi.templateMarkers(type));
         }
     }
 
@@ -429,15 +467,21 @@ final class RequestPilot implements IWorldGenerator {
         return text.toString();
     }
 
+    /** Template files as first read: a pack maker can replace a file while the server runs, which must change nothing. */
+    private static final Map<ResourceLocation, NBTTagCompound> TEMPLATES = new TreeMap<>();
+
     /** Compares every block of the template file, turned by the game's own code, with the world. */
     private static String compare(World world, PlacementView p) {
         NBTTagCompound root;
         String path = "/assets/" + p.template().getNamespace() + "/structures/" + p.template().getPath() + ".nbt";
-        try (InputStream in = RequestPilot.class.getResourceAsStream(path)) {
+        File pack = new File(Loader.instance().getConfigDir(), "structureabstractions/templates/" + p.template().getNamespace() + "/" + p.template().getPath() + ".nbt");
+        try (InputStream in = pack.isFile() ? new FileInputStream(pack) : RequestPilot.class.getResourceAsStream(path)) {
             if (in == null) {
                 return "template file not found";
             }
-            root = CompressedStreamTools.readCompressed(in);
+            NBTTagCompound first = TEMPLATES.get(p.template());
+            root = first != null ? first : CompressedStreamTools.readCompressed(in);
+            TEMPLATES.put(p.template(), root);
         } catch (IOException e) {
             return "template file not read: " + e;
         }

@@ -1,7 +1,5 @@
 package com.mahghuuuls.structureabstractions.definition;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.Map;
 
 import javax.annotation.Nullable;
@@ -11,14 +9,11 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 
 /**
- * What loading definitions needs from the running game: template files, the block and biome
- * registries, and the save-format updater. Separated so loading can be tested without a game.
+ * What loading definitions needs from the running game: the block and biome registries and the
+ * save-format updater. Separated so loading can be tested without a game. Template files come from
+ * {@link TemplateFiles}.
  */
 public interface DefinitionEnvironment {
-
-    /** Opens a resource such as {@code assets/<namespace>/structures/<path>.nbt}, or returns null when absent. */
-    @Nullable
-    InputStream open(String resourcePath) throws IOException;
 
     /** Brings structure NBT written by an older game version up to date. */
     NBTTagCompound updateStructureNbt(NBTTagCompound nbt);

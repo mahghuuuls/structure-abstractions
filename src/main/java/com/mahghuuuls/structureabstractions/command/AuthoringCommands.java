@@ -11,6 +11,7 @@ import com.mahghuuuls.structureabstractions.definition.DefinitionEnvironment;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Exports;
 import com.mahghuuuls.structureabstractions.definition.ForgeDefinitionEnvironment;
+import com.mahghuuuls.structureabstractions.definition.JarTemplates;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
@@ -190,11 +191,13 @@ final class AuthoringCommands {
                 return checkExport(exports(server), name(args[2]));
             case "template": {
                 ResourceLocation id = new ResourceLocation(args[2]);
-                return describe(id.toString(), DefinitionRegistry.checkTemplate(id, game), null);
+                List<String> lines = describe(id.toString(), DefinitionRegistry.checkTemplate(id, new JarTemplates(), game), null);
+                lines.add("Only templates in mod jars are checked here; for a pack template use validate type, for an export validate export.");
+                return lines;
             }
             case "type": {
                 ResourceLocation id = new ResourceLocation(args[2]);
-                DefinitionRegistry.TypeCheck check = definitions.validate(id, game);
+                DefinitionRegistry.TypeCheck check = definitions.validate(id);
                 StructureType loaded = definitions.get(id);
                 if (check == null || loaded == null) {
                     throw new CommandException("No structure type " + id + " is registered.");
@@ -226,7 +229,7 @@ final class AuthoringCommands {
         } catch (Exports.ExportException e) {
             sidecar = null;
         }
-        return describe(Exports.id(name).toString(), DefinitionRegistry.checkTemplate(Exports.id(name), exports.environment(game)), sidecar);
+        return describe(Exports.id(name).toString(), DefinitionRegistry.checkTemplate(Exports.id(name), exports.files(), game), sidecar);
     }
 
     /**

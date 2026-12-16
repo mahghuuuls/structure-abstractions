@@ -13,6 +13,8 @@ import com.mahghuuuls.structureabstractions.command.CommandRegistration;
 import com.mahghuuuls.structureabstractions.config.LibraryConfig;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.ForgeDefinitionEnvironment;
+import com.mahghuuuls.structureabstractions.definition.JarTemplates;
+import com.mahghuuuls.structureabstractions.definition.PackTemplates;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
@@ -71,6 +73,7 @@ public class StructureAbstractionsMod {
     private ClashMonitor clash;
     private final GenerationStats stats = new GenerationStats();
     private LibraryConfig config;
+    private PackTemplates packTemplates;
     private DiagnosticLog log;
     /** The last write of the request file failed, and the log says so. */
     private boolean requestsNotSaved;
@@ -101,6 +104,7 @@ public class StructureAbstractionsMod {
             }
         }, false);
         config = LibraryConfig.load(event.getModConfigurationDirectory(), log::failure);
+        packTemplates = PackTemplates.inConfigFolder(event.getModConfigurationDirectory());
         log.setDetailed(config.detailedLogging());
         adapters = AdapterRegistry.start(config, log, stats);
     }
@@ -125,7 +129,7 @@ public class StructureAbstractionsMod {
             }
         });
         MinecraftForge.EVENT_BUS.post(new StructureRegistrationEvent(definitions));
-        definitions.closeAndLoad(new ForgeDefinitionEnvironment());
+        definitions.closeAndLoad(new ForgeDefinitionEnvironment(), new JarTemplates(), packTemplates);
         NewTerrainTracker newTerrain = new NewTerrainTracker();
         MinecraftForge.EVENT_BUS.register(newTerrain);
         VisitedLand visited = new VisitedLand();
