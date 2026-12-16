@@ -88,7 +88,7 @@ public class StructureAbstractionsPilotMod {
 
     public static final String MOD_ID = "structureabstractionspilot";
 
-    /** Not the server's own log methods: those exist on a dedicated server only. */
+    /** Not the server's own logInfo: Forge leaves that method out of a single-player game. */
     static final Logger LOG = LogManager.getLogger("Structure Abstractions Pilot");
 
     private static final boolean INVALID_FIXTURES = "invalid".equals(System.getProperty("structureabstractions.pilot.fixtures"));
