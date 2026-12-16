@@ -190,7 +190,7 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
     }
 
     /** What a lookup says about a placement that was requested. */
-    static PlacementAnswer answer(Placement p) {
+    public static PlacementAnswer answer(Placement p) {
         RequestRecord record = p.request();
         PlacementView facts = new Facts(p);
         String name = "placement #" + p.id();

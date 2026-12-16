@@ -24,6 +24,7 @@ import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
+import com.mahghuuuls.structureabstractions.generation.RequestService;
 import com.mahghuuuls.structureabstractions.generation.TestPlacement;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -37,6 +38,7 @@ import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.ClashRecord;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 import com.mahghuuuls.structureabstractions.ledger.PlacementState;
+import com.mahghuuuls.structureabstractions.ledger.RequestStore;
 
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.command.CommandBase;
@@ -54,7 +56,7 @@ import net.minecraftforge.common.DimensionManager;
 
 /**
  * {@code /structureabstractions}: operator commands to list structure types, locate and inspect
- * placements, show statistics, test-place a structure type, resolve suspended placements, and
+ * placements, list the keys mods requested placements under, show statistics, test-place a structure type, resolve suspended placements, and
  * capture, declare and validate templates. Every reply line also goes to the server log, so a
  * session's findings can be read back from the log. No command loads or generates terrain;
  * {@code testplace}, {@code debug resume} and {@code resolve} change the world only through the
@@ -105,7 +107,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|requests [page]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
     }
 
     @Override
@@ -131,6 +133,9 @@ public final class RootCommand extends CommandBase {
                 break;
             case "inspect":
                 lines = inspect(sender, args.length > 1 ? parseLong(args[1]) : null);
+                break;
+            case "requests":
+                lines = requests(sender.getEntityWorld(), args.length > 1 ? parseInt(args[1], 1) : 1);
                 break;
             case "stats":
                 lines = stats(sender);
@@ -181,7 +186,7 @@ public final class RootCommand extends CommandBase {
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos targetPos) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "stats", "adapters", "externals", "testplace", "debug", "suspended", "resolve", "clashes", "capture", "declare", "validate"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "requests", "stats", "adapters", "externals", "testplace", "debug", "suspended", "resolve", "clashes", "capture", "declare", "validate"));
         }
         if (args.length >= 3 && args.length <= 4 && args[0].equals("testplace")) {
             return getTabCompletionCoordinateXZ(args, 2, targetPos);
@@ -204,7 +209,7 @@ public final class RootCommand extends CommandBase {
         for (StructureType type : definitions.types()) {
             if (type.enabled()) {
                 StructureTypeSpec s = type.spec();
-                lines.add(type.id() + ": enabled, " + type.templates().size() + " template(s), chance " + s.chance()
+                lines.add(type.id() + ": enabled, " + type.templates().size() + " template(s), " + (s.onlyOnRequest() ? "placed only on request" : "chance " + s.chance())
                         + ", spacing " + s.spacing() + ", rotations " + type.rotations());
                 lines.add("  " + type.id() + " settings: spacing group " + (s.spacingGroup() == null ? "none" : s.spacingGroup())
                         + ", shares columns with " + s.sharesColumnsWith() + ", occurrence limit "
@@ -331,6 +336,29 @@ public final class RootCommand extends CommandBase {
                                 : p.pendingHandoffs().stream().anyMatch(h -> h.marker().equals(m.name())) ? ", waiting for its chunk to load"
                                 : definitions.get(p.structureType()).spec().markerHandlers().containsKey(m.name()) ? ", not handed off" : ", no handler"));
             }
+        }
+        return lines;
+    }
+
+    /** The keys mods used in the dimension, with the answer a lookup gives for each. */
+    private static List<String> requests(World world, int page) {
+        RequestStore requests = Ledgers.requests(world);
+        int dimension = world.provider.getDimension();
+        if (requests.unreadableReason() != null) {
+            return Collections.singletonList("The saved keys cannot be read, so no structure is placed in any dimension: " + requests.unreadableReason());
+        }
+        return requestLines(dimension, requests.in(dimension), page);
+    }
+
+    /** One page of the keys, in the order their builds started. */
+    static List<String> requestLines(int dimension, List<Placement> requested, int page) {
+        int pages = Math.max(1, (requested.size() + MAX_LINES - 1) / MAX_LINES);
+        int shown = Math.min(page, pages);
+        List<String> lines = new ArrayList<>();
+        lines.add(requested.size() + " key(s) used in dimension " + dimension + ", oldest first" + (pages == 1 ? ":" : ", page " + shown + " of " + pages + ":"));
+        for (Placement p : requested.subList((shown - 1) * MAX_LINES, Math.min(requested.size(), shown * MAX_LINES))) {
+            lines.add("key " + p.request().key() + ": " + RequestService.answer(p) + " | " + p.structureType() + " at anchor "
+                    + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label());
         }
         return lines;
     }

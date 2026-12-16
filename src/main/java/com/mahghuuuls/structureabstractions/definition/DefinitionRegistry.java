@@ -246,7 +246,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             warnMarkerHandlers(id, spec, templates, report);
             warnSurfaceSettings(id, spec, report);
             if (spec.chance() == 0 && !spec.onlyOnRequest()) {
-                report.info("Structure type " + id + " has chance 0, so it generates only through test placement.");
+                report.info("Structure type " + id + " has chance 0, so world generation never places it; only a request of a mod or a test placement does.");
             }
         }
         return new StructureType(id, spec, reasons.isEmpty() ? templates : Collections.<Template>emptyList(), rotations, reasons);

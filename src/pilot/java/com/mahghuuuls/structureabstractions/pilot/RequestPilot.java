@@ -66,6 +66,10 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
  * and prints the answer with what the pilot saw by itself: the chunks loaded during the call, the
  * chunks whose blocks changed, its time, and for a placement how many blocks of the template are in
  * the world, read from the template file and turned with the game's own code;</li>
+ * <li>{@code /pilotrequestrepaired} with the same arguments also puts the storage blocks of the
+ * new placement right before it returns, see {@link StorageRepair}, and {@code /pilotstorage
+ * <dimension> <key>} prints what they say and find, as {@code /pilotstorage <dimension> <x1> <y1>
+ * <z1> <x2> <y2> <z2>} does for a place that no mod asked for;</li>
  * <li>{@code /pilotlookup <dimension> <key>} prints the answer of a lookup in the same form;</li>
  * <li>{@code /pilotneeds <type> <x> <z> <0|90|180|270> [generate <dimension>]} prints the needed
  * chunks and, with {@code generate}, loads exactly those in that dimension;</li>
@@ -87,7 +91,7 @@ final class RequestPilot implements IWorldGenerator {
     private static final int SECOND_DIMENSION = 42;
     private static final RequestPilot INSTANCE = new RequestPilot();
 
-    private int chunksLoaded;
+    private static int chunksLoaded;
     private int insideLeft;
     private int insideAllMarked;
     private final Map<String, Integer> insideAnswers = new TreeMap<>();
@@ -144,6 +148,12 @@ final class RequestPilot implements IWorldGenerator {
         event.register(StructureAbstractionsPilotMod.id("pack_house"), StructureTypeSpec.builder()
                 .packTemplate(StructureAbstractionsPilotMod.id("houses/pack_house")).allowDimensions(0).onlyOnRequest().maxGroundVariation(6)
                 .foundationDepth(8).onMarker("spawn", RequestPilot::noteMarker).build());
+        event.register(StructureAbstractionsPilotMod.id("pack_furnished"), StructureTypeSpec.builder()
+                .packTemplate(StructureAbstractionsPilotMod.id("houses/furnished")).allowDimensions(0).onlyOnRequest().maxGroundVariation(6)
+                .foundationDepth(8).build());
+        event.register(StructureAbstractionsPilotMod.id("pack_storage"), StructureTypeSpec.builder()
+                .packTemplate(StructureAbstractionsPilotMod.id("houses/storage")).allowDimensions(0).onlyOnRequest().maxGroundVariation(6)
+                .foundationDepth(8).build());
         event.register(StructureAbstractionsPilotMod.id("pack_missing"), StructureTypeSpec.builder()
                 .packTemplate(StructureAbstractionsPilotMod.id("houses/not_there")).allowDimensions(0).onlyOnRequest().build());
         event.register(StructureAbstractionsPilotMod.id("pack_outside"), StructureTypeSpec.builder()
@@ -193,7 +203,9 @@ final class RequestPilot implements IWorldGenerator {
 
     static void registerCommands(FMLServerStartingEvent event) {
         if (ON) {
-            event.registerServerCommand(INSTANCE.new RequestCommand());
+            event.registerServerCommand(INSTANCE.new RequestCommand(false));
+            event.registerServerCommand(INSTANCE.new RequestCommand(true));
+            event.registerServerCommand(new StorageCommand());
             event.registerServerCommand(new LookupCommand());
             event.registerServerCommand(new NeedsCommand());
             event.registerServerCommand(new VanillaCommand());
@@ -204,9 +216,15 @@ final class RequestPilot implements IWorldGenerator {
     }
 
     private final class RequestCommand extends CommandBase {
+        private final boolean repair;
+
+        RequestCommand(boolean repair) {
+            this.repair = repair;
+        }
+
         @Override
         public String getName() {
-            return "pilotrequest";
+            return repair ? "pilotrequestrepaired" : "pilotrequest";
         }
 
         /** Low enough for a function file, which runs several commands in one tick. */
@@ -217,7 +235,7 @@ final class RequestPilot implements IWorldGenerator {
 
         @Override
         public String getUsage(ICommandSender sender) {
-            return "/pilotrequest <dimension> <type> <x> <z> <0|90|180|270> <key>";
+            return "/" + getName() + " <dimension> <type> <x> <z> <0|90|180|270> <key>";
         }
 
         @Override
@@ -237,6 +255,9 @@ final class RequestPilot implements IWorldGenerator {
             long start = System.nanoTime();
             PlacementAnswer answer = StructureAbstractionsApi.request(world, type, x, z, rotation, key);
             long micros = (System.nanoTime() - start) / 1000;
+            if (repair && answer.status() == PlacementAnswer.Status.COMPLETED) {
+                tell(server, sender, "pilot repaired " + repair(world, answer.placement()) + " blocks");
+            }
             int loads = chunksLoaded;
             int loadedAfter = world.getChunkProvider().getLoadedChunkCount();
             Map<Long, Integer> after = blocksByChunk(world);
@@ -311,6 +332,42 @@ final class RequestPilot implements IWorldGenerator {
             insideAnswers.clear();
             insideAllMarked = 0;
             insideLeft = parseInt(args[0], 0);
+        }
+    }
+
+    private static final class StorageCommand extends CommandBase {
+        @Override
+        public String getName() {
+            return "pilotstorage";
+        }
+
+        @Override
+        public String getUsage(ICommandSender sender) {
+            return "/pilotstorage <dimension> <key | x1 y1 z1 x2 y2 z2>";
+        }
+
+        @Override
+        public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
+            if (args.length < 2) {
+                throw new WrongUsageException(getUsage(sender));
+            }
+            WorldServer world = world(server, args[0]);
+            BlockPos from;
+            BlockPos to;
+            if (args.length == 7) {
+                from = new BlockPos(parseInt(args[1]), parseInt(args[2]), parseInt(args[3]));
+                to = new BlockPos(parseInt(args[4]), parseInt(args[5]), parseInt(args[6]));
+            } else {
+                PlacementView placement = StructureAbstractionsApi.lookup(world, key(args, 1)).placement();
+                if (placement == null) {
+                    throw new CommandException("pilot: no placement under this key");
+                }
+                from = placement.anchor();
+                to = highest(placement);
+            }
+            chunksLoaded = 0;
+            String report = StorageRepair.report(world, from, to);
+            tell(server, sender, "pilot storage " + buildString(args, 1) + ": " + report + " | chunk loads " + chunksLoaded);
         }
     }
 
@@ -470,24 +527,50 @@ final class RequestPilot implements IWorldGenerator {
     /** Template files as first read: a pack maker can replace a file while the server runs, which must change nothing. */
     private static final Map<ResourceLocation, NBTTagCompound> TEMPLATES = new TreeMap<>();
 
+    /** The template file of a placement as first read, or null when there is none. */
+    private static NBTTagCompound file(PlacementView p) {
+        ResourceLocation id = p.template();
+        NBTTagCompound first = TEMPLATES.get(id);
+        if (first != null) {
+            return first;
+        }
+        File pack = new File(Loader.instance().getConfigDir(), "structureabstractions/templates/" + id.getNamespace() + "/" + id.getPath() + ".nbt");
+        try (InputStream in = pack.isFile() ? new FileInputStream(pack)
+                : RequestPilot.class.getResourceAsStream("/assets/" + id.getNamespace() + "/structures/" + id.getPath() + ".nbt")) {
+            NBTTagCompound root = in == null ? null : CompressedStreamTools.readCompressed(in);
+            if (root != null) {
+                TEMPLATES.put(id, root);
+            }
+            return root;
+        } catch (IOException e) {
+            throw new IllegalStateException("the pilot cannot read template " + id, e);
+        }
+    }
+
+    private static BlockPos size(PlacementView p) {
+        NBTTagList size = file(p).getTagList("size", Constants.NBT.TAG_INT);
+        return new BlockPos(size.getIntAt(0), size.getIntAt(1), size.getIntAt(2));
+    }
+
+    private static BlockPos highest(PlacementView p) {
+        BlockPos size = size(p);
+        boolean turned = p.rotation() == Rotation.CLOCKWISE_90 || p.rotation() == Rotation.COUNTERCLOCKWISE_90;
+        return p.anchor().add((turned ? size.getZ() : size.getX()) - 1, size.getY() - 1, (turned ? size.getX() : size.getZ()) - 1);
+    }
+
+    private static int repair(World world, PlacementView p) {
+        return StorageRepair.repair(world, p.anchor(), highest(p), p.rotation());
+    }
+
     /** Compares every block of the template file, turned by the game's own code, with the world. */
     private static String compare(World world, PlacementView p) {
-        NBTTagCompound root;
-        String path = "/assets/" + p.template().getNamespace() + "/structures/" + p.template().getPath() + ".nbt";
-        File pack = new File(Loader.instance().getConfigDir(), "structureabstractions/templates/" + p.template().getNamespace() + "/" + p.template().getPath() + ".nbt");
-        try (InputStream in = pack.isFile() ? new FileInputStream(pack) : RequestPilot.class.getResourceAsStream(path)) {
-            if (in == null) {
-                return "template file not found";
-            }
-            NBTTagCompound first = TEMPLATES.get(p.template());
-            root = first != null ? first : CompressedStreamTools.readCompressed(in);
-            TEMPLATES.put(p.template(), root);
-        } catch (IOException e) {
-            return "template file not read: " + e;
+        NBTTagCompound root = file(p);
+        if (root == null) {
+            return "template file not found";
         }
-        NBTTagList size = root.getTagList("size", Constants.NBT.TAG_INT);
+        BlockPos size = size(p);
         PlacementSettings settings = new PlacementSettings().setRotation(p.rotation());
-        BlockPos corner = Template.transformedBlockPos(settings, new BlockPos(size.getIntAt(0) - 1, 0, size.getIntAt(2) - 1));
+        BlockPos corner = Template.transformedBlockPos(settings, new BlockPos(size.getX() - 1, 0, size.getZ() - 1));
         BlockPos lowest = new BlockPos(Math.min(0, corner.getX()), 0, Math.min(0, corner.getZ()));
         NBTTagList palette = root.getTagList("palette", Constants.NBT.TAG_COMPOUND);
         NBTTagList blocks = root.getTagList("blocks", Constants.NBT.TAG_COMPOUND);

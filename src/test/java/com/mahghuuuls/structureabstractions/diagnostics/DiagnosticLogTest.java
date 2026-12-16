@@ -8,7 +8,9 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.mahghuuuls.structureabstractions.api.PlacementAnswer;
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
+import com.mahghuuuls.structureabstractions.api.RequiredChunks;
 
 import net.minecraft.util.ResourceLocation;
 
@@ -96,6 +98,20 @@ class DiagnosticLogTest {
         assertTrue(lines.get(2).startsWith("ERROR Structure placement is off in dimension -1"));
         assertEquals("INFO [/structureabstractions stats] eligible chunks 0", lines.get(3));
         assertEquals("ERROR Structure type test:ruin is already registered", lines.get(4), "a refused registration stays an error");
+    }
+
+    @Test
+    void eachRequestIsOneLineAndNotReadyOnlyWhenDetailed() {
+        DiagnosticLog log = log(false);
+        PlacementAnswer later = PlacementAnswer.notReady(new RequiredChunks(0, 0, 2, 3), "some chunks are not loaded");
+        log.request("mymod:house", "test:ruin", 0, 5, 6, "90 (east)", later);
+        assertTrue(lines.isEmpty(), "a mod can ask again every tick while the land generates");
+        log.request("mymod:house", "test:ruin", 0, 5, 6, "90 (east)", PlacementAnswer.rejected(RejectionReason.LIQUID, "liquid (water at 7 62 8)"));
+        assertEquals(java.util.Collections.singletonList("INFO Placement request mymod:house for test:ruin in dimension 0 at anchor 5 6 rotation 90 (east):"
+                + " rejected: liquid (water at 7 62 8)"), lines);
+        log.setDetailed(true);
+        log.request("mymod:house", "test:ruin", 0, 5, 6, "90 (east)", later);
+        assertTrue(lines.get(1).contains("mymod:house") && lines.get(1).contains("not ready"), lines.get(1));
     }
 
     @Test

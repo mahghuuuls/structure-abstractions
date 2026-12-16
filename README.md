@@ -16,9 +16,9 @@ A Minecraft 1.12.2 library that places other mods' structures on new terrain wit
 
 ## For mod developers
 
-Everything in the package `com.mahghuuuls.structureabstractions.api` is the public API. Other packages are internal and can change. The API covers registration and the marker callback only: there is no call to look up placements or to place a structure from code, and `PlacementView` and `RejectionReason` are not returned by any API method yet.
+Everything in the package `com.mahghuuuls.structureabstractions.api` is the public API. Other packages are internal and can change. It has three parts: register structure types, get a call for each marker, and [place a structure on request](#place-a-structure-on-request).
 
-There is no Maven repository. Compile against the release jar, for example through [CurseMaven](https://www.cursemaven.com/) (`curse.maven:<slug>-<project id>:<file id>`) with your build's deobfuscation step (`rfg.deobf` on RetroFuturaGradle, `deobfCompile` on ForgeGradle 2.3). The `required-after` dependency makes the library load first and be present at runtime. The 1.1.0 API only adds to the 1.0.0 API. A type wider than 16 columns, or one that calls `underground`, needs 1.1.0: declare `required-after:structureabstractions@[1.1.0,)`.
+There is no Maven repository. Compile against the release jar, for example through [CurseMaven](https://www.cursemaven.com/) (`curse.maven:<slug>-<project id>:<file id>`) with your build's deobfuscation step (`rfg.deobf` on RetroFuturaGradle, `deobfCompile` on ForgeGradle 2.3). The `required-after` dependency makes the library load first and be present at runtime. The 1.1.0 API only adds to the 1.0.0 API. A type wider than 16 columns, or one that calls `underground`, needs 1.1.0: declare `required-after:structureabstractions@[1.1.0,)`. Requests and pack templates (`StructureAbstractionsApi`, `onlyOnRequest`, `packTemplate`) need 1.2.0.
 
 ### Register a structure type
 
@@ -60,8 +60,10 @@ All are methods of `StructureTypeSpec.builder()`.
 
 | Method | Meaning | Default |
 | --- | --- | --- |
-| `template(ResourceLocation)` | Adds a template variant. Variants share the type's limits. At least one is required. | none |
-| `chance(double)` | Chance from 0 to 1 that an eligible chunk gets a candidate. 0 means the type appears only through test placement. | 0 |
+| `template(ResourceLocation)` | Adds a template variant from your jar. Variants share the type's limits. At least one variant is required. | none |
+| `packTemplate(ResourceLocation)` | Adds a template variant that the pack maker provides as a file, see [Pack templates](#pack-templates). | none |
+| `chance(double)` | Chance from 0 to 1 that an eligible chunk gets a candidate. 0 means world generation never places the type. | 0 |
+| `onlyOnRequest()` | World generation never places the type, whatever its chance. Only a request or a test placement does. | off |
 | `allowDimensions(Integer...)`, `denyDimensions(Integer...)` | Dimension whitelist and blacklist. The blacklist wins. Dimensions without sky light are never eligible. | all dimensions with sky light |
 | `allowBiomes(ResourceLocation...)`, `denyBiomes(...)` | Biome registry names. Deny lists win, and a biome must pass every allow list that is not empty, so a name list and a type list together must both accept it. | all biomes |
 | `allowBiomeTypes(String...)`, `denyBiomeTypes(...)` | Forge `BiomeDictionary` type names, such as `PLAINS`. | all types |
@@ -128,6 +130,106 @@ An optional sidecar `assets/<namespace>/structures/<path>.sa.json` declares the 
 
 To make a template from blocks in a world: `capture <name> <x1> <y1> <z1> <x2> <y2> <z2>` saves `<name>.nbt`, `<name>.sa.json` and `<name>.capture.json` to `structureabstractions/exports/` in the server folder, with containers emptied unless you add `contents`. `declare <name> marker|access|clear|preserve|terrain_change|structure_space|ground_level ...` adds declarations using world positions, and `validate export <name>` runs the registration checks on it. `validate template <id>` and `validate type <id>` check a template or a registered type that your mod ships. Copy the `.nbt` and `.sa.json` files into `assets/<namespace>/structures/` in your mod; the `.capture.json` file only records where it was captured.
 
+### Pack templates
+
+With `packTemplate` the pack maker, not your jar, provides the template. The file of `examplemod:houses/oak` is `config/structureabstractions/templates/examplemod/houses/oak.nbt`, with its optional sidecar `oak.sa.json` beside it. For the pack maker:
+
+- The files are read once, when the game starts. A change needs a restart. On a server, only the files of the server count.
+- Use small letters, digits, `_`, `-` and `.` in folder and file names. Windows also finds a file with capital letters; a server on Linux does not.
+- The files are checked like those in a jar. When one is missing or wrong, that structure type is off and the others keep working. The log names the type, the reason and the path of the file.
+- `validate type <id>` checks the files as they are now. The type in the game does not change before the next start. `validate template` is only for templates in a jar.
+- `capture` makes these files, see [Templates and sidecar files](#templates-and-sidecar-files). Copy the `.nbt` and the `.sa.json` file from `structureabstractions/exports/` to the folder above, under the name that the mod asks for, and start the game again.
+
+Your mod can read the result after the library's post-initialization, without a world, for example in `FMLLoadCompleteEvent`: `StructureAbstractionsApi.typeStatus(type)` says whether the type is enabled, and if not, why. `StructureAbstractionsApi.templateMarkers(type)` gives the markers of each template as built, not turned, so your mod can refuse a house without its `spawn` marker.
+
+### Place a structure on request
+
+Your mod can ask the library to place a structure at a spot and in a turn that you choose. The library checks the spot with the rules of world generation, without the chance, and builds the whole structure before the call returns.
+
+```java
+static final ResourceLocation HOUSE = new ResourceLocation("examplemod", "house");
+static final String KEY = "examplemod:first_house";
+
+/**
+ * Tries one spot. Call it from a server tick or a command, never from a world generator.
+ * False means: call it again in a later tick; after a refusal, with another spot.
+ */
+static boolean placeHouse(WorldServer world, int x, int z) {
+    PlacementAnswer answer = StructureAbstractionsApi.lookup(world, KEY);
+    if (!answer.status().keyUsed()) {
+        Rotation rotation = Rotation.CLOCKWISE_90;
+        RequiredChunks needed = StructureAbstractionsApi.requiredChunks(HOUSE, x, z, rotation);
+        if (needed == null) {
+            LOGGER.warn("No house: {}, rotation {}", StructureAbstractionsApi.typeStatus(HOUSE), rotation);
+            return true;
+        }
+        for (int cx = needed.minChunkX(); cx <= needed.generateMaxChunkX(); cx++) {
+            for (int cz = needed.minChunkZ(); cz <= needed.generateMaxChunkZ(); cz++) {
+                world.getChunk(cx, cz);
+            }
+        }
+        answer = StructureAbstractionsApi.request(world, HOUSE, x, z, rotation, KEY);
+    }
+    switch (answer.status()) {
+        case COMPLETED: // also when the house was built earlier, for example before a restart
+            for (MarkerPosition marker : answer.markers()) {
+                if (marker.name().equals("spawn")) {
+                    useHouse(marker.pos());
+                }
+            }
+            return true;
+        case NOT_READY:
+            return false;
+        case REJECTED:
+            if (answer.rejectionReason() != RejectionReason.DIMENSION && answer.rejectionReason() != RejectionReason.LIMIT) {
+                return false;
+            }
+            break;
+        default: // also a status that a later version adds
+            break;
+    }
+    LOGGER.warn("No finished house: {}", answer);
+    return true;
+}
+```
+
+- **The spot.** `x` and `z` are the lowest corner of the turned template. The library finds the height.
+- **The land.** A request never loads or generates land. `requiredChunks` says which chunks must be there. Load all of them, up to `generateMaxChunkX` and `generateMaxChunkZ`, because the game decorates a chunk only when its neighbours exist.
+- **The moment.** Ask on the server thread, from a server tick or a command. While the game makes land, for example in a world generator or in a marker handler of a structure that world generation placed, the answer is "not ready", also for another spot. Ask again in a later tick.
+- **The key.** The key is your name for this one structure. One key starts at most one build in a dimension of a save, also after a restart or a crash. Nothing frees a used key. Start it with your mod id. It has 1 to 200 characters and no control characters, such as a line break.
+- **Two more rules.** A request is refused with `visited` when a player ever had a chunk of the spot in view distance, and with `occupied` when a block with saved data, such as a chest, a spawner or a furnace, is in the space that the structure fills or changes. The library does not see a structure of an unsupported mod that has no such block. In a few cases it cannot know of a visit: a short visit under 1.1.0 or older that ended in a crash, and the far edge of a player's view when the server stopped while the player was there.
+- **Time.** The server waits while the structure is built. On the test computer, a furnished house of 13 by 10 by 6 blocks took less than 0.1 seconds and a house of 32 by 24 by 12 blocks 0.25 to 0.75 seconds. Making new land takes more time. In a world with 500 requested houses, each build took 0.07 to 0.08 seconds more.
+- **Exceptions.** `request` and `lookup` throw an `IllegalStateException` on another thread than the server thread and for a client world. Every method of `StructureAbstractionsApi` throws one before the library's post-initialization.
+
+`request` and `lookup` give the same kind of answer. A lookup loads no chunk, changes nothing, and works also when the structure type or its template is gone.
+
+| Status | Meaning | Key | What your mod does |
+| --- | --- | --- | --- |
+| `COMPLETED` | The structure is finished. `placement()` has its facts, and `markers()` each marker with its position and facing in the world. | used | Use the structure. |
+| `SUSPENDED` | The build started and stopped. `text()` has the reason. | used | Do not use the place. `resolve retry` can finish some of these builds; `resolve release` frees the space, never the key. |
+| `UNRESOLVED` | A build started, and nothing shows that it finished, for example after a crash. Or the saved keys cannot be read; then `placement()` is null and nothing is built. | used | Do not use the place, and do not ask under another key: there may be a whole structure or a part of one. |
+| `NOT_FOUND` | Only from `lookup`: no build ever started under this key. | free | Ask for the structure. |
+| `REJECTED` | A rule refused the spot. `rejectionReason()` names it. Nothing changed. | free | Try another spot with the same key. Another spot does not help against `dimension` and `limit`. |
+| `NOT_READY` | A chunk is not loaded or not decorated, or the game makes land now. Nothing changed. | free | Load the chunks of `requiredChunks()` and ask again later. |
+| `ERROR` | The request cannot be answered, for example for a disabled type. `text()` has the reason. Nothing changed. | free | Tell the user. Asking again gives the same answer until the cause is gone. |
+
+A later version can add a status. Treat a status you do not know as "not completed", and ask `status().keyUsed()` whether the key is used.
+
+After a crash or a forced stop the library never builds a second structure under the same key, and it answers `UNRESOLVED` when it cannot prove that the build finished. It does not finish or repair the build, and it makes no promise after a power loss or with a damaged save.
+
+### Furniture and blocks of other mods
+
+A template can hold full chests, beds, doors, signs and blocks of other mods. Capture it with `contents` to keep what is in the containers. The library writes the saved data of each block as captured, with its new x, y and z, and turns the block as the game or the block's own mod supports it.
+
+**Other positions and directions inside a block's saved data are not changed.** They still point at the place where you captured the structure. Two examples, tested with Simple Storage Network 2.0.1 and Colossal Chests 1.7.3:
+
+- **Simple Storage Network.** Each cable saves its own position, the position of the network's master, and the side of its inventory. In a turned house the network found nothing at first.
+- **Colossal Chests.** The interface of a big chest saves the position of the chest's core. The core saves the positions of its interfaces, and the turn and the middle of the chest for drawing it. The items are in the chest, but a network joined to the interface never found them. In the world where the house was captured, the network used the chest at the old place instead.
+
+Your mod can put such data right: for a request, right after it returns and in the same tick; for world generation, in a marker handler. Read the saved data of the block, write the new positions, the dimension and the turned directions, make a new tile entity from that data, and set it in the world. A new one is needed, because the old one can already have used the old position. In the test, done after a request, this was enough: the network reached the items of the chest in all four turns, also after a restart. The test mod's code is in [StorageRepair.java](src/pilot/java/com/mahghuuuls/structureabstractions/pilot/StorageRepair.java). It is for one network and one big chest in a house. Nobody looked at the repaired chest in a game client, and other blocks of these mods were not tested.
+
+Rails choose their own direction when they are placed, as with the game's own structure blocks. A line of rails keeps its line. One rail alone always lies north to south.
+
 ### Markers
 
 `MarkerHandler.onMarker(MarkerContext)` runs once per marker of each completed placement, after every block is built and the entrances are checked. The context gives the world, the position, the facing after rotation, the marker name, the structure type and the placement id. It is valid only during the call.
@@ -140,7 +242,8 @@ A handler is not called again after a reload or a normal restart. After a crash 
 
 - `types`: each structure type, its settings, or why it is disabled.
 - `locate <type>`: completed placements of a type in your dimension, nearest first.
-- `inspect [id]`: one placement, or the one you stand in, with its spaces and markers, and its built, pending and failed parts.
+- `requests [page]`: the keys under which mods requested a structure in your dimension, each with its answer, type and place.
+- `inspect [id]`: one placement, or the one you stand in, with its key when a mod requested it, its spaces and markers, and its built, pending and failed parts.
 - `stats`: counts since the server started, rejections per reason, and check and build times. Each structure's first outcome since the server started, completed or suspended, is counted once, also after a retry; markers handed off count every hand-off, a retry's too; build times count world generation and the recovery of an interrupted build when its world loads, not a retry.
 - `adapters`: each adapter's state and what it promises.
 - `externals [radius]`: structures from supported mods recorded or cancelled near you.
@@ -155,7 +258,7 @@ A handler is not called again after a reload or a normal restart. After a crash 
 `config/structureabstractions.cfg`. Changes take effect at the next start.
 
 - `general.clashReports` (default `true`): log a warning when other generation changes a finished library structure.
-- `general.detailedLogging` (default `false`): log one line per structure candidate.
+- `general.detailedLogging` (default `false`): log one line per structure candidate, and one per request of a mod that is answered "not ready". Other answers to requests are always logged.
 - `general.developerPausePoints` (default `false`): for testing the library itself; leave it off.
 - `adapters.<id>` (default `true` each): one switch per supported mod.
 
@@ -184,9 +287,10 @@ For every adapter, when a library placement was decided first, the other mod's s
 
 - `data/structureabstractions_ledger.dat` in each dimension's folder: placements, reservations and recorded structures.
 - `data/structureabstractions_counts.dat` in the world folder: placement ids and occurrence counts.
-- Each chunk generated with the library carries the tag `StructureAbstractionsNewTerrain`.
+- `data/structureabstractions_requests.dat` in the world folder: the structures that mods requested, with their keys. It is saved before the first block of each build.
+- Each chunk generated with the library carries the tag `StructureAbstractionsNewTerrain`, a chunk that was in a player's view `StructureAbstractionsVisited`, and a chunk with a finished requested structure `StructureAbstractionsBuilds`.
 
-An unreadable data file is copied aside as `<file>.unreadable` and never overwritten. Placement in that dimension stays off until the server starts with readable data.
+An unreadable data file is copied aside as `<file>.unreadable` and never overwritten. Until the server starts with readable data, placement stays off: in that dimension for a ledger file, in every dimension for a file in the world folder.
 
 1.1.0 saves the ledger in a new format. Worlds saved by 1.0.0 load unchanged. A world saved by 1.1.0 cannot be opened again with 1.0.0: 1.0.0 refuses the newer ledger and places nothing in that dimension.
 

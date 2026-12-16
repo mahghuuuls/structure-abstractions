@@ -50,7 +50,8 @@ public final class LibraryConfig {
         clashReports = read(ConfigKeys.GENERAL, ConfigKeys.CLASH_REPORTS, DEFAULT_CLASH_REPORTS,
                 "Report other generation that changes a finished library structure (operator log only).");
         detailedLogging = read(ConfigKeys.GENERAL, ConfigKeys.DETAILED_LOGGING, DEFAULT_DETAILED_LOGGING,
-                "Log one line per structure candidate: chunk, structure type and the decision. Off: no line per candidate or chunk.");
+                "Log one line per structure candidate: chunk, structure type and the decision; and one per request of a mod that is not ready."
+                        + " Off: no line per candidate or chunk.");
         developerPausePoints = read(ConfigKeys.GENERAL, ConfigKeys.DEVELOPER_PAUSE_POINTS, DEFAULT_DEVELOPER_PAUSE_POINTS,
                 "Developer use only: pause construction at fixed points so interrupted-construction checks can run.");
         save();
