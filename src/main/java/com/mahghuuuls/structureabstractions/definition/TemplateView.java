@@ -20,6 +20,7 @@ import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
  */
 public final class TemplateView {
 
+    private final Box whole;
     private final Box extent;
     private final VolumeSet structureSpace;
     private final VolumeSet terrainChangeSpace;
@@ -33,6 +34,7 @@ public final class TemplateView {
     TemplateView(Template template, Rotation rotation) {
         TemplateTransform t = TemplateTransform.atOrigin(template.sizeX(), template.sizeY(), template.sizeZ(), rotation);
         Declarations d = template.declarations();
+        this.whole = t.toWorld(Box.ofSize(0, 0, 0, template.sizeX(), template.sizeY(), template.sizeZ()));
         this.extent = t.toWorld(template.extent());
         this.structureSpace = t.toWorld(template.structureSpace());
         this.terrainChangeSpace = t.toWorld(template.terrainChangeSpace());
@@ -79,6 +81,11 @@ public final class TemplateView {
      */
     public List<FloorColumn> floorColumns() {
         return floorColumns;
+    }
+
+    /** The whole template turned, its empty space included, relative to the anchor. */
+    public Box whole() {
+        return whole;
     }
 
     /** The template's extent ({@link Template#extent()}) turned, relative to the anchor. */

@@ -33,6 +33,7 @@ import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.MinecraftException;
 
@@ -43,6 +44,7 @@ import net.minecraft.world.MinecraftException;
 class RequestStoreTest {
 
     private static final ResourceLocation HOUSE = new ResourceLocation("test:house");
+    private static final BlockPos HIGHEST = new BlockPos(9, 67, 8);
     private static final List<Marker> MARKERS = Arrays.asList(new Marker("spawn", 3, 61, 4, 0), new Marker("loot", 5, 61, 6, 2));
 
     @TempDir
@@ -165,7 +167,7 @@ class RequestStoreTest {
     @Test
     void aRequestedPlacementIsOnTheDiskAsSoonAsItIsReserved() throws IOException {
         Run run = new Run();
-        Placement p = run.ledger(0).reserve(at(0, 0).requested("mod:first", MARKERS)).placement();
+        Placement p = run.ledger(0).reserve(at(0, 0).requested("mod:first", MARKERS, HIGHEST)).placement();
         assertEquals("mod:first", p.request().key());
         assertEquals(1, content().getTagList("placements", 10).tagCount(), "written before anything is built");
 
@@ -182,7 +184,7 @@ class RequestStoreTest {
     @Test
     void aCompletedPlacementIsSureOnlyInTheRunThatFinishedIt() throws IOException {
         Run run = new Run();
-        Placement p = run.complete(run.ledger(0).reserve(at(0, 0).requested("a", MARKERS)).placement());
+        Placement p = run.complete(run.ledger(0).reserve(at(0, 0).requested("a", MARKERS, HIGHEST)).placement());
         assertTrue(p.request().sure());
         run.save();
 
@@ -197,13 +199,14 @@ class RequestStoreTest {
         assertEquals(4, markers.get(0).z());
         assertEquals(0, markers.get(0).facingIndex());
         assertEquals(2, markers.get(1).facingIndex());
+        assertEquals(HIGHEST, kept.request().highestCorner());
     }
 
     @Test
     void aDimensionThatLoadsAgainInTheSameRunKeepsItsCompletedPlacements() throws IOException {
         Run run = new Run();
-        Placement p = run.complete(run.ledger(1).reserve(at(1, 0).requested("a", MARKERS)).placement());
-        Placement paused = run.ledger(1).reserve(at(1, 50).requested("b", MARKERS)).placement();
+        Placement p = run.complete(run.ledger(1).reserve(at(1, 0).requested("a", MARKERS, HIGHEST)).placement());
+        Placement paused = run.ledger(1).reserve(at(1, 50).requested("b", MARKERS, HIGHEST)).placement();
         run.save();
         run.data[1] = new LedgerData(LedgerData.NAME);
         run.data[1].readFromNBT(ledgers[1]);
@@ -216,7 +219,7 @@ class RequestStoreTest {
     void theLedgerFileHoldsNoRequestedPlacementAndBothKindsComeBack() throws IOException {
         Run run = new Run();
         Placement natural = run.ledger(0).reserve(at(0, 0)).placement();
-        Placement requested = run.ledger(0).reserve(at(0, 50).requested("a", MARKERS)).placement();
+        Placement requested = run.ledger(0).reserve(at(0, 50).requested("a", MARKERS, HIGHEST)).placement();
         run.save();
         assertEquals(6, ledgers[0].getInteger("format"));
         assertEquals(1, ledgers[0].getTagList("placements", 10).tagCount());
@@ -233,7 +236,7 @@ class RequestStoreTest {
         Run run = new Run();
         OccurrenceLimit unique = OccurrenceLimit.of(1, true);
         sessionLost = true;
-        ReserveResult refused = run.ledger(0).reserve(at(0, 0, unique).requested("a", MARKERS));
+        ReserveResult refused = run.ledger(0).reserve(at(0, 0, unique).requested("a", MARKERS, HIGHEST));
         assertFalse(refused.reserved());
         assertNull(refused.reason(), "no rule refused it");
         assertTrue(refused.notSaved().contains("another game"), refused.notSaved());
@@ -243,13 +246,13 @@ class RequestStoreTest {
         assertFalse(file.exists());
 
         sessionLost = false;
-        assertTrue(run.ledger(0).reserve(at(0, 0, unique).requested("a", MARKERS)).reserved(), "the same key and spot work once the file can be written");
+        assertTrue(run.ledger(0).reserve(at(0, 0, unique).requested("a", MARKERS, HIGHEST)).reserved(), "the same key and spot work once the file can be written");
 
         // A disk that refuses the second file leaves the first as it was.
         File blocked = new File(file.getParentFile(), file.getName() + ".new");
         assertTrue(blocked.mkdir());
         byte[] before = Files.readAllBytes(file.toPath());
-        ReserveResult second = run.ledger(0).reserve(at(0, 50).requested("b", MARKERS));
+        ReserveResult second = run.ledger(0).reserve(at(0, 50).requested("b", MARKERS, HIGHEST));
         assertNotNull(second.notSaved());
         assertTrue(Arrays.equals(before, Files.readAllBytes(file.toPath())));
         assertNull(run.store.get(0, "b"));
@@ -258,7 +261,7 @@ class RequestStoreTest {
 
         // The last step, where the second file takes the place of the first, can fail too.
         assertTrue(file.delete() && new File(file, "held").mkdirs());
-        assertNotNull(run.ledger(0).reserve(at(0, 50).requested("b", MARKERS)).notSaved());
+        assertNotNull(run.ledger(0).reserve(at(0, 50).requested("b", MARKERS, HIGHEST)).notSaved());
         assertNull(run.store.get(0, "b"));
         assertEquals(1, run.ledger(0).all().size());
     }
@@ -266,7 +269,7 @@ class RequestStoreTest {
     @Test
     void aChangeThatCannotBeWrittenIsWrittenAtTheNextSave() throws IOException {
         Run run = new Run();
-        Placement p = run.ledger(0).reserve(at(0, 0).requested("a", MARKERS)).placement();
+        Placement p = run.ledger(0).reserve(at(0, 0).requested("a", MARKERS, HIGHEST)).placement();
         run.complete(p);
         sessionLost = true;
         org.junit.jupiter.api.Assertions.assertThrows(IOException.class, run.store::saveIfChanged);
@@ -282,21 +285,21 @@ class RequestStoreTest {
     @Test
     void aKillWhileTheFileIsWrittenLeavesTheOldContent() throws IOException {
         Run run = new Run();
-        Placement p = run.ledger(0).reserve(at(0, 0).requested("a", MARKERS)).placement();
+        Placement p = run.ledger(0).reserve(at(0, 0).requested("a", MARKERS, HIGHEST)).placement();
         // The second file was begun and never took the first one's place.
         File next = new File(file.getParentFile(), file.getName() + ".new");
         Files.write(next.toPath(), new byte[] {31, -117, 8, 0, 1, 2});
         Run after = new Run();
         assertNull(after.store.unreadableReason());
         assertEquals(p.id(), after.store.get(0, "a").id());
-        assertTrue(after.ledger(0).reserve(at(0, 50).requested("b", MARKERS)).reserved(), "the half file is replaced");
+        assertTrue(after.ledger(0).reserve(at(0, 50).requested("b", MARKERS, HIGHEST)).reserved(), "the half file is replaced");
         assertNotNull(new Run().store.get(0, "b"));
     }
 
     @Test
     void aFileThatCannotBeReadIsKeptAndNothingIsStarted() throws IOException {
         Run run = new Run();
-        run.ledger(0).reserve(at(0, 0).requested("a", MARKERS));
+        run.ledger(0).reserve(at(0, 0).requested("a", MARKERS, HIGHEST));
         NBTTagCompound good = content();
 
         NBTTagCompound newer = good.copy();
@@ -305,13 +308,15 @@ class RequestStoreTest {
         newerPlacement.setInteger("placementFormat", LedgerCodec.FORMAT + 1);
         NBTTagCompound noKey = good.copy();
         noKey.getTagList("placements", 10).getCompoundTagAt(0).getCompoundTag("request").removeTag("key");
+        NBTTagCompound noCorner = good.copy();
+        noCorner.getTagList("placements", 10).getCompoundTagAt(0).getCompoundTag("request").removeTag("highestCorner");
         NBTTagCompound twice = good.copy();
         NBTTagCompound copy = good.getTagList("placements", 10).getCompoundTagAt(0).copy();
         copy.setLong("id", 99);
         twice.getTagList("placements", 10).appendTag(copy);
         NBTTagCompound noFormat = good.copy();
         noFormat.removeTag("format");
-        for (NBTTagCompound bad : Arrays.asList(newer, newerPlacement, noKey, twice, noFormat)) {
+        for (NBTTagCompound bad : Arrays.asList(newer, newerPlacement, noKey, noCorner, twice, noFormat)) {
             write(bad);
             refusesEverything();
         }
@@ -331,7 +336,7 @@ class RequestStoreTest {
         assertTrue(store.unreadableReason().contains(".unreadable"), "a copy is kept: " + store.unreadableReason());
         assertNull(store.get(0, "a"));
         PlacementLedger ledger = new PlacementLedger(0, new SaveLedger(SaveLedger.NAME), new SaveLedger(SaveLedger.NAME), store, () -> { });
-        assertNotNull(ledger.reserve(at(0, 0).requested("z", MARKERS)).notSaved());
+        assertNotNull(ledger.reserve(at(0, 0).requested("z", MARKERS, HIGHEST)).notSaved());
         store.saveIfChanged();
         assertTrue(Arrays.equals(before, Files.readAllBytes(file.toPath())), "never written while it cannot be read");
     }
@@ -341,8 +346,8 @@ class RequestStoreTest {
         OccurrenceLimit unique = OccurrenceLimit.of(1, true);
         OccurrenceLimit onePerDimension = OccurrenceLimit.of(1, false);
         Run run = new Run();
-        Placement p = run.ledger(1).reserve(at(1, 0, unique).requested("a", MARKERS)).placement();
-        assertEquals(RejectionReason.LIMIT, run.ledger(0).reserve(at(0, 0, unique).requested("b", MARKERS)).reason(), "taken in the other dimension");
+        Placement p = run.ledger(1).reserve(at(1, 0, unique).requested("a", MARKERS, HIGHEST)).placement();
+        assertEquals(RejectionReason.LIMIT, run.ledger(0).reserve(at(0, 0, unique).requested("b", MARKERS, HIGHEST)).reason(), "taken in the other dimension");
         assertEquals(RejectionReason.LIMIT, run.ledger(0).reserve(at(0, 0, unique)).reason(), "for world generation too");
         assertNull(run.store.get(0, "b"), "a refused request leaves its key free");
         assertTrue(run.ledger(0).reserve(at(0, 0, onePerDimension)).reserved());
@@ -354,7 +359,7 @@ class RequestStoreTest {
         // Killed and started again twice, with the other dimension never loaded.
         new Run().ledger(0);
         Run next = new Run();
-        assertEquals(RejectionReason.LIMIT, next.ledger(0).reserve(at(0, 200, unique).requested("c", MARKERS)).reason());
+        assertEquals(RejectionReason.LIMIT, next.ledger(0).reserve(at(0, 200, unique).requested("c", MARKERS, HIGHEST)).reason());
         assertEquals(2, next.save.taken(HOUSE));
 
         Placement again = next.ledger(1).get(p.id());
@@ -362,7 +367,7 @@ class RequestStoreTest {
         assertEquals(0, next.save.taken(1, HOUSE));
         assertEquals(1, next.save.taken(HOUSE));
         assertEquals(again, next.store.get(1, "a"), "the key is never free again");
-        assertTrue(next.ledger(1).reserve(at(1, 0, onePerDimension).requested("d", MARKERS)).reserved(), "its space and slot are");
+        assertTrue(next.ledger(1).reserve(at(1, 0, onePerDimension).requested("d", MARKERS, HIGHEST)).reserved(), "its space and slot are");
         next.save();
         assertEquals(PlacementState.RELEASED, new Run().ledger(1).get(p.id()).state());
     }
@@ -370,7 +375,7 @@ class RequestStoreTest {
     @Test
     void aReleasedPlacementKeepsWhyItWasSuspended() throws IOException {
         Run run = new Run();
-        Placement p = run.ledger(0).reserve(at(0, 0).requested("a", MARKERS)).placement();
+        Placement p = run.ledger(0).reserve(at(0, 0).requested("a", MARKERS, HIGHEST)).placement();
         run.ledger(0).setState(p, PlacementState.SUSPENDED, "access obstructed");
         run.ledger(0).release(p);
         run.save();
@@ -382,7 +387,7 @@ class RequestStoreTest {
     @Test
     void idsStayUniqueWhenOnlyTheRequestFileWasSaved() {
         Run run = new Run();
-        Placement p = run.ledger(0).reserve(at(0, 0).requested("a", MARKERS)).placement();
+        Placement p = run.ledger(0).reserve(at(0, 0).requested("a", MARKERS, HIGHEST)).placement();
         // Killed: the counter in the counts file knows nothing of that id.
         Run next = new Run();
         Placement natural = next.ledger(1).reserve(at(1, 0)).placement();
@@ -391,7 +396,7 @@ class RequestStoreTest {
 
     /** A house over the two chunks 0, 0 and 1, 0. */
     private static Candidate overTwoChunks(String key) {
-        return at(0, 12).requested(key, MARKERS);
+        return at(0, 12).requested(key, MARKERS, HIGHEST);
     }
 
     private static void assertUnresolved(Placement p) {
@@ -482,7 +487,7 @@ class RequestStoreTest {
     void aStampStaysWithItsChunkWhenALaterRunSavesTheChunk() {
         Run run = new Run();
         Placement p = run.build(run.ledger(0).reserve(overTwoChunks("a")).placement());
-        Placement other = run.build(run.ledger(0).reserve(at(0, 0).requested("b", MARKERS)).placement());
+        Placement other = run.build(run.ledger(0).reserve(at(0, 0).requested("b", MARKERS, HIGHEST)).placement());
         run.saveChunk(0, 0, true);
         run.saveChunk(1, 0, true);
         Run later = new Run();

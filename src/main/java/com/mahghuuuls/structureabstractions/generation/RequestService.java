@@ -250,6 +250,7 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
         private final ResourceLocation template;
         private final int dimension;
         private final BlockPos anchor;
+        private final BlockPos highestCorner;
         private final Rotation rotation;
         private final boolean completed;
         private final int partsBuilt;
@@ -261,6 +262,7 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
             template = p.template();
             dimension = p.dimension();
             anchor = p.anchor();
+            highestCorner = p.request().highestCorner();
             rotation = p.rotation();
             completed = p.completed();
             partsBuilt = p.partsBuilt();
@@ -290,6 +292,11 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
         @Override
         public BlockPos anchor() {
             return anchor;
+        }
+
+        @Override
+        public BlockPos highestCorner() {
+            return highestCorner;
         }
 
         @Override

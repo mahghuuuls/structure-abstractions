@@ -7,16 +7,19 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import com.mahghuuuls.structureabstractions.definition.Marker;
 
+import net.minecraft.util.math.BlockPos;
+
 /**
  * What a placement made on a mod's request keeps besides the placement itself: its key, where its
- * markers are in the world, and what is known about whether its build finished. The markers are
- * kept so they can be told without the template, which a pack maker may change later. Only the
- * ledger package changes it.
+ * markers are in the world, how far its template reaches, and what is known about whether its build
+ * finished. The markers and the reach are kept so they can be told without the template, which a
+ * pack maker may change later. Only the ledger package changes it.
  */
 public final class RequestRecord {
 
     private final String key;
     private final List<Marker> markers;
+    private final BlockPos highestCorner;
     /** A random number no other build has; see {@link BuildStamps}. */
     private long token;
     /** Chunks on the disk may hold stamps with the token already. */
@@ -28,9 +31,13 @@ public final class RequestRecord {
     private boolean unresolved;
     private String reasonBeforeRelease = "";
 
-    /** @param markers the template's markers, turned and in world positions */
-    RequestRecord(String key, List<Marker> markers) {
+    /**
+     * @param markers       the template's markers, turned and in world positions
+     * @param highestCorner the maximum corner of the turned template in the world
+     */
+    RequestRecord(String key, List<Marker> markers, BlockPos highestCorner) {
         this.key = key;
+        this.highestCorner = highestCorner;
         this.markers = Collections.unmodifiableList(new ArrayList<>(markers));
         token = ThreadLocalRandom.current().nextLong();
     }
@@ -43,6 +50,11 @@ public final class RequestRecord {
     /** The markers in world positions, as they are at completion. */
     public List<Marker> markers() {
         return markers;
+    }
+
+    /** The maximum corner of the whole turned template in the world; the placement's anchor is its minimum corner. */
+    public BlockPos highestCorner() {
+        return highestCorner;
     }
 
     long token() {

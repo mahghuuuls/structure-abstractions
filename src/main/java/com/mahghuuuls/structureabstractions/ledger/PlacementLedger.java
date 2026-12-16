@@ -259,7 +259,7 @@ public final class PlacementLedger {
         placement.setBuildRecord(candidate.foundation, candidate.templateIdentity);
         placement.setPlan(candidate.plan());
         if (candidate.requestKey != null) {
-            placement.setRequest(new RequestRecord(candidate.requestKey, candidate.requestMarkers));
+            placement.setRequest(new RequestRecord(candidate.requestKey, candidate.requestMarkers, candidate.requestHighestCorner));
             try {
                 requests.begin(placement);
             } catch (IOException e) {

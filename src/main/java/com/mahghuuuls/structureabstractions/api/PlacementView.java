@@ -19,6 +19,14 @@ public interface PlacementView {
     /** World position of the rotated template's minimum corner at template height 0. */
     BlockPos anchor();
 
+    /**
+     * World position of the rotated template's maximum corner. With {@link #anchor()} it spans the
+     * whole template, its empty space included, both corners included. Foundations and other
+     * changes to the ground can lie outside. Saved with the placement, so a template changed later
+     * does not change it.
+     */
+    BlockPos highestCorner();
+
     Rotation rotation();
 
     /** True when every block is built and the placement is in use. */

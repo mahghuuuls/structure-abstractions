@@ -26,6 +26,7 @@ import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.MinecraftException;
 import net.minecraftforge.common.util.Constants;
 
@@ -243,6 +244,8 @@ public final class RequestStore implements PlacementLedger.RequestRecords {
             markers.appendTag(mt);
         }
         request.setTag("markers", markers);
+        BlockPos highest = r.highestCorner();
+        request.setIntArray("highestCorner", new int[] {highest.getX(), highest.getY(), highest.getZ()});
         t.setTag("request", request);
         return t;
     }
@@ -306,7 +309,11 @@ public final class RequestStore implements PlacementLedger.RequestRecords {
                 }
                 markers.add(new Marker(mt.getString("name"), at[0], at[1], at[2], facing));
             }
-            RequestRecord record = new RequestRecord(key, markers);
+            int[] highest = request.getIntArray("highestCorner");
+            if (highest.length != 3) {
+                throw new LedgerCodec.UnreadableLedgerException("has placement " + p.id() + " without its highest corner");
+            }
+            RequestRecord record = new RequestRecord(key, markers, new BlockPos(highest[0], highest[1], highest[2]));
             record.restore(request.getLong("token"), request.getBoolean("proven"), request.getBoolean("unresolved"),
                     request.getString("reasonBeforeRelease"));
             p.setRequest(record);

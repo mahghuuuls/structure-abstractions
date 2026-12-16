@@ -5,7 +5,7 @@
 ### Added
 
 - Placement on request: a mod can place one structure at a position and rotation that it chooses, with `StructureAbstractionsApi.request`. The rules of world generation apply, except the chance roll, and the whole structure is built before the call returns. `requiredChunks` says which chunks must be there first; a request loads none.
-- Each request has a key that the mod chooses. One key starts at most one build in a dimension of a save, also after a restart or a crash. `lookup` says what became of it, with the facts of the placement (`PlacementView`) and the position and facing of each marker. When the library cannot prove after a crash that the build finished, the answer is `UNRESOLVED`, and nothing is built again.
+- Each request has a key that the mod chooses. One key starts at most one build in a dimension of a save, also after a restart or a crash. `lookup` says what became of it, with the facts of the placement (`PlacementView`, now with `highestCorner()`, which together with `anchor()` gives the box of the whole turned template) and the position and facing of each marker. When the library cannot prove after a crash that the build finished, the answer is `UNRESOLVED`, and nothing is built again.
 - Two refusal reasons, for requests only: `visited` when a player ever had a chunk of the spot in view distance, and `occupied` when a block with saved data, such as a chest or a furnace, is in the structure's space.
 - `onlyOnRequest()` for structure types that world generation never places.
 - Pack templates: with `packTemplate`, the pack maker provides the template as a file in `config/structureabstractions/templates/`. The files are read when the game starts and checked like those in a jar.

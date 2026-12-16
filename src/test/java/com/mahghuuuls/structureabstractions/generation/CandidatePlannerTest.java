@@ -39,6 +39,7 @@ import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
 
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
 
 class CandidatePlannerTest {
 
@@ -608,18 +609,18 @@ class CandidatePlannerTest {
     }
 
     @Test
-    void aRequestFollowsTheRulesAndIsCountedAndKeepsItsKeyAndTurnedMarkers() {
+    void aRequestFollowsTheRulesAndIsCountedAndKeepsItsKeyTurnedMarkersAndReach() {
         List<TemplateBlock> blocks = new ArrayList<>();
         blocks.add(new TemplateBlock(0, 0, 0, null, null, false));
         blocks.add(new TemplateBlock(4, 0, 2, null, null, false));
         Declarations marked = new Declarations(0, VolumeSet.empty(), Collections.singletonList(new Marker("spawn", 1, 1, 2, Marker.facingIndexOf("south"))),
                 Collections.<AccessVolume>emptyList(), VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty());
         StructureType house = new StructureType(new ResourceLocation("test:house"), StructureTypeSpec.builder().onlyOnRequest().build(),
-                Collections.singletonList(new Template(new ResourceLocation("test:house"), 5, 2, 3, blocks, marked)), EnumSet.allOf(Rotation.class),
+                Collections.singletonList(new Template(new ResourceLocation("test:house"), 6, 3, 5, blocks, marked)), EnumSet.allOf(Rotation.class),
                 Collections.<String>emptyList());
-        // A 5 by 3 template with its marker at 1, 2 facing south, worked out by hand for each quarter turn clockwise.
-        Object[][] expected = {{Rotation.NONE, 1, 2, "south"}, {Rotation.CLOCKWISE_90, 0, 1, "west"}, {Rotation.CLOCKWISE_180, 3, 0, "north"},
-                {Rotation.CLOCKWISE_270, 2, 3, "east"}};
+        // A 6 by 5 template with its marker at 1, 2 facing south, worked out by hand for each quarter turn clockwise.
+        Object[][] expected = {{Rotation.NONE, 1, 2, "south"}, {Rotation.CLOCKWISE_90, 2, 1, "west"}, {Rotation.CLOCKWISE_180, 4, 2, "north"},
+                {Rotation.CLOCKWISE_270, 2, 4, "east"}};
         for (Object[] e : expected) {
             Placement p = planner.evaluateRequest(new FakeTerrain(), LAND, LedgerTestAccess.ledgerForRequests(0), house, 40, 60, (Rotation) e[0], "a").placement;
             assertFalse(p.test());
@@ -629,6 +630,9 @@ class CandidatePlannerTest {
             assertEquals(65, m.y());
             assertEquals((int) e[2] + 60, m.z(), e[0] + " z");
             assertEquals(e[3], m.facingName(), e[0] + " facing");
+            // The whole template counts, also its top layer and its outer columns, which hold nothing.
+            boolean quarter = e[0] == Rotation.CLOCKWISE_90 || e[0] == Rotation.CLOCKWISE_270;
+            assertEquals(quarter ? new BlockPos(44, 66, 65) : new BlockPos(45, 66, 64), p.request().highestCorner(), e[0] + " highest corner");
         }
         assertEquals(4, stats.candidates());
         assertEquals(4, stats.approvals());

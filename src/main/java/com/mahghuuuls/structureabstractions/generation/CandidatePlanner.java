@@ -32,6 +32,7 @@ import com.mahghuuuls.structureabstractions.ledger.ReserveResult;
 import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
 
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 /**
@@ -711,7 +712,9 @@ public final class CandidatePlanner {
                 OccurrenceLimit.of(spec.occurrenceLimit(), spec.limitScope() == StructureTypeSpec.LimitScope.SAVE))
                 .withBuildRecord(foundation.volume(), template.identity());
         if (purpose.requestKey != null) {
-            candidate = candidate.requested(purpose.requestKey, view.markersAt(anchorX, anchorY, anchorZ));
+            Box whole = view.whole();
+            candidate = candidate.requested(purpose.requestKey, view.markersAt(anchorX, anchorY, anchorZ),
+                    new BlockPos(anchorX + whole.maxX(), anchorY + whole.maxY(), anchorZ + whole.maxZ()));
         }
         if (type.underground()) {
             // Built in parts; the ground settings of the surface do not apply underground.

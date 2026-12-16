@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.List;
 
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
 
 import org.junit.jupiter.api.Test;
 
@@ -34,7 +35,7 @@ class RequestListTest {
     private Placement requested(String key, int x) {
         return ledger.reserve(new Candidate(HOUSE, HOUSE, 0, x, 60, 3, Rotation.CLOCKWISE_90, VolumeSet.of(Box.ofSize(x, 60, 3, 9, 8, 9)),
                 VolumeSet.empty(), Collections.<Box>emptyList(), VolumeSet.empty(), SpacingRule.of(0, null, Collections.<String>emptySet()), false,
-                OccurrenceLimit.UNLIMITED).requested(key, Collections.<Marker>emptyList())).placement();
+                OccurrenceLimit.UNLIMITED).requested(key, Collections.<Marker>emptyList(), new BlockPos(x + 8, 67, 11))).placement();
     }
 
     @Test

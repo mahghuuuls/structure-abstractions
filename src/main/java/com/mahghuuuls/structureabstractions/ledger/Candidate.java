@@ -13,6 +13,7 @@ import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
 
 /**
  * A proposed placement, in world positions, as the planner hands it to the ledger. The ledger
@@ -49,6 +50,9 @@ public final class Candidate {
     final String requestKey;
     /** For a requested candidate, its template's markers in world positions. */
     final List<Marker> requestMarkers;
+    /** For a requested candidate, the maximum corner of its turned template in the world, otherwise null. */
+    @Nullable
+    final BlockPos requestHighestCorner;
 
     /**
      * @param structureSpace     world structure space
@@ -92,14 +96,15 @@ public final class Candidate {
         this.plan = new int[Placement.PLAN_SIZE];
         this.requestKey = null;
         this.requestMarkers = Collections.emptyList();
+        this.requestHighestCorner = null;
     }
 
     private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts) {
-        this(c, foundation, templateIdentity, mode, builtInParts, c.plan, c.requestKey, c.requestMarkers);
+        this(c, foundation, templateIdentity, mode, builtInParts, c.plan, c.requestKey, c.requestMarkers, c.requestHighestCorner);
     }
 
     private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts,
-                      int[] plan, @Nullable String requestKey, List<Marker> requestMarkers) {
+                      int[] plan, @Nullable String requestKey, List<Marker> requestMarkers, @Nullable BlockPos requestHighestCorner) {
         this.type = c.type;
         this.template = c.template;
         this.dimension = c.dimension;
@@ -122,16 +127,18 @@ public final class Candidate {
         this.plan = plan.clone();
         this.requestKey = requestKey;
         this.requestMarkers = requestMarkers;
+        this.requestHighestCorner = requestHighestCorner;
     }
 
     /**
      * The same candidate as the answer to a mod's request under a key not used before in its
      * dimension; a placement made from it is saved before it is reserved.
      *
-     * @param markers the template's markers, turned and in world positions
+     * @param markers       the template's markers, turned and in world positions
+     * @param highestCorner the maximum corner of the turned template in the world
      */
-    public Candidate requested(String key, List<Marker> markers) {
-        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, plan, key, markers);
+    public Candidate requested(String key, List<Marker> markers, BlockPos highestCorner) {
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, plan, key, markers, highestCorner);
     }
 
     /**
@@ -144,7 +151,7 @@ public final class Candidate {
         values[Placement.PLAN_DEPTH] = foundationDepth;
         values[Placement.PLAN_HILLSIDE] = hillsideExcavation ? 1 : 0;
         values[Placement.PLAN_WATER] = allowWater ? 1 : 0;
-        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, values, requestKey, requestMarkers);
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, values, requestKey, requestMarkers, requestHighestCorner);
     }
 
     /**
@@ -166,7 +173,7 @@ public final class Candidate {
         values[Placement.PLAN_SHELL] = shell;
         values[Placement.PLAN_COVER] = cover;
         return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.UNDERGROUND, builtInParts, values, requestKey,
-                requestMarkers);
+                requestMarkers, requestHighestCorner);
     }
 
     /** The settings a placement made from this candidate keeps. */

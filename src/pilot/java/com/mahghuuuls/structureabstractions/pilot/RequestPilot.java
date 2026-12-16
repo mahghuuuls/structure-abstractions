@@ -82,6 +82,8 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
  * before; every one must be "not ready".</li>
  * <li>{@code /pilotstop ...} prepares a stop of the server at a chosen moment; see {@link StopPilot}.</li>
  * </ul>
+ * The JVM property {@code structureabstractions.pilot.atstart=true} makes it also ask for a house
+ * when the server has started and no player is there yet, see {@link #serverStarted}.
  * The key {@code (empty)} stands for an empty key and {@code (long)} for one of 201 characters.
  */
 final class RequestPilot implements IWorldGenerator {
@@ -89,6 +91,8 @@ final class RequestPilot implements IWorldGenerator {
     private static final boolean ON = "true".equals(System.getProperty("structureabstractions.pilot.requests"));
     /** A copy of the overworld: the game's other dimensions have no sky light, and the library places nothing there. */
     private static final int SECOND_DIMENSION = 42;
+    private static final boolean AT_START = ON && "true".equals(System.getProperty("structureabstractions.pilot.atstart"));
+    private static final String START_KEY = "structureabstractionspilot:start_house";
     private static final RequestPilot INSTANCE = new RequestPilot();
 
     private static int chunksLoaded;
@@ -199,6 +203,51 @@ final class RequestPilot implements IWorldGenerator {
         insideAllMarked += marked ? 1 : 0;
         PlacementAnswer answer = StructureAbstractionsApi.request(world, type, chunkX << 4, chunkZ << 4, Rotation.NONE, "inside " + chunkX + " " + chunkZ);
         insideAnswers.merge(answer.status() + " (" + answer.text() + ")", 1, Integer::sum);
+    }
+
+    /**
+     * Looks for a spot for one house, from the world's spawn outward, as a mod could that wants its
+     * house there before the first player joins. At every start the key is looked up first.
+     */
+    static void serverStarted(MinecraftServer server) {
+        if (!AT_START) {
+            return;
+        }
+        WorldServer world = server.getWorld(0);
+        ResourceLocation type = StructureAbstractionsPilotMod.id("house");
+        BlockPos spawn = world.getSpawnPoint();
+        PlacementAnswer answer = StructureAbstractionsApi.lookup(world, START_KEY);
+        StructureAbstractionsPilotMod.LOG.info("pilot at start: tick " + server.getTickCounter() + ", players " + world.playerEntities.size() + ", spawn "
+                + xyz(spawn) + ", lookup " + describe(world, answer));
+        for (int ring = 0; ring <= 16; ring++) {
+            for (int dx = -ring; dx <= ring; dx++) {
+                for (int dz = -ring; dz <= ring; dz++) {
+                    if (answer.status().keyUsed() || answer.status() == PlacementAnswer.Status.ERROR || Math.max(Math.abs(dx), Math.abs(dz)) != ring) {
+                        continue;
+                    }
+                    int x = spawn.getX() + dx * 16;
+                    int z = spawn.getZ() + dz * 16;
+                    RequiredChunks needed = StructureAbstractionsApi.requiredChunks(type, x, z, Rotation.CLOCKWISE_90);
+                    if (needed == null) {
+                        StructureAbstractionsPilotMod.LOG.warn("pilot at start: no house: " + StructureAbstractionsApi.typeStatus(type));
+                        return;
+                    }
+                    chunksLoaded = 0;
+                    long start = System.nanoTime();
+                    for (int cx = needed.minChunkX(); cx <= needed.generateMaxChunkX(); cx++) {
+                        for (int cz = needed.minChunkZ(); cz <= needed.generateMaxChunkZ(); cz++) {
+                            world.getChunkProvider().provideChunk(cx, cz);
+                        }
+                    }
+                    long loaded = System.nanoTime();
+                    int loads = chunksLoaded;
+                    answer = StructureAbstractionsApi.request(world, type, x, z, Rotation.CLOCKWISE_90, START_KEY);
+                    long built = System.nanoTime();
+                    StructureAbstractionsPilotMod.LOG.info("pilot at start: request at " + x + " " + z + ": " + describe(world, answer) + " | chunk loads before "
+                            + loads + " in " + (loaded - start) / 1000 + " us, during " + (chunksLoaded - loads) + ", " + (built - loaded) / 1000 + " us");
+                }
+            }
+        }
     }
 
     static void registerCommands(FMLServerStartingEvent event) {
@@ -363,7 +412,7 @@ final class RequestPilot implements IWorldGenerator {
                     throw new CommandException("pilot: no placement under this key");
                 }
                 from = placement.anchor();
-                to = highest(placement);
+                to = placement.highestCorner();
             }
             chunksLoaded = 0;
             String report = StorageRepair.report(world, from, to);
@@ -514,7 +563,8 @@ final class RequestPilot implements IWorldGenerator {
         PlacementView p = answer.placement();
         if (p != null) {
             text.append(" placement #").append(p.id()).append(" ").append(p.structureType()).append(" anchor ").append(xyz(p.anchor())).append(" ")
-                    .append(p.rotation()).append(" parts ").append(p.partsBuilt()).append(" built ").append(p.partsPending()).append(" pending");
+                    .append(p.rotation()).append(" parts ").append(p.partsBuilt()).append(" built ").append(p.partsPending()).append(" pending, highest corner ")
+                    .append(xyz(p.highestCorner())).append(file(p) == null ? "" : p.highestCorner().equals(highest(p)) ? " as in the file" : " but the file gives " + xyz(highest(p)));
             text.append("; ").append(compare(world, p));
         }
         for (MarkerPosition m : answer.markers()) {
@@ -552,6 +602,7 @@ final class RequestPilot implements IWorldGenerator {
         return new BlockPos(size.getIntAt(0), size.getIntAt(1), size.getIntAt(2));
     }
 
+    /** The corner worked out from the template file, to compare with what the library says. */
     private static BlockPos highest(PlacementView p) {
         BlockPos size = size(p);
         boolean turned = p.rotation() == Rotation.CLOCKWISE_90 || p.rotation() == Rotation.COUNTERCLOCKWISE_90;
@@ -559,7 +610,7 @@ final class RequestPilot implements IWorldGenerator {
     }
 
     private static int repair(World world, PlacementView p) {
-        return StorageRepair.repair(world, p.anchor(), highest(p), p.rotation());
+        return StorageRepair.repair(world, p.anchor(), p.highestCorner(), p.rotation());
     }
 
     /** Compares every block of the template file, turned by the game's own code, with the world. */

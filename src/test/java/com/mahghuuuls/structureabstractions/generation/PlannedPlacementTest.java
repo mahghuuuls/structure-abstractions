@@ -682,6 +682,7 @@ class PlannedPlacementTest {
         StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40));
         Placement p = planner.evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE, "a").placement;
         assertNotNull(p, "control");
+        assertEquals(new BlockPos(15, p.anchorY() + 7, 15), p.request().highestCorner());
         assertEquals(RejectionReason.VISITED, planner.evaluateRequest(new Ground(64), CandidatePlannerTest.land(Collections.singleton(CandidatePlannerTest.FakeTerrain.key(0, 0)), null),
                 LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE, "a").reason);
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);

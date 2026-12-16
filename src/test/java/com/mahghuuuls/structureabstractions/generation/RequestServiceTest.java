@@ -41,7 +41,7 @@ class RequestServiceTest {
         List<Marker> markers = Collections.singletonList(new Marker("spawn", 4, 61, 5, Marker.facingIndexOf("east")));
         return ledger.reserve(new Candidate(HOUSE, HOUSE, 0, 2, 60, 3, Rotation.CLOCKWISE_90, VolumeSet.of(Box.ofSize(2, 60, 3, 9, 8, 9)),
                 VolumeSet.empty(), Collections.<Box>emptyList(), VolumeSet.empty(), SpacingRule.of(0, null, Collections.<String>emptySet()), false,
-                OccurrenceLimit.UNLIMITED).requested("a", markers)).placement();
+                OccurrenceLimit.UNLIMITED).requested("a", markers, new BlockPos(10, 69, 12))).placement();
     }
 
     @Test
@@ -51,6 +51,7 @@ class RequestServiceTest {
         PlacementAnswer answer = RequestService.answer(p);
         assertEquals(Status.COMPLETED, answer.status());
         assertEquals(new BlockPos(2, 60, 3), answer.placement().anchor());
+        assertEquals(new BlockPos(10, 69, 12), answer.placement().highestCorner());
         assertEquals(net.minecraft.util.Rotation.CLOCKWISE_90, answer.placement().rotation());
         assertTrue(answer.placement().completed());
         MarkerPosition marker = answer.markers().get(0);

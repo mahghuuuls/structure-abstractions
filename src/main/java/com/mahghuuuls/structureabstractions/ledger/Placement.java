@@ -8,7 +8,6 @@ import java.util.Set;
 
 import javax.annotation.Nullable;
 
-import com.mahghuuuls.structureabstractions.api.PlacementView;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
@@ -25,7 +24,7 @@ import net.minecraft.util.math.BlockPos;
  * ledger changes the state. The spaces are kept in world positions so the reservation still
  * holds when the structure type's definition is missing.
  */
-public final class Placement implements PlacementView {
+public final class Placement {
 
     private final long id;
     private final ResourceLocation type;
@@ -93,27 +92,22 @@ public final class Placement implements PlacementView {
         this.stateReason = stateReason;
     }
 
-    @Override
     public long id() {
         return id;
     }
 
-    @Override
     public ResourceLocation structureType() {
         return type;
     }
 
-    @Override
     public ResourceLocation template() {
         return template;
     }
 
-    @Override
     public int dimension() {
         return dimension;
     }
 
-    @Override
     public BlockPos anchor() {
         return new BlockPos(anchorX, anchorY, anchorZ);
     }
@@ -135,12 +129,10 @@ public final class Placement implements PlacementView {
         return rotation;
     }
 
-    @Override
     public net.minecraft.util.Rotation rotation() {
         return Rotations.toMinecraft(rotation);
     }
 
-    @Override
     public boolean completed() {
         return state == PlacementState.COMPLETED;
     }
@@ -251,12 +243,10 @@ public final class Placement implements PlacementView {
         return parts;
     }
 
-    @Override
     public int partsBuilt() {
         return countParts(PartState.BUILT);
     }
 
-    @Override
     public int partsPending() {
         return countParts(PartState.PENDING);
     }
