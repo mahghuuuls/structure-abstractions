@@ -30,6 +30,8 @@ import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerAboutToStartEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Test-only consumer of the Structure Abstractions library. It may use only the library's public
@@ -85,6 +87,9 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 public class StructureAbstractionsPilotMod {
 
     public static final String MOD_ID = "structureabstractionspilot";
+
+    /** Not the server's own log methods: those exist on a dedicated server only. */
+    static final Logger LOG = LogManager.getLogger("Structure Abstractions Pilot");
 
     private static final boolean INVALID_FIXTURES = "invalid".equals(System.getProperty("structureabstractions.pilot.fixtures"));
     private static final boolean TESTPLACE_FIXTURES = "testplace".equals(System.getProperty("structureabstractions.pilot.fixtures"));
@@ -361,7 +366,7 @@ public class StructureAbstractionsPilotMod {
             }
             String text = "pilot generated in chunks " + x1 + "," + z1 + " to " + x2 + "," + z2 + ": " + exist + " exist, " + loaded + " loaded";
             sender.sendMessage(new TextComponentString(text));
-            server.logInfo(text);
+            LOG.info(text);
         }
     }
 

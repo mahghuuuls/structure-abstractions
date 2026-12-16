@@ -49,9 +49,9 @@ public final class StopPilot extends CommandBase {
         }
         long millis = slowSeconds * 1000L;
         slowSeconds = 0;
-        world.getMinecraftServer().logInfo("pilot waits inside a build");
+        StructureAbstractionsPilotMod.LOG.info("pilot waits inside a build");
         pause(millis);
-        world.getMinecraftServer().logInfo("pilot goes on with the build");
+        StructureAbstractionsPilotMod.LOG.info("pilot goes on with the build");
         return true;
     }
 
@@ -73,7 +73,7 @@ public final class StopPilot extends CommandBase {
     @SubscribeEvent
     public static void onWorldUnload(WorldEvent.Unload event) {
         if (!event.getWorld().isRemote) {
-            event.getWorld().getMinecraftServer().logInfo("pilot saw dimension " + event.getWorld().provider.getDimension() + " unload");
+            StructureAbstractionsPilotMod.LOG.info("pilot saw dimension " + event.getWorld().provider.getDimension() + " unload");
         }
     }
 
@@ -115,7 +115,7 @@ public final class StopPilot extends CommandBase {
                     try {
                         save(server.getWorld(number), chunkX, chunkZ);
                     } catch (CommandException e) {
-                        server.logWarning(e.getMessage());
+                        StructureAbstractionsPilotMod.LOG.warn(e.getMessage());
                     }
                 }, "pilot other save");
                 other.start();
@@ -145,7 +145,7 @@ public final class StopPilot extends CommandBase {
             case "later":
                 Thread thread = new Thread(() -> {
                     pause(number * 1000L);
-                    server.logInfo("pilot waited " + number + " seconds");
+                    StructureAbstractionsPilotMod.LOG.info("pilot waited " + number + " seconds");
                 }, "pilot later");
                 thread.setDaemon(true);
                 thread.start();

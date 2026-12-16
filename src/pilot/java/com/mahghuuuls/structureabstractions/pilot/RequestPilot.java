@@ -169,7 +169,7 @@ final class RequestPilot implements IWorldGenerator {
     }
 
     private static void noteMarker(MarkerContext marker) {
-        marker.world().getMinecraftServer().logInfo("pilot marker " + marker.marker() + " of placement #" + marker.placementId() + " handed off at "
+        StructureAbstractionsPilotMod.LOG.info("pilot marker " + marker.marker() + " of placement #" + marker.placementId() + " handed off at "
                 + xyz(marker.pos()) + " facing " + marker.facing().getName());
     }
 
@@ -256,7 +256,7 @@ final class RequestPilot implements IWorldGenerator {
             PlacementAnswer answer = StructureAbstractionsApi.request(world, type, x, z, rotation, key);
             long micros = (System.nanoTime() - start) / 1000;
             if (repair && answer.status() == PlacementAnswer.Status.COMPLETED) {
-                tell(server, sender, "pilot repaired " + repair(world, answer.placement()) + " blocks");
+                tell(sender, "pilot repaired " + repair(world, answer.placement()) + " blocks");
             }
             int loads = chunksLoaded;
             int loadedAfter = world.getChunkProvider().getLoadedChunkCount();
@@ -265,7 +265,7 @@ final class RequestPilot implements IWorldGenerator {
             for (Map.Entry<Long, Integer> chunk : after.entrySet()) {
                 changed += chunk.getValue().equals(before.get(chunk.getKey())) ? 0 : 1;
             }
-            tell(server, sender, "pilot request " + key(args) + ": " + describe(world, answer) + " | chunk loads " + loads + ", loaded chunks "
+            tell(sender, "pilot request " + key(args) + ": " + describe(world, answer) + " | chunk loads " + loads + ", loaded chunks "
                     + loadedBefore + " then " + loadedAfter + ", chunks with changed blocks " + changed + ", " + micros + " us");
         }
     }
@@ -308,7 +308,7 @@ final class RequestPilot implements IWorldGenerator {
             BlockPos corner = world.getTopSolidOrLiquidBlock(at).down();
             long start = System.nanoTime();
             template.addBlocksToWorld(world, corner, new PlacementSettings(), 2);
-            tell(server, sender, "pilot vanilla " + args[1] + " at " + xyz(corner) + ": " + (System.nanoTime() - start) / 1000 + " us");
+            tell(sender, "pilot vanilla " + args[1] + " at " + xyz(corner) + ": " + (System.nanoTime() - start) / 1000 + " us");
         }
     }
 
@@ -328,7 +328,7 @@ final class RequestPilot implements IWorldGenerator {
             if (args.length != 1) {
                 throw new WrongUsageException(getUsage(sender));
             }
-            tell(server, sender, "pilot inside: " + insideAnswers + ", every needed chunk was marked decorated for " + insideAllMarked);
+            tell(sender, "pilot inside: " + insideAnswers + ", every needed chunk was marked decorated for " + insideAllMarked);
             insideAnswers.clear();
             insideAllMarked = 0;
             insideLeft = parseInt(args[0], 0);
@@ -367,7 +367,7 @@ final class RequestPilot implements IWorldGenerator {
             }
             chunksLoaded = 0;
             String report = StorageRepair.report(world, from, to);
-            tell(server, sender, "pilot storage " + buildString(args, 1) + ": " + report + " | chunk loads " + chunksLoaded);
+            tell(sender, "pilot storage " + buildString(args, 1) + ": " + report + " | chunk loads " + chunksLoaded);
         }
     }
 
@@ -388,7 +388,7 @@ final class RequestPilot implements IWorldGenerator {
                 throw new WrongUsageException(getUsage(sender));
             }
             ResourceLocation type = new ResourceLocation(args[0]);
-            tell(server, sender, "pilot type " + type + ": " + StructureAbstractionsApi.typeStatus(type) + " | markers "
+            tell(sender, "pilot type " + type + ": " + StructureAbstractionsApi.typeStatus(type) + " | markers "
                     + StructureAbstractionsApi.templateMarkers(type));
         }
     }
@@ -413,7 +413,7 @@ final class RequestPilot implements IWorldGenerator {
             int loadedBefore = world.getChunkProvider().getLoadedChunkCount();
             PlacementAnswer answer = StructureAbstractionsApi.lookup(world, key(args, 1));
             int loadedAfter = world.getChunkProvider().getLoadedChunkCount();
-            tell(server, sender, "pilot lookup " + buildString(args, 1) + ": " + describe(world, answer) + " | loaded chunks " + loadedBefore + " then "
+            tell(sender, "pilot lookup " + buildString(args, 1) + ": " + describe(world, answer) + " | loaded chunks " + loadedBefore + " then "
                     + loadedAfter);
         }
     }
@@ -459,7 +459,7 @@ final class RequestPilot implements IWorldGenerator {
                 }
                 text += "; loaded " + n + " chunks, " + there + " of them existed before, in " + (System.nanoTime() - start) / 1000000 + " ms";
             }
-            tell(server, sender, text);
+            tell(sender, text);
         }
     }
 
@@ -498,9 +498,9 @@ final class RequestPilot implements IWorldGenerator {
         return CommandBase.buildString(args, 5);
     }
 
-    private static void tell(MinecraftServer server, ICommandSender sender, String text) {
+    private static void tell(ICommandSender sender, String text) {
         sender.sendMessage(new TextComponentString(text));
-        server.logInfo(text);
+        StructureAbstractionsPilotMod.LOG.info(text);
     }
 
     private static String describe(World world, PlacementAnswer answer) {
