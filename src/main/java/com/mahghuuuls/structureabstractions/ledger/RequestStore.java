@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
 
@@ -155,22 +156,35 @@ public final class RequestStore implements PlacementLedger.RequestRecords {
     }
 
     /**
-     * Looks at a dimension's placements as its records are opened, before anything uses them: one
-     * whose build was cut off, or whose finished build is not known to be saved, is suspended as
-     * unresolved. It keeps its space and its slot, and nothing goes on building it.
+     * Looks at a dimension's placements as its records are opened, before anything uses them. One
+     * that is not known to be complete is completed when the saved world holds its finished build,
+     * also when its record says something else: the chunks can be saved later than the record, as
+     * when an operator's retry in the same run finished a build that had stopped.
+     * Otherwise one whose build was cut off, or that was completed in an earlier run, is suspended
+     * as unresolved. It keeps its space and its slot, and nothing goes on building it. It is
+     * looked at again each time, as the game does not tell a missing chunk from one it could not
+     * read.
+     *
+     * @param buildSaved whether the saved world holds the placement's finished build
      */
-    synchronized void opened(int dimension) {
+    synchronized void opened(int dimension, Predicate<Placement> buildSaved) {
         for (Placement p : in(dimension)) {
-            if (checkOpened(p)) {
+            if (checkOpened(p, buildSaved)) {
                 changed(p);
             }
         }
     }
 
     /** The check of {@link #opened} for one placement; true when it changed. */
-    static boolean checkOpened(Placement p) {
-        boolean unfinished = p.state() == PlacementState.APPROVED || p.state() == PlacementState.UNDER_CONSTRUCTION;
-        if (!unfinished && (p.state() != PlacementState.COMPLETED || p.request().sure())) {
+    static boolean checkOpened(Placement p, Predicate<Placement> buildSaved) {
+        if (p.state() == PlacementState.RELEASED || p.completed() && p.request().sure()) {
+            return false;
+        }
+        if (buildSaved.test(p)) {
+            p.foundFinished();
+            return true;
+        }
+        if (p.state() == PlacementState.SUSPENDED) {
             return false;
         }
         p.request().notProven();
@@ -216,6 +230,7 @@ public final class RequestStore implements PlacementLedger.RequestRecords {
         RequestRecord r = p.request();
         NBTTagCompound request = new NBTTagCompound();
         request.setString("key", r.key());
+        request.setLong("token", r.token());
         request.setBoolean("proven", r.proven());
         request.setBoolean("unresolved", r.unresolved());
         request.setString("reasonBeforeRelease", r.reasonBeforeRelease());
@@ -292,7 +307,8 @@ public final class RequestStore implements PlacementLedger.RequestRecords {
                 markers.add(new Marker(mt.getString("name"), at[0], at[1], at[2], facing));
             }
             RequestRecord record = new RequestRecord(key, markers);
-            record.restore(request.getBoolean("proven"), request.getBoolean("unresolved"), request.getString("reasonBeforeRelease"));
+            record.restore(request.getLong("token"), request.getBoolean("proven"), request.getBoolean("unresolved"),
+                    request.getString("reasonBeforeRelease"));
             p.setRequest(record);
             if (byDimension.computeIfAbsent(p.dimension(), d -> new LinkedHashMap<>()).putIfAbsent(key, p) != null) {
                 throw new LedgerCodec.UnreadableLedgerException("has key " + key + " twice in dimension " + p.dimension());

@@ -34,10 +34,13 @@ public final class LedgerTestAccess {
         }, () -> { });
     }
 
-    /** Treats the ledger's requested placements as a later server run does when it opens their records. */
-    public static void openAgain(PlacementLedger ledger) {
+    /**
+     * Treats the ledger's requested placements as a later server run does when it opens their records.
+     * @param saved whether the saved world holds their finished builds
+     */
+    public static void openAgain(PlacementLedger ledger, boolean saved) {
         for (Placement p : ledger.all()) {
-            RequestStore.checkOpened(p);
+            RequestStore.checkOpened(p, any -> saved);
         }
     }
 

@@ -29,7 +29,7 @@ import net.minecraft.world.World;
  * written, when its population area populates. Its built parts are not checked when a world
  * loads: a part is never written again, and each part writes only inside its own population
  * area, so a block changed in a built part is never overwritten.
- * A placement a mod requested never goes on by itself.
+ * A placement a mod requested never goes on by itself; those left unresolved are named in the log.
  * Completed placements are never looked at: recovery never rebuilds, refills or replaces them.
  */
 public final class RecoveryService {
@@ -53,7 +53,11 @@ public final class RecoveryService {
     public void worldLoaded(World world, PlacementLedger ledger) {
         Map<ResourceLocation, Integer> missing = new HashMap<>();
         List<Long> queue = new ArrayList<>();
+        List<String> unresolved = new ArrayList<>();
         for (Placement p : ledger.all()) {
+            if (p.request() != null && p.request().unresolved() && p.state() == PlacementState.SUSPENDED) {
+                unresolved.add("#" + p.id() + " (key " + p.request().key() + ")");
+            }
             Template template = definitions.template(p.structureType(), p.template());
             if (template == null) {
                 missing.merge(p.structureType(), 1, Integer::sum);
@@ -71,6 +75,9 @@ public final class RecoveryService {
             if (reportedMissing.add(e.getKey())) {
                 log.missingDefinition(e.getKey(), e.getValue(), world.provider.getDimension());
             }
+        }
+        if (!unresolved.isEmpty()) {
+            log.unresolvedRequests(world.provider.getDimension(), unresolved);
         }
         if (!queue.isEmpty()) {
             waiting.put(world, queue);

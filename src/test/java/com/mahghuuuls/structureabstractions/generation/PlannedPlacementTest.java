@@ -49,6 +49,7 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 
 /** Large candidates decided once in the planned order, and the check of a part before it is written. */
@@ -1029,6 +1030,85 @@ class PlannedPlacementTest {
         assertEquals(PartBuilder.STAND_NEAR, PartBuilder.planRetry(new Ground(64), chunks, ledger, p, type, template).refusal, "a stopped part too");
         chunks.populated.add(Chunks.key(p.parts().get(0).chunkX(), p.parts().get(0).chunkZ()));
         assertEquals(p.parts(), PartBuilder.planRetry(new Ground(64), chunks, ledger, p, type, template).parts);
+    }
+
+    @Test
+    void aRequestedPlacementInPartsThatWasSavedFinishedHasEveryPartBuilt() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        PlacementLedger ledger = com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess.ledgerForRequests(0);
+        Placement p = new CandidatePlanner(stats, log, null, null, null, null).evaluateRequest(new Ground(64), ledger, type, 0, 0, Rotation.NONE, "a").placement;
+        com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess.openAgain(ledger, true);
+        assertEquals(PlacementState.COMPLETED, p.state());
+        assertEquals(p.parts().size(), p.partsBuilt(), "the record was saved before the parts were built");
+        assertTrue(p.request().sure());
+    }
+
+    @Test
+    void aRetryFindsWhatIsGoneOfAPartRecordedAsBuilt() {
+        // Stripes of floor, one column of it with a foundation; the build clears the two layers above and between them, and an entrance route runs there.
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int x = 0; x < 48; x += 2) {
+            for (int z = 0; z < 48; z++) {
+                blocks.add(new TemplateBlock(x, 0, z, Blocks.STONEBRICK.getDefaultState(), null, false));
+            }
+        }
+        Declarations yard = new Declarations(0, VolumeSet.empty(), Collections.emptyList(),
+                Collections.singletonList(new com.mahghuuuls.structureabstractions.definition.AccessVolume(Box.between(0, 1, 0, 0, 2, 0), VolumeSet.empty())),
+                VolumeSet.of(Box.between(0, 1, 0, 47, 2, 47)), VolumeSet.empty(), VolumeSet.empty());
+        StructureType type = new StructureType(HALL, StructureTypeSpec.builder().template(HALL).chance(1).spacing(0).build(),
+                Collections.singletonList(new Template(HALL, 48, 3, 48, blocks, yard)), EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
+        PlacementLedger ledger = ledger();
+        Placement p = stoppedHall(type, ledger);
+        Template template = type.templates().get(0);
+        int y = p.anchorY();
+        BlockPos fill = new BlockPos(p.anchorX(), y - 1, p.anchorZ() + 1);
+        assertNull(ledger.extendFoundation(p, VolumeSet.of(Box.between(fill.getX(), y - 1, fill.getZ(), fill.getX(), y - 1, fill.getZ()))));
+        Map<BlockPos, net.minecraft.block.Block> world = new HashMap<>();
+        BuiltBlocks.Blocks blocksThere = new BuiltBlocks.Blocks() {
+            @Override
+            public net.minecraft.block.Block at(BlockPos at) {
+                return world.getOrDefault(at, Blocks.AIR);
+            }
+
+            @Override
+            public boolean air(BlockPos at) {
+                return at(at) == Blocks.AIR;
+            }
+        };
+        BuiltBlocks.of(template, p).forEach((at, state) -> world.put(at, state.getBlock()));
+        assertNull(PartBuilder.builtPartsChanged(p, template, blocksThere));
+
+        Part built = p.parts().get(0);
+        java.util.function.Predicate<BlockPos> inBuilt = at -> p.part(Box.populationAreaChunk(at.getX()), Box.populationAreaChunk(at.getZ())) == built;
+        List<BlockPos> floor = new ArrayList<>();
+        List<BlockPos> cleared = new ArrayList<>();
+        for (int x = 0; x < 48; x++) {
+            for (int z = 0; z < 48; z++) {
+                (x % 2 == 0 ? floor : cleared).add(new BlockPos(p.anchorX() + x, x % 2 == 0 ? y : y + 1, p.anchorZ() + z));
+            }
+        }
+        for (List<BlockPos> cells : Arrays.asList(floor, cleared, Collections.singletonList(fill))) {
+            int counted = 0;
+            for (BlockPos at : cells) {
+                net.minecraft.block.Block before = world.get(at);
+                world.put(at, Blocks.DIRT);
+                String changed = PartBuilder.builtPartsChanged(p, template, blocksThere);
+                assertEquals(inBuilt.test(at), changed != null, "only a part recorded as built must be as it was: " + at);
+                if (changed != null) {
+                    counted++;
+                    assertTrue(changed.contains(at.getX() + " " + at.getY() + " " + at.getZ()) && changed.contains("minecraft:dirt"), changed);
+                }
+                if (before == null) {
+                    world.remove(at);
+                } else {
+                    world.put(at, before);
+                }
+            }
+            assertTrue(counted > 0, "the built part holds some of them");
+        }
+        assertEquals(1, p.accessRoutes().size());
+        world.put(new BlockPos(p.accessRoutes().get(0).minX(), y + 1, p.accessRoutes().get(0).minZ()), Blocks.DIRT);
+        assertNull(PartBuilder.builtPartsChanged(p, template, blocksThere), "an entrance route has its own check");
     }
 
     @Test

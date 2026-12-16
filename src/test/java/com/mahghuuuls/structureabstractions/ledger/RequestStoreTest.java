@@ -16,7 +16,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,7 @@ import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.MinecraftException;
 
 /**
@@ -47,6 +50,12 @@ class RequestStoreTest {
 
     private File file;
     private boolean sessionLost;
+
+    /** The saved chunks of dimension 0, and whether they can be read. */
+    private final Map<ChunkPos, NBTTagCompound> region = new HashMap<>();
+    private boolean regionBroken;
+    private int chunksRead;
+    private long now = 1000;
 
     /** What the game saves apart from the request file: the counts, and each dimension's ledger. */
     private final NBTTagCompound counts = new NBTTagCompound();
@@ -66,6 +75,8 @@ class RequestStoreTest {
         });
         final SaveLedger save = new SaveLedger(SaveLedger.NAME);
         final LedgerData[] data = {new LedgerData(LedgerData.NAME), new LedgerData(LedgerData.NAME)};
+        final BuildStamps stamps = new BuildStamps(() -> now);
+        final Map<ChunkPos, Object> chunks = new HashMap<>();
 
         Run() {
             save.readFromNBT(counts);
@@ -76,7 +87,38 @@ class RequestStoreTest {
         }
 
         PlacementLedger ledger(int dimension) {
-            return data[dimension].ledger(dimension, save, save, store);
+            return data[dimension].ledger(dimension, save, save, store, p -> BuildStamps.saved(p, (x, z) -> {
+                chunksRead++;
+                if (regionBroken) {
+                    throw new IOException("the disk does not answer");
+                }
+                return region.get(new ChunkPos(x, z));
+            }));
+        }
+
+        /** Loads the chunk when it is not loaded: from the disk when it is saved. */
+        Object chunk(ChunkPos at) {
+            return chunks.computeIfAbsent(at, a -> {
+                Object chunk = new Object();
+                if (region.containsKey(at)) {
+                    stamps.readFromDisk(chunk, region.get(at));
+                }
+                return chunk;
+            });
+        }
+
+        /** Completes the placement and stamps its chunks, as a finished build does. */
+        Placement build(Placement p) {
+            PlacementLedger ledger = ledger(p.dimension());
+            ledger.setState(p, PlacementState.UNDER_CONSTRUCTION, "");
+            BuildStamps.complete(ledger, p, at -> stamps.stamp(chunk(at), p));
+            return p;
+        }
+
+        void saveChunk(int chunkX, int chunkZ, boolean onServerThread) {
+            NBTTagCompound data = new NBTTagCompound();
+            stamps.save(chunk(new ChunkPos(chunkX, chunkZ)), data, onServerThread);
+            region.put(new ChunkPos(chunkX, chunkZ), data);
         }
 
         /** A full save by the game; a killed server never gets here. */
@@ -345,5 +387,162 @@ class RequestStoreTest {
         Run next = new Run();
         Placement natural = next.ledger(1).reserve(at(1, 0)).placement();
         assertTrue(natural.id() > p.id(), natural.id() + " after " + p.id());
+    }
+
+    /** A house over the two chunks 0, 0 and 1, 0. */
+    private static Candidate overTwoChunks(String key) {
+        return at(0, 12).requested(key, MARKERS);
+    }
+
+    private static void assertUnresolved(Placement p) {
+        assertEquals(PlacementState.SUSPENDED, p.state());
+        assertTrue(p.request().unresolved());
+        assertFalse(p.request().sure());
+    }
+
+    private static void assertFoundFinished(Placement p) {
+        assertEquals(PlacementState.COMPLETED, p.state());
+        assertEquals("", p.stateReason());
+        assertTrue(p.request().sure());
+        assertFalse(p.request().unresolved());
+        assertEquals(1, p.partsBuilt());
+    }
+
+    @Test
+    void afterARestartABuildIsCompleteOnlyWhenEachOfItsChunksWasSavedWithIt() {
+        Run run = new Run();
+        Placement p = run.ledger(0).reserve(overTwoChunks("a")).placement();
+        // Saved before the build finished: the chunk is there, its stamp is not.
+        run.saveChunk(0, 0, true);
+        run.saveChunk(1, 0, true);
+        run.build(p);
+        assertUnresolved(new Run().ledger(0).get(p.id()));
+        run.saveChunk(0, 0, true);
+        assertUnresolved(new Run().ledger(0).get(p.id()));
+        NBTTagCompound first = region.remove(new ChunkPos(0, 0));
+        run.saveChunk(1, 0, true);
+        assertUnresolved(new Run().ledger(0).get(p.id()));
+        region.put(new ChunkPos(0, 0), first);
+
+        Run next = new Run();
+        Placement kept = next.ledger(0).get(p.id());
+        assertFoundFinished(kept);
+        for (Marker m : MARKERS) {
+            assertFalse(next.ledger(0).claimMarker(kept, m.name()), "handed off in the run that built it, though its record was never saved");
+        }
+    }
+
+    @Test
+    void theProofIsKeptSoTheChunksAreReadOnce() throws IOException {
+        Run run = new Run();
+        Placement p = run.build(run.ledger(0).reserve(overTwoChunks("a")).placement());
+        run.saveChunk(0, 0, true);
+        run.saveChunk(1, 0, true);
+        Run next = new Run();
+        assertFoundFinished(next.ledger(0).get(p.id()));
+        next.save();
+        chunksRead = 0;
+        assertFoundFinished(new Run().ledger(0).get(p.id()));
+        assertEquals(0, chunksRead);
+    }
+
+    @Test
+    void anUnresolvedPlacementStaysSoUntilItsChunksAreSeenToHoldIt() throws IOException {
+        Run run = new Run();
+        Placement p = run.build(run.ledger(0).reserve(overTwoChunks("a")).placement());
+        run.saveChunk(0, 0, true);
+        run.saveChunk(1, 0, true);
+        run.save();
+        regionBroken = true;
+        for (int start = 0; start < 2; start++) {
+            Run later = new Run();
+            assertUnresolved(later.ledger(0).get(p.id()));
+            later.save();
+        }
+        regionBroken = false;
+        assertFoundFinished(new Run().ledger(0).get(p.id()));
+    }
+
+    @Test
+    void aStopAndASaveOfTheChunksByALaterRunProveNothing() throws IOException {
+        Run run = new Run();
+        Placement p = run.build(run.ledger(0).reserve(overTwoChunks("a")).placement());
+        run.saveChunk(0, 0, true);
+        for (int start = 0; start < 2; start++) {
+            Run later = new Run();
+            assertUnresolved(later.ledger(0).get(p.id()));
+            later.saveChunk(0, 0, true);
+            later.saveChunk(1, 0, true);
+            later.save();
+        }
+        assertUnresolved(new Run().ledger(0).get(p.id()));
+    }
+
+    @Test
+    void aStampStaysWithItsChunkWhenALaterRunSavesTheChunk() {
+        Run run = new Run();
+        Placement p = run.build(run.ledger(0).reserve(overTwoChunks("a")).placement());
+        Placement other = run.build(run.ledger(0).reserve(at(0, 0).requested("b", MARKERS)).placement());
+        run.saveChunk(0, 0, true);
+        run.saveChunk(1, 0, true);
+        Run later = new Run();
+        later.saveChunk(0, 0, false);
+        later.saveChunk(1, 0, true);
+        Run last = new Run();
+        assertFoundFinished(last.ledger(0).get(p.id()));
+        assertFoundFinished(last.ledger(0).get(other.id()));
+    }
+
+    @Test
+    void anotherThreadSavesAStampOnlyTenSecondsAfterTheBuild() {
+        Run run = new Run();
+        Placement p = run.build(run.ledger(0).reserve(overTwoChunks("a")).placement());
+        now += 9_999_999_999L;
+        run.saveChunk(0, 0, false);
+        run.saveChunk(1, 0, false);
+        assertUnresolved(new Run().ledger(0).get(p.id()));
+        now += 1;
+        run.saveChunk(0, 0, false);
+        run.saveChunk(1, 0, false);
+        assertFoundFinished(new Run().ledger(0).get(p.id()));
+    }
+
+    @Test
+    void aRetryThatFinishesIsProvenByItsOwnStampsOnly() throws IOException {
+        Run run = new Run();
+        Placement p = run.build(run.ledger(0).reserve(overTwoChunks("a")).placement());
+        run.saveChunk(0, 0, true);
+        Run later = new Run();
+        Placement retried = later.ledger(0).get(p.id());
+        assertUnresolved(retried);
+        later.build(retried);
+        assertTrue(retried.request().sure());
+        later.save();
+        // Killed after one of the two chunks: the other still has the stamp of the first build.
+        later.saveChunk(1, 0, true);
+        assertUnresolved(new Run().ledger(0).get(p.id()));
+        later.saveChunk(0, 0, true);
+        assertFoundFinished(new Run().ledger(0).get(p.id()));
+    }
+
+    @Test
+    void aRecordOlderThanItsChunksIsPutRightAndAReleasedOneIsLeftAlone() throws IOException {
+        Run run = new Run();
+        Placement p = run.ledger(0).reserve(overTwoChunks("a")).placement();
+        run.ledger(0).setState(p, PlacementState.SUSPENDED, "access obstructed");
+        run.save();
+        run.build(p);
+        run.saveChunk(0, 0, true);
+        run.saveChunk(1, 0, true);
+        // Killed before the request file was written again.
+        Run next = new Run();
+        assertFoundFinished(next.ledger(0).get(p.id()));
+
+        regionBroken = true;
+        Run released = new Run();
+        released.ledger(0).release(released.ledger(0).get(p.id()));
+        released.save();
+        regionBroken = false;
+        assertEquals(PlacementState.RELEASED, new Run().ledger(0).get(p.id()).state(), "its space may hold something else by now");
     }
 }

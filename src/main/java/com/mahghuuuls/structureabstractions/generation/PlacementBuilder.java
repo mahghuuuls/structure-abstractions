@@ -22,6 +22,7 @@ import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+import com.mahghuuuls.structureabstractions.ledger.BuildStamps;
 import com.mahghuuuls.structureabstractions.ledger.LoadedChunks;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
@@ -129,17 +130,20 @@ public final class PlacementBuilder {
     private final GenerationStats stats;
     private final DiagnosticLog log;
     private final BooleanSupplier pausePoints;
+    private final BuildStamps stamps;
     private final Map<Long, Job> paused = new LinkedHashMap<>();
     private final List<Long> resumeRequests = new ArrayList<>();
 
     /**
      * @param pausePoints whether the developer pause points are on; read at each step
+     * @param stamps      completes a placement
      * @param completion  told about each placement once it is complete and its markers are handed off
      */
-    public PlacementBuilder(GenerationStats stats, DiagnosticLog log, BooleanSupplier pausePoints, Completion completion) {
+    public PlacementBuilder(GenerationStats stats, DiagnosticLog log, BooleanSupplier pausePoints, BuildStamps stamps, Completion completion) {
         this.stats = stats;
         this.log = log;
         this.pausePoints = pausePoints;
+        this.stamps = stamps;
         this.completion = completion;
     }
 
@@ -274,49 +278,17 @@ public final class PlacementBuilder {
 
     /**
      * Where the world no longer holds what the build has written or will write over, as a short
-     * text, or null when it still does: every template block already written is still that block,
-     * every foundation cell already filled holds the foundation block, every clear-space cell that
-     * holds no written template block is air (entrance route cells are left to the access
-     * recheck), and the cells the remaining steps will write over have the fingerprint recorded
-     * when the build stopped.
+     * text, or null when it still does: what it has done is still there ({@link BuiltBlocks#changed}),
+     * and the cells the remaining steps will write over have the fingerprint recorded when the
+     * build stopped.
      */
     @Nullable
     private static String changedBlock(Job job) {
         Placement p = job.placement;
         int written = blocksWrittenBefore(job.template, job.next);
-        if (written > 0) {
-            TemplateTransform transform = job.template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
-            java.util.Set<BlockPos> ownBlocks = new java.util.HashSet<>();
-            List<TemplateBlock> blocks = job.template.blocks();
-            for (int i = 0; i < written; i++) {
-                TemplateBlock b = blocks.get(i);
-                if (b.air()) {
-                    continue;
-                }
-                BlockPos at = new BlockPos(transform.worldX(b.x(), b.z()), transform.worldY(b.y()), transform.worldZ(b.x(), b.z()));
-                ownBlocks.add(at);
-                if (job.world.getBlockState(at).getBlock() != b.state().getBlock()) {
-                    return "the template block at " + xyz(at) + " is " + job.world.getBlockState(at).getBlock().getRegistryName() + " now";
-                }
-            }
-            Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
-            for (Foundation.Fill fill : job.foundation.fills()) {
-                net.minecraft.block.Block expected = foundationBlock(fill.bottom, rotation).getBlock();
-                for (int y = fill.box.minY(); y <= fill.box.maxY(); y++) {
-                    BlockPos at = new BlockPos(fill.box.minX(), y, fill.box.minZ());
-                    if (job.world.getBlockState(at).getBlock() != expected) {
-                        return "the foundation block at " + xyz(at) + " is " + job.world.getBlockState(at).getBlock().getRegistryName() + " now";
-                    }
-                }
-            }
-            VolumeSet routes = VolumeSet.of(p.accessRoutes());
-            for (Box box : job.template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes()) {
-                for (BlockPos at : BlockPos.getAllInBox(new BlockPos(box.minX(), box.minY(), box.minZ()), new BlockPos(box.maxX(), box.maxY(), box.maxZ()))) {
-                    if (!ownBlocks.contains(at) && !routes.contains(at.getX(), at.getY(), at.getZ()) && !job.world.isAirBlock(at)) {
-                        return "the cleared cell at " + xyz(at) + " holds " + job.world.getBlockState(at).getBlock().getRegistryName() + " now";
-                    }
-                }
-            }
+        String changed = written == 0 ? null : BuiltBlocks.changed(job.template, p, written, at -> true, BuiltBlocks.Blocks.in(job.world));
+        if (changed != null) {
+            return changed;
         }
         if (fingerprint(job) != p.fingerprint()) {
             return "a block the build has still to write over changed";
@@ -387,8 +359,9 @@ public final class PlacementBuilder {
         return (h ^ state) * 0x100000001b3L;
     }
 
-    private static String xyz(BlockPos at) {
-        return at.getX() + " " + at.getY() + " " + at.getZ();
+    /** Whether an unfinished placement stands at a developer pause point. */
+    static boolean paused(Placement p) {
+        return !p.progress().isEmpty();
     }
 
     /** Forgets the paused builds of a world that unloads; their placements stay unfinished. */
@@ -580,13 +553,13 @@ public final class PlacementBuilder {
         List<Marker> markers = MarkerHandoff.markersAt(job.template, p);
         for (Marker m : markers) {
             BlockPos at = new BlockPos(m.x(), m.y(), m.z());
-            if (holdsContent(job.world.getTileEntity(at))) {
+            if (!p.markersHandedOff().contains(m.name()) && holdsContent(job.world.getTileEntity(at))) {
                 suspend(job, "content before completion", "the container at marker " + m.name() + " at " + at.getX() + " " + at.getY() + " "
                         + at.getZ() + " held content before the placement was complete");
                 return;
             }
         }
-        job.ledger.setState(p, PlacementState.COMPLETED, "");
+        stamps.complete(job.world, job.ledger, p);
         if (!p.test()) {
             stats.completed(p.dimension(), p.id());
         }

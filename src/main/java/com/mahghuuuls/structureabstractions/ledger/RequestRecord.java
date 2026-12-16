@@ -3,6 +3,7 @@ package com.mahghuuuls.structureabstractions.ledger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 import com.mahghuuuls.structureabstractions.definition.Marker;
 
@@ -16,7 +17,11 @@ public final class RequestRecord {
 
     private final String key;
     private final List<Marker> markers;
-    /** The saved world was found to hold the finished build. Saved. Nothing sets it yet, so after a restart no build is sure. */
+    /** A random number no other build has; see {@link BuildStamps}. */
+    private long token;
+    /** Chunks on the disk may hold stamps with the token already. */
+    private boolean tokenUsed;
+    /** The saved world was found to hold the finished build. Saved. */
     private boolean proven;
     /** The build finished while this server runs. Never saved: after a restart only proof counts. */
     private boolean completedThisRun;
@@ -27,6 +32,7 @@ public final class RequestRecord {
     RequestRecord(String key, List<Marker> markers) {
         this.key = key;
         this.markers = Collections.unmodifiableList(new ArrayList<>(markers));
+        token = ThreadLocalRandom.current().nextLong();
     }
 
     /** The key the asking mod gave, used once per dimension of the save. */
@@ -37,6 +43,10 @@ public final class RequestRecord {
     /** The markers in world positions, as they are at completion. */
     public List<Marker> markers() {
         return markers;
+    }
+
+    long token() {
+        return token;
     }
 
     /** True when a completed placement really is complete: it finished in this run, or the saved world shows it. */
@@ -58,13 +68,26 @@ public final class RequestRecord {
         return reasonBeforeRelease;
     }
 
+    /**
+     * Its build finished now. One finished by a retry in a later run gets a new token, so a stamp
+     * an earlier build left in a chunk does not count for it.
+     */
     void completed() {
+        if (tokenUsed) {
+            token = ThreadLocalRandom.current().nextLong();
+        }
         completedThisRun = true;
         unresolved = false;
     }
 
+    /** The saved world holds the finished build. */
+    void foundSaved() {
+        proven = true;
+        unresolved = false;
+    }
+
+    /** The server stopped, and the saved world does not show a finished build. */
     void notProven() {
-        proven = false;
         unresolved = true;
     }
 
@@ -73,7 +96,9 @@ public final class RequestRecord {
     }
 
     /** Sets what a saved record says. */
-    void restore(boolean savedProven, boolean savedUnresolved, String savedReasonBeforeRelease) {
+    void restore(long savedToken, boolean savedProven, boolean savedUnresolved, String savedReasonBeforeRelease) {
+        token = savedToken;
+        tokenUsed = true;
         proven = savedProven;
         unresolved = savedUnresolved;
         reasonBeforeRelease = savedReasonBeforeRelease;

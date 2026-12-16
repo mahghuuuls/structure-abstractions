@@ -31,6 +31,7 @@ import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
 import com.mahghuuuls.structureabstractions.generation.TerrainPreview;
 import com.mahghuuuls.structureabstractions.generation.UndergroundShield;
 import com.mahghuuuls.structureabstractions.integration.AdapterRegistry;
+import com.mahghuuuls.structureabstractions.ledger.BuildStamps;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 
@@ -130,11 +131,13 @@ public class StructureAbstractionsMod {
             Template t = definitions.template(p.structureType(), p.template());
             return t == null || !BuiltBlocks.sameTemplate(t, p) ? null : BuiltBlocks.of(t, p);
         });
-        PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, clash::completed);
+        BuildStamps stamps = new BuildStamps();
+        MinecraftForge.EVENT_BUS.register(stamps);
+        PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, stamps, clash::completed);
         TerrainPreview preview = new TerrainPreview(stats, log);
         handoff = new MarkerHandoff(definitions, stats, log);
         MinecraftForge.EVENT_BUS.register(handoff);
-        PartBuilder parts = new PartBuilder(definitions, stats, log, newTerrain, handoff, clash::completed);
+        PartBuilder parts = new PartBuilder(definitions, stats, log, newTerrain, handoff, stamps, clash::completed);
         MinecraftForge.EVENT_BUS.register(parts);
         MinecraftForge.EVENT_BUS.register(new PopulationWatch(stats));
         MinecraftForge.TERRAIN_GEN_BUS.register(new FeatureShield(stats));

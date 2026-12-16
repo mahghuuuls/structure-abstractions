@@ -231,7 +231,7 @@ class OccurrenceLimitTest {
         SaveLedger fresh = slots();
         LedgerData data = new LedgerData(LedgerData.NAME);
         data.readFromNBT(saved);
-        data.ledger(0, ids(), fresh, LedgerTestAccess.noRequests());
+        data.ledger(0, ids(), fresh, LedgerTestAccess.noRequests(), p -> false);
         assertEquals(1, fresh.taken(0, RUIN), "the new placement only");
 
         // A test placement takes no slot, so its release lowers nothing.

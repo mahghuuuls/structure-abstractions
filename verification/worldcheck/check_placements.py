@@ -83,7 +83,8 @@ class World:
             self.chunks[key] = self._load(cx, cz)
         return self.chunks[key]
 
-    def _load(self, cx, cz):
+    def root(self, cx, cz):
+        """The whole saved data of a chunk, or None when it is not saved."""
         path = os.path.join(self.folder, "region", "r.%d.%d.mca" % (cx >> 5, cz >> 5))
         if not os.path.exists(path):
             return None
@@ -96,7 +97,12 @@ class World:
             return None
         length, kind = struct.unpack(">ib", data[offset:offset + 5])
         raw = data[offset + 5:offset + 4 + length]
-        nbt = read_nbt(zlib.decompress(raw) if kind == 2 else gzip.decompress(raw))
+        return read_nbt(zlib.decompress(raw) if kind == 2 else gzip.decompress(raw))
+
+    def _load(self, cx, cz):
+        nbt = self.root(cx, cz)
+        if nbt is None:
+            return None
         sections = {}
         for s in nbt["Level"].get("Sections", []):
             sections[s["Y"]] = s

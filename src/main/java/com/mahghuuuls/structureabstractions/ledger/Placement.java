@@ -10,6 +10,7 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.PlacementView;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -357,6 +358,19 @@ public final class Placement implements PlacementView {
         if (!builtInParts) {
             parts.get(0).setState(partStateOf(newState));
         }
+    }
+
+    /** The saved world was found to hold the finished build: every part is there, and its markers were handed off as it completed. */
+    void foundFinished() {
+        for (Part p : parts) {
+            p.setState(PartState.BUILT);
+        }
+        for (Marker m : request.markers()) {
+            markersHandedOff.add(m.name());
+        }
+        pendingHandoffs.clear();
+        request.foundSaved();
+        setState(PlacementState.COMPLETED, "");
     }
 
     /**

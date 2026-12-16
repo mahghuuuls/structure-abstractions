@@ -180,7 +180,8 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
         boolean released = p.state() == PlacementState.RELEASED;
         String end = released ? "; an operator released it since" : "";
         if (record.unresolved() || !released && p.state() != PlacementState.SUSPENDED) {
-            return PlacementAnswer.about(Status.UNRESOLVED, name + (underConstruction(p) ? " is not finished"
+            return PlacementAnswer.about(Status.UNRESOLVED, name + (underConstruction(p) ? PlacementBuilder.paused(p)
+                    ? " is not finished: its build is paused by the developer pause points" : " is not finished"
                     : " was started and nothing shows that its build finished") + end, facts, Collections.<MarkerPosition>emptyList());
         }
         return PlacementAnswer.about(Status.SUSPENDED, name + " was suspended: " + (released ? record.reasonBeforeRelease() : p.stateReason()) + end,

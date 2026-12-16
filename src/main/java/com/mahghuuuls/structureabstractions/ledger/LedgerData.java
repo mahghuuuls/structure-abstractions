@@ -1,5 +1,7 @@
 package com.mahghuuuls.structureabstractions.ledger;
 
+import java.util.function.Predicate;
+
 import javax.annotation.Nullable;
 
 import net.minecraft.nbt.NBTTagCompound;
@@ -46,18 +48,24 @@ public final class LedgerData extends WorldSavedData {
         return nbt;
     }
 
-    /** Has the dimension's requested placements checked, once each time the dimension loads and before anything uses them. */
-    void openRequests(RequestStore requests, int dimension) {
+    /**
+     * Has the dimension's requested placements checked, once each time the dimension loads and
+     * before anything uses them.
+     *
+     * @param buildSaved whether the saved world holds a placement's finished build
+     */
+    void openRequests(RequestStore requests, int dimension, Predicate<Placement> buildSaved) {
         if (!requestsOpened) {
             requestsOpened = true;
-            requests.opened(dimension);
+            requests.opened(dimension, buildSaved);
         }
     }
 
     /** The ledger, or null when the saved data could not be read; see {@link #unreadableReason()}. */
     @Nullable
-    PlacementLedger ledger(int dimension, PlacementLedger.IdSource ids, PlacementLedger.SaveSlots slots, RequestStore requests) {
-        openRequests(requests, dimension);
+    PlacementLedger ledger(int dimension, PlacementLedger.IdSource ids, PlacementLedger.SaveSlots slots, RequestStore requests,
+                           Predicate<Placement> buildSaved) {
+        openRequests(requests, dimension, buildSaved);
         if (ledger == null && unreadable == null) {
             PlacementLedger fresh = new PlacementLedger(dimension, ids, slots, requests, this::markDirty);
             try {

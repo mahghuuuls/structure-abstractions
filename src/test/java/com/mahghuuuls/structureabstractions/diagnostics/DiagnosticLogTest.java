@@ -99,6 +99,16 @@ class DiagnosticLogTest {
     }
 
     @Test
+    void unresolvedRequestsAreNamedUpToALimit() {
+        DiagnosticLog log = log(false);
+        log.unresolvedRequests(0, java.util.Arrays.asList("#1 (key a)", "#2 (key b)"));
+        assertTrue(lines.get(0).startsWith("WARN 2 requested placement(s) in dimension 0 are unresolved"), lines.get(0));
+        assertTrue(lines.get(0).contains(": #1 (key a), #2 (key b). "), lines.get(0));
+        log.unresolvedRequests(0, java.util.Collections.nCopies(13, "#1 (key a)"));
+        assertTrue(lines.get(1).contains("#1 (key a) and 3 more. "), lines.get(1));
+    }
+
+    @Test
     void markerHandoffsAreLoggedOnlyWhenDetailedAndSuspensionsAlways() {
         java.util.List<String> lines = new java.util.ArrayList<>();
         DiagnosticLog log = new DiagnosticLog(new DiagnosticLog.Sink() {

@@ -19,6 +19,7 @@ import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+import com.mahghuuuls.structureabstractions.ledger.BuildStamps;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.LoadedChunks;
 import com.mahghuuuls.structureabstractions.ledger.Part;
@@ -77,16 +78,18 @@ public final class PartBuilder {
     private final DiagnosticLog log;
     private final NewTerrainTracker newTerrain;
     private final MarkerHandoff handoff;
+    private final BuildStamps stamps;
     private final PlacementBuilder.Completion completion;
     private final VanillaStructureIndex vanilla = new VanillaStructureIndex();
 
     public PartBuilder(DefinitionRegistry definitions, GenerationStats stats, DiagnosticLog log, NewTerrainTracker newTerrain, MarkerHandoff handoff,
-                       PlacementBuilder.Completion completion) {
+                       BuildStamps stamps, PlacementBuilder.Completion completion) {
         this.definitions = definitions;
         this.stats = stats;
         this.log = log;
         this.newTerrain = newTerrain;
         this.handoff = handoff;
+        this.stamps = stamps;
         this.completion = completion;
     }
 
@@ -331,8 +334,9 @@ public final class PartBuilder {
 
     /**
      * An operator's retry of a suspended placement built in parts; see {@link #planRetry}. A
-     * placement suspended because an entrance route was blocked has the routes of its built parts
-     * checked again first, and one suspended because a container held content before completion
+     * placement suspended because an entrance route was blocked, and any requested one, has the
+     * routes of its built parts checked again first; a requested one must also hold everything its
+     * built parts did; and one suspended because a container held content before completion
      * needs its markers' chunks loaded. When every check passes, the parts are written, the
      * placement goes on and the pending parts are written as their chunks populate; a part that
      * fails suspends it again with the new reason. Nothing is written before every check passed.
@@ -350,7 +354,8 @@ public final class PartBuilder {
             return name + " stays suspended: its template " + template.id() + " is not the one it was planned with.";
         }
         ChunkStatus chunks = chunksOf(world);
-        if (p.stateReason().equals("access obstructed")) {
+        // The record of a requested placement and its chunks are saved apart, so after a crash a part recorded as built can be missing.
+        if (p.stateReason().equals("access obstructed") || p.request() != null) {
             for (Part part : p.parts()) {
                 if (part.state() != PartState.BUILT) {
                     continue;
@@ -370,6 +375,13 @@ public final class PartBuilder {
                 if (!chunks.loaded(m.x() >> 4, m.z() >> 4)) {
                     return name + " stays suspended for now: " + STAND_NEAR + ".";
                 }
+            }
+        }
+        if (p.request() != null) {
+            String changed = builtPartsChanged(p, template, BuiltBlocks.Blocks.in(world));
+            if (changed != null) {
+                return name + " stays suspended (" + p.stateReason() + "): " + changed + ", in a part recorded as built; put that right and retry, or"
+                        + " release it instead.";
             }
         }
         Retry plan = planRetry(new WorldTerrain(world, newTerrain, vanilla), chunks, ledger, p, type, template);
@@ -419,6 +431,15 @@ public final class PartBuilder {
         }
         return name + " goes on: " + plan.parts.size() + " part(s) written now; " + p.partsPending()
                 + " part(s) are written as their chunks populate.";
+    }
+
+    /** Where the world does not hold what the parts recorded as built did, or null when it does; see {@link BuiltBlocks#changed}. */
+    @Nullable
+    static String builtPartsChanged(Placement p, Template template, BuiltBlocks.Blocks world) {
+        return BuiltBlocks.changed(template, p, template.blocks().size(), at -> {
+            Part part = p.part(Box.populationAreaChunk(at.getX()), Box.populationAreaChunk(at.getZ()));
+            return part != null && part.state() == PartState.BUILT;
+        }, world);
     }
 
     /** What the check before writing found: a reason with its detail, or the foundation to write. */
@@ -621,13 +642,17 @@ public final class PartBuilder {
         for (Marker m : markers) {
             BlockPos at = new BlockPos(m.x(), m.y(), m.z());
             net.minecraft.world.chunk.Chunk chunk = LoadedChunks.get(world, at.getX() >> 4, at.getZ() >> 4);
+            if (p.markersHandedOff().contains(m.name())) {
+                // Filled by its own handler when the build completed in an earlier run.
+                continue;
+            }
             if (chunk != null && PlacementBuilder.holdsContent(chunk.getTileEntity(at, net.minecraft.world.chunk.Chunk.EnumCreateEntityType.CHECK))) {
                 suspend(ledger, p, null, "content before completion", "the container at marker " + m.name() + " at " + xyz(at)
                         + " held content before the placement was complete");
                 return;
             }
         }
-        ledger.setState(p, PlacementState.COMPLETED, "");
+        stamps.complete(world, ledger, p);
         // Statistics count no test placement; they count each placement's first outcome in a run once.
         if (!p.test()) {
             stats.completed(p.dimension(), p.id());

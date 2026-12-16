@@ -33,7 +33,7 @@ public final class Ledgers {
             return null;
         }
         LedgerData data = ledgerData(world);
-        PlacementLedger ledger = data.ledger(world.provider.getDimension(), save, save, save.requests());
+        PlacementLedger ledger = data.ledger(world.provider.getDimension(), save, save, save.requests(), p -> BuildStamps.saved(world, p));
         if (ledger == null && !data.copiedAside) {
             data.copiedAside = true;
             data.copiedTo = copyAside(ledgerFile(world));
@@ -61,7 +61,7 @@ public final class Ledgers {
      */
     public static RequestStore requests(World world) {
         SaveLedger save = saveData(world);
-        ledgerData(world).openRequests(save.requests(), world.provider.getDimension());
+        ledgerData(world).openRequests(save.requests(), world.provider.getDimension(), p -> BuildStamps.saved(world, p));
         return save.requests();
     }
 

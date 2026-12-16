@@ -71,6 +71,7 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
  * <li>{@code /pilotinside <n>} makes the next n chunks the game decorates ask for a small ruin
  * while they are decorated, as a mod's world generator could, and prints the answers to the chunks
  * before; every one must be "not ready".</li>
+ * <li>{@code /pilotstop ...} prepares a stop of the server at a chosen moment; see {@link StopPilot}.</li>
  * </ul>
  * The key {@code (empty)} stands for an empty key and {@code (long)} for one of 201 characters.
  */
@@ -92,6 +93,7 @@ final class RequestPilot implements IWorldGenerator {
     static void start() {
         if (ON) {
             MinecraftForge.EVENT_BUS.register(INSTANCE);
+            MinecraftForge.EVENT_BUS.register(StopPilot.class);
             // After the library's own builder, which has a low weight.
             GameRegistry.registerWorldGenerator(INSTANCE, 2000);
             DimensionManager.registerDimension(SECOND_DIMENSION, DimensionType.register("pilot_second", "_pilot", SECOND_DIMENSION, WorldProviderSurface.class, false));
@@ -107,7 +109,9 @@ final class RequestPilot implements IWorldGenerator {
 
         @Override
         public void onBlockAdded(World world, BlockPos pos, IBlockState state) {
-            throw new IllegalStateException("the pilot's throwing block fails on purpose");
+            if (!StopPilot.waitInsideBuild(world)) {
+                throw new IllegalStateException("the pilot's throwing block fails on purpose");
+            }
         }
     }
 
@@ -121,17 +125,22 @@ final class RequestPilot implements IWorldGenerator {
         // Chance 1, so "no candidate of it" can only hold because the type is placed only on request.
         event.register(StructureAbstractionsPilotMod.id("house"), StructureTypeSpec.builder().template(StructureAbstractionsPilotMod.id("house"))
                 .allowDimensions(0).chance(1).onlyOnRequest().maxGroundVariation(6).foundationDepth(8).onMarker("spawn", RequestPilot::noteMarker)
-                .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
+                .onMarker("loot", RequestPilot::noteAndFill).build());
         event.register(StructureAbstractionsPilotMod.id("request_ruin"), StructureTypeSpec.builder().template(StructureAbstractionsPilotMod.id("ruin"))
-                .allowDimensions(0).onlyOnRequest().rotations(Rotation.NONE, Rotation.CLOCKWISE_90).onMarker("loot", RequestPilot::noteMarker).build());
+                .allowDimensions(0, SECOND_DIMENSION).onlyOnRequest().rotations(Rotation.NONE, Rotation.CLOCKWISE_90).onMarker("loot", RequestPilot::noteMarker).build());
         event.register(StructureAbstractionsPilotMod.id("request_unique"), StructureTypeSpec.builder().template(StructureAbstractionsPilotMod.id("fixture_slab"))
                 .allowDimensions(0, SECOND_DIMENSION).onlyOnRequest().occurrenceLimit(1, StructureTypeSpec.LimitScope.SAVE).maxGroundVariation(4).build());
         event.register(StructureAbstractionsPilotMod.id("request_crypt"), StructureTypeSpec.builder().template(StructureAbstractionsPilotMod.id("crypt"))
-                .allowDimensions(0).onlyOnRequest().underground(10, 60).onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
+                .allowDimensions(0).onlyOnRequest().underground(10, 60).onMarker("loot", RequestPilot::noteAndFill).build());
         event.register(StructureAbstractionsPilotMod.id("request_throwing"), StructureTypeSpec.builder()
                 .template(StructureAbstractionsPilotMod.id("fixture_throwing")).allowDimensions(0).onlyOnRequest().build());
         event.register(StructureAbstractionsPilotMod.id("request_disabled"), StructureTypeSpec.builder()
                 .template(StructureAbstractionsPilotMod.id("fixture_missing_block")).allowDimensions(0).onlyOnRequest().build());
+    }
+
+    private static void noteAndFill(MarkerContext marker) {
+        noteMarker(marker);
+        StructureAbstractionsPilotMod.fillLootChest(marker);
     }
 
     private static void noteMarker(MarkerContext marker) {
@@ -174,6 +183,7 @@ final class RequestPilot implements IWorldGenerator {
             event.registerServerCommand(new NeedsCommand());
             event.registerServerCommand(new VanillaCommand());
             event.registerServerCommand(INSTANCE.new InsideCommand());
+            event.registerServerCommand(new StopPilot());
         }
     }
 

@@ -89,7 +89,7 @@ class RequestServiceTest {
     @Test
     void aRecordNobodyVouchesForStaysUnresolvedUntilItsBuildFinishes() {
         Placement p = requested();
-        LedgerTestAccess.openAgain(ledger);
+        LedgerTestAccess.openAgain(ledger, false);
         assertEquals(PlacementState.SUSPENDED, p.state());
         assertEquals(Status.UNRESOLVED, RequestService.answer(p).status());
         ledger.setState(p, PlacementState.SUSPENDED, "interrupted");
@@ -99,9 +99,19 @@ class RequestServiceTest {
     }
 
     @Test
+    void aPausedBuildIsUnresolvedAndSaysThatItIsPaused() {
+        Placement p = requested();
+        ledger.setState(p, PlacementState.UNDER_CONSTRUCTION, "");
+        assertFalse(RequestService.answer(p).text().contains("paused"), RequestService.answer(p).text());
+        ledger.setProgress(p, "HALFWAY", 1);
+        assertEquals(Status.UNRESOLVED, RequestService.answer(p).status());
+        assertTrue(RequestService.answer(p).text().contains("paused"), RequestService.answer(p).text());
+    }
+
+    @Test
     void anUnresolvedPlacementStaysUnresolvedAfterItsRelease() {
         Placement p = requested();
-        LedgerTestAccess.openAgain(ledger);
+        LedgerTestAccess.openAgain(ledger, false);
         ledger.release(p);
         assertEquals(Status.UNRESOLVED, RequestService.answer(p).status());
     }

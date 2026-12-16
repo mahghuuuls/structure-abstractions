@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.diagnostics;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import javax.annotation.Nullable;
@@ -46,6 +47,9 @@ public final class DiagnosticLog {
 
         void error(String message, Throwable cause);
     }
+
+    /** Most placements one line names. */
+    private static final int MOST_NAMED = 10;
 
     private final Sink sink;
     private final Set<ResourceLocation> reportedFailures = new HashSet<>();
@@ -101,6 +105,15 @@ public final class DiagnosticLog {
         sink.warn("Structure type " + type + ", or the template of some of its placements, is not registered, so " + placements
                 + " placement record(s) in dimension " + dimension + " are kept as they are; unfinished ones are suspended with reason"
                 + " missing definition");
+    }
+
+    /** Requested placements that nothing in the save shows finished, said each time their dimension loads until an operator resolves them. */
+    public void unresolvedRequests(int dimension, List<String> placements) {
+        int named = Math.min(placements.size(), MOST_NAMED);
+        sink.warn(placements.size() + " requested placement(s) in dimension " + dimension + " are unresolved: their builds started, and nothing in"
+                + " the save shows that they finished, as after a crash or a forced stop. They keep their space and are not built again: "
+                + String.join(", ", placements.subList(0, named)) + (named < placements.size() ? " and " + (placements.size() - named) + " more" : "")
+                + ". /structureabstractions suspended lists them.");
     }
 
     /** A placement that failed a check before or after its blocks were written; its markers never run. */
