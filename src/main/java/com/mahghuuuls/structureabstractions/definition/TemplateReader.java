@@ -224,7 +224,7 @@ final class TemplateReader {
                     continue;
                 }
                 NBTTagCompound data = b.tileData();
-                if (data != null && (data.hasKey("LootTable") || data.getTagList("Items", Constants.NBT.TAG_COMPOUND).tagCount() > 0)) {
+                if (data != null && BlockContents.filledContainer(data)) {
                     problems.add(template + " has a container with content at marker " + m.name() + " (" + m.x() + "," + m.y() + "," + m.z()
                             + "); a marker's content comes from its handler after the placement is complete, so the container must be empty");
                 }

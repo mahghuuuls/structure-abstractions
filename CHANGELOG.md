@@ -16,6 +16,8 @@
 
 - `testplace` of a structure type with several templates now needs the chunks of every template, not only of the one it places. So it can ask you to stand nearer to the spot than in 1.1.0.
 - Messages about a wrong template name its file, or the sidecar file when the fault is there.
+- `capture` without `contents` also empties the chests of Colossal Chests, and the crafting grid of the Storage Request Table and the Controller of Simple Storage Network. It no longer names blocks that only hold an empty stack. Capture again what you exported from such blocks with an older version.
+- A template with a filled chest of Colossal Chests at a marker is refused at load, as it is for a vanilla chest.
 
 ### Compatibility
 

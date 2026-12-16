@@ -259,7 +259,12 @@ class DefinitionLoadingTest {
 
     @Test
     void aContainerAtAMarkerMustBeEmpty() {
-        String[] contents = {"{LootTable:\"minecraft:chests/simple_dungeon\"}", "{Items:[{Slot:0b,id:\"minecraft:coal\",Count:1b}]}", "{Items:[]}"};
+        String coal = "[{Slot:0b,id:\"minecraft:coal\",Count:1b}]";
+        String[] contents = {"{LootTable:\"minecraft:chests/simple_dungeon\"}", "{Items:" + coal + "}",
+            "{id:\"colossalchests:colossal_chest\",items:" + coal + "}", "{id:\"colossalchests:uncolossal_chest\",items:" + coal + "}",
+            "{id:\"colossalchests:colossal_chest\",items:[],lastValidInventory:{items:" + coal + "}}",
+            "{Items:[]}", "{id:\"colossalchests:colossal_chest\",items:[],lastValidInventory:{items:[]}}",
+            "{id:\"othermod:sorter\",items:" + coal + "}", "{id:\"storagenetwork:tilerequest\",matrix:" + coal + "}"};
         for (int i = 0; i < contents.length; i++) {
             FakeEnvironment env = new FakeEnvironment();
             NBTTagCompound nbt = structure(3, 1, 3, new String[] {"minecraft:stonebrick", "minecraft:chest"}, new int[][] {{0, 0, 0, 0}, {1, 0, 1, 1}});
@@ -272,11 +277,11 @@ class DefinitionLoadingTest {
             env.sidecar("test:a", "{\"markers\": [{\"name\": \"loot\", \"pos\": [1,0,1]}]}");
             TemplateReader.Result result = TemplateReader.load(new ResourceLocation("test:a"), env, env);
             String all = String.join("\n", result.problems);
-            if (i < 2) {
+            if (i < 5) {
                 assertNull(result.template, contents[i]);
                 assertTrue(all.contains("container with content at marker loot"), all);
             } else {
-                assertNotNull(result.template, "an empty chest at a marker is fine: " + all);
+                assertNotNull(result.template, "no content that the library knows: " + all);
             }
         }
     }
@@ -800,6 +805,62 @@ class DefinitionLoadingTest {
         assertEquals("Kept", after.getString("CustomName"));
         assertEquals(7, t.getTagList("blocks", 10).getCompoundTagAt(1).getCompoundTag("nbt").getShort("BurnTime"));
         assertEquals(0, Exports.removeContents(t), "nothing is left to remove");
+    }
+
+    @Test
+    void captureWithoutContentsEmptiesTheStorageModsButNoOtherBlockWithTheirKeys() throws Exception {
+        // The keys that Colossal Chests 1.7.3 and Simple Storage Network 2.0.1 save.
+        String chest = "renderOffset:{x:0.5d,y:-0.5d,z:0.5d},interfaceLocations:{collection:[{element:[I;-39,41,-201]},"
+                + "{element:[I;-38,41,-201]}],elementType:\"net.minecraft.util.math.Vec3i\"},rotatable:0b,size:[I;1,1,1],_modVersion:1,"
+                + "rotation:2,materialId:0";
+        String diamonds = "[{Slot:0,id:\"minecraft:diamond\",Count:17,Damage:0s}]";
+        String cable = "{connectable:{self:{X:-40,Y:41,Dim:0,Z:-201},master:{X:-42,Y:41,Dim:0,Z:-201}},itemStorage:{inventoryFace:\"east\","
+                + "filters:{Size:18,Items:[],rules:{nbt:0b,ores:0b,meta:0b,whitelist:0b}},prio:0,operation:{mustBeSmaller:0b,"
+                + "stack:{id:\"minecraft:air\",Count:1b,Damage:0s},limit:0},way:\"BOTH\"},id:\"storagenetwork:tilekabellink\",direction:5}";
+        String[] before = {
+            "{id:\"colossalchests:colossal_chest\"," + chest + ",items:" + diamonds + "}",
+            "{id:\"colossalchests:colossal_chest\"," + chest + ",items:[],lastValidInventory:{items:" + diamonds + "}}",
+            "{id:\"colossalchests:uncolossal_chest\",rotation:2,items:" + diamonds + "}",
+            "{id:\"storagenetwork:tilerequest\",sort:\"NAME\",dir:0b,matrix:" + diamonds + "}",
+            "{id:\"storagenetwork:tilecontrol\",sort:\"NAME\",dir:0b,matrix:" + diamonds + "}",
+            cable,
+            "{id:\"othermod:sorter\",items:" + diamonds + ",matrix:" + diamonds + "}"};
+        String[] after = {
+            "{id:\"colossalchests:colossal_chest\"," + chest + "}",
+            "{id:\"colossalchests:colossal_chest\"," + chest + "}",
+            "{id:\"colossalchests:uncolossal_chest\",rotation:2}",
+            "{id:\"storagenetwork:tilerequest\",sort:\"NAME\",dir:0b}",
+            "{id:\"storagenetwork:tilecontrol\",sort:\"NAME\",dir:0b}",
+            cable,
+            before[6]};
+        int[][] places = new int[before.length][];
+        for (int i = 0; i < places.length; i++) {
+            places[i] = new int[] {i, 0, 0, 0};
+        }
+        NBTTagCompound t = structure(before.length, 1, 1, new String[] {"minecraft:chest"}, places);
+        NBTTagList blocks = t.getTagList("blocks", 10);
+        for (int i = 0; i < before.length; i++) {
+            blocks.getCompoundTagAt(i).setTag("nbt", net.minecraft.nbt.JsonToNBT.getTagFromJson(before[i]));
+        }
+
+        assertEquals(5, Exports.removeContents(t));
+        for (int i = 0; i < after.length; i++) {
+            assertEquals(net.minecraft.nbt.JsonToNBT.getTagFromJson(after[i]), blocks.getCompoundTagAt(i).getCompoundTag("nbt"));
+        }
+        assertEquals(Collections.singletonList("6,0,0"), Exports.itemsKept(t),
+                "the other mod's items are reported, the cable's empty stack is not");
+    }
+
+    @Test
+    void anEmptyStackIsNotReportedButItemsInsideItAre() throws Exception {
+        String[] data = {"{a:{id:\"minecraft:stone\",Count:0b}}", "{a:{id:\"minecraft:stone\",Count:-1b}}", "{a:[{id:\"minecraft:air\",Count:1b}]}",
+            "{a:{id:\"x:bag\",Count:0,stored:[{id:\"minecraft:stone\",Count:1b}]}}", "{a:{id:\"minecraft:stone\",Count:256}}"};
+        NBTTagCompound t = structure(5, 1, 1, new String[] {"minecraft:chest"}, new int[][] {{0, 0, 0, 0}, {1, 0, 0, 0}, {2, 0, 0, 0}, {3, 0, 0, 0},
+            {4, 0, 0, 0}});
+        for (int i = 0; i < data.length; i++) {
+            t.getTagList("blocks", 10).getCompoundTagAt(i).setTag("nbt", net.minecraft.nbt.JsonToNBT.getTagFromJson(data[i]));
+        }
+        assertEquals(java.util.Arrays.asList("3,0,0", "4,0,0"), Exports.itemsKept(t));
     }
 
     @Test

@@ -24,7 +24,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.nbt.CompressedStreamTools;
-import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
@@ -39,9 +38,8 @@ import net.minecraftforge.common.util.Constants;
  * and {@code <name>.capture.json} (where it was captured; read when declarations are added, never
  * by the loader). An export is loaded with the same reader as a mod's template, under the id
  * {@code exports:<name>}. This class owns the authoring rules: names, the size and loading limits
- * of a capture, which block data is a container's contents, keeping or replacing files, and
- * turning world positions into template positions. Every refusal is an {@link ExportException}
- * whose message is written for the operator.
+ * of a capture, keeping or replacing files, and turning world positions into template positions.
+ * Every refusal is an {@link ExportException} whose message is written for the operator.
  */
 public final class Exports {
 
@@ -51,8 +49,6 @@ public final class Exports {
     public static final String NAMESPACE = "exports";
     /** The widest capture, in blocks along X and along Z. */
     public static final int MAX_WIDTH = StructureType.MAX_SIZE;
-    /** The block data keys that hold a container's contents: inventories, loot tables, a jukebox's record. */
-    static final String[] CONTENT_KEYS = {"Items", "LootTable", "LootTableSeed", "RecordItem"};
 
     private static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9_.-]{0,63}");
 
@@ -217,15 +213,7 @@ public final class Exports {
             if (!b.hasKey("nbt", Constants.NBT.TAG_COMPOUND)) {
                 continue;
             }
-            NBTTagCompound data = b.getCompoundTag("nbt");
-            boolean had = false;
-            for (String key : CONTENT_KEYS) {
-                if (data.hasKey(key)) {
-                    data.removeTag(key);
-                    had = true;
-                }
-            }
-            if (had) {
+            if (BlockContents.remove(b.getCompoundTag("nbt"))) {
                 emptied++;
             }
         }
@@ -233,52 +221,20 @@ public final class Exports {
     }
 
     /**
-     * The template positions of blocks whose data holds an item (a compound with an item id and a
-     * count) anywhere, such as a modded container's inventory under a key of its own.
+     * The template positions of blocks whose data holds an item anywhere, such as a modded
+     * container's inventory under a key this library does not know.
      */
     static List<String> itemsKept(NBTTagCompound template) {
         List<String> out = new ArrayList<>();
         NBTTagList blocks = template.getTagList("blocks", Constants.NBT.TAG_COMPOUND);
         for (int i = 0; i < blocks.tagCount(); i++) {
             NBTTagCompound b = blocks.getCompoundTagAt(i);
-            if (b.hasKey("nbt", Constants.NBT.TAG_COMPOUND) && holdsItemInside(b.getCompoundTag("nbt"))) {
+            if (b.hasKey("nbt", Constants.NBT.TAG_COMPOUND) && BlockContents.holdsItem(b.getCompoundTag("nbt"))) {
                 NBTTagList pos = b.getTagList("pos", Constants.NBT.TAG_INT);
                 out.add(pos.getIntAt(0) + "," + pos.getIntAt(1) + "," + pos.getIntAt(2));
             }
         }
         return out;
-    }
-
-    /** Whether any value inside the block data is or holds an item; the block data's own id and fields are not an item. */
-    private static boolean holdsItemInside(NBTTagCompound data) {
-        for (String key : data.getKeySet()) {
-            if (holdsItem(data.getTag(key))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean holdsItem(NBTBase tag) {
-        if (tag instanceof NBTTagCompound) {
-            NBTTagCompound c = (NBTTagCompound) tag;
-            if (c.hasKey("id", Constants.NBT.TAG_STRING) && c.hasKey("Count", Constants.NBT.TAG_ANY_NUMERIC)) {
-                return true;
-            }
-            for (String key : c.getKeySet()) {
-                if (holdsItem(c.getTag(key))) {
-                    return true;
-                }
-            }
-        } else if (tag instanceof NBTTagList) {
-            NBTTagList l = (NBTTagList) tag;
-            for (int i = 0; i < l.tagCount(); i++) {
-                if (holdsItem(l.get(i))) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     /**
