@@ -30,6 +30,7 @@ import com.mahghuuuls.structureabstractions.generation.RequestService;
 import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
 import com.mahghuuuls.structureabstractions.generation.TerrainPreview;
 import com.mahghuuuls.structureabstractions.generation.UndergroundShield;
+import com.mahghuuuls.structureabstractions.generation.VisitedLand;
 import com.mahghuuuls.structureabstractions.integration.AdapterRegistry;
 import com.mahghuuuls.structureabstractions.ledger.BuildStamps;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
@@ -127,6 +128,8 @@ public class StructureAbstractionsMod {
         definitions.closeAndLoad(new ForgeDefinitionEnvironment());
         NewTerrainTracker newTerrain = new NewTerrainTracker();
         MinecraftForge.EVENT_BUS.register(newTerrain);
+        VisitedLand visited = new VisitedLand();
+        MinecraftForge.EVENT_BUS.register(visited);
         clash = new ClashMonitor(config::clashReports, stats, log, Ledgers::of, p -> {
             Template t = definitions.template(p.structureType(), p.template());
             return t == null || !BuiltBlocks.sameTemplate(t, p) ? null : BuiltBlocks.of(t, p);
@@ -144,7 +147,7 @@ public class StructureAbstractionsMod {
         UndergroundShield underground = new UndergroundShield(stats);
         MinecraftForge.TERRAIN_GEN_BUS.register(underground);
         MinecraftForge.ORE_GEN_BUS.register(underground);
-        planner = new CandidatePlanner(stats, log, builder, parts, newTerrain, preview);
+        planner = new CandidatePlanner(stats, log, builder, parts, newTerrain, visited, preview);
         previews = new PreviewTools(preview);
         MinecraftForge.EVENT_BUS.register(previews.check());
         recovery = new RecoveryService(definitions, builder, log);

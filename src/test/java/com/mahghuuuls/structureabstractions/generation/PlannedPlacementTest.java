@@ -37,6 +37,7 @@ import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.Candidate;
+import com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess;
 import com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit;
 import com.mahghuuuls.structureabstractions.ledger.Part;
 import com.mahghuuuls.structureabstractions.ledger.PartState;
@@ -76,7 +77,7 @@ class PlannedPlacementTest {
         public void error(String message, Throwable cause) {
         }
     }, false);
-    private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null, null, null);
+    private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null, null, null, null);
     private long nextId = 1;
 
     /** A world stand-in: flat ground at 64 unless a chunk says otherwise; which chunks are loaded, saved, populated. */
@@ -677,6 +678,27 @@ class PlannedPlacementTest {
     }
 
     @Test
+    void anUndergroundRequestIsRefusedBelowLandAPlayerHasSeenAndOverABlockWithSavedData() {
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40));
+        Placement p = planner.evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE, "a").placement;
+        assertNotNull(p, "control");
+        assertEquals(RejectionReason.VISITED, planner.evaluateRequest(new Ground(64), CandidatePlannerTest.land(Collections.singleton(CandidatePlannerTest.FakeTerrain.key(0, 0)), null),
+                LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE, "a").reason);
+        PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+        assertEquals(RejectionReason.OCCUPIED, planner.evaluateRequest(new Ground(64), CandidatePlannerTest.land(Collections.<Long>emptySet(),
+                new int[] {p.anchorX(), p.anchorY(), p.anchorZ()}), ledger, type, 0, 0, Rotation.NONE, "a").reason, "the same height is chosen again");
+        assertEquals(0, ledger.all().size());
+        // Old terrain is asked first, then visited land, then the heights.
+        RequestedLand seen = CandidatePlannerTest.land(Collections.singleton(CandidatePlannerTest.FakeTerrain.key(0, 0)), null);
+        Ground old = new Ground(64);
+        old.oldChunks = true;
+        assertEquals(RejectionReason.OLD_TERRAIN, planner.evaluateRequest(old, seen, ledger, type, 0, 0, Rotation.NONE, "a").reason);
+        Ground low = new Ground(5);
+        assertEquals(RejectionReason.CAVE, planner.evaluateRequest(low, CandidatePlannerTest.LAND, ledger, type, 0, 0, Rotation.NONE, "a").reason, "no height holds");
+        assertEquals(RejectionReason.VISITED, planner.evaluateRequest(low, seen, ledger, type, 0, 0, Rotation.NONE, "a").reason);
+    }
+
+    @Test
     void anUndergroundCandidateTakesAHeightInItsRangeAndIsNeverMovedSideways() {
         StructureType type = crypt(32, StructureTypeSpec.builder().chance(0.4).spacing(0).underground(10, 40));
         PlacementLedger east = ledger();
@@ -960,7 +982,7 @@ class PlannedPlacementTest {
         Box written = PartBuilder.writtenIn(p, area).bounds();
         com.mahghuuuls.structureabstractions.geometry.VolumeSet cell = com.mahghuuuls.structureabstractions.geometry.VolumeSet.of(
                 Box.between(written.minX(), written.minY(), written.minZ(), written.minX(), written.minY(), written.minZ()));
-        com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess.recordExternal(ledger, "rc", "well", Box.between(written.minX(), written.minY(), written.minZ(), written.minX(), written.maxY(), written.minZ()),
+        LedgerTestAccess.recordExternal(ledger, "rc", "well", Box.between(written.minX(), written.minY(), written.minZ(), written.minX(), written.maxY(), written.minZ()),
                 java.util.Collections.<Box>emptyList());
         assertEquals("the external structure rc well", ledger.extendFoundation(p, cell));
         PartBuilder.Check overExternal = PartBuilder.check(new Ground(64), ledger, p, part, type, template, area);
@@ -1018,8 +1040,8 @@ class PlannedPlacementTest {
     void aRetryOfARequestedPlacementWaitsForEveryChunkAsGenerationNeverBuildsItsParts() {
         StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
         Template template = type.templates().get(0);
-        PlacementLedger ledger = com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess.ledgerForRequests(0);
-        Placement p = new CandidatePlanner(stats, log, null, null, null, null).evaluateRequest(new Ground(64), ledger, type, 0, 0, Rotation.NONE, "a").placement;
+        PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+        Placement p = new CandidatePlanner(stats, log, null, null, null, null, null).evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, ledger, type, 0, 0, Rotation.NONE, "a").placement;
         ledger.setState(p, PlacementState.SUSPENDED, "error while building");
         Chunks chunks = new Chunks();
         for (Part part : p.parts().subList(1, p.parts().size())) {
@@ -1035,9 +1057,9 @@ class PlannedPlacementTest {
     @Test
     void aRequestedPlacementInPartsThatWasSavedFinishedHasEveryPartBuilt() {
         StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
-        PlacementLedger ledger = com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess.ledgerForRequests(0);
-        Placement p = new CandidatePlanner(stats, log, null, null, null, null).evaluateRequest(new Ground(64), ledger, type, 0, 0, Rotation.NONE, "a").placement;
-        com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess.openAgain(ledger, true);
+        PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+        Placement p = new CandidatePlanner(stats, log, null, null, null, null, null).evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, ledger, type, 0, 0, Rotation.NONE, "a").placement;
+        LedgerTestAccess.openAgain(ledger, true);
         assertEquals(PlacementState.COMPLETED, p.state());
         assertEquals(p.parts().size(), p.partsBuilt(), "the record was saved before the parts were built");
         assertTrue(p.request().sure());
@@ -1242,7 +1264,7 @@ class PlannedPlacementTest {
         wet.liquid = true;
         assertEquals(RejectionReason.LIQUID, planner.evaluateTest(wet, ledger, type, 0, 0, Rotation.NONE).reason, "control: the ground refuses it");
         // The hall's columns are x and z 0 to 47; the envelope keeps 2 empty columns from its far corner, at a height it never reaches.
-        com.mahghuuuls.structureabstractions.ledger.LedgerTestAccess.recordExternal(ledger, "castle", "castle@3,3",
+        LedgerTestAccess.recordExternal(ledger, "castle", "castle@3,3",
                 Box.between(50, 5, 50, 70, 20, 70), java.util.Collections.<Box>emptyList());
         assertEquals(RejectionReason.EXTERNAL, planner.evaluateTest(wet, ledger, type, 0, 0, Rotation.NONE).reason,
                 "the recorded envelope is met at any height, before the ground");

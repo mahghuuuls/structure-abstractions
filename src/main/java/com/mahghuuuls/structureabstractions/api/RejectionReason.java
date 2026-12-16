@@ -3,7 +3,7 @@ package com.mahghuuuls.structureabstractions.api;
 import java.util.Locale;
 
 /**
- * Why a candidate was not placed. Each rejected candidate has exactly one primary reason: the
+ * Why a candidate or a request was not placed. Each rejected candidate has exactly one primary reason: the
  * first check it failed.
  */
 public enum RejectionReason {
@@ -22,8 +22,12 @@ public enum RejectionReason {
     CAVE,
     /** Part of the placement would lie in terrain generated before the library was active. */
     OLD_TERRAIN,
+    /** Only for a request: part of the placement would lie in land that a player has seen. */
+    VISITED,
     /** A vanilla structure is in the way or too close. */
     VANILLA,
+    /** Only for a request: a block with saved data of its own, such as a chest or a spawner, stands where the placement would change blocks. */
+    OCCUPIED,
     /** A recorded structure of a supported mod is in the way or too close. */
     EXTERNAL,
     /** Another placement already reserved the space. */

@@ -60,7 +60,11 @@ public final class StructureAbstractionsApi {
     /**
      * Places a structure now, when the key is free and every placement rule allows the spot. The
      * rules are those of world generation without the chance roll; the height comes from the
-     * ground, or from the type's range when it is underground. The whole structure is built
+     * ground, or from the type's range when it is underground. Two more rules hold for a request:
+     * no player has ever had a chunk of the placement in view distance, as far as the save tells
+     * ({@link RejectionReason#VISITED}; a short visit under library version 1.1.0 or older, or one cut
+     * off by a crash or a stop, can leave no sign), and no block with saved data of its own, such as a chest, stands in its space
+     * ({@link RejectionReason#OCCUPIED}). The whole structure is built
      * before this method returns, its markers handed to their handlers included. No chunk is loaded or
      * generated: make the chunks of {@link #requiredChunks} exist first. Ask from a server tick, a
      * command or an event outside world generation; while the game decorates land, also for another

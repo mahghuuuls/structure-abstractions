@@ -205,7 +205,7 @@ public final class Candidate {
     }
 
     /** Everything the candidate occupies or changes. */
-    VolumeSet occupied() {
+    public VolumeSet occupied() {
         return structureSpace.union(terrainChangeSpace);
     }
 

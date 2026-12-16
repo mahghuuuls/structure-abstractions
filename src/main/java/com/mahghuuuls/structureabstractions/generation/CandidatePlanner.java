@@ -130,16 +130,18 @@ public final class CandidatePlanner {
     private final PlacementBuilder builder;
     private final PartBuilder parts;
     private final NewTerrainTracker newTerrain;
+    private final VisitedLand visited;
     private final TerrainPreview preview;
     private final VanillaStructureIndex vanilla = new VanillaStructureIndex();
 
     public CandidatePlanner(GenerationStats stats, DiagnosticLog log, PlacementBuilder builder, PartBuilder parts, NewTerrainTracker newTerrain,
-                            TerrainPreview preview) {
+                            VisitedLand visited, TerrainPreview preview) {
         this.stats = stats;
         this.log = log;
         this.builder = builder;
         this.parts = parts;
         this.newTerrain = newTerrain;
+        this.visited = visited;
         this.preview = preview;
     }
 
@@ -872,16 +874,18 @@ public final class CandidatePlanner {
 
     /**
      * Decides a mod's request under a key not used before in the dimension, up to its reservation,
-     * for an enabled type and a rotation it allows. Loads no chunk. The statistics count it like a
+     * for an enabled type and a rotation it allows. Land that players have seen and a spot with a
+     * block that saves data are refused too. Loads no chunk. The statistics count it like a
      * candidate of world generation, once its chunks are there.
      */
     Outcome decideRequest(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, Rotation rotation, String key) {
-        return evaluateRequest(new WorldTerrain(world, newTerrain, vanilla), ledger, type, anchorX, anchorZ, rotation, key);
+        return evaluateRequest(new WorldTerrain(world, newTerrain, vanilla), RequestedLand.of(world, visited), ledger, type, anchorX, anchorZ, rotation, key);
     }
 
-    Outcome evaluateRequest(Terrain terrain, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, Rotation rotation, String key) {
+    Outcome evaluateRequest(Terrain terrain, RequestedLand land, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ,
+                            Rotation rotation, String key) {
         long start = System.nanoTime();
-        Outcome outcome = evaluateAt(terrain, ledger, type, anchorX, anchorZ, rotation, Purpose.request(key));
+        Outcome outcome = evaluateAt(terrain, ledger, type, anchorX, anchorZ, rotation, Purpose.request(key, land));
         if (outcome.candidate()) {
             stats.candidate();
             if (outcome.reason != null) {
@@ -936,11 +940,16 @@ public final class CandidatePlanner {
             if (!allNewTerrain(terrain, NeededChunks.columns(type, template.view(chosen), anchorX, anchorZ))) {
                 return Outcome.rejected(RejectionReason.OLD_TERRAIN);
             }
+            Outcome seen = seenByPlayers(template.view(chosen).extent().offset(anchorX, 0, anchorZ), purpose);
+            if (seen != null) {
+                return seen;
+            }
             Site site = undergroundSite(terrain, type, template, chosen, anchorX, anchorZ, heightStart, purpose);
             if (site.reason != null) {
                 return Outcome.rejected(site.reason, site.detail);
             }
-            return Outcome.of(ledger.reserve(site.candidate), template, Foundation.NONE);
+            Outcome occupied = occupied(site.candidate, purpose);
+            return occupied != null ? occupied : Outcome.of(ledger.reserve(site.candidate), template, Foundation.NONE);
         }
         return checkAndReserve(terrain, ledger, type, template, chosen, anchorX, anchorZ, purpose);
     }
@@ -966,6 +975,10 @@ public final class CandidatePlanner {
         }
         if (!allNewTerrain(terrain, columns)) {
             return Outcome.rejected(RejectionReason.OLD_TERRAIN);
+        }
+        Outcome seen = seenByPlayers(columns, purpose);
+        if (seen != null) {
+            return seen;
         }
 
         int lowest = Integer.MAX_VALUE;
@@ -999,7 +1012,8 @@ public final class CandidatePlanner {
         if (near != null) {
             return Outcome.rejected(RejectionReason.VANILLA, near.toString());
         }
-        return Outcome.of(ledger.reserve(candidate), template, foundation);
+        Outcome occupied = occupied(candidate, purpose);
+        return occupied != null ? occupied : Outcome.of(ledger.reserve(candidate), template, foundation);
     }
 
     /**
@@ -1157,6 +1171,34 @@ public final class CandidatePlanner {
             }
         }
         return true;
+    }
+
+    /**
+     * For a request, the refusal when a player has seen a chunk under the template's columns, which
+     * are all the chunks the build could write into; otherwise null.
+     */
+    @Nullable
+    private static Outcome seenByPlayers(Box columns, Purpose purpose) {
+        if (purpose.land != null) {
+            for (int cx = columns.minX() >> 4; cx <= columns.maxX() >> 4; cx++) {
+                for (int cz = columns.minZ() >> 4; cz <= columns.maxZ() >> 4; cz++) {
+                    if (purpose.land.visited(cx, cz)) {
+                        return Outcome.rejected(RejectionReason.VISITED, "a player has seen chunk " + cx + " " + cz);
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * For a request, the refusal when a block with saved data of its own stands where the build
+     * would change blocks: the one sign of a structure that no rule knows. Otherwise null.
+     */
+    @Nullable
+    private static Outcome occupied(Candidate candidate, Purpose purpose) {
+        String found = purpose.land == null ? null : purpose.land.blockWithData(candidate.occupied());
+        return found == null ? null : Outcome.rejected(RejectionReason.OCCUPIED, found);
     }
 
     private static boolean biomesAllowed(Terrain terrain, StructureTypeSpec spec, Box columns, int anchorX, int anchorZ) {

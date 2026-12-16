@@ -5,7 +5,9 @@ Usage (from the repository root):
 
 Counts every "candidate chunk X,Z type T [choices] rejected: R" and "... approved: placement #N" line
 (newer logs name the choices: template, rotation and anchor),
-checks that every reason R is one of the twelve listed reasons, and compares the counts with the
+and every "Placement request K for T ... rejected: R (...)" and "... completed: placement #N" line
+(a request whose build ended suspended has no such line and makes a difference),
+checks that every reason R is one of the listed reasons, and compares the counts with the
 last "/structureabstractions stats" reply in the log: rejections per reason, approvals, and
 approvals = completed + suspended + unfinished, where unfinished is read from the placement
 records of the placements approved in this server run (not from the counters), so the equation
@@ -19,13 +21,15 @@ problem.
 import re
 import sys
 
-REASONS = ["biome", "dimension", "terrain", "liquid", "old terrain", "vanilla", "external", "reserved", "spacing", "access", "limit", "invalid"]
+REASONS = ["biome", "dimension", "terrain", "liquid", "cave", "old terrain", "visited", "vanilla", "occupied", "external", "reserved", "spacing", "access", "limit", "invalid"]
 CANDIDATE = re.compile(r"\]: candidate chunk (-?\d+),(-?\d+) type (\S+) (?:(.*) )?(rejected: (.+)|approved: placement #(\d+))$")
+REQUEST = re.compile(r"\]: Placement request .* in dimension -?\d+ at anchor .*: (?:rejected: ([a-z ]+?)(?: \(.*\))?|completed: placement #(\d+))$")
 
 
 def main():
     logged = {}
     approved = 0
+    requested = set()
     unknown = []
     stats_lines = []
     toggles = 0
@@ -34,7 +38,8 @@ def main():
         for line in f:
             line = line.rstrip("\n")
             m = CANDIDATE.search(line)
-            if m and stats_lines:
+            r = REQUEST.search(line)
+            if (m or r) and stats_lines:
                 after_stats += 1
             if "[/structureabstractions debug detailed " in line:
                 toggles += 1
@@ -46,6 +51,15 @@ def main():
                     if reason not in REASONS:
                         unknown.append(reason)
                     logged[reason] = logged.get(reason, 0) + 1
+            elif r:
+                if r.group(1) is None:
+                    # A request under a used key is answered with the same placement again.
+                    approved += r.group(2) not in requested
+                    requested.add(r.group(2))
+                else:
+                    if r.group(1) not in REASONS:
+                        unknown.append(r.group(1))
+                    logged[r.group(1)] = logged.get(r.group(1), 0) + 1
             elif "[/structureabstractions stats] " in line:
                 stats_lines.append(line.split("[/structureabstractions stats] ", 1)[1])
                 after_stats = 0

@@ -63,11 +63,29 @@ class CandidatePlannerTest {
             logLines.add("ERROR " + message);
         }
     }, false);
-    private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null, null, null);
+    private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null, null, null, null);
     private long nextId = 1;
 
+    /** Land no player has seen, with no block that has saved data. */
+    static final RequestedLand LAND = land(Collections.<Long>emptySet(), null);
+
+    /** Land with the given visited chunks and one block with saved data, or none. */
+    static RequestedLand land(Set<Long> visited, int[] blockWithData) {
+        return new RequestedLand() {
+            @Override
+            public boolean visited(int chunkX, int chunkZ) {
+                return visited.contains(FakeTerrain.key(chunkX, chunkZ));
+            }
+
+            @Override
+            public String blockWithData(VolumeSet space) {
+                return blockWithData != null && space.contains(blockWithData[0], blockWithData[1], blockWithData[2]) ? "a chest" : null;
+            }
+        };
+    }
+
     /** Flat ground at 64 everywhere unless a column is overridden. */
-    private static class FakeTerrain implements Terrain {
+    static class FakeTerrain implements Terrain {
         int dimension;
         boolean sky = true;
         long seed = 1234;
@@ -603,7 +621,7 @@ class CandidatePlannerTest {
         Object[][] expected = {{Rotation.NONE, 1, 2, "south"}, {Rotation.CLOCKWISE_90, 0, 1, "west"}, {Rotation.CLOCKWISE_180, 3, 0, "north"},
                 {Rotation.CLOCKWISE_270, 2, 3, "east"}};
         for (Object[] e : expected) {
-            Placement p = planner.evaluateRequest(new FakeTerrain(), LedgerTestAccess.ledgerForRequests(0), house, 40, 60, (Rotation) e[0], "a").placement;
+            Placement p = planner.evaluateRequest(new FakeTerrain(), LAND, LedgerTestAccess.ledgerForRequests(0), house, 40, 60, (Rotation) e[0], "a").placement;
             assertFalse(p.test());
             assertEquals("a", p.request().key());
             Marker m = p.request().markers().get(0);
@@ -617,11 +635,61 @@ class CandidatePlannerTest {
     }
 
     @Test
+    void aRequestIsRefusedInLandAPlayerHasSeenAndOverABlockWithSavedData() {
+        // The test ruin at 8, 8 stands on columns 8 to 16, so over chunks 0 and 1; its floor is at 64.
+        StructureType ruin = type(always());
+        for (int cx = -1; cx <= 2; cx++) {
+            for (int cz = -1; cz <= 2; cz++) {
+                RequestedLand oneSeen = land(Collections.singleton(FakeTerrain.key(cx, cz)), null);
+                boolean under = cx >= 0 && cx <= 1 && cz >= 0 && cz <= 1;
+                PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+                CandidatePlanner.Outcome o = planner.evaluateRequest(new FakeTerrain(), oneSeen, ledger, ruin, 8, 8, Rotation.NONE, "a");
+                assertEquals(under ? RejectionReason.VISITED : null, o.reason, "chunk " + cx + " " + cz);
+                assertEquals(under ? 0 : 1, ledger.all().size());
+            }
+        }
+        int[][] chests = {{8, 64, 8, 1}, {16, 64, 16, 1}, {12, 63, 12, 0}, {17, 64, 8, 0}, {12, 65, 12, 0}};
+        for (int[] c : chests) {
+            PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+            CandidatePlanner.Outcome o = planner.evaluateRequest(new FakeTerrain(), land(Collections.<Long>emptySet(), c), ledger, ruin, 8, 8,
+                    Rotation.NONE, "a");
+            assertEquals(c[3] == 1 ? RejectionReason.OCCUPIED : null, o.reason, "a chest at " + c[0] + " " + c[1] + " " + c[2]);
+            assertEquals(c[3] == 1 ? "a chest" : null, o.detail);
+            assertEquals(1 - c[3], ledger.all().size());
+        }
+    }
+
+    @Test
+    void theTwoRulesOfRequestsHaveTheirPlaceInTheOrder() {
+        StructureType ruin = type(always());
+        RequestedLand both = land(new HashSet<>(java.util.Arrays.asList(FakeTerrain.key(0, 0))), new int[] {8, 64, 8});
+        RequestedLand chest = land(Collections.<Long>emptySet(), new int[] {8, 64, 8});
+        FakeTerrain old = new FakeTerrain();
+        old.oldChunks.add(FakeTerrain.key(0, 0));
+        assertEquals(RejectionReason.OLD_TERRAIN, request(old, both, ruin).reason);
+        FakeTerrain lake = new FakeTerrain();
+        lake.liquid.add(FakeTerrain.key(12, 12));
+        assertEquals(RejectionReason.VISITED, request(lake, both, ruin).reason);
+        assertEquals(RejectionReason.LIQUID, request(lake, chest, ruin).reason);
+        FakeTerrain nearVillage = new FakeTerrain();
+        nearVillage.vanilla.add(village(Box.between(20, 64, 8, 28, 70, 16)));
+        assertEquals(RejectionReason.VANILLA, request(nearVillage, chest, ruin).reason);
+        PlacementLedger taken = ledger();
+        assertNotNull(planner.evaluateTest(new FakeTerrain(), taken, ruin, 8, 8, Rotation.NONE).placement);
+        assertEquals(RejectionReason.OCCUPIED, planner.evaluateRequest(new FakeTerrain(), chest, taken, ruin, 8, 8, Rotation.NONE, "a").reason);
+        assertEquals(RejectionReason.RESERVED, planner.evaluateRequest(new FakeTerrain(), LAND, taken, ruin, 8, 8, Rotation.NONE, "a").reason);
+    }
+
+    private CandidatePlanner.Outcome request(Terrain terrain, RequestedLand land, StructureType type) {
+        return planner.evaluateRequest(terrain, land, LedgerTestAccess.ledgerForRequests(0), type, 8, 8, Rotation.NONE, "a");
+    }
+
+    @Test
     void aRefusedRequestIsCountedAndRecordsNothing() {
         FakeTerrain lake = new FakeTerrain();
         lake.liquid.add(FakeTerrain.key(12, 12));
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
-        CandidatePlanner.Outcome o = planner.evaluateRequest(lake, ledger, type(always()), 8, 8, Rotation.NONE, "a");
+        CandidatePlanner.Outcome o = planner.evaluateRequest(lake, LAND, ledger, type(always()), 8, 8, Rotation.NONE, "a");
         assertEquals(RejectionReason.LIQUID, o.reason);
         assertTrue(ledger.all().isEmpty());
         assertEquals(1, stats.candidates());
@@ -630,7 +698,7 @@ class CandidatePlannerTest {
         StructureType unique = type(always().occurrenceLimit(1, StructureTypeSpec.LimitScope.SAVE));
         PlacementLedger real = ledger();
         assertNull(planner.evaluate(new FakeTerrain(), real, 0, 0, unique).reason);
-        assertEquals(RejectionReason.LIMIT, planner.evaluateRequest(new FakeTerrain(), real, unique, 400, 400, Rotation.NONE, "a").reason);
+        assertEquals(RejectionReason.LIMIT, planner.evaluateRequest(new FakeTerrain(), LAND, real, unique, 400, 400, Rotation.NONE, "a").reason);
     }
 
     @Test
@@ -646,7 +714,7 @@ class CandidatePlannerTest {
                 oneMissing.notReady.add(FakeTerrain.key(cx, cz));
                 boolean inRange = cx >= needed.minChunkX() && cx <= needed.maxChunkX() && cz >= needed.minChunkZ() && cz <= needed.maxChunkZ();
                 PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
-                CandidatePlanner.Outcome o = planner.evaluateRequest(oneMissing, ledger, ruin, 100, -50, Rotation.NONE, "a");
+                CandidatePlanner.Outcome o = planner.evaluateRequest(oneMissing, LAND, ledger, ruin, 100, -50, Rotation.NONE, "a");
                 assertEquals(inRange, o.needed != null, "chunk " + cx + " " + cz);
                 assertEquals(inRange ? needed.toString() : null, o.needed == null ? null : o.needed.toString(), "the whole range is told");
                 assertEquals(inRange ? 0 : 1, ledger.all().size());
@@ -660,12 +728,12 @@ class CandidatePlannerTest {
         FakeTerrain terrain = new FakeTerrain();
         terrain.decorating = true;
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
-        CandidatePlanner.Outcome o = planner.evaluateRequest(terrain, ledger, type(always()), 8, 8, Rotation.NONE, "a");
+        CandidatePlanner.Outcome o = planner.evaluateRequest(terrain, LAND, ledger, type(always()), 8, 8, Rotation.NONE, "a");
         assertEquals(NeededChunks.of(type(always()), 8, 8, Rotation.NONE).toString(), o.needed.toString());
         assertTrue(o.notAttempted.contains("later tick"), o.notAttempted);
         assertTrue(ledger.all().isEmpty());
         terrain.decorating = false;
-        assertNotNull(planner.evaluateRequest(terrain, ledger, type(always()), 8, 8, Rotation.NONE, "a").placement);
+        assertNotNull(planner.evaluateRequest(terrain, LAND, ledger, type(always()), 8, 8, Rotation.NONE, "a").placement);
     }
 
     @Test
