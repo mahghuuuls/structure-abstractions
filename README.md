@@ -9,7 +9,7 @@ A Minecraft 1.12.2 library that places other mods' structures on new terrain wit
 ## Identity and installation
 
 - Mod ID `structureabstractions`, version 1.2.0, Java 8 bytecode, Forge 1.12.2 artifact.
-- Tested on [Cleanroom](https://github.com/CleanroomMC/Cleanroom) 0.7.20-alpha dedicated servers, and briefly in a single-player world. On standard Forge, only a short dedicated server start without MixinBooter was tested: structures were placed, and the adapters stayed off.
+- Tested on [Cleanroom](https://github.com/CleanroomMC/Cleanroom) 0.7.21-alpha dedicated servers, and briefly in a single-player world. On standard Forge, only a short dedicated server start without MixinBooter was tested: structures were placed, and the adapters stayed off.
 - Server side only. The library registers no blocks, items or packets, so clients without it can join (`acceptableRemoteVersions = "*"`), also clients without Forge. A mod that uses the library may still need its own client install for its own blocks or items.
 - No required dependencies. The adapters for the supported mods, except Recurrent Complex, need [MixinBooter](https://www.curseforge.com/minecraft/mc-mods/mixin-booter), which Cleanroom includes. Without it, those adapters report `off: Mixin runtime missing` and the rest of the library works.
 - Only chunks generated while the library is installed get structures. Existing land is never changed.

@@ -21,7 +21,7 @@
 
 ### Compatibility
 
-- Tested on Cleanroom 0.7.20-alpha, with the same builds of the supported mods as 1.1.0.
+- Tested on Cleanroom 0.7.21-alpha, with the same builds of the supported mods as 1.1.0.
 - The API only adds to that of 1.1.0.
 - Worlds saved by 1.0.0 and 1.1.0 load unchanged. Do not open a world with requested structures in 1.1.0 again: 1.1.0 does not know them, so it does not keep other structures away from them. 1.0.0 places no structures in a world saved by 1.2.0.
 
