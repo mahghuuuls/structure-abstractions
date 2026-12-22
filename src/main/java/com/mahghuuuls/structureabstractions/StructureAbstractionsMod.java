@@ -141,7 +141,7 @@ public class StructureAbstractionsMod {
         BuildStamps stamps = new BuildStamps();
         MinecraftForge.EVENT_BUS.register(stamps);
         PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, stamps, clash::completed);
-        TerrainPreview preview = new TerrainPreview(stats, log);
+        TerrainPreview preview = new TerrainPreview(stats, log, definitions.largestSide());
         handoff = new MarkerHandoff(definitions, stats, log);
         MinecraftForge.EVENT_BUS.register(handoff);
         PartBuilder parts = new PartBuilder(definitions, stats, log, newTerrain, handoff, stamps, clash::completed);

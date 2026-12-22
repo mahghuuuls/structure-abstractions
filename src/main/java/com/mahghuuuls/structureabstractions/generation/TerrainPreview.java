@@ -71,14 +71,19 @@ public final class TerrainPreview {
         ChunkSummary generate(int chunkX, int chunkZ);
     }
 
-    /** Previews kept per world; about 32 KB each. */
-    static final int CACHE_SIZE = 256;
+    /** Previews kept per world, about 32 KB each: enough for a candidate and its rivals of up to 64 columns, and for wider ones. */
+    private static final int CACHE_SIZE = 256;
+    private static final int WIDE_CACHE_SIZE = 1024;
+    private static final int WIDE = 64;
 
+    private final int cacheSize;
     private final GenerationStats stats;
     private final DiagnosticLog log;
     private final Map<Object, Map<Long, ChunkSummary>> cache = new WeakHashMap<>();
 
-    public TerrainPreview(GenerationStats stats, DiagnosticLog log) {
+    /** @param largestSide the larger side of the widest structure type that can be placed, in columns */
+    public TerrainPreview(GenerationStats stats, DiagnosticLog log, int largestSide) {
+        this.cacheSize = largestSide > WIDE ? WIDE_CACHE_SIZE : CACHE_SIZE;
         this.stats = stats;
         this.log = log;
     }
@@ -102,7 +107,7 @@ public final class TerrainPreview {
         Map<Long, ChunkSummary> previews = cache.computeIfAbsent(owner, w -> new LinkedHashMap<Long, ChunkSummary>(64, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<Long, ChunkSummary> eldest) {
-                return size() > CACHE_SIZE;
+                return size() > cacheSize;
             }
         });
         long key = ChunkPos.asLong(chunkX, chunkZ);

@@ -296,4 +296,47 @@ class GeometryTest {
         assertTrue(VolumeSet.of(Box.between(20, 0, 20, 21, 0, 21), a).sharesColumnsWith(VolumeSet.of(Box.between(2, -50, 2, 2, -50, 2))));
         assertFalse(VolumeSet.of(a).sharesColumnsWith(VolumeSet.empty()));
     }
+
+    @Test
+    void volumeSetsAnswerAsTheirBoxesDo() {
+        java.util.Random random = new java.util.Random(48);
+        int[] met = new int[4];
+        for (int round = 0; round < 4000; round++) {
+            java.util.List<Box> a = boxes(random);
+            java.util.List<Box> b = boxes(random);
+            VolumeSet setA = VolumeSet.of(a);
+            VolumeSet setB = VolumeSet.of(b);
+            Box near = a.isEmpty() ? Box.ofSize(0, 0, 0, 1, 1, 1) : a.get(0);
+            int x = near.minX() + random.nextInt(8) - 2;
+            int y = near.minY() + random.nextInt(8) - 2;
+            int z = near.minZ() + random.nextInt(8) - 2;
+            boolean holds = a.stream().anyMatch(box -> box.contains(x, y, z));
+            boolean meetsBox = !b.isEmpty() && a.stream().anyMatch(box -> box.intersects(b.get(0)));
+            boolean meets = a.stream().anyMatch(box -> b.stream().anyMatch(box::intersects));
+            boolean columns = a.stream().anyMatch(box -> b.stream().anyMatch(box::sharesColumnsWith));
+            assertEquals(holds, setA.contains(x, y, z));
+            assertEquals(meetsBox, !b.isEmpty() && setA.intersects(b.get(0)));
+            assertEquals(meets, setA.intersects(setB));
+            assertEquals(columns, setA.sharesColumnsWith(setB));
+            if (!a.isEmpty() && !b.isEmpty()) {
+                int gap = a.stream().mapToInt(box -> b.stream().mapToInt(box::horizontalGap).min().getAsInt()).min().getAsInt();
+                assertEquals(gap, setA.horizontalGap(setB));
+                met[3] += gap > 0 ? 1 : 0;
+            }
+            met[0] += holds ? 1 : 0;
+            met[1] += meets ? 1 : 0;
+            met[2] += columns && !meets ? 1 : 0;
+        }
+        for (int m : met) {
+            assertTrue(m > 100, "each answer came often: " + java.util.Arrays.toString(met));
+        }
+    }
+
+    private static java.util.List<Box> boxes(java.util.Random random) {
+        java.util.List<Box> out = new java.util.ArrayList<>();
+        for (int n = random.nextInt(4); n > 0; n--) {
+            out.add(Box.ofSize(random.nextInt(16), random.nextInt(8), random.nextInt(16), 1 + random.nextInt(8), 1 + random.nextInt(8), 1 + random.nextInt(8)));
+        }
+        return out;
+    }
 }

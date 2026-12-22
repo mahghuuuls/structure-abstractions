@@ -16,7 +16,10 @@ import net.minecraftforge.fml.common.IWorldGenerator;
  * Test only: stands in for another mod's world generator that writes into a finished structure.
  * The ruin's loot handler names every fourth ruin (by placement id) as a target; in the same
  * population step, after the library built it, this generator replaces three floor blocks under
- * the target's chest with gold blocks. Registered only when the pilot is asked to.
+ * the target's chest with gold blocks. It also turns each glowstone block of the columns the step
+ * wrote into gold; the overworld has none of its own, so this hits every part of a big test
+ * structure that has some in its floor, right after the part is built. Registered only when the
+ * pilot is asked to.
  */
 final class ClashingGenerator implements IWorldGenerator {
 
@@ -38,6 +41,13 @@ final class ClashingGenerator implements IWorldGenerator {
     public void generate(Random random, int chunkX, int chunkZ, World world, IChunkGenerator chunkGenerator, IChunkProvider chunkProvider) {
         if (world.isRemote) {
             return;
+        }
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int cell = 0; cell < 256 * 256; cell++) {
+            at.setPos((chunkX << 4) + 8 + (cell & 15), cell >> 8, (chunkZ << 4) + 8 + (cell >> 4 & 15));
+            if (world.getBlockState(at).getBlock() == Blocks.GLOWSTONE) {
+                world.setBlockState(at, Blocks.GOLD_BLOCK.getDefaultState(), 2);
+            }
         }
         for (Iterator<Object[]> it = TARGETS.iterator(); it.hasNext(); ) {
             Object[] target = it.next();

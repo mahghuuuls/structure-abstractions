@@ -89,7 +89,7 @@ class TerrainPreviewTest {
 
     @Test
     void loadedChunksAreReadSavedOnesAreUnknownAndOthersArePreviewed() {
-        TerrainPreview p = new TerrainPreview(stats, log);
+        TerrainPreview p = new TerrainPreview(stats, log, 64);
         FakeChunks w = new FakeChunks();
         w.loaded.add(FakeChunks.key(0, 0));
         w.saved.add(FakeChunks.key(1, 0));
@@ -110,14 +110,19 @@ class TerrainPreviewTest {
 
     @Test
     void theCacheKeepsAtMostItsSizeAndForgetsOnUnloadAndReset() {
-        TerrainPreview p = new TerrainPreview(stats, log);
+        cacheIsAtMost(256, 64);
+        cacheIsAtMost(1024, 65);
+    }
+
+    private void cacheIsAtMost(int size, int largestSide) {
+        TerrainPreview p = new TerrainPreview(stats, log, largestSide);
         FakeChunks w = new FakeChunks();
-        for (int i = 0; i < TerrainPreview.CACHE_SIZE + 10; i++) {
+        for (int i = 0; i < size + 10; i++) {
             p.summary(w, w, i, 0);
         }
-        assertEquals(TerrainPreview.CACHE_SIZE, p.cachedForTests(w));
+        assertEquals(size, p.cachedForTests(w));
         p.summary(w, w, 0, 0);
-        assertEquals(TerrainPreview.CACHE_SIZE + 11, w.generated, "the eldest preview was dropped and is made again");
+        assertEquals(size + 11, w.generated, "the eldest preview was dropped and is made again");
         p.forget(w);
         assertEquals(0, p.cachedForTests(w));
         p.summary(w, w, 5, 5);
@@ -127,7 +132,7 @@ class TerrainPreviewTest {
 
     @Test
     void aFailingGeneratorCostsOnlyThatPreview() {
-        TerrainPreview p = new TerrainPreview(stats, log);
+        TerrainPreview p = new TerrainPreview(stats, log, 64);
         FakeChunks w = new FakeChunks();
         w.failure = new IllegalStateException("broken generator");
         TerrainPreview.Result r = p.summary(w, w, 3, 3);
@@ -149,7 +154,7 @@ class TerrainPreviewTest {
 
     @Test
     void previewsRunOnlyOnTheServerThread() {
-        TerrainPreview p = new TerrainPreview(stats, log);
+        TerrainPreview p = new TerrainPreview(stats, log, 64);
         FakeChunks w = new FakeChunks();
         w.serverThread = false;
         assertEquals(TerrainPreview.Kind.FAILED, p.summary(w, w, 0, 0).kind);
@@ -164,7 +169,7 @@ class TerrainPreviewTest {
 
     @Test
     void thePreviewCheckComparesEachPreviewOnceWithTheGeneratedChunk() {
-        PreviewCheck check = new PreviewCheck(new TerrainPreview(stats, log));
+        PreviewCheck check = new PreviewCheck(new TerrainPreview(stats, log, 64));
         check.expect(PreviewCheck.key(0, 1, 1), ChunkSummaryTest.flat(1, 1, 64));
         check.expect(PreviewCheck.key(0, 2, 2), ChunkSummaryTest.flat(2, 2, 64));
         check.generated(PreviewCheck.key(0, 1, 1), ChunkSummaryTest.flat(1, 1, 64));

@@ -1353,8 +1353,8 @@ class CandidatePlannerTest {
             CandidatePlanner.Outcome o = planner.evaluateTest(ground, ledger(), typeOf(t, StructureTypeSpec.builder().chance(0).spacing(0)), 8, 8, r);
             assertNull(o.reason, r.label());
             assertFalse(o.foundation.fills().isEmpty(), r.label());
-            Foundation rebuilt = Foundation.fromRecord(o.placement.foundation(), t.view(r), o.placement.anchorX(), o.placement.anchorY(),
-                    o.placement.anchorZ());
+            Foundation rebuilt = Foundation.fromRecord(o.placement.foundation(), t.view(r), o.placement.anchorX(), o.placement.anchorZ(),
+                    t.view(r).whole().offset(o.placement.anchorX(), 0, o.placement.anchorZ()));
             assertEquals(t.identity(), o.placement.templateIdentity(), "the record names the template it was planned with");
             assertEquals(cells(o.foundation), cells(rebuilt), r.label());
         }

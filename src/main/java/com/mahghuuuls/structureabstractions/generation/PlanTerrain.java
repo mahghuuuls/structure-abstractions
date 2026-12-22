@@ -75,6 +75,14 @@ final class PlanTerrain implements Terrain {
     private final Chunks chunks;
     private final Map<Long, Loaded> loaded = new HashMap<>();
     private final Map<Long, ChunkSummary> previews = new HashMap<>();
+    /** The chunk read last, as {@link #seek} found it: a check reads a column block by block. */
+    private int seekX;
+    private int seekZ;
+    private boolean sought;
+    @Nullable
+    private Loaded soughtLoaded;
+    @Nullable
+    private ChunkSummary soughtPreview;
 
     /**
      * @param base the world's identity, height and vanilla structures; its block and chunk reads
@@ -112,6 +120,7 @@ final class PlanTerrain implements Terrain {
     @Nullable
     @Override
     public String readable(int chunkX, int chunkZ) {
+        sought = false;
         long key = ChunkPos.asLong(chunkX, chunkZ);
         if (loadedChunk(chunkX, chunkZ) != null || previews.containsKey(key)) {
             return null;
@@ -137,16 +146,32 @@ final class PlanTerrain implements Terrain {
         return l;
     }
 
+    /** The loaded chunk of a column, or null when its preview answers: {@link #soughtPreview} then is that preview, or null for a chunk never made readable. */
+    @Nullable
+    private Loaded seek(int x, int z) {
+        int chunkX = x >> 4;
+        int chunkZ = z >> 4;
+        if (!sought || seekX != chunkX || seekZ != chunkZ) {
+            soughtLoaded = loadedChunk(chunkX, chunkZ);
+            soughtPreview = soughtLoaded == null ? previews.get(ChunkPos.asLong(chunkX, chunkZ)) : null;
+            seekX = chunkX;
+            seekZ = chunkZ;
+            sought = true;
+        }
+        return soughtLoaded;
+    }
+
     private ChunkSummary.Kind kind(int x, int y, int z) {
-        Loaded l = loadedChunk(x >> 4, z >> 4);
+        Loaded l = seek(x, z);
         if (l != null) {
             return y < 0 || y >= ChunkSummary.HEIGHT ? ChunkSummary.Kind.OPEN : BlockKinds.of(l.state(x & 15, y, z & 15));
         }
         return preview(x, z).kind(x & 15, y, z & 15);
     }
 
+    /** The preview of a column that {@link #seek} found not loaded. */
     private ChunkSummary preview(int x, int z) {
-        ChunkSummary s = previews.get(ChunkPos.asLong(x >> 4, z >> 4));
+        ChunkSummary s = soughtPreview;
         if (s == null) {
             throw new IllegalStateException("chunk " + (x >> 4) + " " + (z >> 4) + " was not made readable before it was read");
         }
@@ -155,7 +180,7 @@ final class PlanTerrain implements Terrain {
 
     @Override
     public int groundHeight(int x, int z, boolean allowWater) {
-        Loaded l = loadedChunk(x >> 4, z >> 4);
+        Loaded l = seek(x, z);
         if (l != null) {
             return GroundRule.groundHeight(y -> BlockKinds.of(l.state(x & 15, y, z & 15)), l.height(x & 15, z & 15), allowWater);
         }
@@ -165,7 +190,7 @@ final class PlanTerrain implements Terrain {
     /** A preview has no fossils: scratch chunks are never decorated. */
     @Override
     public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
-        Loaded l = loadedChunk(x >> 4, z >> 4);
+        Loaded l = seek(x, z);
         if (l != null) {
             return y < 0 || y >= ChunkSummary.HEIGHT ? ChunkSummary.Kind.OPEN : BlockKinds.underground(l.state(x & 15, y, z & 15));
         }
@@ -180,7 +205,7 @@ final class PlanTerrain implements Terrain {
     /** In a preview, open space is air: a scratch chunk has no plants, snow or trees yet. */
     @Override
     public boolean isAir(int x, int y, int z) {
-        Loaded l = loadedChunk(x >> 4, z >> 4);
+        Loaded l = seek(x, z);
         if (l != null) {
             return y < 0 || y >= ChunkSummary.HEIGHT || l.state(x & 15, y, z & 15).getMaterial() == Material.AIR;
         }

@@ -1,10 +1,8 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.BitSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 import javax.annotation.Nullable;
 
@@ -82,7 +80,7 @@ final class UndergroundFit {
         }
         int span = highest - lowest + 1;
         int first = lowest + Math.floorMod(start, span);
-        Columns columns = new Columns(blocks, guardedRange(spaceAtZero, lowest, highest, shell, cover));
+        Columns columns = new Columns(blocks, lowestRead(spaceAtZero, lowest, shell), shellColumns(spaceAtZero, shell));
         for (int i = 0; i < span; i++) {
             int y = lowest + (first - lowest + i) % span;
             if (columns.allHold(guarded(spaceAtZero, y, shell, cover))) {
@@ -94,7 +92,7 @@ final class UndergroundFit {
         for (Box g : guarded(spaceAtZero, first, shell, cover)) {
             for (int x = g.minX(); x <= g.maxX(); x++) {
                 for (int z = g.minZ(); z <= g.maxZ(); z++) {
-                    Column c = columns.at(x, z);
+                    Column c = columns.at(x, z, g.minY(), g.maxY());
                     int bad = c.bad.nextSetBit(g.minY() - columns.low);
                     if (bad < 0 || bad > g.maxY() - columns.low) {
                         continue;
@@ -114,57 +112,85 @@ final class UndergroundFit {
         return wetWhat != null ? new Result(0, RejectionReason.LIQUID, wetWhat) : new Result(0, RejectionReason.CAVE, what);
     }
 
-    /** The heights the rule reads over the whole range, as {lowest, highest}. */
-    private static int[] guardedRange(List<Box> spaceAtZero, int lowest, int highest, int shell, int cover) {
+    /** The lowest height the rule reads when the lowest anchor height is {@code lowest}. */
+    private static int lowestRead(List<Box> spaceAtZero, int lowest, int shell) {
         int low = Integer.MAX_VALUE;
-        int high = Integer.MIN_VALUE;
         for (Box b : spaceAtZero) {
             low = Math.min(low, b.minY() + lowest - shell);
-            high = Math.max(high, b.maxY() + highest + cover);
         }
-        return new int[] {low, high};
+        return low;
     }
 
-    /** What one column holds over the heights read: the heights that do not hold, and those of them that are liquid. */
+    /**
+     * What one column holds over the heights read so far: the heights that do not hold, and those of them that are liquid.
+     * Only the heights asked for are read: a spot that fits at the first height costs that height alone.
+     */
     private static final class Column {
         final BitSet bad = new BitSet();
         final BitSet wet = new BitSet();
+        /** The heights read, as indexes; none while {@code from > to}. */
+        int from = 0;
+        int to = -1;
     }
 
-    /** The columns read so far, each once over the whole range of heights. */
+    /** The columns read so far, each height of a column once. */
     private static final class Columns {
         final BlockSource blocks;
         final int low;
-        final int high;
-        final Map<Long, Column> read = new HashMap<>();
+        final Box area;
+        final Column[] read;
 
-        Columns(BlockSource blocks, int[] range) {
+        Columns(BlockSource blocks, int low, Box area) {
             this.blocks = blocks;
-            this.low = range[0];
-            this.high = range[1];
+            this.low = low;
+            this.area = area;
+            this.read = new Column[area.sizeX() * area.sizeZ()];
         }
 
-        Column at(int x, int z) {
-            return read.computeIfAbsent(((long) x << 32) ^ (z & 0xFFFFFFFFL), k -> {
-                Column c = new Column();
-                for (int y = low; y <= high; y++) {
-                    ChunkSummary.Kind kind = blocks.kind(x, y, z);
-                    if (!holds(blocks, x, y, z, kind)) {
-                        c.bad.set(y - low);
-                        if (kind == ChunkSummary.Kind.WATER || kind == ChunkSummary.Kind.LAVA) {
-                            c.wet.set(y - low);
-                        }
+        /** The column, with the heights {@code minY} to {@code maxY} read. */
+        Column at(int x, int z, int minY, int maxY) {
+            int i = (x - area.minX()) * area.sizeZ() + z - area.minZ();
+            Column c = read[i];
+            if (c == null) {
+                c = read[i] = new Column();
+            }
+            int from = minY - low;
+            int to = maxY - low;
+            if (c.from > c.to) {
+                read(c, x, z, from, to);
+                c.from = from;
+                c.to = to;
+                return c;
+            }
+            // The heights read stay one run, so a gap below or above it is read too.
+            if (from < c.from) {
+                read(c, x, z, from, c.from - 1);
+                c.from = from;
+            }
+            if (to > c.to) {
+                read(c, x, z, c.to + 1, to);
+                c.to = to;
+            }
+            return c;
+        }
+
+        private void read(Column c, int x, int z, int from, int to) {
+            for (int i = from; i <= to; i++) {
+                ChunkSummary.Kind kind = blocks.kind(x, i + low, z);
+                if (!holds(blocks, x, i + low, z, kind)) {
+                    c.bad.set(i);
+                    if (kind == ChunkSummary.Kind.WATER || kind == ChunkSummary.Kind.LAVA) {
+                        c.wet.set(i);
                     }
                 }
-                return c;
-            });
+            }
         }
 
         boolean allHold(List<Box> guarded) {
             for (Box g : guarded) {
                 for (int x = g.minX(); x <= g.maxX(); x++) {
                     for (int z = g.minZ(); z <= g.maxZ(); z++) {
-                        int bad = at(x, z).bad.nextSetBit(g.minY() - low);
+                        int bad = at(x, z, g.minY(), g.maxY()).bad.nextSetBit(g.minY() - low);
                         if (bad >= 0 && bad <= g.maxY() - low) {
                             return false;
                         }

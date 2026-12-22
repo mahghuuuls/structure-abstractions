@@ -8,13 +8,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.definition.ChunkBlocks;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -23,36 +23,21 @@ import com.mahghuuuls.structureabstractions.ledger.LoadedChunks;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockBush;
-import net.minecraft.block.BlockCactus;
-import net.minecraft.block.BlockFalling;
-import net.minecraft.block.BlockLeaves;
-import net.minecraft.block.BlockReed;
-import net.minecraft.block.BlockVine;
-import net.minecraft.block.material.Material;
-import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Blocks;
-import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraft.world.gen.IChunkGenerator;
-import net.minecraftforge.fluids.IFluidBlock;
 import net.minecraftforge.fml.common.IWorldGenerator;
 
 /**
- * Watches completed placements for changes by later world generation (coverage layer 4) and is
- * the one owner of the column fingerprints, the natural-change filter and the end rules.
+ * Watches completed placements for changes by later world generation (coverage layer 4): when a
+ * placement is looked at, and when its watch ends. What is compared is up to
+ * {@link ColumnFingerprints}.
  * <p>
- * At completion it hashes, per column, the cells the build placed, as the world holds them; a cell
- * that already holds another block than the build placed (a marker handler may replace its block)
- * is left out. It checks again from a late world generator for each chunk that can still write
+ * It takes the fingerprints in the call that completes the placement. It checks again from a late world generator for each chunk that can still write
  * into a watched placement, so a writer in the same pass is caught, and at server tick end. A check
- * reads loaded chunks only. Changed columns are read cell by cell against the blocks the build
- * placed; only a change of block counts, and not when the filter calls it natural. The first
- * counted change is reported once and ends the watch.
+ * reads loaded chunks only. The first counted change is reported once and ends the watch.
  * <p>
  * A watch ends without a further check as soon as a player is in or next to a chunk the placement
  * touches, looked at for every watch at every tick, so a player's own edits are never reported. It
@@ -61,10 +46,10 @@ import net.minecraftforge.fml.common.IWorldGenerator;
  */
 public final class ClashMonitor implements IWorldGenerator {
 
-    /** The blocks a placement's build placed, by position, or null when its template is not the one it was built with. */
+    /** The blocks a placement's build placed, or null when its template is not the one it was built with. */
     public interface Built {
         @Nullable
-        Map<BlockPos, IBlockState> of(Placement placement);
+        ChunkBlocks.Source of(Placement placement);
     }
 
     /** How many watched placements one tick checks for populated writer chunks, per world. */
@@ -97,41 +82,14 @@ public final class ClashMonitor implements IWorldGenerator {
         if (!enabled.getAsBoolean()) {
             return;
         }
-        Map<BlockPos, IBlockState> placed = built.of(placement);
-        if (placed == null || placed.isEmpty()) {
+        ChunkBlocks.Source blocks = built.of(placement);
+        if (blocks == null) {
             return;
         }
-        List<Integer> excluded = new ArrayList<>();
-        Map<BlockPos, IBlockState> kept = new HashMap<>();
-        for (Map.Entry<BlockPos, IBlockState> e : placed.entrySet()) {
-            // A cell in a chunk that is not loaded (a far part of a large placement) is not read, and so not watched.
-            IBlockState now = LoadedChunks.state(world, e.getKey());
-            if (now != null && now.getBlock() == e.getValue().getBlock()) {
-                kept.put(e.getKey(), e.getValue());
-            } else {
-                excluded.add(e.getKey().getX());
-                excluded.add(e.getKey().getY());
-                excluded.add(e.getKey().getZ());
-            }
-        }
-        TreeMap<Long, List<BlockPos>> columns = columns(kept.keySet());
-        if (columns.isEmpty()) {
+        ClashRecord record = ColumnFingerprints.take(blocks, reader(world));
+        if (record == null) {
             return;
         }
-        int[] xz = new int[columns.size() * 2];
-        int[] hashes = new int[columns.size()];
-        int i = 0;
-        for (List<BlockPos> cells : columns.values()) {
-            xz[2 * i] = cells.get(0).getX();
-            xz[2 * i + 1] = cells.get(0).getZ();
-            hashes[i] = hash(world, cells);
-            i++;
-        }
-        int[] out = new int[excluded.size()];
-        for (int k = 0; k < out.length; k++) {
-            out[k] = excluded.get(k);
-        }
-        ClashRecord record = ClashRecord.watching(xz, hashes, out);
         ledger.setClash(placement, record);
         watch(world, placement.id(), record);
     }
@@ -297,49 +255,17 @@ public final class ClashMonitor implements IWorldGenerator {
                 return Outcome.NOT_LOADED;
             }
         }
-        Map<BlockPos, IBlockState> placed = null;
-        TreeMap<Long, List<BlockPos>> columns = null;
-        int naturalOnly = 0;
-        int counted = 0;
-        int firstX = 0;
-        int firstZ = 0;
-        for (int i = 0; i < r.columnCount(); i++) {
-            if (placed == null) {
-                placed = built.of(p);
-                if (placed == null) {
-                    // The template changed or went away: nothing to compare with any more.
-                    return Outcome.UNCHANGED;
-                }
-                Set<BlockPos> watched = new HashSet<>(placed.keySet());
-                for (int e = 0; e < r.excludedCount(); e++) {
-                    watched.remove(new BlockPos(r.excluded(e, 0), r.excluded(e, 1), r.excluded(e, 2)));
-                }
-                columns = columns(watched);
-            }
-            List<BlockPos> cells = columns.get(columnKey(r.columnX(i), r.columnZ(i)));
-            if (cells == null || hash(world, cells) == r.hash(i)) {
-                continue;
-            }
-            boolean clash = false;
-            for (BlockPos at : cells) {
-                IBlockState was = placed.get(at);
-                IBlockState now = LoadedChunks.state(world, at);
-                if (was.getBlock() != now.getBlock() && !ClashRules.natural(kind(was), kind(now))) {
-                    clash = true;
-                    break;
-                }
-            }
-            if (clash) {
-                if (counted == 0) {
-                    firstX = r.columnX(i);
-                    firstZ = r.columnZ(i);
-                }
-                counted++;
-            } else {
-                naturalOnly++;
-            }
+        ChunkBlocks.Source blocks = built.of(p);
+        if (blocks == null) {
+            // The template changed or went away: nothing to compare with any more.
+            return Outcome.UNCHANGED;
         }
+        ColumnFingerprints.Changes changes = ColumnFingerprints.compare(r, blocks, reader(world));
+        int counted = changes.clashes;
+        int naturalOnly = changes.natural;
         if (counted > 0) {
+            int firstX = r.columnX(changes.firstClash);
+            int firstZ = r.columnZ(changes.firstClash);
             unwatch(world, p.id(), r);
             ledger.setClash(p, r.changed(counted, firstX, firstZ));
             if (!p.test()) {
@@ -355,26 +281,12 @@ public final class ClashMonitor implements IWorldGenerator {
         return Outcome.UNCHANGED;
     }
 
-    /** The cells grouped by column, each column's cells from the bottom up, columns in a fixed order. */
-    private static TreeMap<Long, List<BlockPos>> columns(Set<BlockPos> cells) {
-        TreeMap<Long, List<BlockPos>> columns = new TreeMap<>();
-        for (BlockPos at : cells) {
-            columns.computeIfAbsent(columnKey(at.getX(), at.getZ()), k -> new ArrayList<>()).add(at);
-        }
-        for (List<BlockPos> column : columns.values()) {
-            column.sort((a, b) -> Integer.compare(a.getY(), b.getY()));
-        }
-        return columns;
-    }
-
-    private static int hash(World world, List<BlockPos> cells) {
-        int h = ClashRules.EMPTY;
-        for (BlockPos at : cells) {
-            IBlockState now = LoadedChunks.state(world, at);
-            // Completion keeps loaded cells only; a cell that is not loaded is never read, so no chunk is loaded.
-            h = ClashRules.mix(h, at.getY(), now == null ? 0 : Block.getStateId(now));
-        }
-        return h;
+    /** The world's loaded chunks; none is ever loaded to be read. */
+    private static ColumnFingerprints.Chunks reader(World world) {
+        return (cx, cz) -> {
+            Chunk chunk = LoadedChunks.get(world, cx, cz);
+            return chunk == null ? null : chunk::getBlockState;
+        };
     }
 
     /** Whether every chunk that can write into the columns is loaded and populated. A chunk not loaded is not known. */
@@ -405,40 +317,7 @@ public final class ClashMonitor implements IWorldGenerator {
         return Box.between(minX, 0, minZ, maxX, 0, maxZ);
     }
 
-    /** What a block is for the natural-change filter. */
-    @SuppressWarnings("deprecation")
-    static ClashRules.Kind kind(IBlockState state) {
-        Block block = state.getBlock();
-        Material material = state.getMaterial();
-        if (material == Material.AIR) {
-            return ClashRules.Kind.AIR;
-        }
-        if (material.isLiquid() || block instanceof IFluidBlock) {
-            return ClashRules.Kind.FLUID;
-        }
-        if (block instanceof BlockFalling) {
-            return ClashRules.Kind.FALLING;
-        }
-        if (block instanceof BlockLeaves || material == Material.LEAVES) {
-            return ClashRules.Kind.LEAVES;
-        }
-        if (block == Blocks.SNOW_LAYER) {
-            return ClashRules.Kind.SNOW_LAYER;
-        }
-        if (block instanceof BlockBush || block instanceof BlockVine || block instanceof BlockReed || block instanceof BlockCactus) {
-            return ClashRules.Kind.PLANT;
-        }
-        if (block == Blocks.GRASS || block == Blocks.DIRT || block == Blocks.MYCELIUM || block == Blocks.FARMLAND || block == Blocks.GRASS_PATH) {
-            return ClashRules.Kind.SOIL;
-        }
-        return ClashRules.Kind.OTHER;
-    }
-
     private static long chunkKey(int cx, int cz) {
         return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
-    }
-
-    private static long columnKey(int x, int z) {
-        return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
     }
 }

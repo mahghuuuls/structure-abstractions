@@ -118,4 +118,80 @@ class UndergroundFitTest {
         assertEquals(Box.between(-1, 9, -1, 16, 21, 16), UndergroundFit.guarded(SPACE, 10, 1, 4).get(0));
         assertEquals(33, UndergroundFit.anchorRange(10, 40, 8)[1], "an 8 high template's anchor stays at y 33 or lower in y 10 to 40");
     }
+
+    /** The rule as it is written down: every height in turn, every block of every guarded box, nothing remembered. */
+    private static String slowly(UndergroundFit.BlockSource blocks, List<Box> space, int lowest, int highest, int start, int shell, int cover) {
+        int span = highest - lowest + 1;
+        for (int i = 0; i < span; i++) {
+            int y = lowest + (start + i) % span;
+            if (firstThatFails(blocks, UndergroundFit.guarded(space, y, shell, cover), false) == null) {
+                return "y " + y;
+            }
+        }
+        int first = lowest + start % span;
+        List<Box> guarded = UndergroundFit.guarded(space, first, shell, cover);
+        String wet = firstThatFails(blocks, guarded, true);
+        return "y " + first + ": " + (wet != null ? wet : firstThatFails(blocks, guarded, false));
+    }
+
+    private static String firstThatFails(UndergroundFit.BlockSource blocks, List<Box> guarded, boolean liquid) {
+        for (Box g : guarded) {
+            for (int x = g.minX(); x <= g.maxX(); x++) {
+                for (int z = g.minZ(); z <= g.maxZ(); z++) {
+                    for (int y = g.minY(); y <= g.maxY(); y++) {
+                        ChunkSummary.Kind kind = blocks.kind(x, y, z);
+                        if (liquid ? kind == ChunkSummary.Kind.LAVA : !UndergroundFit.holds(blocks, x, y, z)) {
+                            return x + " " + y + " " + z + " is " + kind.name().toLowerCase(java.util.Locale.ROOT);
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void theSearchAnswersAsTheRuleIsWritten() {
+        java.util.Random random = new java.util.Random(48);
+        int fits = 0;
+        int liquid = 0;
+        int cave = 0;
+        for (int round = 0; round < 1500; round++) {
+            java.util.Map<String, ChunkSummary.Kind> odd = new java.util.HashMap<>();
+            ChunkSummary.Kind[] kinds = {ChunkSummary.Kind.OPEN, ChunkSummary.Kind.LAVA, ChunkSummary.Kind.FALLING, ChunkSummary.Kind.FALLING};
+            for (int n = random.nextInt(14); n > 0; n--) {
+                odd.put(random.nextInt(9) - 2 + " " + random.nextInt(40) + " " + (random.nextInt(9) - 2), kinds[random.nextInt(4)]);
+            }
+            UndergroundFit.BlockSource blocks = (x, y, z) -> y < 0 ? ChunkSummary.Kind.OPEN
+                    : odd.getOrDefault(x + " " + y + " " + z, ChunkSummary.Kind.SOLID);
+            List<Box> space = random.nextBoolean() ? Collections.singletonList(Box.between(0, 0, 0, 4, 3, 4))
+                    : java.util.Arrays.asList(Box.between(0, 0, 0, 2, 5, 4), Box.between(3, 4, 1, 4, 7, 2));
+            int lowest = random.nextInt(6);
+            int highest = lowest + random.nextInt(24);
+            int start = random.nextInt(highest - lowest + 1);
+            int shell = random.nextInt(3);
+            int cover = random.nextInt(5);
+            UndergroundFit.Result r = UndergroundFit.find(blocks, space, lowest, highest, start, shell, cover);
+            assertEquals(slowly(blocks, space, lowest, highest, start, shell, cover), r.fits() ? "y " + r.anchorY : r.detail, "round " + round);
+            if (r.fits()) {
+                fits++;
+            } else if (r.reason == RejectionReason.LIQUID) {
+                liquid++;
+            } else {
+                cave++;
+            }
+        }
+        assertTrue(fits > 100 && liquid > 20 && cave > 20, fits + " " + liquid + " " + cave);
+    }
+
+    @Test
+    void aSpotThatFitsAtOnceReadsNoOtherHeight() {
+        int[] reads = {0};
+        UndergroundFit.BlockSource counted = (x, y, z) -> {
+            reads[0]++;
+            return ChunkSummary.Kind.SOLID;
+        };
+        assertTrue(UndergroundFit.find(counted, SPACE, 10, 60, 20, 1, 4).fits());
+        assertEquals(18 * 18 * 13, reads[0], "18 by 18 columns with the shell, 8 high with 1 below and 4 above, each block once");
+    }
 }

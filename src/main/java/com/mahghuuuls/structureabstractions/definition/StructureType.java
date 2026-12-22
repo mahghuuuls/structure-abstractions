@@ -23,7 +23,7 @@ public final class StructureType {
      * The widest a type may occupy, change or protect, in columns along X and along Z, in every
      * rotation.
      */
-    public static final int MAX_SIZE = 64;
+    public static final int MAX_SIZE = 128;
 
     private final ResourceLocation id;
     private final StructureTypeSpec spec;
@@ -118,11 +118,11 @@ public final class StructureType {
 
     /** The default ground-height variation for a type whose larger side is {@code side} columns. */
     public static int defaultGroundVariation(int side) {
-        return side <= 16 ? 2 : side <= 32 ? 4 : 6;
+        return side <= 16 ? 2 : side <= 32 ? 4 : side <= 64 ? 6 : 8;
     }
 
     /** The default foundation depth for a type whose larger side is {@code side} columns. */
     public static int defaultFoundationDepth(int side) {
-        return side <= 16 ? 4 : side <= 32 ? 6 : 8;
+        return side <= 16 ? 4 : side <= 32 ? 6 : side <= 64 ? 8 : 10;
     }
 }

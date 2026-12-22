@@ -177,13 +177,18 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
 
     /** The blocks in the columns of a box of template positions; its heights do not matter. */
     public Iterable<TemplateBlock> in(Box columns) {
+        return in(columns, size());
+    }
+
+    /** As {@link #in(Box)}, of the first {@code to} blocks of the file only. */
+    public Iterable<TemplateBlock> in(Box columns, int to) {
         int[] found = new int[16];
         int count = 0;
         int areasMet = 0;
         for (int ax = Math.max(0, Math.floorDiv(columns.minX(), AREA)); ax <= Math.min(areasX - 1, Math.floorDiv(columns.maxX(), AREA)); ax++) {
             for (int az = Math.max(0, Math.floorDiv(columns.minZ(), AREA)); az <= Math.min(areasZ - 1, Math.floorDiv(columns.maxZ(), AREA)); az++) {
                 int before = count;
-                for (int k = areaStart[ax * areasZ + az]; k < areaStart[ax * areasZ + az + 1]; k++) {
+                for (int k = areaStart[ax * areasZ + az]; k < areaStart[ax * areasZ + az + 1] && byArea[k] < to; k++) {
                     int i = byArea[k];
                     if (x(i) >= columns.minX() && x(i) <= columns.maxX() && z(i) >= columns.minZ() && z(i) <= columns.maxZ()) {
                         if (count == found.length) {
@@ -200,8 +205,8 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
             Arrays.sort(found, 0, count);
         }
         int[] places = found;
-        int to = count;
-        return () -> new Blocks(places, 0, to);
+        int end = count;
+        return () -> new Blocks(places, 0, end);
     }
 
     private TemplateBlock block(int i) {

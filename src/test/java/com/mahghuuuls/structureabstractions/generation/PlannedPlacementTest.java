@@ -292,6 +292,36 @@ class PlannedPlacementTest {
     }
 
     @Test
+    void eachColumnIsReadFromItsOwnChunk() {
+        World world = new World();
+        // Two loaded chunks and two previews, side by side in both directions, each with its own ground.
+        int[][] ground = {{70, 40}, {55, 90}};
+        world.loadedGround.put(ChunkPos.asLong(0, 0), ground[0][0]);
+        world.loadedGround.put(ChunkPos.asLong(1, 1), ground[1][1]);
+        world.previewOverride.put(ChunkPos.asLong(0, 1), ChunkSummaryTest.flat(0, 1, ground[0][1]));
+        world.previewOverride.put(ChunkPos.asLong(1, 0), ChunkSummaryTest.flat(1, 0, ground[1][0]));
+        PlanTerrain terrain = world.terrain();
+        for (int c = 0; c < 4; c++) {
+            assertNull(terrain.readable(c & 1, c >> 1));
+        }
+        // Row by row in each direction, so the next column lies in another chunk along x and along z.
+        for (int n = 0; n < 32; n++) {
+            int x = 14 + (n < 16 ? n >> 2 : n & 3);
+            int z = 14 + (n < 16 ? n & 3 : n >> 2 & 3);
+            int top = ground[x >> 4][z >> 4];
+            assertEquals(top, terrain.groundHeight(x, z, false), x + " " + z);
+            assertEquals(ChunkSummary.Kind.SOLID, terrain.undergroundKind(x, top, z), x + " " + z);
+            assertEquals(ChunkSummary.Kind.OPEN, terrain.undergroundKind(x, top + 1, z), x + " " + z);
+            assertTrue(terrain.isAir(x, top + 1, z) && !terrain.isAir(x, top, z), x + " " + z);
+        }
+        // A chunk that was generated since is read as it is now, once it is made readable again.
+        assertEquals(55, terrain.groundHeight(16, 0, false));
+        world.loadedGround.put(ChunkPos.asLong(1, 0), 61);
+        assertNull(terrain.readable(1, 0));
+        assertEquals(61, terrain.groundHeight(16, 0, false));
+    }
+
+    @Test
     void eachCandidateIsDecidedOnceWhateverTheOrder() {
         StructureType type = hall(StructureTypeSpec.builder().chance(0.3).spacing(0));
         PlacementLedger east = ledger();
@@ -1099,7 +1129,12 @@ class PlannedPlacementTest {
                 return at(at) == Blocks.AIR;
             }
         };
-        BuiltBlocks.of(template, p).forEach((at, state) -> world.put(at, state.getBlock()));
+        BuiltBlocks all = BuiltBlocks.of(template, p);
+        for (int cx = all.columns().minX() >> 4; cx <= all.columns().maxX() >> 4; cx++) {
+            for (int cz = all.columns().minZ() >> 4; cz <= all.columns().maxZ() >> 4; cz++) {
+                all.in(cx, cz).forEach((x, by, z, state) -> world.put(new BlockPos(x, by, z), state.getBlock()));
+            }
+        }
         assertNull(PartBuilder.builtPartsChanged(p, template, blocksThere));
 
         Part built = p.parts().get(0);
@@ -1133,6 +1168,136 @@ class PlannedPlacementTest {
         assertEquals(1, p.accessRoutes().size());
         world.put(new BlockPos(p.accessRoutes().get(0).minX(), y + 1, p.accessRoutes().get(0).minZ()), Blocks.DIRT);
         assertNull(PartBuilder.builtPartsChanged(p, template, blocksThere), "an entrance route has its own check");
+    }
+
+    @Test
+    void whatABuildPlacedIsTheSameChunkByChunkAsWrittenOneBlockAfterTheOther() {
+        int sizeX = 41;
+        int sizeZ = 35;
+        List<TemplateBlock> blocks = new ArrayList<>();
+        IBlockState[] kinds = {Blocks.LOG.getDefaultState().withProperty(net.minecraft.block.BlockLog.LOG_AXIS, net.minecraft.block.BlockLog.EnumAxis.X),
+                Blocks.OAK_STAIRS.getDefaultState(), Blocks.STONEBRICK.getDefaultState(), Blocks.SAND.getDefaultState(), Blocks.PLANKS.getDefaultState()};
+        java.util.Random random = new java.util.Random(7);
+        for (int y = 0; y < 3; y++) {
+            for (int x = 0; x < sizeX; x++) {
+                for (int z = 0; z < sizeZ; z++) {
+                    if (y == 0 || random.nextInt(3) > 0) {
+                        blocks.add(new TemplateBlock(x, y, z, kinds[random.nextInt(kinds.length)], null, false));
+                    }
+                }
+            }
+        }
+        // A file may name a place twice: the later block counts.
+        for (int x = 0; x < sizeX; x += 3) {
+            blocks.add(new TemplateBlock(x, 1, x % sizeZ, Blocks.GLASS.getDefaultState(), null, false));
+        }
+        Declarations cleared = new Declarations(0, VolumeSet.empty(), Collections.emptyList(), Collections.emptyList(),
+                VolumeSet.of(Box.between(0, 4, 0, sizeX - 1, 5, sizeZ - 1)), VolumeSet.empty(), VolumeSet.empty());
+        StructureType type = new StructureType(HALL, StructureTypeSpec.builder().template(HALL).chance(1).spacing(0).build(),
+                Collections.singletonList(new Template(HALL, sizeX, 7, sizeZ, TemplateBlocks.of(blocks), cleared)), EnumSet.allOf(Rotation.class),
+                Collections.<String>emptyList());
+        Template template = type.templates().get(0);
+        for (Rotation rotation : Rotation.values()) {
+            PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+            Placement p = new CandidatePlanner(stats, log, null, null, null, null, null).evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, ledger, type,
+                    -20, -10, rotation, "a").placement;
+            assertNotNull(p, rotation + " fits");
+            int y = p.anchorY();
+            Map<BlockPos, IBlockState> foundation = new HashMap<>();
+            List<Box> filled = new ArrayList<>();
+            for (TemplateBlock floor : blocks.subList(0, sizeX * sizeZ)) {
+                int depth = random.nextInt(4);
+                BlockPos at = turned(p, floor, sizeX, sizeZ);
+                for (int d = 1; d <= depth; d++) {
+                    // Stairs and sand are not repeated downward.
+                    boolean repeated = floor.state().getBlock() != Blocks.OAK_STAIRS && floor.state().getBlock() != Blocks.SAND;
+                    foundation.put(at.down(d), repeated ? floor.state().withRotation(p.rotation()) : Blocks.COBBLESTONE.getDefaultState());
+                    filled.add(Box.between(at.getX(), y - d, at.getZ(), at.getX(), y - d, at.getZ()));
+                }
+            }
+            assertNull(ledger.extendFoundation(p, VolumeSet.of(filled.toArray(new Box[0]))));
+
+            Map<BlockPos, IBlockState> whole = new HashMap<>(foundation);
+            Map<BlockPos, IBlockState> withoutFoundation = new HashMap<>();
+            Map<BlockPos, IBlockState> half = new HashMap<>(foundation);
+            for (int i = 0; i < blocks.size(); i++) {
+                BlockPos at = turned(p, blocks.get(i), sizeX, sizeZ);
+                IBlockState state = blocks.get(i).state().withRotation(p.rotation());
+                whole.put(at, state);
+                withoutFoundation.put(at, state);
+                if (i < blocks.size() / 2) {
+                    half.put(at, state);
+                }
+            }
+            assertEquals(whole, everyChunk(BuiltBlocks.of(template, p)), rotation + "");
+            assertEquals(withoutFoundation, everyChunk(BuiltBlocks.ofTemplateOnly(template, p)), rotation + " without foundation");
+
+            // The world as a build that stopped half way left it, and then as a finished one did: each of their blocks is asked for, and nothing else.
+            for (boolean finished : new boolean[] {false, true}) {
+                Map<BlockPos, IBlockState> world = finished ? whole : half;
+                int written = finished ? blocks.size() : blocks.size() / 2;
+                assertNull(changed(template, p, written, world), rotation + " finished " + finished);
+                List<BlockPos> asked = new ArrayList<>();
+                for (int side = 0; side < 4; side++) {
+                    int x = p.anchorX() + (side % 2 == 0 ? 0 : (rotation.quarterTurns() % 2 == 0 ? sizeX : sizeZ) - 1);
+                    int z = p.anchorZ() + (side < 2 ? 0 : (rotation.quarterTurns() % 2 == 0 ? sizeZ : sizeX) - 1);
+                    asked.add(new BlockPos(x, y, z));
+                    asked.add(new BlockPos(x, y + 5, z));
+                }
+                List<BlockPos> placed = new ArrayList<>(world.keySet());
+                placed.sort(null);
+                for (int i = 0; i < 40; i++) {
+                    asked.add(placed.get(random.nextInt(placed.size())));
+                }
+                for (BlockPos at : asked) {
+                    IBlockState before = world.put(at, Blocks.DIRT.getDefaultState());
+                    assertNotNull(changed(template, p, written, world), rotation + " finished " + finished + " at " + at);
+                    if (before == null) {
+                        world.remove(at);
+                    } else {
+                        world.put(at, before);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Where a template block goes, worked out here on its own. */
+    private static BlockPos turned(Placement p, TemplateBlock b, int sizeX, int sizeZ) {
+        int[] at = {b.x(), b.z()};
+        int[] size = {sizeX, sizeZ};
+        for (int turn = 0; turn < p.libraryRotation().quarterTurns(); turn++) {
+            at = new int[] {size[1] - 1 - at[1], at[0]};
+            size = new int[] {size[1], size[0]};
+        }
+        return new BlockPos(p.anchorX() + at[0], p.anchorY() + b.y(), p.anchorZ() + at[1]);
+    }
+
+    /** Every block, asked for chunk by chunk, also in the chunks around, which must hold none. */
+    private static Map<BlockPos, IBlockState> everyChunk(BuiltBlocks built) {
+        Map<BlockPos, IBlockState> found = new HashMap<>();
+        for (int cx = (built.columns().minX() >> 4) - 1; cx <= (built.columns().maxX() >> 4) + 1; cx++) {
+            for (int cz = (built.columns().minZ() >> 4) - 1; cz <= (built.columns().maxZ() >> 4) + 1; cz++) {
+                built.in(cx, cz).forEach((x, y, z, state) -> found.put(new BlockPos(x, y, z), state));
+            }
+        }
+        return found;
+    }
+
+    @Nullable
+    private static String changed(Template template, Placement p, int written, Map<BlockPos, IBlockState> world) {
+        return BuiltBlocks.changed(template, p, written, at -> true, new BuiltBlocks.Blocks() {
+            @Override
+            public net.minecraft.block.Block at(BlockPos at) {
+                IBlockState state = world.get(at);
+                return state == null ? Blocks.AIR : state.getBlock();
+            }
+
+            @Override
+            public boolean air(BlockPos at) {
+                return !world.containsKey(at);
+            }
+        });
     }
 
     @Test

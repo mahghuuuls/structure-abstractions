@@ -113,6 +113,15 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         return Collections.unmodifiableCollection(types.values());
     }
 
+    /** The larger side of the widest enabled type, in columns; 0 when none is enabled. */
+    public int largestSide() {
+        int side = 0;
+        for (StructureType type : types()) {
+            side = type.enabled() ? Math.max(side, type.largestSide()) : side;
+        }
+        return side;
+    }
+
     @Nullable
     public StructureType get(ResourceLocation id) {
         return types.get(id);

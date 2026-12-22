@@ -1,11 +1,12 @@
 package com.mahghuuuls.structureabstractions.generation;
 
-import java.util.LinkedHashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.definition.ChunkBlocks;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
@@ -21,14 +22,40 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 /**
- * The blocks a finished build placed, by world position: the template's non-air blocks, turned,
- * and the foundation's fill, as the builder writes them. Clear-space air is not a placed block.
- * Rebuilt from the placement's record, so it can be asked after a restart. Also the one rule for
- * whether what a build did is still in the world ({@link #changed}).
+ * The blocks a build placed, by world position: the template's non-air blocks, turned, and the
+ * foundation's fill, as the builder writes them. Clear-space air is not a placed block. Rebuilt
+ * from the placement's record, so it can be asked after a restart. Also the one rule for whether
+ * what a build did is still in the world ({@link #changed}).
  */
-public final class BuiltBlocks {
+public final class BuiltBlocks implements ChunkBlocks.Source {
 
-    private BuiltBlocks() {
+    private final Template template;
+    private final Placement placement;
+    private final int written;
+    private final boolean withFoundation;
+    private final TemplateTransform transform;
+    private final Map<IBlockState, IBlockState> turned = new IdentityHashMap<>();
+
+    /**
+     * Only the first {@code written} blocks of the template, for a build that did not write them
+     * all; the foundation is written before them.
+     */
+    private BuiltBlocks(Template template, Placement placement, int written, boolean withFoundation) {
+        this.template = template;
+        this.placement = placement;
+        this.written = written;
+        this.withFoundation = withFoundation;
+        this.transform = template.transform(placement.libraryRotation(), placement.anchorX(), placement.anchorY(), placement.anchorZ());
+    }
+
+    /** What the finished build of a placement placed, from this template (the one its record names). */
+    public static BuiltBlocks of(Template template, Placement placement) {
+        return new BuiltBlocks(template, placement, template.blocks().size(), true);
+    }
+
+    /** As {@link #of}, without the foundation. */
+    public static BuiltBlocks ofTemplateOnly(Template template, Placement placement) {
+        return new BuiltBlocks(template, placement, template.blocks().size(), false);
     }
 
     /**
@@ -39,31 +66,35 @@ public final class BuiltBlocks {
         return placement.templateIdentity() == 0L || placement.templateIdentity() == template.identity();
     }
 
-    /** The placed blocks of a placement built from this template (the one its record names). */
-    public static Map<BlockPos, IBlockState> of(Template template, Placement placement) {
-        return of(template, placement, template.blocks().size());
+    @Override
+    public Box columns() {
+        return template.view(placement.libraryRotation()).whole().offset(placement.anchorX(), placement.anchorY(), placement.anchorZ());
     }
 
-    /** The blocks a build has placed when it wrote the first {@code written} blocks of its template; the foundation is written before them. */
-    private static Map<BlockPos, IBlockState> of(Template template, Placement placement, int written) {
-        Map<BlockPos, IBlockState> out = new LinkedHashMap<>();
-        TemplateTransform transform = template.transform(placement.libraryRotation(), placement.anchorX(), placement.anchorY(), placement.anchorZ());
+    @Override
+    public ChunkBlocks in(int chunkX, int chunkZ) {
+        ChunkBlocks out = new ChunkBlocks(chunkX, chunkZ);
+        Box chunk = chunkColumns(chunkX, chunkZ);
         Rotation rotation = Rotations.toMinecraft(placement.libraryRotation());
-        Foundation foundation = Foundation.fromRecord(placement.foundation(), template.view(placement.libraryRotation()), placement.anchorX(),
-                placement.anchorY(), placement.anchorZ());
+        Foundation foundation = !withFoundation ? Foundation.NONE : Foundation.fromRecord(placement.foundation(),
+                template.view(placement.libraryRotation()), placement.anchorX(), placement.anchorZ(), chunk);
         for (Foundation.Fill fill : foundation.fills()) {
             IBlockState state = PlacementBuilder.foundationBlock(fill.bottom, rotation);
             for (int y = fill.box.minY(); y <= fill.box.maxY(); y++) {
-                out.put(new BlockPos(fill.box.minX(), y, fill.box.minZ()), state);
+                out.put(fill.box.minX(), y, fill.box.minZ(), state);
             }
         }
-        for (TemplateBlock block : template.blocks().between(0, written)) {
+        for (TemplateBlock block : template.blocks().in(transform.toTemplate(chunk), written)) {
             if (!block.air()) {
-                out.put(new BlockPos(transform.worldX(block.x(), block.z()), transform.worldY(block.y()), transform.worldZ(block.x(), block.z())),
-                        block.state().withRotation(rotation));
+                out.put(transform.worldX(block.x(), block.z()), transform.worldY(block.y()), transform.worldZ(block.x(), block.z()),
+                        turned.computeIfAbsent(block.state(), s -> s.withRotation(rotation)));
             }
         }
         return out;
+    }
+
+    private static Box chunkColumns(int chunkX, int chunkZ) {
+        return Box.ofSize(chunkX << 4, 0, chunkZ << 4, 16, 1, 16);
     }
 
     /** The world as {@link #changed} reads it. */
@@ -98,17 +129,40 @@ public final class BuiltBlocks {
      */
     @Nullable
     static String changed(Template template, Placement p, int written, Predicate<BlockPos> built, Blocks world) {
-        Map<BlockPos, IBlockState> placed = of(template, p, written);
-        for (Map.Entry<BlockPos, IBlockState> e : placed.entrySet()) {
-            BlockPos at = e.getKey();
-            if (built.test(at) && world.at(at) != e.getValue().getBlock()) {
-                return "the " + e.getValue().getBlock().getRegistryName() + " it placed at " + xyz(at) + " is " + world.at(at).getRegistryName() + " now";
+        BuiltBlocks all = new BuiltBlocks(template, p, written, true);
+        VolumeSet routes = VolumeSet.of(p.accessRoutes());
+        VolumeSet clear = template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ());
+        Box columns = clear.isEmpty() ? all.columns() : all.columns().union(clear.bounds());
+        for (int cx = columns.minX() >> 4; cx <= columns.maxX() >> 4; cx++) {
+            for (int cz = columns.minZ() >> 4; cz <= columns.maxZ() >> 4; cz++) {
+                String changed = changed(all.in(cx, cz), clear, routes, chunkColumns(cx, cz), built, world);
+                if (changed != null) {
+                    return changed;
+                }
             }
         }
-        VolumeSet routes = VolumeSet.of(p.accessRoutes());
-        for (Box box : template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes()) {
-            for (BlockPos at : BlockPos.getAllInBox(new BlockPos(box.minX(), box.minY(), box.minZ()), new BlockPos(box.maxX(), box.maxY(), box.maxZ()))) {
-                if (built.test(at) && !placed.containsKey(at) && !routes.contains(at.getX(), at.getY(), at.getZ())
+        return null;
+    }
+
+    @Nullable
+    private static String changed(ChunkBlocks placed, VolumeSet clear, VolumeSet routes, Box chunk, Predicate<BlockPos> built, Blocks world) {
+        String[] changed = new String[1];
+        placed.forEach((x, y, z, state) -> {
+            BlockPos at = new BlockPos(x, y, z);
+            if (changed[0] == null && built.test(at) && world.at(at) != state.getBlock()) {
+                changed[0] = "the " + state.getBlock().getRegistryName() + " it placed at " + xyz(at) + " is " + world.at(at).getRegistryName() + " now";
+            }
+        });
+        if (changed[0] != null) {
+            return changed[0];
+        }
+        for (Box box : clear.boxes()) {
+            Box here = box.withinColumns(chunk);
+            if (here == null) {
+                continue;
+            }
+            for (BlockPos at : BlockPos.getAllInBox(new BlockPos(here.minX(), here.minY(), here.minZ()), new BlockPos(here.maxX(), here.maxY(), here.maxZ()))) {
+                if (built.test(at) && placed.get(at.getX(), at.getY(), at.getZ()) == null && !routes.contains(at.getX(), at.getY(), at.getZ())
                         && !world.air(at)) {
                     return "the cell it cleared at " + xyz(at) + " holds " + world.at(at).getRegistryName() + " now";
                 }

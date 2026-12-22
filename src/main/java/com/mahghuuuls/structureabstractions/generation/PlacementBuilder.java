@@ -232,7 +232,8 @@ public final class PlacementBuilder {
         }
         TemplateView view = template.view(placement.libraryRotation());
         Job job = new Job(world, ledger, placement, type, template,
-                Foundation.fromRecord(placement.foundation(), view, placement.anchorX(), placement.anchorY(), placement.anchorZ()),
+                Foundation.fromRecord(placement.foundation(), view, placement.anchorX(), placement.anchorZ(),
+                        view.whole().offset(placement.anchorX(), placement.anchorY(), placement.anchorZ())),
                 footprintColumns(placement, template));
         boolean retried = placement.state() == PlacementState.SUSPENDED;
         if (retried) {

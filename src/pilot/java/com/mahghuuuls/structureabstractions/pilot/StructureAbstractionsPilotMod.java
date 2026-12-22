@@ -60,6 +60,9 @@ import org.apache.logging.log4j.Logger;
  * loading and ticking the chunks around their spot; {@code /pilotgenerated} counts the chunks of a
  * box that exist, without loading any; {@code /pilotgo} moves the
  * player to another dimension.
+ * {@code structureabstractions.pilot.big=<name>:<surface|underground>:<chance>,...} registers types
+ * whose files a test run brings itself, see {@link #registerBig}.
+ * {@code structureabstractions.pilot.solid=true} makes land without caves and ravines.
  * {@code structureabstractions.pilot.rotations=north} allows the ruin only its built ("north")
  * rotation; {@code structureabstractions.pilot.requests=true} adds the types and commands of
  * {@link RequestPilot}, which places structures on request;
@@ -107,6 +110,9 @@ public class StructureAbstractionsPilotMod {
     public void preInit(FMLPreInitializationEvent event) {
         MinecraftForge.EVENT_BUS.register(this);
         RequestPilot.start();
+        if ("true".equals(System.getProperty("structureabstractions.pilot.solid"))) {
+            MinecraftForge.TERRAIN_GEN_BUS.register(SolidRock.class);
+        }
         if (CLASH) {
             // Between the library's builder (a low weight) and its clash check (the highest weight).
             GameRegistry.registerWorldGenerator(new ClashingGenerator(), 1000);
@@ -178,8 +184,14 @@ public class StructureAbstractionsPilotMod {
             event.register(id("large_deep"), StructureTypeSpec.builder().template(id("fixture_large")).allowDimensions(0)
                     .chance(Double.parseDouble(largeDeep)).spacing(0).underground(10, 40).build());
         }
+        for (String big : System.getProperty("structureabstractions.pilot.big", "").split(",")) {
+            if (!big.isEmpty()) {
+                registerBig(event, big.split(":"));
+            }
+        }
         if (CLASH) {
-            event.register(id("clash_sand"), StructureTypeSpec.builder().template(id("fixture_sand")).allowDimensions(0).chance(0.3).build());
+            event.register(id("clash_sand"), StructureTypeSpec.builder().template(id("fixture_sand")).allowDimensions(0)
+                    .chance(Double.parseDouble(System.getProperty("structureabstractions.pilot.clashsand", "0.3"))).build());
         }
 
         if (TESTPLACE_FIXTURES) {
@@ -234,13 +246,33 @@ public class StructureAbstractionsPilotMod {
             event.register(id("fixture_outside"), StructureTypeSpec.builder().template(id("fixture_outside")).chance(0.5)
                     .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
             event.register(id("fixture_captured_margin"), StructureTypeSpec.builder().template(id("fixture_captured_margin")).chance(0).build());
-            // Not broken: a 64 by 64 type, the largest allowed, with the terrain defaults for its size.
+            // Not broken: a 64 by 64 type, the largest without wider defaults, with the terrain defaults for its size.
             event.register(id("fixture_large"), StructureTypeSpec.builder().template(id("fixture_large")).chance(0).build());
             event.register(id("fixture_no_blocks"), StructureTypeSpec.builder().template(id("fixture_no_blocks")).chance(0.5).build());
             event.register(id("fixture_bad_property"), StructureTypeSpec.builder().template(id("fixture_bad_property")).chance(0.5).build());
             event.register(id("ruin"), StructureTypeSpec.builder().template(id("ruin")).chance(0).build());
             keptEvent = event;
         }
+    }
+
+    /** Test only: a world without caves and ravines, where a big underground structure has room. */
+    public static final class SolidRock {
+        @SubscribeEvent
+        public static void mapGen(net.minecraftforge.event.terraingen.InitMapGenEvent event) {
+            if (event.getType() == net.minecraftforge.event.terraingen.InitMapGenEvent.EventType.CAVE
+                    || event.getType() == net.minecraftforge.event.terraingen.InitMapGenEvent.EventType.RAVINE) {
+                event.setNewGen(new net.minecraft.world.gen.MapGenBase());
+            }
+        }
+    }
+
+    /**
+     * Test only: a structure whose files a test run puts into the pack folder as {@code big/<name>},
+     * given as name, "surface" or "underground", and chance. Big files stay out of the pilot this way.
+     */
+    private static void registerBig(StructureRegistrationEvent event, String[] big) {
+        StructureTypeSpec.Builder spec = StructureTypeSpec.builder().packTemplate(id("big/" + big[0])).allowDimensions(0).chance(Double.parseDouble(big[2]));
+        event.register(id("big_" + big[0]), (big[1].equals("underground") ? spec.underground(6, 60) : spec).build());
     }
 
     /** The crypt for test placements only, in the given range, in its built rotation and with no spacing. */

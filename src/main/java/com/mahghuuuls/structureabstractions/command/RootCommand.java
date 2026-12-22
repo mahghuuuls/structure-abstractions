@@ -14,13 +14,12 @@ import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
-import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
-import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
 import com.mahghuuuls.structureabstractions.diagnostics.AdapterStatus;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
+import com.mahghuuuls.structureabstractions.generation.BuiltBlocks;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
@@ -28,7 +27,6 @@ import com.mahghuuuls.structureabstractions.generation.RequestService;
 import com.mahghuuuls.structureabstractions.generation.TestPlacement;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
-import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 import com.mahghuuuls.structureabstractions.ledger.ExternalRecord;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.LoadedChunks;
@@ -52,6 +50,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.DimensionManager;
 
 /**
@@ -576,36 +575,28 @@ public final class RootCommand extends CommandBase {
         if (template == null) {
             return Collections.singletonList("Placement #" + id + ": its structure type or template is not loaded.");
         }
-        Map<BlockPos, IBlockState> placed = new java.util.LinkedHashMap<>();
-        TemplateTransform transform = template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
-        net.minecraft.util.Rotation turn = Rotations.toMinecraft(p.libraryRotation());
-        for (TemplateBlock b : template.blocks()) {
-            if (!b.air()) {
-                placed.put(new BlockPos(transform.worldX(b.x(), b.z()), transform.worldY(b.y()), transform.worldZ(b.x(), b.z())),
-                        b.state().withRotation(turn));
-            }
-        }
-        int same = 0;
-        int notLoaded = 0;
+        BuiltBlocks placed = BuiltBlocks.ofTemplateOnly(template, p);
+        Box columns = placed.columns();
+        int[] counts = new int[3];
         List<String> differ = new ArrayList<>();
-        int differing = 0;
-        for (Map.Entry<BlockPos, IBlockState> e : placed.entrySet()) {
-            IBlockState now = LoadedChunks.state(world, e.getKey());
-            if (now == null) {
-                notLoaded++;
-            } else if (now.getBlock() == e.getValue().getBlock()) {
-                same++;
-            } else {
-                differing++;
-                if (differ.size() < 5) {
-                    differ.add(xyz(e.getKey().getX(), e.getKey().getY(), e.getKey().getZ()) + " is " + now.getBlock().getRegistryName() + ", template "
-                            + e.getValue().getBlock().getRegistryName());
-                }
+        for (int cx = columns.minX() >> 4; cx <= columns.maxX() >> 4; cx++) {
+            for (int cz = columns.minZ() >> 4; cz <= columns.maxZ() >> 4; cz++) {
+                Chunk chunk = LoadedChunks.get(world, cx, cz);
+                placed.in(cx, cz).forEach((x, y, z, state) -> {
+                    IBlockState now = chunk == null ? null : chunk.getBlockState(x, y, z);
+                    if (now == null) {
+                        counts[2]++;
+                    } else if (now.getBlock() == state.getBlock()) {
+                        counts[0]++;
+                    } else if (counts[1]++ < 5) {
+                        differ.add(xyz(x, y, z) + " is " + now.getBlock().getRegistryName() + ", template " + state.getBlock().getRegistryName());
+                    }
+                });
             }
         }
         List<String> lines = new ArrayList<>();
-        lines.add("Placement #" + id + " (" + p.state() + ", " + parts(p) + "): " + placed.size() + " template blocks, " + same + " as placed, "
-                + differing + " different, " + notLoaded + " in chunks not loaded");
+        lines.add("Placement #" + id + " (" + p.state() + ", " + parts(p) + "): " + (counts[0] + counts[1] + counts[2]) + " template blocks, "
+                + counts[0] + " as placed, " + counts[1] + " different, " + counts[2] + " in chunks not loaded");
         lines.addAll(differ);
         return lines;
     }

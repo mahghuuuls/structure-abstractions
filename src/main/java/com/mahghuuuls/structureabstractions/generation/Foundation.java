@@ -60,15 +60,25 @@ final class Foundation {
     /**
      * The foundation of a recorded placement, rebuilt from the foundation boxes saved with it: each
      * cell is filled with the block of the floor column above it, as the planner made it.
+     *
+     * @param columns only the part in the columns of this box, in world positions
      */
-    static Foundation fromRecord(VolumeSet recordedFoundation, TemplateView view, int anchorX, int anchorY, int anchorZ) {
+    static Foundation fromRecord(VolumeSet recordedFoundation, TemplateView view, int anchorX, int anchorZ, Box columns) {
         java.util.Map<Long, TemplateBlock> bottoms = new java.util.HashMap<>();
         for (com.mahghuuuls.structureabstractions.definition.FloorColumn c : view.floorColumns()) {
-            bottoms.put(column(anchorX + c.x(), anchorZ + c.z()), c.bottom());
+            int x = anchorX + c.x();
+            int z = anchorZ + c.z();
+            if (x >= columns.minX() && x <= columns.maxX() && z >= columns.minZ() && z <= columns.maxZ()) {
+                bottoms.put(column(x, z), c.bottom());
+            }
         }
         // Each column's cells, lowest first, so stretches of consecutive cells become one fill.
         java.util.Map<Long, java.util.TreeSet<Integer>> cells = new java.util.LinkedHashMap<>();
-        for (Box b : recordedFoundation.boxes()) {
+        for (Box recorded : recordedFoundation.boxes()) {
+            Box b = recorded.withinColumns(columns);
+            if (b == null) {
+                continue;
+            }
             for (int x = b.minX(); x <= b.maxX(); x++) {
                 for (int z = b.minZ(); z <= b.maxZ(); z++) {
                     for (int y = b.minY(); y <= b.maxY(); y++) {
