@@ -25,7 +25,7 @@ import net.minecraftforge.event.terraingen.OreGenEvent;
 import net.minecraftforge.event.terraingen.PopulateChunkEvent;
 
 /** Which of the game's features the two shields deny, and where. */
-class UndergroundShieldTest {
+class DecorationShieldTest {
 
     private static final ResourceLocation CRYPT = new ResourceLocation("test:crypt");
     private static final ResourceLocation HALL = new ResourceLocation("test:hall");
@@ -58,32 +58,32 @@ class UndergroundShieldTest {
 
     @Test
     void eachFeatureHasOneShield() {
-        // Dungeons, fossils and gravel veins are the underground shield's; lakes and springs the feature shield's.
-        assertEquals("dungeon", UndergroundShield.populateFeature(PopulateChunkEvent.Populate.EventType.DUNGEON));
-        assertNull(UndergroundShield.populateFeature(PopulateChunkEvent.Populate.EventType.LAKE));
-        assertNull(UndergroundShield.populateFeature(PopulateChunkEvent.Populate.EventType.LAVA));
-        assertNull(UndergroundShield.populateFeature(PopulateChunkEvent.Populate.EventType.ANIMALS));
-        assertEquals("fossil", UndergroundShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.FOSSIL));
-        assertNull(UndergroundShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.LAKE_WATER));
-        assertNull(UndergroundShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.LAKE_LAVA));
-        assertNull(UndergroundShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.TREE));
+        // Dungeons, fossils and gravel veins are the decoration shield's; lakes and springs the feature shield's.
+        assertEquals("dungeon", DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.DUNGEON));
+        assertNull(DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.LAKE));
+        assertNull(DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.LAVA));
+        assertNull(DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.ANIMALS));
+        assertEquals("fossil", DecorationShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.FOSSIL));
+        assertNull(DecorationShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.LAKE_WATER));
+        assertNull(DecorationShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.LAKE_LAVA));
+        assertNull(DecorationShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.TREE));
         // Of the ore generation, only gravel veins: gravel over an open pocket in the shell would not hold.
-        assertEquals("gravel vein", UndergroundShield.oreFeature(OreGenEvent.GenerateMinable.EventType.GRAVEL));
-        assertNull(UndergroundShield.oreFeature(OreGenEvent.GenerateMinable.EventType.IRON));
-        assertNull(UndergroundShield.oreFeature(OreGenEvent.GenerateMinable.EventType.DIRT));
+        assertEquals("gravel vein", DecorationShield.oreFeature(OreGenEvent.GenerateMinable.EventType.GRAVEL));
+        assertNull(DecorationShield.oreFeature(OreGenEvent.GenerateMinable.EventType.IRON));
+        assertNull(DecorationShield.oreFeature(OreGenEvent.GenerateMinable.EventType.DIRT));
         assertEquals(Box.between(-8, 0, -8, 39, 255, 39), FeatureShield.reach(0, 0, 256), "16 blocks around the population area, every height");
     }
 
     @Test
     void anUndergroundPlacementGuardsItsSpaceShellAndCoverAsApproved() {
         Placement p = ledger().reserve(body(CRYPT, 100, 100).underground(1, 4)).placement();
-        assertTrue(UndergroundShield.guards(p, block(107, 23, 107)), "the space");
-        assertTrue(UndergroundShield.guards(p, block(99, 23, 107)), "the shell, 1 block west");
-        assertFalse(UndergroundShield.guards(p, block(98, 23, 107)), "beyond the shell");
-        assertTrue(UndergroundShield.guards(p, block(107, 19, 107)), "the shell, 1 block below");
-        assertFalse(UndergroundShield.guards(p, block(107, 18, 107)), "below the shell");
-        assertTrue(UndergroundShield.guards(p, block(107, 31, 107)), "the cover, 4 blocks above");
-        assertFalse(UndergroundShield.guards(p, block(107, 32, 107)), "above the cover");
+        assertTrue(DecorationShield.guards(p, block(107, 23, 107)), "the space");
+        assertTrue(DecorationShield.guards(p, block(99, 23, 107)), "the shell, 1 block west");
+        assertFalse(DecorationShield.guards(p, block(98, 23, 107)), "beyond the shell");
+        assertTrue(DecorationShield.guards(p, block(107, 19, 107)), "the shell, 1 block below");
+        assertFalse(DecorationShield.guards(p, block(107, 18, 107)), "below the shell");
+        assertTrue(DecorationShield.guards(p, block(107, 31, 107)), "the cover, 4 blocks above");
+        assertFalse(DecorationShield.guards(p, block(107, 32, 107)), "above the cover");
     }
 
     @Test
@@ -91,8 +91,8 @@ class UndergroundShieldTest {
         PlacementLedger ledger = ledger();
         ledger.reserve(body(CRYPT, 100, 100).underground(3, 4));
         // Only the shell reaches x 97, 3 blocks west of the space: the ledger must be asked 3 blocks wider.
-        assertTrue(UndergroundShield.shielded(ledger, block(97, 23, 107)));
-        assertFalse(UndergroundShield.shielded(ledger, block(96, 23, 107)));
+        assertTrue(DecorationShield.shielded(ledger, block(97, 23, 107)));
+        assertFalse(DecorationShield.shielded(ledger, block(96, 23, 107)));
         assertTrue(FeatureShield.shielded(ledger, block(97, 23, 107)), "lakes and springs are kept out of the shell too");
         assertFalse(FeatureShield.shielded(ledger, block(96, 23, 107)));
     }
@@ -104,6 +104,6 @@ class UndergroundShieldTest {
         ledger.reserve(body(HALL, 500, 500));
         assertTrue(FeatureShield.shielded(ledger, block(307, 23, 307)), "a surface placement built in parts");
         assertFalse(FeatureShield.shielded(ledger, block(507, 23, 507)), "a placement built in one step is not shielded");
-        assertFalse(UndergroundShield.shielded(ledger, block(307, 23, 307)), "dungeons, fossils and gravel only near underground placements");
+        assertFalse(DecorationShield.shielded(ledger, block(307, 23, 307)), "dungeons, fossils and gravel only near underground placements");
     }
 }

@@ -2,11 +2,9 @@ package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import javax.annotation.Nullable;
 
-import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
@@ -458,6 +456,11 @@ public final class PartBuilder {
             this.extra = extra;
         }
 
+        /** Nothing in the way, and no foundation to write. */
+        static Check pass() {
+            return new Check(null, "", Foundation.NONE, VolumeSet.empty());
+        }
+
         static Check fail(String reason, String detail) {
             return new Check(reason, detail, Foundation.NONE, VolumeSet.empty());
         }
@@ -474,12 +477,11 @@ public final class PartBuilder {
         }
         TemplateView view = template.view(p.libraryRotation());
         Box extent = view.extent().offset(p.anchorX(), 0, p.anchorZ());
-        // An underground placement's part checks the rock of its shell too, also where the shell alone meets the area.
-        Box columns = (p.mode() == StructureTypeSpec.PlacementMode.UNDERGROUND
-                ? extent.union(UndergroundFit.shellColumns(p.structureSpace().boxes(), p.planShell()))
-                : extent).withinColumns(area);
+        // Where only what the mode reads around the extent meets the area, that is checked too.
+        SiteMode mode = SiteMode.of(p.mode());
+        Box columns = SiteMode.columns(extent, p.structureSpace().boxes(), mode.around(p)).withinColumns(area);
         if (columns == null) {
-            return new Check(null, "", Foundation.NONE, VolumeSet.empty());
+            return Check.pass();
         }
         for (int cx = columns.minX() >> 4; cx <= columns.maxX() >> 4; cx++) {
             for (int cz = columns.minZ() >> 4; cz <= columns.maxZ() >> 4; cz++) {
@@ -488,69 +490,7 @@ public final class PartBuilder {
                 }
             }
         }
-        if (p.mode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
-            String open = notSolid(terrain, p, view, area);
-            return open == null ? new Check(null, "", Foundation.NONE, VolumeSet.empty()) : Check.fail("ground changed", open);
-        }
-        // Checked against the settings the placement was approved with, not the type's present ones.
-        int[] band = CandidatePlanner.groundBand(p.planHillsideExcavation(), p.anchorY() + template.declarations().groundLevel(),
-                p.planGroundVariation());
-        int low = band[0];
-        int high = band[1];
-        for (int x = columns.minX(); x <= columns.maxX(); x++) {
-            for (int z = columns.minZ(); z <= columns.maxZ(); z++) {
-                int g = terrain.groundHeight(x, z, p.planAllowWater());
-                if (g == Terrain.LIQUID) {
-                    return Check.fail("ground changed", "the column at " + x + " " + z + " is topped by a liquid");
-                }
-                if (g < low || g > high) {
-                    return Check.fail("ground changed", "the ground at " + x + " " + z + " is at y " + g + ", outside y " + low + " to " + high
-                            + " planned for it");
-                }
-            }
-        }
-        Box inArea = area;
-        Foundation foundation = CandidatePlanner.foundation(terrain, view, p.anchorX(), p.anchorY(), p.anchorZ(), p.planFoundationDepth(),
-                (x, z) -> x >= inArea.minX() && x <= inArea.maxX() && z >= inArea.minZ() && z <= inArea.maxZ());
-        if (foundation == null) {
-            return Check.fail("ground changed", "a floor column has no ground within the foundation depth of " + p.planFoundationDepth());
-        }
-        List<Box> extra = new java.util.ArrayList<>();
-        for (Foundation.Fill fill : foundation.fills()) {
-            for (int y = fill.box.minY(); y <= fill.box.maxY(); y++) {
-                if (!p.foundation().contains(fill.box.minX(), y, fill.box.minZ())) {
-                    extra.add(Box.between(fill.box.minX(), y, fill.box.minZ(), fill.box.minX(), y, fill.box.minZ()));
-                }
-            }
-        }
-        return new Check(null, "", foundation, VolumeSet.of(extra));
-    }
-
-    /**
-     * For an underground placement: the first block of its structure space, shell and cover inside
-     * the area's columns that does not hold, or null. The space, shell and cover are those the
-     * placement was approved with.
-     */
-    @Nullable
-    static String notSolid(Terrain terrain, Placement p, TemplateView view, Box area) {
-        List<Box> space = view.structureSpace().offset(p.anchorX(), 0, p.anchorZ()).boxes();
-        for (Box g : UndergroundFit.guarded(space, p.anchorY(), p.planShell(), p.planCover())) {
-            Box in = g.withinColumns(area);
-            if (in == null) {
-                continue;
-            }
-            for (int x = in.minX(); x <= in.maxX(); x++) {
-                for (int z = in.minZ(); z <= in.maxZ(); z++) {
-                    for (int y = in.minY(); y <= in.maxY(); y++) {
-                        if (!UndergroundFit.holds(terrain::undergroundKind, x, y, z)) {
-                            return "the block at " + x + " " + y + " " + z + " is " + terrain.undergroundKind(x, y, z).name().toLowerCase(Locale.ROOT)
-                                    + ", not solid ground";
-                        }
-                    }
-                }
-            }
-        }
-        return null;
+        return mode.check(terrain, p, template, columns, area);
     }
 
     /** What a part may write: the placement's structure and terrain-change space inside the area's columns. */

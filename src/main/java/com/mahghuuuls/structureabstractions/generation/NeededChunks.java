@@ -13,16 +13,10 @@ final class NeededChunks {
     private NeededChunks() {
     }
 
-    /**
-     * The columns whose terrain a placement needs: its extent, and for an underground type the
-     * shell's columns too, whose rock is read.
-     */
+    /** The columns whose terrain a placement needs: its extent, and what its placement mode reads around it. */
     static Box columns(StructureType type, TemplateView view, int anchorX, int anchorZ) {
-        Box extent = view.extent().offset(anchorX, 0, anchorZ);
-        return type.underground()
-                ? extent.union(UndergroundFit.shellColumns(view.structureSpace().offset(anchorX, 0, anchorZ).boxes(),
-                        type.spec().undergroundShell()))
-                : extent;
+        return SiteMode.columns(view.extent().offset(anchorX, 0, anchorZ), view.structureSpace().offset(anchorX, 0, anchorZ).boxes(),
+                SiteMode.of(type).around(type.spec()));
     }
 
     /**

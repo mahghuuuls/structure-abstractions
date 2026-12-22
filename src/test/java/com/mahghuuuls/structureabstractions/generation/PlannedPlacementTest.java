@@ -1286,13 +1286,13 @@ class PlannedPlacementTest {
 
     @Test
     void cornerChunksAreReadFirst() {
-        List<int[]> order = CandidatePlanner.cornersFirst(Box.between(0, 0, 0, 47, 0, 47));
+        List<int[]> order = SiteMode.cornersFirst(Box.between(0, 0, 0, 47, 0, 47));
         assertEquals(9, order.size());
         assertEquals("0 0", order.get(0)[0] + " " + order.get(0)[1]);
         assertEquals("2 2", order.get(1)[0] + " " + order.get(1)[1]);
         assertEquals("2 0", order.get(2)[0] + " " + order.get(2)[1]);
         assertEquals("0 2", order.get(3)[0] + " " + order.get(3)[1]);
-        assertEquals(1, CandidatePlanner.cornersFirst(Box.between(1, 0, 1, 5, 0, 5)).size());
+        assertEquals(1, SiteMode.cornersFirst(Box.between(1, 0, 1, 5, 0, 5)).size());
     }
 
     @Test

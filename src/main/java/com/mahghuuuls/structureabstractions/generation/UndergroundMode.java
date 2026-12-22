@@ -1,0 +1,133 @@
+package com.mahghuuuls.structureabstractions.generation;
+
+import java.util.List;
+import java.util.Locale;
+
+import javax.annotation.Nullable;
+
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.StructureType;
+import com.mahghuuuls.structureabstractions.definition.Template;
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+import com.mahghuuuls.structureabstractions.ledger.Candidate;
+import com.mahghuuuls.structureabstractions.ledger.Placement;
+import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
+
+/**
+ * Underground: the structure space, a shell around it and a cover above it lie in solid ground
+ * ({@link UndergroundFit}). It is never moved sideways and has no foundation.
+ */
+final class UndergroundMode extends SiteMode {
+
+    static final UndergroundMode INSTANCE = new UndergroundMode();
+
+    private UndergroundMode() {
+    }
+
+    @Override
+    int around(StructureTypeSpec spec) {
+        return spec.undergroundShell();
+    }
+
+    @Override
+    int around(Placement placement) {
+        return placement.planShell();
+    }
+
+    private static int[] range(StructureTypeSpec spec, Template template) {
+        return UndergroundFit.anchorRange(spec.undergroundMinY(), spec.undergroundMaxY(), template.sizeY());
+    }
+
+    @Override
+    int heights(StructureTypeSpec spec, Template template) {
+        int[] range = range(spec, template);
+        return Math.max(0, range[1] - range[0] + 1);
+    }
+
+    @Override
+    int lowestAnchor(StructureTypeSpec spec, Template template) {
+        return range(spec, template)[0];
+    }
+
+    /** Every height of the range is tried from the seeded start until the space, shell and cover hold. */
+    @Override
+    Fit fit(Terrain terrain, Spot spot) {
+        StructureTypeSpec spec = spot.type.spec();
+        // The rock under the space and shell only: a clear space or an entrance route further out is never read, so land that
+        // cannot be read there refuses nothing.
+        for (int[] chunk : cornersFirst(UndergroundFit.shellColumns(spot.spaceAtZero(), spec.undergroundShell()))) {
+            Fit unreadable = unreadable(terrain, chunk[0], chunk[1]);
+            if (unreadable != null) {
+                return unreadable;
+            }
+        }
+        int[] range = range(spec, spot.template);
+        UndergroundFit.Result found = UndergroundFit.find(terrain::undergroundKind, spot.spaceAtZero(), range[0], range[1], spot.heightStart,
+                spec.undergroundShell(), spec.undergroundCover());
+        return found.fits() ? Fit.at(found.anchorY) : Fit.refused(found.reason, found.detail);
+    }
+
+    @Override
+    Box counted(VanillaStructureIndex.Piece piece) {
+        return piece.below;
+    }
+
+    /** A piece that reaches the top of the world: a village or temple piece down to its gap, or one that counts at every height. */
+    @Override
+    boolean countsUpward(VanillaStructureIndex.Piece piece, int top) {
+        return piece.below.maxY() >= top;
+    }
+
+    @Override
+    String describe(VanillaStructureIndex.Piece piece) {
+        return piece.belowText();
+    }
+
+    /** The shell and cover too, so a corridor or room of a vanilla structure never opens into the rock around the space. */
+    @Override
+    VolumeSet keptFromVanilla(Candidate candidate, int anchorY, Spot spot) {
+        StructureTypeSpec spec = spot.type.spec();
+        return PlacementLedger.vanillaSpace(candidate).union(VolumeSet.of(UndergroundFit.guarded(spot.spaceAtZero(), anchorY,
+                spec.undergroundShell(), spec.undergroundCover())));
+    }
+
+    @Override
+    Candidate withSettings(Candidate candidate, StructureType type) {
+        // Built in parts; the ground settings of the surface do not apply underground.
+        return candidate.underground(type.spec().undergroundShell(), type.spec().undergroundCover());
+    }
+
+    @Override
+    PartBuilder.Check check(Terrain terrain, Placement placement, Template template, Box columns, Box area) {
+        String open = notSolid(terrain, placement, template, area);
+        return open == null ? PartBuilder.Check.pass() : PartBuilder.Check.fail("ground changed", open);
+    }
+
+    /**
+     * The first block of the placement's structure space, shell and cover inside the area's
+     * columns that does not hold, or null. The space, shell and cover are those the placement was
+     * approved with.
+     */
+    @Nullable
+    private static String notSolid(Terrain terrain, Placement p, Template template, Box area) {
+        List<Box> space = template.view(p.libraryRotation()).structureSpace().offset(p.anchorX(), 0, p.anchorZ()).boxes();
+        for (Box g : UndergroundFit.guarded(space, p.anchorY(), p.planShell(), p.planCover())) {
+            Box in = g.withinColumns(area);
+            if (in == null) {
+                continue;
+            }
+            for (int x = in.minX(); x <= in.maxX(); x++) {
+                for (int z = in.minZ(); z <= in.maxZ(); z++) {
+                    for (int y = in.minY(); y <= in.maxY(); y++) {
+                        if (!UndergroundFit.holds(terrain::undergroundKind, x, y, z)) {
+                            return "the block at " + x + " " + y + " " + z + " is " + terrain.undergroundKind(x, y, z).name().toLowerCase(Locale.ROOT)
+                                    + ", not solid ground";
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+}

@@ -17,11 +17,11 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * Keeps the game's water and lava lakes and its water and lava springs away from a placement built
  * in parts, from its reservation on and while it holds its space: a chunk's lake or spring is
  * denied when its reach meets the space of such a placement, or for an underground placement its
- * space, shell or cover ({@link UndergroundShield#guards}), so a later part is not left on a lake
+ * space, shell or cover ({@link DecorationShield#guards}), so a later part is not left on a lake
  * the plan could not see, and a built part is not cut by a neighbour's lake. A chunk's lakes and
  * springs start inside its population area and reach at most 16 blocks further; the reach
  * counted is the population area grown by 16 blocks on every side, at every height. The other
- * features kept out of underground placements are {@link UndergroundShield}'s. The shield asks
+ * features kept out of underground placements are {@link DecorationShield}'s. The shield asks
  * the ledger only, loads nothing and holds no state. Generators that do not post the Forge events
  * are not covered.
  */
@@ -77,8 +77,8 @@ public final class FeatureShield {
 
     /** True when the reach meets a placement built in parts: its space, or for an underground one its space, shell or cover. */
     static boolean shielded(PlacementLedger ledger, Box reach) {
-        for (Placement p : UndergroundShield.near(ledger, reach)) {
-            if (p.mode() == StructureTypeSpec.PlacementMode.UNDERGROUND ? UndergroundShield.guards(p, reach)
+        for (Placement p : DecorationShield.near(ledger, reach)) {
+            if (p.mode() == StructureTypeSpec.PlacementMode.UNDERGROUND ? DecorationShield.guards(p, reach)
                     : p.builtInParts() && p.everything().intersects(reach)) {
                 return true;
             }

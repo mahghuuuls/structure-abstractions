@@ -1,0 +1,285 @@
+package com.mahghuuuls.structureabstractions.generation;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import javax.annotation.Nullable;
+
+import com.mahghuuuls.structureabstractions.api.RejectionReason;
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.FloorColumn;
+import com.mahghuuuls.structureabstractions.definition.StructureType;
+import com.mahghuuuls.structureabstractions.definition.Template;
+import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
+import com.mahghuuuls.structureabstractions.definition.TemplateView;
+import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+import com.mahghuuuls.structureabstractions.ledger.Candidate;
+import com.mahghuuuls.structureabstractions.ledger.Placement;
+import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
+
+/**
+ * On the ground surface: every column has ground that is even enough and not under a liquid the
+ * type refuses, the template's ground layer sits on that ground, and a foundation fills the gaps
+ * below it. With hillside excavation off the ground layer sits on the highest ground of the
+ * columns, so no ground above the floor is dug out; with it on it sits on the lowest, and the
+ * template's clear spaces may remove up to the allowed ground variation above the floor.
+ */
+final class SurfaceMode extends SiteMode {
+
+    static final SurfaceMode INSTANCE = new SurfaceMode();
+
+    private SurfaceMode() {
+    }
+
+    @Override
+    int around(StructureTypeSpec spec) {
+        return 0;
+    }
+
+    @Override
+    int around(Placement placement) {
+        return 0;
+    }
+
+    @Override
+    int heights(StructureTypeSpec spec, Template template) {
+        return 0;
+    }
+
+    @Override
+    int lowestAnchor(StructureTypeSpec spec, Template template) {
+        return 0;
+    }
+
+    /** Ground, height, foundation, then the template's own entrances. */
+    @Override
+    Fit fit(Terrain terrain, Spot spot) {
+        StructureTypeSpec spec = spot.type.spec();
+        Box columns = spot.columns;
+        int lowest = Integer.MAX_VALUE;
+        int highest = Integer.MIN_VALUE;
+        for (int[] chunk : cornersFirst(columns)) {
+            Fit unreadable = unreadable(terrain, chunk[0], chunk[1]);
+            if (unreadable != null) {
+                return unreadable;
+            }
+            for (int x = Math.max(columns.minX(), chunk[0] << 4); x <= Math.min(columns.maxX(), (chunk[0] << 4) + 15); x++) {
+                for (int z = Math.max(columns.minZ(), chunk[1] << 4); z <= Math.min(columns.maxZ(), (chunk[1] << 4) + 15); z++) {
+                    int g = terrain.groundHeight(x, z, spec.allowWater());
+                    if (g == Terrain.LIQUID) {
+                        return Fit.refused(RejectionReason.LIQUID, null);
+                    }
+                    lowest = Math.min(lowest, g);
+                    highest = Math.max(highest, g);
+                    if (spot.ahead && !SiteRules.evenEnough(lowest, highest, spot.type.maxGroundVariation())) {
+                        return Fit.refused(RejectionReason.TERRAIN, null);
+                    }
+                }
+            }
+        }
+        if (!SiteRules.evenEnough(lowest, highest, spot.type.maxGroundVariation())) {
+            return Fit.refused(RejectionReason.TERRAIN, null);
+        }
+        int anchorY = anchorY(spec.hillsideExcavation(), lowest, highest, spot.template.declarations().groundLevel());
+        if (anchorY < 1 || anchorY + spot.template.sizeY() > terrain.buildHeight()) {
+            return Fit.refused(RejectionReason.TERRAIN, null);
+        }
+        Foundation foundation = foundation(terrain, spot.view, spot.anchorX, anchorY, spot.anchorZ, spot.type.foundationDepth());
+        if (foundation == null) {
+            return Fit.refused(RejectionReason.TERRAIN, -1);
+        }
+        return ownEntrancesOpen(terrain, spot.template, spot.view, spot.rotation, spot.anchorX, anchorY, spot.anchorZ) ? Fit.at(anchorY, foundation)
+                : Fit.refused(RejectionReason.TERRAIN, foundation.deepest());
+    }
+
+    @Override
+    Box counted(VanillaStructureIndex.Piece piece) {
+        return piece.counted;
+    }
+
+    @Override
+    boolean countsUpward(VanillaStructureIndex.Piece piece, int top) {
+        return piece.counted.minY() <= 0 && piece.counted.maxY() >= top;
+    }
+
+    @Override
+    String describe(VanillaStructureIndex.Piece piece) {
+        return piece.toString();
+    }
+
+    @Override
+    VolumeSet keptFromVanilla(Candidate candidate, int anchorY, Spot spot) {
+        return PlacementLedger.vanillaSpace(candidate);
+    }
+
+    @Override
+    Candidate withSettings(Candidate candidate, StructureType type) {
+        return type.builtInParts() ? candidate.inParts().withPlanSettings(type.maxGroundVariation(), type.foundationDepth(),
+                type.spec().hillsideExcavation(), type.spec().allowWater()) : candidate;
+    }
+
+    /**
+     * Every column's ground is no liquid and within the ground variation from the planned floor,
+     * and each floor column has ground within the foundation depth.
+     */
+    @Override
+    PartBuilder.Check check(Terrain terrain, Placement p, Template template, Box columns, Box area) {
+        int[] band = groundBand(p.planHillsideExcavation(), p.anchorY() + template.declarations().groundLevel(),
+                p.planGroundVariation());
+        int low = band[0];
+        int high = band[1];
+        for (int x = columns.minX(); x <= columns.maxX(); x++) {
+            for (int z = columns.minZ(); z <= columns.maxZ(); z++) {
+                int g = terrain.groundHeight(x, z, p.planAllowWater());
+                if (g == Terrain.LIQUID) {
+                    return PartBuilder.Check.fail("ground changed", "the column at " + x + " " + z + " is topped by a liquid");
+                }
+                if (g < low || g > high) {
+                    return PartBuilder.Check.fail("ground changed", "the ground at " + x + " " + z + " is at y " + g + ", outside y " + low + " to " + high
+                            + " planned for it");
+                }
+            }
+        }
+        Foundation foundation = foundation(terrain, template.view(p.libraryRotation()), p.anchorX(), p.anchorY(), p.anchorZ(), p.planFoundationDepth(),
+                (x, z) -> x >= area.minX() && x <= area.maxX() && z >= area.minZ() && z <= area.maxZ());
+        if (foundation == null) {
+            return PartBuilder.Check.fail("ground changed", "a floor column has no ground within the foundation depth of " + p.planFoundationDepth());
+        }
+        List<Box> extra = new ArrayList<>();
+        for (Foundation.Fill fill : foundation.fills()) {
+            for (int y = fill.box.minY(); y <= fill.box.maxY(); y++) {
+                if (!p.foundation().contains(fill.box.minX(), y, fill.box.minZ())) {
+                    extra.add(Box.between(fill.box.minX(), y, fill.box.minZ(), fill.box.minX(), y, fill.box.minZ()));
+                }
+            }
+        }
+        return new PartBuilder.Check(null, "", foundation, VolumeSet.of(extra));
+    }
+
+    /**
+     * True when every cell of the template's own entrance routes will be open after building: it
+     * lies in one of the template's clear spaces, the template writes a block there (a ladder, for
+     * example), or it holds air now. A route that crosses ground, a plant or snow outside the
+     * clear spaces would leave the finished placement's entrance blocked, so the candidate is
+     * refused before anything is written.
+     */
+    static boolean ownEntrancesOpen(Terrain terrain, Template template, TemplateView view, Rotation rotation, int anchorX, int anchorY,
+                                    int anchorZ) {
+        if (view.accessRoutes().isEmpty()) {
+            return true;
+        }
+        VolumeSet clear = view.clear().offset(anchorX, anchorY, anchorZ);
+        List<Box> routes = view.accessRoutesAt(anchorX, anchorY, anchorZ);
+        VolumeSet routeSpace = VolumeSet.of(routes);
+        Set<Long> written = new HashSet<>();
+        TemplateTransform t = template.transform(rotation, anchorX, anchorY, anchorZ);
+        for (TemplateBlock b : template.blocks()) {
+            int x = t.worldX(b.x(), b.z());
+            int y = t.worldY(b.y());
+            int z = t.worldZ(b.x(), b.z());
+            if (!b.air() && routeSpace.contains(x, y, z)) {
+                written.add(posKey(x, y, z));
+            }
+        }
+        for (Box route : routes) {
+            for (int x = route.minX(); x <= route.maxX(); x++) {
+                for (int y = route.minY(); y <= route.maxY(); y++) {
+                    for (int z = route.minZ(); z <= route.maxZ(); z++) {
+                        if (!clear.contains(x, y, z) && !written.contains(posKey(x, y, z))
+                                && !terrain.isAir(x, y, z)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The anchor height from the ground of a placement's columns: with hillside excavation off
+     * the template's ground layer sits on the highest ground, with it on on the lowest.
+     */
+    static int anchorY(boolean hillsideExcavation, int lowest, int highest, int groundLevel) {
+        return (hillsideExcavation ? lowest : highest) - groundLevel;
+    }
+
+    /**
+     * The ground a column under a placed floor may have, as {lowest, highest}: the floor's ground
+     * and up to the variation below it, or above it with hillside excavation on, as
+     * {@link #anchorY} put the floor on the highest or the lowest ground.
+     */
+    static int[] groundBand(boolean hillsideExcavation, int floorGround, int variation) {
+        return hillsideExcavation ? new int[] {floorGround, floorGround + variation} : new int[] {floorGround - variation, floorGround};
+    }
+
+    /** One number per block position, for the sets above. */
+    private static long posKey(int x, int y, int z) {
+        return ((long) x & 0x3FFFFFFL) << 38 | ((long) y & 0xFFFL) << 26 | ((long) z & 0x3FFFFFFL);
+    }
+
+    /**
+     * The foundation under each column of the template that stands on the ground: every position
+     * from the block below the column's lowest template block down to the first ground block
+     * under it. That fills the gap between a raised floor and the surface, and also air under a
+     * floor sunk into the ground, such as a cave under a basement; whatever the ground rule passes
+     * over there (air, liquids, plants, leaves, logs, snow) is replaced. Positions inside the
+     * template's preserve or clear spaces are left as the author declared them, and a block inside
+     * a clear space does not count as ground, since the builder removes it.
+     *
+     * @return the foundation, or null when a column has no ground within {@code depth} blocks
+     *         under its lowest template block
+     */
+    @Nullable
+    static Foundation foundation(Terrain terrain, TemplateView view, int anchorX, int anchorY, int anchorZ, int depth) {
+        return foundation(terrain, view, anchorX, anchorY, anchorZ, depth, (x, z) -> true);
+    }
+
+    /** Which world columns a foundation is worked out for. */
+    interface Columns {
+        boolean includes(int x, int z);
+    }
+
+    /** {@link #foundation(Terrain, TemplateView, int, int, int, int)} for the floor columns the filter includes only. */
+    @Nullable
+    static Foundation foundation(Terrain terrain, TemplateView view, int anchorX, int anchorY, int anchorZ, int depth, Columns columns) {
+        VolumeSet clear = view.clear().offset(anchorX, anchorY, anchorZ);
+        VolumeSet keep = view.preserve().offset(anchorX, anchorY, anchorZ).union(clear);
+        List<Foundation.Fill> fills = new ArrayList<>();
+        int deepest = 0;
+        for (FloorColumn c : view.floorColumns()) {
+            int x = anchorX + c.x();
+            int z = anchorZ + c.z();
+            if (!columns.includes(x, z)) {
+                continue;
+            }
+            int top = anchorY + c.bottomY() - 1;
+            int g = terrain.groundBelow(x, top, z, depth);
+            // A block inside a clear space is removed when the placement is built, so it holds nothing up.
+            while (g != Terrain.NONE && clear.contains(x, g, z)) {
+                int rest = depth - (top - g) - 1;
+                g = rest < 0 ? Terrain.NONE : terrain.groundBelow(x, g - 1, z, rest);
+            }
+            if (g == Terrain.NONE) {
+                return null;
+            }
+            deepest = Math.max(deepest, top - g);
+            int start = Integer.MIN_VALUE;
+            for (int y = g + 1; y <= top + 1; y++) {
+                boolean fill = y <= top && !keep.contains(x, y, z);
+                if (fill && start == Integer.MIN_VALUE) {
+                    start = y;
+                } else if (!fill && start != Integer.MIN_VALUE) {
+                    fills.add(new Foundation.Fill(Box.between(x, start, z, x, y - 1, z), c.bottom()));
+                    start = Integer.MIN_VALUE;
+                }
+            }
+        }
+        return fills.isEmpty() && deepest == 0 ? Foundation.NONE : new Foundation(fills, deepest);
+    }
+}

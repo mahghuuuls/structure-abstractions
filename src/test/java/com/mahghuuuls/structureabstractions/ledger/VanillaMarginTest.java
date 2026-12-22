@@ -29,7 +29,7 @@ class VanillaMarginTest {
     /** The index of the piece the rule names, or -1 for none. */
     private static int near(Candidate c, Box... pieces) {
         List<Box> list = Arrays.asList(pieces);
-        Box hit = PlacementLedger.nearVanilla(c, list, b -> b);
+        Box hit = PlacementLedger.nearVanilla(PlacementLedger.vanillaSpace(c), list, b -> b);
         return hit == null ? -1 : list.indexOf(hit);
     }
 
@@ -70,6 +70,6 @@ class VanillaMarginTest {
 
     @Test
     void theSearchAreaIsTheCandidateWidenedByTheMargin() {
-        assertEquals(Box.between(-4, 60, -4, 24, 63, 12), PlacementLedger.vanillaArea(body(Box.between(9, 60, 4, 20, 61, 4))));
+        assertEquals(Box.between(-4, 60, -4, 24, 63, 12), PlacementLedger.vanillaArea(PlacementLedger.vanillaSpace(body(Box.between(9, 60, 4, 20, 61, 4)))));
     }
 }

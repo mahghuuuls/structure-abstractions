@@ -145,36 +145,24 @@ public final class PlacementLedger {
     }
 
     /**
-     * Where the candidate's vanilla neighbours can matter: the columns of what it occupies,
-     * changes or protects, widened by the external margin, at the heights it uses.
+     * Where the vanilla neighbours of a space can matter: its columns, widened by the external
+     * margin, at the heights it uses.
      */
-    public static Box vanillaArea(Candidate candidate) {
-        return vanillaArea(vanillaSpace(candidate));
-    }
-
-    /** {@link #vanillaArea(Candidate)} for any space. */
     public static Box vanillaArea(VolumeSet space) {
         return RegionIndex.widen(space.bounds(), EXTERNAL_MARGIN);
     }
 
-    /**
-     * The margin rule for vanilla structure pieces (REQ-018, REQ-026): the first piece whose box,
-     * grown by the external margin in X and Z but not in height, meets what the candidate
-     * occupies, changes or protects; null when none does. A piece that counts at every height is
-     * thus kept the margin away at any height, while a deep piece leaves the surface above it free
-     * (owner decision, IMP-013).
-     */
-    @Nullable
-    public static <T> T nearVanilla(Candidate candidate, List<T> pieces, Function<T, Box> box) {
-        return nearVanilla(candidate.occupied().union(candidate.accessProtection()), pieces, box);
-    }
-
-    /** What the candidate occupies, changes or protects, as {@link #nearVanilla} checks it. */
+    /** What the candidate occupies, changes or protects: the space {@link #nearVanilla} keeps the margin for. */
     public static VolumeSet vanillaSpace(Candidate candidate) {
         return candidate.occupied().union(candidate.accessProtection());
     }
 
-    /** The margin rule of {@link #nearVanilla(Candidate, List, Function)} for any space. */
+    /**
+     * The margin rule for vanilla structure pieces: the first piece whose box, grown by the
+     * external margin in X and Z but not in height, meets the space; null when none does. A piece
+     * that counts at every height is thus kept the margin away at any height, while a deep piece
+     * leaves the surface above it free.
+     */
     @Nullable
     public static <T> T nearVanilla(VolumeSet all, List<T> pieces, Function<T, Box> box) {
         for (T piece : pieces) {

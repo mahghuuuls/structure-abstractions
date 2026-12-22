@@ -32,11 +32,11 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * <p>It is registered on the terrain generation bus (population and decoration events) and on the
  * ore generation bus (gravel veins); each bus calls only the handlers of its own events.
  */
-public final class UndergroundShield {
+public final class DecorationShield {
 
     private final GenerationStats stats;
 
-    public UndergroundShield(GenerationStats stats) {
+    public DecorationShield(GenerationStats stats) {
         this.stats = stats;
     }
 
