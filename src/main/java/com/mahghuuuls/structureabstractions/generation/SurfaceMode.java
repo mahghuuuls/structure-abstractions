@@ -175,18 +175,14 @@ final class SurfaceMode extends SiteMode {
         }
         VolumeSet clear = view.clear().offset(anchorX, anchorY, anchorZ);
         List<Box> routes = view.accessRoutesAt(anchorX, anchorY, anchorZ);
-        VolumeSet routeSpace = VolumeSet.of(routes);
-        Set<Long> written = new HashSet<>();
         TemplateTransform t = template.transform(rotation, anchorX, anchorY, anchorZ);
-        for (TemplateBlock b : template.blocks()) {
-            int x = t.worldX(b.x(), b.z());
-            int y = t.worldY(b.y());
-            int z = t.worldZ(b.x(), b.z());
-            if (!b.air() && routeSpace.contains(x, y, z)) {
-                written.add(posKey(x, y, z));
-            }
-        }
         for (Box route : routes) {
+            Set<Long> written = new HashSet<>();
+            for (TemplateBlock b : template.blocks().in(t.toTemplate(route))) {
+                if (!b.air()) {
+                    written.add(posKey(t.worldX(b.x(), b.z()), t.worldY(b.y()), t.worldZ(b.x(), b.z())));
+                }
+            }
             for (int x = route.minX(); x <= route.maxX(); x++) {
                 for (int y = route.minY(); y <= route.maxY(); y++) {
                     for (int z = route.minZ(); z <= route.maxZ(); z++) {

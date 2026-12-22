@@ -16,6 +16,7 @@ import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
+import com.mahghuuuls.structureabstractions.definition.TemplateBlocks;
 import com.mahghuuuls.structureabstractions.definition.TemplateView;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
@@ -338,9 +339,8 @@ public final class PlacementBuilder {
         TemplateTransform transform = job.template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
         VolumeSet clear = job.template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ());
         VolumeSet routes = VolumeSet.of(p.accessRoutes());
-        List<TemplateBlock> blocks = job.template.blocks();
-        for (int i = blocksWrittenBefore(job.template, job.next); i < blocks.size(); i++) {
-            TemplateBlock b = blocks.get(i);
+        TemplateBlocks blocks = job.template.blocks();
+        for (TemplateBlock b : blocks.between(blocksWrittenBefore(job.template, job.next), blocks.size())) {
             int x = transform.worldX(b.x(), b.z());
             int y = transform.worldY(b.y());
             int z = transform.worldZ(b.x(), b.z());
@@ -429,10 +429,9 @@ public final class PlacementBuilder {
         Placement p = job.placement;
         TemplateTransform transform = job.template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        List<TemplateBlock> blocks = job.template.blocks();
-        for (int i = from; i < to; i++) {
-            if (!blocks.get(i).air()) {
-                write(job.world, pos, blocks.get(i), transform);
+        for (TemplateBlock b : job.template.blocks().between(from, to)) {
+            if (!b.air()) {
+                write(job.world, pos, b, transform, true);
             }
         }
     }
@@ -522,11 +521,21 @@ public final class PlacementBuilder {
         }
     }
 
-    /** Writes one non-air template block, turned, at its world position, with its block data. */
-    static void write(World world, BlockPos.MutableBlockPos pos, TemplateBlock block, TemplateTransform transform) {
+    /**
+     * Writes one non-air template block, turned, at its world position, with its block data.
+     *
+     * @param tell whether the block is told that it was placed. A block whose support is still missing, as
+     *             a torch without its wall, takes itself away when it is told.
+     */
+    static void write(World world, BlockPos.MutableBlockPos pos, TemplateBlock block, TemplateTransform transform, boolean tell) {
         Rotation rotation = Rotations.toMinecraft(transform.rotation());
         pos.setPos(transform.worldX(block.x(), block.z()), transform.worldY(block.y()), transform.worldZ(block.x(), block.z()));
-        world.setBlockState(pos, block.state().withRotation(rotation), FLAGS);
+        IBlockState state = block.state().withRotation(rotation);
+        if (tell) {
+            setWithoutItem(world, pos, state);
+        } else {
+            setUntold(world, pos, state);
+        }
         NBTTagCompound data = block.tileData();
         if (data != null) {
             TileEntity tile = world.getTileEntity(pos);
@@ -539,6 +548,37 @@ public final class PlacementBuilder {
                 tile.markDirty();
             }
         }
+    }
+
+    /** Sets a block; when it takes itself away at once, its item does not stay on the ground. */
+    private static void setWithoutItem(World world, BlockPos pos, IBlockState state) {
+        IBlockState old = world.getBlockState(pos);
+        boolean refusing = world.restoringBlockSnapshots;
+        // While a world restores blocks it takes no items. A container that is replaced still drops what it holds.
+        world.restoringBlockSnapshots = refusing || !old.getBlock().hasTileEntity(old);
+        try {
+            world.setBlockState(pos, state, FLAGS);
+        } finally {
+            world.restoringBlockSnapshots = refusing;
+        }
+    }
+
+    /** Sets a block that is not told of it: while a world captures its changes, a block without a tile entity is not. */
+    private static void setUntold(World world, BlockPos pos, IBlockState state) {
+        IBlockState old = world.getBlockState(pos);
+        boolean capturing = world.captureBlockSnapshots;
+        int captured = world.capturedBlockSnapshots.size();
+        world.captureBlockSnapshots = true;
+        try {
+            world.setBlockState(pos, state, FLAGS);
+        } finally {
+            world.captureBlockSnapshots = capturing;
+            while (world.capturedBlockSnapshots.size() > captured) {
+                world.capturedBlockSnapshots.remove(world.capturedBlockSnapshots.size() - 1);
+            }
+        }
+        // The client is told of the change here, since the capture left that out.
+        world.markAndNotifyBlock(pos.toImmutable(), world.getChunk(pos), old, state, FLAGS);
     }
 
     /** The access recheck and the content check, then completion and the marker handoff. */
@@ -593,20 +633,17 @@ public final class PlacementBuilder {
             return null;
         }
         TemplateTransform transform = template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
-        VolumeSet routes = VolumeSet.of(p.accessRoutes());
-        Map<BlockPos, IBlockState> own = new HashMap<>();
-        for (TemplateBlock block : template.blocks()) {
-            int x = transform.worldX(block.x(), block.z());
-            int y = transform.worldY(block.y());
-            int z = transform.worldZ(block.x(), block.z());
-            if (!block.air() && routes.contains(x, y, z)) {
-                own.put(new BlockPos(x, y, z), block.state());
-            }
-        }
         for (Box whole : p.accessRoutes()) {
             Box route = area == null ? whole : whole.withinColumns(area);
             if (route == null) {
                 continue;
+            }
+            Map<BlockPos, IBlockState> own = new HashMap<>();
+            for (TemplateBlock block : template.blocks().in(transform.toTemplate(route))) {
+                if (!block.air()) {
+                    own.put(new BlockPos(transform.worldX(block.x(), block.z()), transform.worldY(block.y()), transform.worldZ(block.x(), block.z())),
+                            block.state());
+                }
             }
             for (BlockPos at : BlockPos.getAllInBoxMutable(new BlockPos(route.minX(), route.minY(), route.minZ()),
                     new BlockPos(route.maxX(), route.maxY(), route.maxZ()))) {

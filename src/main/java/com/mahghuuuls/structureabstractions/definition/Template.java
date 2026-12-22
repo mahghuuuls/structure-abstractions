@@ -1,7 +1,9 @@
 package com.mahghuuuls.structureabstractions.definition;
 
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -13,6 +15,7 @@ import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -25,7 +28,8 @@ public final class Template {
     private final int sizeX;
     private final int sizeY;
     private final int sizeZ;
-    private final List<TemplateBlock> blocks;
+    private final TemplateBlocks blocks;
+    private final List<TemplateBlock> lowestBlocks;
     private final Declarations declarations;
     private final Box blockBounds;
     private final VolumeSet structureSpace;
@@ -37,20 +41,14 @@ public final class Template {
     /**
      * @param blocks the template's blocks; at least one must be something other than air
      */
-    public Template(ResourceLocation id, int sizeX, int sizeY, int sizeZ, List<TemplateBlock> blocks, Declarations declarations) {
+    public Template(ResourceLocation id, int sizeX, int sizeY, int sizeZ, TemplateBlocks blocks, Declarations declarations) {
         this.id = id;
         this.sizeX = sizeX;
         this.sizeY = sizeY;
         this.sizeZ = sizeZ;
-        this.blocks = Collections.unmodifiableList(blocks);
+        this.blocks = blocks;
         this.declarations = declarations;
-        Box bounds = null;
-        for (TemplateBlock b : blocks) {
-            if (!b.air()) {
-                Box one = Box.between(b.x(), b.y(), b.z(), b.x(), b.y(), b.z());
-                bounds = bounds == null ? one : bounds.union(one);
-            }
-        }
+        Box bounds = blocks.solidBounds();
         if (bounds == null) {
             throw new IllegalArgumentException("template " + id + " has no blocks other than air");
         }
@@ -70,7 +68,8 @@ public final class Template {
         }
         this.extent = all.bounds();
         this.identity = identityOf(sizeX, sizeY, sizeZ, blocks, declarations);
-        // Last, because each view reads the sizes, spaces and extent assigned above.
+        this.lowestBlocks = lowestBlocks(blocks);
+        // Last, because each view reads the sizes, spaces, extent and lowest blocks assigned above.
         for (Rotation r : Rotation.values()) {
             views.put(r, new TemplateView(this, r));
         }
@@ -82,8 +81,8 @@ public final class Template {
      *
      * @param name how the problems name the template
      */
-    public static List<String> preserveProblems(String name, Declarations d, List<TemplateBlock> blocks) {
-        List<String> problems = new java.util.ArrayList<>();
+    public static List<String> preserveProblems(String name, Declarations d, TemplateBlocks blocks) {
+        List<String> problems = new ArrayList<>();
         if (d.preserve().isEmpty()) {
             return problems;
         }
@@ -109,11 +108,12 @@ public final class Template {
         return identity;
     }
 
-    private static long identityOf(int sizeX, int sizeY, int sizeZ, List<TemplateBlock> blocks, Declarations d) {
-        StringBuilder text = new StringBuilder();
+    private static long identityOf(int sizeX, int sizeY, int sizeZ, TemplateBlocks blocks, Declarations d) {
+        TextNumber text = new TextNumber();
+        Map<IBlockState, String> names = new IdentityHashMap<>();
         text.append(sizeX).append(',').append(sizeY).append(',').append(sizeZ).append(';').append(d.groundLevel()).append(';');
         for (TemplateBlock b : blocks) {
-            text.append(b.x()).append(',').append(b.y()).append(',').append(b.z()).append(':').append(b.air() ? "air" : String.valueOf(b.state()))
+            text.append(b.x()).append(',').append(b.y()).append(',').append(b.z()).append(':').append(b.air() ? "air" : names.computeIfAbsent(b.state(), String::valueOf))
                     .append(':').append(canonical(b.tileData())).append(';');
         }
         text.append(d.structureSpace()).append(d.clear()).append(d.preserve()).append(d.terrainChange());
@@ -123,12 +123,37 @@ public final class Template {
         for (AccessVolume a : d.access()) {
             text.append(a.route()).append(a.support()).append(';');
         }
-        long h = 0xcbf29ce484222325L;
-        for (int i = 0; i < text.length(); i++) {
-            h ^= text.charAt(i);
-            h *= 0x100000001b3L;
+        return text.number;
+    }
+
+    /** A number worked out from a text that is never kept: the text of a big template would need more memory than the template. */
+    private static final class TextNumber {
+        private long number = 0xcbf29ce484222325L;
+
+        TextNumber append(Object part) {
+            String text = String.valueOf(part);
+            for (int i = 0; i < text.length(); i++) {
+                number ^= text.charAt(i);
+                number *= 0x100000001b3L;
+            }
+            return this;
         }
-        return h;
+    }
+
+    /** The lowest block other than air of each column that has one, in the order the file first names the columns. */
+    private static List<TemplateBlock> lowestBlocks(TemplateBlocks blocks) {
+        Map<Long, TemplateBlock> lowest = new LinkedHashMap<>();
+        for (TemplateBlock b : blocks) {
+            if (b.air()) {
+                continue;
+            }
+            long key = ((long) b.x() << 32) ^ (b.z() & 0xFFFFFFFFL);
+            TemplateBlock seen = lowest.get(key);
+            if (seen == null || b.y() < seen.y()) {
+                lowest.put(key, b);
+            }
+        }
+        return new ArrayList<>(lowest.values());
     }
 
     /**
@@ -174,8 +199,13 @@ public final class Template {
         return sizeZ;
     }
 
-    public List<TemplateBlock> blocks() {
+    public TemplateBlocks blocks() {
         return blocks;
+    }
+
+    /** The lowest block other than air of each column, in template positions. */
+    List<TemplateBlock> lowestBlocks() {
+        return lowestBlocks;
     }
 
     public Declarations declarations() {

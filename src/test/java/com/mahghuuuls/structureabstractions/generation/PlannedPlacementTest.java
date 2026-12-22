@@ -31,6 +31,7 @@ import com.mahghuuuls.structureabstractions.definition.Declarations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
+import com.mahghuuuls.structureabstractions.definition.TemplateBlocks;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -64,7 +65,7 @@ class PlannedPlacementTest {
     }
 
     private final GenerationStats stats = new GenerationStats();
-    private final DiagnosticLog log = new DiagnosticLog(new DiagnosticLog.Sink() {
+    final DiagnosticLog log = new DiagnosticLog(new DiagnosticLog.Sink() {
         @Override
         public void info(String message) {
         }
@@ -246,15 +247,15 @@ class PlannedPlacementTest {
                 blocks.add(new TemplateBlock(x, 0, z, Blocks.STONEBRICK.getDefaultState(), null, false));
             }
         }
-        return new Template(HALL, side, 3, side, blocks, Declarations.none());
+        return new Template(HALL, side, 3, side, TemplateBlocks.of(blocks), Declarations.none());
     }
 
-    private static StructureType hall(StructureTypeSpec.Builder spec) {
+    static StructureType hall(StructureTypeSpec.Builder spec) {
         return new StructureType(HALL, spec.template(HALL).build(), Collections.singletonList(floor(48)), EnumSet.of(Rotation.NONE),
                 Collections.<String>emptyList());
     }
 
-    private PlacementLedger ledger() {
+    PlacementLedger ledger() {
         return new PlacementLedger(0, new PlacementLedger.IdSource() {
             @Override
             public long next() {
@@ -461,7 +462,7 @@ class PlannedPlacementTest {
                 blocks.add(new TemplateBlock(x, 7, z, Blocks.STONEBRICK.getDefaultState(), null, false));
             }
         }
-        Template t = new Template(id, side, 8, side, blocks, Declarations.none());
+        Template t = new Template(id, side, 8, side, TemplateBlocks.of(blocks), Declarations.none());
         return new StructureType(id, spec.template(id).build(), Collections.singletonList(t), EnumSet.of(Rotation.NONE),
                 Collections.<String>emptyList());
     }
@@ -945,7 +946,7 @@ class PlannedPlacementTest {
         }
     }
 
-    private Placement planned(StructureType type, PlacementLedger ledger) {
+    Placement planned(StructureType type, PlacementLedger ledger) {
         CandidatePlanner.Outcome o = first(type, new World(), ledger);
         assertNotNull(o.placement);
         return o.placement;
@@ -1079,7 +1080,7 @@ class PlannedPlacementTest {
                 Collections.singletonList(new com.mahghuuuls.structureabstractions.definition.AccessVolume(Box.between(0, 1, 0, 0, 2, 0), VolumeSet.empty())),
                 VolumeSet.of(Box.between(0, 1, 0, 47, 2, 47)), VolumeSet.empty(), VolumeSet.empty());
         StructureType type = new StructureType(HALL, StructureTypeSpec.builder().template(HALL).chance(1).spacing(0).build(),
-                Collections.singletonList(new Template(HALL, 48, 3, 48, blocks, yard)), EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
+                Collections.singletonList(new Template(HALL, 48, 3, 48, TemplateBlocks.of(blocks), yard)), EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
         PlacementLedger ledger = ledger();
         Placement p = stoppedHall(type, ledger);
         Template template = type.templates().get(0);
@@ -1505,8 +1506,8 @@ class PlannedPlacementTest {
         PlacementLedger ledger = ledger();
         Placement p = planned(type, ledger);
         // The same floor with a clear space over it and a foundation stretch under every column.
-        List<TemplateBlock> blocks = new ArrayList<>(type.templates().get(0).blocks());
-        Template template = new Template(HALL, 48, 3, 48, blocks, new Declarations(0, com.mahghuuuls.structureabstractions.geometry.VolumeSet.empty(),
+        List<TemplateBlock> blocks = com.google.common.collect.Lists.newArrayList(type.templates().get(0).blocks());
+        Template template = new Template(HALL, 48, 3, 48, TemplateBlocks.of(blocks), new Declarations(0, com.mahghuuuls.structureabstractions.geometry.VolumeSet.empty(),
                 Collections.emptyList(), Collections.emptyList(),
                 com.mahghuuuls.structureabstractions.geometry.VolumeSet.of(Box.between(0, 1, 0, 47, 2, 47)),
                 com.mahghuuuls.structureabstractions.geometry.VolumeSet.empty(), com.mahghuuuls.structureabstractions.geometry.VolumeSet.empty()));
@@ -1567,6 +1568,53 @@ class PlannedPlacementTest {
         assertTrue(filled.values().stream().allMatch(n -> n == 1), "and each once");
         assertEquals(48 * 48, cleared.size(), "every cleared column is cleared");
         assertTrue(cleared.values().stream().allMatch(n -> n == 1), "and each once");
+    }
+
+    @Test
+    void theBlocksBesideAPartNotBuiltYetAreKnownForEveryPart() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        PlacementLedger ledger = ledger();
+        Placement p = planned(type, ledger);
+        Template template = type.templates().get(0);
+        com.mahghuuuls.structureabstractions.geometry.TemplateTransform t = template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
+        java.util.Set<String> built = new HashSet<>();
+        int own = 0;
+        int others = 0;
+        for (Part part : p.parts()) {
+            Box area = part.area();
+            for (int x = area.minX(); x <= area.maxX(); x++) {
+                for (int z = area.minZ(); z <= area.maxZ(); z++) {
+                    built.add(x + " " + z);
+                }
+            }
+            java.util.Set<String> expected = new java.util.TreeSet<>();
+            for (TemplateBlock b : template.blocks()) {
+                int x = t.worldX(b.x(), b.z());
+                int z = t.worldZ(b.x(), b.z());
+                boolean near = x >= area.minX() - 8 && x <= area.maxX() + 8 && z >= area.minZ() - 8 && z <= area.maxZ() + 8;
+                boolean inside = x >= area.minX() && x <= area.maxX() && z >= area.minZ() && z <= area.maxZ();
+                boolean open = false;
+                for (int[] side : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                    int nx = x + side[0];
+                    int nz = z + side[1];
+                    open |= !inside && nx >= area.minX() && nx <= area.maxX() && nz >= area.minZ() && nz <= area.maxZ();
+                    open |= !built.contains(nx + " " + nz)
+                            && p.part(Box.populationAreaChunk(x + side[0]), Box.populationAreaChunk(z + side[1])) != null;
+                }
+                if (near && open && built.contains(x + " " + z)) {
+                    expected.add(x + " " + z);
+                    own += inside ? 1 : 0;
+                    others += inside ? 0 : 1;
+                }
+            }
+            java.util.Set<String> found = new java.util.TreeSet<>();
+            for (TemplateBlock b : OpenEdges.of(p, template, area)) {
+                found.add(t.worldX(b.x(), b.z()) + " " + t.worldZ(b.x(), b.z()));
+            }
+            assertEquals(expected, found, "part " + part.chunkX() + " " + part.chunkZ());
+            ledger.setPartState(p, part, PartState.BUILT);
+        }
+        assertTrue(own > 50 && others > 5, "both kinds were met: " + own + " " + others);
     }
 
     @Test

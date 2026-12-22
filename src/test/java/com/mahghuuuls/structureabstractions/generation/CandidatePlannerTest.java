@@ -27,6 +27,7 @@ import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
+import com.mahghuuuls.structureabstractions.definition.TemplateBlocks;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -224,7 +225,7 @@ class CandidatePlannerTest {
                 blocks.add(new TemplateBlock(x, 0, z, null, null, false));
             }
         }
-        return new Template(new ResourceLocation("test:ruin"), 9, 4, 9, blocks, Declarations.none());
+        return new Template(new ResourceLocation("test:ruin"), 9, 4, 9, TemplateBlocks.of(blocks), Declarations.none());
     }
 
     private static StructureType type(StructureTypeSpec.Builder spec) {
@@ -254,7 +255,7 @@ class CandidatePlannerTest {
         blocks.add(new TemplateBlock(0, 0, 0, null, null, false));
         blocks.add(new TemplateBlock(47, 0, 47, null, null, false));
         StructureType hall = new StructureType(new ResourceLocation("test:hall"), always().build(),
-                Collections.singletonList(new Template(new ResourceLocation("test:hall"), 48, 4, 48, blocks, Declarations.none())),
+                Collections.singletonList(new Template(new ResourceLocation("test:hall"), 48, 4, 48, TemplateBlocks.of(blocks), Declarations.none())),
                 EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
         StructureType crypt = type(always().underground(10, 40));
         assertTrue(hall.large() && crypt.underground());
@@ -416,7 +417,7 @@ class CandidatePlannerTest {
         Declarations d = new Declarations(0, VolumeSet.empty(), Collections.emptyList(),
                 Collections.singletonList(new AccessVolume(Box.between(4, 1, 0, 12, 2, 0), VolumeSet.empty())),
                 VolumeSet.of(Box.between(0, 1, 4, 3, 2, 12)), VolumeSet.empty(), VolumeSet.empty());
-        Template t = new Template(new ResourceLocation("test:reaching"), 13, 3, 13, blocks, d);
+        Template t = new Template(new ResourceLocation("test:reaching"), 13, 3, 13, TemplateBlocks.of(blocks), d);
         return new StructureType(new ResourceLocation("test:reaching"), always().build(), Collections.singletonList(t),
                 EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
     }
@@ -458,7 +459,7 @@ class CandidatePlannerTest {
                 Collections.singletonList(new AccessVolume(Box.between(0, 1, 0, 3, 2, 0), VolumeSet.of(Box.between(12, 0, 0, 12, 0, 0)))),
                 VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty());
         StructureType supported = new StructureType(new ResourceLocation("test:supported"), always().build(),
-                Collections.singletonList(new Template(new ResourceLocation("test:supported"), 13, 3, 4, blocks, d)),
+                Collections.singletonList(new Template(new ResourceLocation("test:supported"), 13, 3, 4, TemplateBlocks.of(blocks), d)),
                 EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
         CandidatePlanner.Outcome probe = planner.evaluate(new FakeTerrain(), ledger(), 0, 0, supported);
         assertNull(probe.reason);
@@ -482,7 +483,7 @@ class CandidatePlannerTest {
             }
         }
         StructureType small = new StructureType(new ResourceLocation("test:small"), always().build(),
-                Collections.singletonList(new Template(new ResourceLocation("test:small"), 3, 2, 3, blocks, Declarations.none())),
+                Collections.singletonList(new Template(new ResourceLocation("test:small"), 3, 2, 3, TemplateBlocks.of(blocks), Declarations.none())),
                 EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
         int checked = 0;
         for (int cx = 0; cx < 40; cx++) {
@@ -616,7 +617,7 @@ class CandidatePlannerTest {
         Declarations marked = new Declarations(0, VolumeSet.empty(), Collections.singletonList(new Marker("spawn", 1, 1, 2, Marker.facingIndexOf("south"))),
                 Collections.<AccessVolume>emptyList(), VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty());
         StructureType house = new StructureType(new ResourceLocation("test:house"), StructureTypeSpec.builder().onlyOnRequest().build(),
-                Collections.singletonList(new Template(new ResourceLocation("test:house"), 6, 3, 5, blocks, marked)), EnumSet.allOf(Rotation.class),
+                Collections.singletonList(new Template(new ResourceLocation("test:house"), 6, 3, 5, TemplateBlocks.of(blocks), marked)), EnumSet.allOf(Rotation.class),
                 Collections.<String>emptyList());
         // A 6 by 5 template with its marker at 1, 2 facing south, worked out by hand for each quarter turn clockwise.
         Object[][] expected = {{Rotation.NONE, 1, 2, "south"}, {Rotation.CLOCKWISE_90, 2, 1, "west"}, {Rotation.CLOCKWISE_180, 4, 2, "north"},
@@ -745,7 +746,7 @@ class CandidatePlannerTest {
         List<TemplateBlock> longOnes = new ArrayList<>();
         longOnes.add(new TemplateBlock(0, 0, 0, null, null, false));
         longOnes.add(new TemplateBlock(40, 0, 0, null, null, false));
-        Template wide = new Template(new ResourceLocation("test:wide"), 41, 1, 1, longOnes, Declarations.none());
+        Template wide = new Template(new ResourceLocation("test:wide"), 41, 1, 1, TemplateBlocks.of(longOnes), Declarations.none());
         StructureType both = new StructureType(new ResourceLocation("test:both"), always().build(), java.util.Arrays.asList(template(), wide),
                 EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
         RequiredChunks asBuilt = NeededChunks.of(both, 0, 0, Rotation.NONE);
@@ -801,7 +802,7 @@ class CandidatePlannerTest {
                 Collections.singletonList(new AccessVolume(Box.between(0, 1, 0, 3, 2, 0), VolumeSet.of(Box.between(0, 0, 0, 3, 0, 0)))),
                 VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty());
         return new StructureType(new ResourceLocation("test:long"), always().build(),
-                Collections.singletonList(new Template(new ResourceLocation("test:long"), 9, 3, 5, blocks, d)),
+                Collections.singletonList(new Template(new ResourceLocation("test:long"), 9, 3, 5, TemplateBlocks.of(blocks), d)),
                 EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
     }
 
@@ -1136,7 +1137,7 @@ class CandidatePlannerTest {
                 blocks.add(new TemplateBlock(x, 0, z, null, null, true));
             }
         }
-        Template preserving = new Template(new ResourceLocation("test:preserving"), 3, 3, 3, blocks,
+        Template preserving = new Template(new ResourceLocation("test:preserving"), 3, 3, 3, TemplateBlocks.of(blocks),
                 new Declarations(2, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
                         Collections.<AccessVolume>emptyList(), VolumeSet.empty(), VolumeSet.of(Box.between(0, 1, 0, 0, 1, 0)), VolumeSet.empty()));
         FakeTerrain low = new FakeTerrain();
@@ -1161,7 +1162,7 @@ class CandidatePlannerTest {
         ledge.add(new TemplateBlock(0, 0, 0, null, null, false));
         ledge.add(new TemplateBlock(1, 0, 0, null, null, false));
         ledge.add(new TemplateBlock(2, 1, 0, null, null, false));
-        Template overhang = new Template(new ResourceLocation("test:overhang"), 3, 2, 1, ledge, Declarations.none());
+        Template overhang = new Template(new ResourceLocation("test:overhang"), 3, 2, 1, TemplateBlocks.of(ledge), Declarations.none());
         FakeTerrain dip = new FakeTerrain();
         dip.ground.put(FakeTerrain.key(10, 8), 62);
         CandidatePlanner.Outcome h = planner.evaluateTest(dip, ledger(), typeOf(overhang, StructureTypeSpec.builder().chance(0)), 8, 8,
@@ -1181,7 +1182,7 @@ class CandidatePlannerTest {
                 blocks.add(new TemplateBlock(x, 2, z, null, null, false));
             }
         }
-        Template basement = new Template(new ResourceLocation("test:basement"), 3, 3, 3, blocks,
+        Template basement = new Template(new ResourceLocation("test:basement"), 3, 3, 3, TemplateBlocks.of(blocks),
                 new Declarations(2, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
                         Collections.<AccessVolume>emptyList(), VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty()));
         StructureType type = typeOf(basement, StructureTypeSpec.builder().chance(0));
@@ -1210,7 +1211,7 @@ class CandidatePlannerTest {
                 blocks.add(new TemplateBlock(x, 1, z, null, null, false));
             }
         }
-        Template crawl = new Template(new ResourceLocation("test:crawl"), 3, 2, 3, blocks,
+        Template crawl = new Template(new ResourceLocation("test:crawl"), 3, 2, 3, TemplateBlocks.of(blocks),
                 new Declarations(1, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
                         Collections.<AccessVolume>emptyList(), VolumeSet.of(Box.between(0, 0, 0, 0, 0, 0)), VolumeSet.empty(), VolumeSet.empty()));
         FakeTerrain low = new FakeTerrain();
@@ -1247,7 +1248,7 @@ class CandidatePlannerTest {
                 blocks.add(new TemplateBlock(x, 0, z, null, null, false));
             }
         }
-        java.util.function.Function<VolumeSet, Template> withClear = clear -> new Template(new ResourceLocation("test:porch"), 5, 3, 3, blocks,
+        java.util.function.Function<VolumeSet, Template> withClear = clear -> new Template(new ResourceLocation("test:porch"), 5, 3, 3, TemplateBlocks.of(blocks),
                 new Declarations(0, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
                         Collections.singletonList(new AccessVolume(Box.between(0, 1, 1, 1, 2, 1), VolumeSet.of(Box.between(0, 0, 1, 1, 0, 1)))),
                         clear, VolumeSet.empty(), VolumeSet.empty()));
@@ -1264,7 +1265,7 @@ class CandidatePlannerTest {
         // (2 - z, x), so it lands at 9 65 8, and route cell (1, 1, 1) at 9 65 9.
         List<TemplateBlock> withLadder = new ArrayList<>(blocks);
         withLadder.add(new TemplateBlock(0, 1, 1, null, null, false));
-        StructureType ladder = typeOf(new Template(new ResourceLocation("test:ladder"), 5, 3, 3, withLadder,
+        StructureType ladder = typeOf(new Template(new ResourceLocation("test:ladder"), 5, 3, 3, TemplateBlocks.of(withLadder),
                 new Declarations(0, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
                         Collections.singletonList(new AccessVolume(Box.between(0, 1, 1, 1, 2, 1), VolumeSet.of(Box.between(0, 0, 1, 1, 0, 1)))),
                         VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty())), StructureTypeSpec.builder().chance(0).spacing(0));
@@ -1337,7 +1338,7 @@ class CandidatePlannerTest {
             }
         }
         blocks.add(new TemplateBlock(3, 2, 0, null, null, false));
-        Template t = new Template(new ResourceLocation("test:rebuilt"), 4, 3, 4, blocks,
+        Template t = new Template(new ResourceLocation("test:rebuilt"), 4, 3, 4, TemplateBlocks.of(blocks),
                 new Declarations(2, VolumeSet.empty(), Collections.<com.mahghuuuls.structureabstractions.definition.Marker>emptyList(),
                         Collections.<AccessVolume>emptyList(), VolumeSet.of(Box.between(3, 1, 0, 3, 1, 0)), VolumeSet.empty(), VolumeSet.empty()));
         for (Rotation r : Rotation.values()) {

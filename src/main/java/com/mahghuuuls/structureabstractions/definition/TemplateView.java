@@ -2,9 +2,7 @@ package com.mahghuuuls.structureabstractions.definition;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -53,20 +51,8 @@ public final class TemplateView {
             turned.add(new Marker(m.name(), t.worldX(m.x(), m.z()), t.worldY(m.y()), t.worldZ(m.x(), m.z()), t.facing(m.facingIndex())));
         }
         this.markers = Collections.unmodifiableList(turned);
-        // The lowest non-air block of each column, in template positions.
-        Map<Long, TemplateBlock> lowest = new LinkedHashMap<>();
-        for (TemplateBlock b : template.blocks()) {
-            if (b.air()) {
-                continue;
-            }
-            long key = ((long) b.x() << 32) ^ (b.z() & 0xFFFFFFFFL);
-            TemplateBlock seen = lowest.get(key);
-            if (seen == null || b.y() < seen.y()) {
-                lowest.put(key, b);
-            }
-        }
         List<FloorColumn> floor = new ArrayList<>();
-        for (TemplateBlock b : lowest.values()) {
+        for (TemplateBlock b : template.lowestBlocks()) {
             if (b.y() <= d.groundLevel()) {
                 floor.add(new FloorColumn(t.worldX(b.x(), b.z()), t.worldZ(b.x(), b.z()), t.worldY(b.y()), b));
             }

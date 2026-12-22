@@ -6,6 +6,7 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -13,10 +14,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import javax.annotation.Nullable;
+
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
 import net.minecraft.block.state.IBlockState;
-import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
@@ -29,6 +31,9 @@ import net.minecraftforge.common.util.Constants;
  * Blocks whose name is not registered are reported, never turned into air.
  */
 final class TemplateReader {
+
+    /** How many wrong block entries of one file are named. */
+    private static final int MOST_WRONG_BLOCKS = 10;
 
     /** What loading found: a template when usable, and the problems that make it unusable. */
     static final class Result {
@@ -49,28 +54,30 @@ final class TemplateReader {
     static Result load(ResourceLocation id, TemplateFiles files, DefinitionEnvironment env) {
         List<String> problems = new ArrayList<>();
         List<String> notes = new ArrayList<>();
+        try {
+            return new Result(read(id, files, env, problems, notes), problems, notes);
+        } catch (OutOfMemoryError e) {
+            // Nothing of the file is kept, so the other types still have their memory.
+            return new Result(null, Collections.singletonList(files.name(id, TemplateFiles.STRUCTURE)
+                    + " cannot be read; it is damaged or too big for the memory of this game: " + e), Collections.<String>emptyList());
+        }
+    }
+
+    @Nullable
+    private static Template read(ResourceLocation id, TemplateFiles files, DefinitionEnvironment env, List<String> problems, List<String> notes) {
         String name = files.name(id, TemplateFiles.STRUCTURE);
         String sidecar = files.name(id, TemplateFiles.SIDECAR);
 
-        NBTTagCompound nbt;
+        StructureFile file;
         try (InputStream in = files.open(id, TemplateFiles.STRUCTURE)) {
             if (in == null) {
                 problems.add("template " + id + " not found at " + files.place(id, TemplateFiles.STRUCTURE));
-                return new Result(null, problems, notes);
+                return null;
             }
-            NBTTagCompound read = CompressedStreamTools.readCompressed(in);
-            if (!read.hasKey("DataVersion", Constants.NBT.TAG_ANY_NUMERIC)) {
-                // Same default as vanilla's TemplateManager for files saved before data versions existed.
-                read.setInteger("DataVersion", 500);
-            }
-            nbt = env.updateStructureNbt(read);
+            file = StructureFile.read(in, env);
         } catch (IOException | RuntimeException e) {
             problems.add(name + " cannot be read: " + e);
-            return new Result(null, problems, notes);
-        } catch (OutOfMemoryError e) {
-            // The game reserves room for a list before it reads it, so one wrong byte in a length can ask for gigabytes. Nothing of it is kept.
-            problems.add(name + " cannot be read; it is damaged or too big: " + e);
-            return new Result(null, problems, notes);
+            return null;
         }
 
         Declarations declarations = Declarations.none();
@@ -88,28 +95,29 @@ final class TemplateReader {
             problems.add(sidecar + " sidecar cannot be read: " + e);
         }
 
-        int[] size = size(nbt);
+        int[] size = size(file.rest());
         if (size == null) {
             problems.add(name + " has no valid size; it may be empty");
-            return new Result(null, problems, notes);
+            return null;
+        }
+        if (size[0] > TemplateBlocks.MAX_SIDE || size[1] > TemplateBlocks.MAX_HEIGHT || size[2] > TemplateBlocks.MAX_SIDE) {
+            problems.add(name + " is " + size[0] + " by " + size[2] + " columns and " + size[1] + " blocks high; no file above " + TemplateBlocks.MAX_SIDE
+                    + " by " + TemplateBlocks.MAX_SIDE + " columns or " + TemplateBlocks.MAX_HEIGHT + " blocks of height is read");
+            return null;
         }
         Box bounds = Box.ofSize(0, 0, 0, size[0], size[1], size[2]);
-        List<TemplateBlock> blocks = blocks(name, nbt, bounds, env, problems, notes);
-        boolean anySolid = false;
-        for (TemplateBlock b : blocks) {
-            anySolid |= !b.air();
-        }
-        if (!anySolid && problems.isEmpty()) {
+        TemplateBlocks blocks = blocks(name, file, bounds, env, problems, notes);
+        if (blocks.solidBounds() == null && problems.isEmpty()) {
             problems.add(name + " has no blocks other than air");
         }
-        if (nbt.getTagList("entities", Constants.NBT.TAG_COMPOUND).tagCount() > 0) {
+        if (file.rest().getTagList("entities", Constants.NBT.TAG_COMPOUND).tagCount() > 0) {
             notes.add(name + " contains entities; they are ignored, place them through markers");
         }
         checkDeclarations(sidecar, declarations, bounds, problems);
         problems.addAll(Template.preserveProblems(files.name(id, TemplateFiles.STRUCTURE, TemplateFiles.SIDECAR), declarations, blocks));
         checkMarkerContainers(name, declarations, blocks, problems);
         noteOpenRouteCells(sidecar, declarations, blocks, notes);
-        return new Result(problems.isEmpty() ? new Template(id, size[0], size[1], size[2], blocks, declarations) : null, problems, notes);
+        return problems.isEmpty() ? new Template(id, size[0], size[1], size[2], blocks, declarations) : null;
     }
 
     private static int[] size(NBTTagCompound nbt) {
@@ -126,10 +134,11 @@ final class TemplateReader {
         return size;
     }
 
-    private static List<TemplateBlock> blocks(String template, NBTTagCompound nbt, Box bounds, DefinitionEnvironment env,
-                                              List<String> problems, List<String> notes) {
-        NBTTagList palette = nbt.getTagList("palette", Constants.NBT.TAG_COMPOUND);
+    private static TemplateBlocks blocks(String template, StructureFile file, Box bounds, DefinitionEnvironment env, List<String> problems,
+                                         List<String> notes) {
+        NBTTagList palette = file.rest().getTagList("palette", Constants.NBT.TAG_COMPOUND);
         List<IBlockState> states = new ArrayList<>();
+        List<Boolean> air = new ArrayList<>();
         Set<String> reported = new LinkedHashSet<>();
         for (int i = 0; i < palette.tagCount(); i++) {
             NBTTagCompound entry = palette.getCompoundTagAt(i);
@@ -154,40 +163,42 @@ final class TemplateReader {
                 }
             }
             states.add(state);
+            air.add(state != null && env.isAir(state));
         }
 
-        List<TemplateBlock> result = new ArrayList<>();
-        Set<String> outside = new HashSet<>();
-        NBTTagList list = nbt.getTagList("blocks", Constants.NBT.TAG_COMPOUND);
-        for (int i = 0; i < list.tagCount(); i++) {
-            NBTTagCompound b = list.getCompoundTagAt(i);
-            NBTTagList pos = b.getTagList("pos", Constants.NBT.TAG_INT);
-            int index = b.getInteger("state");
-            if (pos.tagCount() != 3 || index < 0 || index >= states.size()) {
-                problems.add(template + " has a malformed block entry");
-                continue;
-            }
-            int x = pos.getIntAt(0);
-            int y = pos.getIntAt(1);
-            int z = pos.getIntAt(2);
-            if (!bounds.contains(x, y, z)) {
-                if (outside.add(x + "," + y + "," + z)) {
-                    problems.add(template + " has a block outside its size at " + x + "," + y + "," + z);
+        TemplateBlocks.Builder result = new TemplateBlocks.Builder(states, air, file.count());
+        // A damaged file can have a million wrong entries, so only the first ones are named.
+        Set<String> wrong = new LinkedHashSet<>();
+        int more = 0;
+        for (int i = 0; i < file.count(); i++) {
+            int index = file.state(i);
+            String problem = null;
+            if (index < 0 || index >= states.size()) {
+                problem = template + " has a malformed block entry";
+            } else if (!bounds.contains(file.x(i), file.y(i), file.z(i))) {
+                problem = template + " has a block outside its size at " + file.x(i) + "," + file.y(i) + "," + file.z(i);
+            } else if (states.get(index) != null) {
+                NBTTagCompound tile = file.tileData(i);
+                if (tile != null && !env.hasTileEntity(states.get(index))) {
+                    problem = template + " has unsupported block data: tile data on a block without one at " + file.x(i) + "," + file.y(i) + ","
+                            + file.z(i);
+                } else {
+                    result.add(file.x(i), file.y(i), file.z(i), index, tile);
                 }
-                continue;
             }
-            IBlockState state = states.get(index);
-            if (state == null) {
-                continue;
+            if (problem != null && !wrong.contains(problem)) {
+                if (wrong.size() < MOST_WRONG_BLOCKS) {
+                    wrong.add(problem);
+                } else {
+                    more++;
+                }
             }
-            NBTTagCompound tile = b.hasKey("nbt", Constants.NBT.TAG_COMPOUND) ? b.getCompoundTag("nbt") : null;
-            if (tile != null && !env.hasTileEntity(state)) {
-                problems.add(template + " has unsupported block data: tile data on a block without one at " + x + "," + y + "," + z);
-                continue;
-            }
-            result.add(new TemplateBlock(x, y, z, state, tile, env.isAir(state)));
         }
-        return result;
+        problems.addAll(wrong);
+        if (more > 0) {
+            problems.add(template + " has " + more + " more wrong block entries");
+        }
+        return result.build();
     }
 
     private static void checkDeclarations(String sidecar, Declarations d, Box bounds, List<String> problems) {
@@ -217,10 +228,10 @@ final class TemplateReader {
      * A marker's content is filled by its handler after the placement is complete, so the block at a
      * marker must not bring content of its own: no items and no loot table.
      */
-    private static void checkMarkerContainers(String template, Declarations d, List<TemplateBlock> blocks, List<String> problems) {
+    private static void checkMarkerContainers(String template, Declarations d, TemplateBlocks blocks, List<String> problems) {
         for (Marker m : d.markers()) {
-            for (TemplateBlock b : blocks) {
-                if (b.x() != m.x() || b.y() != m.y() || b.z() != m.z()) {
+            for (TemplateBlock b : blocks.in(Box.between(m.x(), m.y(), m.z(), m.x(), m.y(), m.z()))) {
+                if (b.y() != m.y()) {
                     continue;
                 }
                 NBTTagCompound data = b.tileData();
@@ -237,16 +248,16 @@ final class TemplateReader {
      * world has it, so wherever something grows or lies there the planner refuses the spot with
      * reason "terrain". Noted so an author can see why such a template places rarely.
      */
-    private static void noteOpenRouteCells(String sidecar, Declarations d, List<TemplateBlock> blocks, List<String> notes) {
-        Set<String> solid = new HashSet<>();
-        for (TemplateBlock b : blocks) {
-            if (!b.air()) {
-                solid.add(b.x() + "," + b.y() + "," + b.z());
-            }
-        }
+    private static void noteOpenRouteCells(String sidecar, Declarations d, TemplateBlocks blocks, List<String> notes) {
         int open = 0;
         for (AccessVolume a : d.access()) {
             Box r = a.route();
+            Set<String> solid = new HashSet<>();
+            for (TemplateBlock b : blocks.in(r)) {
+                if (!b.air()) {
+                    solid.add(b.x() + "," + b.y() + "," + b.z());
+                }
+            }
             for (int x = r.minX(); x <= r.maxX(); x++) {
                 for (int y = r.minY(); y <= r.maxY(); y++) {
                     for (int z = r.minZ(); z <= r.maxZ(); z++) {

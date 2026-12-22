@@ -21,6 +21,7 @@ import com.mahghuuuls.structureabstractions.definition.Declarations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
+import com.mahghuuuls.structureabstractions.definition.TemplateBlocks;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
@@ -138,7 +139,7 @@ class SiteModeTest {
                 blocks.add(new TemplateBlock(x, 0, z, Blocks.STONEBRICK.getDefaultState(), null, false));
             }
         }
-        Template template = new Template(ID, side, 8, side, blocks, declarations);
+        Template template = new Template(ID, side, 8, side, TemplateBlocks.of(blocks), declarations);
         return new StructureType(ID, spec.template(ID).build(), Collections.singletonList(template), EnumSet.of(Rotation.NONE),
                 Collections.<String>emptyList());
     }

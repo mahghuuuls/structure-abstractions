@@ -36,7 +36,7 @@ class TemplateViewTest {
                 VolumeSet.of(Box.between(6, 1, 1, 8, 3, 2)), // clear
                 VolumeSet.of(Box.between(0, 1, 4, 0, 1, 4)), // preserve, above the floor (a preserve space may not hold template blocks)
                 VolumeSet.of(Box.between(8, 0, 4, 8, 1, 4))); // declared terrain change
-        return new Template(new ResourceLocation("test:view"), 9, 4, 5, blocks, d);
+        return new Template(new ResourceLocation("test:view"), 9, 4, 5, TemplateBlocks.of(blocks), d);
     }
 
     @Test
@@ -152,7 +152,7 @@ class TemplateViewTest {
         blocks.add(new TemplateBlock(0, 1, 1, null, null, false));
         blocks.add(new TemplateBlock(2, 1, 1, null, null, false));
         blocks.add(new TemplateBlock(1, 0, 1, null, null, true));
-        Template t = new Template(new ResourceLocation("test:floor"), 3, 3, 2, blocks, new Declarations(1, VolumeSet.empty(),
+        Template t = new Template(new ResourceLocation("test:floor"), 3, 3, 2, TemplateBlocks.of(blocks), new Declarations(1, VolumeSet.empty(),
                 Collections.<Marker>emptyList(), Collections.<AccessVolume>emptyList(), VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty()));
         assertEquals(new java.util.TreeSet<>(java.util.Arrays.asList("0,0,0", "1,0,1", "0,1,1", "2,1,1")), floor(t.view(Rotation.NONE)));
         // A quarter turn maps (x, z) to (1 - z, x).
@@ -167,20 +167,20 @@ class TemplateViewTest {
         List<TemplateBlock> blocks = Collections.singletonList(new TemplateBlock(0, 0, 0, null, null, false));
         VolumeSet corner = VolumeSet.of(Box.between(0, 0, 0, 0, 0, 0));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> new Template(new ResourceLocation("test:p"), 2, 1, 1,
-                blocks, new Declarations(0, VolumeSet.empty(), Collections.<Marker>emptyList(), Collections.<AccessVolume>emptyList(),
+                TemplateBlocks.of(blocks), new Declarations(0, VolumeSet.empty(), Collections.<Marker>emptyList(), Collections.<AccessVolume>emptyList(),
                         VolumeSet.empty(), corner, VolumeSet.empty())));
         VolumeSet free = VolumeSet.of(Box.between(1, 0, 0, 1, 0, 0));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> new Template(new ResourceLocation("test:p"), 2, 1, 1,
-                blocks, new Declarations(0, VolumeSet.empty(), Collections.<Marker>emptyList(), Collections.<AccessVolume>emptyList(),
+                TemplateBlocks.of(blocks), new Declarations(0, VolumeSet.empty(), Collections.<Marker>emptyList(), Collections.<AccessVolume>emptyList(),
                         free, free, VolumeSet.empty())));
     }
 
     @Test
     void aTemplatesIdentityFollowsItsContent() {
         assertEquals(template().identity(), template().identity(), "the same content gives the same identity");
-        List<TemplateBlock> blocks = new ArrayList<>(template().blocks());
+        List<TemplateBlock> blocks = com.google.common.collect.Lists.newArrayList(template().blocks());
         blocks.add(new TemplateBlock(4, 3, 2, null, null, false));
-        Template changed = new Template(new ResourceLocation("test:view"), 9, 4, 5, blocks, template().declarations());
+        Template changed = new Template(new ResourceLocation("test:view"), 9, 4, 5, TemplateBlocks.of(blocks), template().declarations());
         org.junit.jupiter.api.Assertions.assertNotEquals(template().identity(), changed.identity(), "one more block, another identity");
         Template moved = new Template(new ResourceLocation("test:view"), 9, 4, 5, template().blocks(), new Declarations(1, VolumeSet.empty(),
                 template().declarations().markers(), template().declarations().access(), template().declarations().clear(),
@@ -205,9 +205,9 @@ class TemplateViewTest {
     }
 
     private static Template withData(net.minecraft.nbt.NBTTagCompound data) {
-        List<TemplateBlock> blocks = new ArrayList<>(template().blocks());
+        List<TemplateBlock> blocks = com.google.common.collect.Lists.newArrayList(template().blocks());
         blocks.add(new TemplateBlock(4, 3, 2, null, data, false));
-        return new Template(new ResourceLocation("test:view"), 9, 4, 5, blocks, template().declarations());
+        return new Template(new ResourceLocation("test:view"), 9, 4, 5, TemplateBlocks.of(blocks), template().declarations());
     }
 
     private static java.util.Set<String> floor(TemplateView v) {

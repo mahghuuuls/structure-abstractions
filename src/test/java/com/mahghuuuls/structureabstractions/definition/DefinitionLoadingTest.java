@@ -428,7 +428,7 @@ class DefinitionLoadingTest {
         assertEquals(Box.between(0, 0, 0, 63, 0, 8), t.blockBounds());
         assertEquals(Box.between(0, 0, 0, 63, 0, 8), t.extent());
         assertEquals(65 * 9, t.blocks().size());
-        assertEquals(9, t.blocks().stream().filter(TemplateBlock::air).count());
+        assertEquals(9, com.google.common.collect.Lists.newArrayList(t.blocks()).stream().filter(TemplateBlock::air).count());
         assertTrue(registry.get(new ResourceLocation("test:marker")).disabledReasons().get(0).contains("65 by 9"));
         assertTrue(registry.get(new ResourceLocation("test:onlyair")).disabledReasons().get(0).contains("no blocks other than air"));
     }
@@ -1051,7 +1051,7 @@ class DefinitionLoadingTest {
         registry.register(new ResourceLocation("test:bad"), StructureTypeSpec.builder().template(new ResourceLocation("test:bad")).chance(0.1).build());
         registry.register(new ResourceLocation("test:good"), StructureTypeSpec.builder().template(new ResourceLocation("test:good")).chance(0.1).build());
         registry.closeAndLoad(env, env, NO_PACK);
-        assertTrue(registry.get(new ResourceLocation("test:bad")).disabledReasons().get(0).contains("damaged or too big"));
+        assertTrue(registry.get(new ResourceLocation("test:bad")).disabledReasons().get(0).contains("cannot be read: java.io.EOFException"));
         assertTrue(registry.get(new ResourceLocation("test:good")).enabled());
     }
 

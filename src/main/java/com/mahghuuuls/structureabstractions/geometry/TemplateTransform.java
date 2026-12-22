@@ -91,6 +91,11 @@ public final class TemplateTransform {
         return rotation.rotate(templateBox, sizeX, sizeZ).offset(anchorX, anchorY, anchorZ);
     }
 
+    /** The template positions of a world box, the way back of {@link #toWorld(Box)}; it may reach outside the template. */
+    public Box toTemplate(Box worldBox) {
+        return Rotation.byQuarterTurns(-rotation.quarterTurns()).rotate(worldBox.offset(-anchorX, -anchorY, -anchorZ), rotatedSizeX(), rotatedSizeZ());
+    }
+
     /** A volume set of template positions as a world volume set. */
     public VolumeSet toWorld(VolumeSet templateVolumes) {
         Box[] turned = new Box[templateVolumes.boxes().size()];

@@ -543,33 +543,41 @@ public final class PartBuilder {
             }
         }
         TemplateTransform transform = template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
-        for (TemplateBlock block : template.blocks()) {
-            if (!block.air() && inColumns(area, transform.worldX(block.x(), block.z()), transform.worldZ(block.x(), block.z()))) {
+        for (TemplateBlock block : template.blocks().in(transform.toTemplate(area))) {
+            if (!block.air()) {
                 out.block(block, transform);
             }
         }
     }
 
-    private void write(World world, Placement p, Template template, Foundation foundation, Box area) {
+    /** Writes the part of that area. */
+    void write(World world, Placement p, Template template, Foundation foundation, Box area) {
         Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        writePart(p, template, foundation, area, new Writes() {
-            @Override
-            public void clearSpaces(List<Box> boxes, Box columns) {
-                PlacementBuilder.clearSpaces(world, boxes, PlacementBuilder.columnsOf(columns),
-                        template.view(p.libraryRotation()).preserve().offset(p.anchorX(), p.anchorY(), p.anchorZ()), log, p);
-            }
+        OpenEdges edges = OpenEdges.before(world, p, template, area);
+        boolean written = false;
+        try {
+            writePart(p, template, foundation, area, new Writes() {
+                @Override
+                public void clearSpaces(List<Box> boxes, Box columns) {
+                    PlacementBuilder.clearSpaces(world, boxes, PlacementBuilder.columnsOf(columns),
+                            template.view(p.libraryRotation()).preserve().offset(p.anchorX(), p.anchorY(), p.anchorZ()), log, p);
+                }
 
-            @Override
-            public void fill(Foundation.Fill fill) {
-                PlacementBuilder.fill(world, fill, rotation);
-            }
+                @Override
+                public void fill(Foundation.Fill fill) {
+                    PlacementBuilder.fill(world, fill, rotation);
+                }
 
-            @Override
-            public void block(TemplateBlock block, TemplateTransform transform) {
-                PlacementBuilder.write(world, pos, block, transform);
-            }
-        });
+                @Override
+                public void block(TemplateBlock block, TemplateTransform transform) {
+                    PlacementBuilder.write(world, pos, block, transform, true);
+                }
+            });
+            written = true;
+        } finally {
+            edges.putBack(written);
+        }
     }
 
     /**

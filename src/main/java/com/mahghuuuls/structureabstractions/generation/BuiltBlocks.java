@@ -57,7 +57,7 @@ public final class BuiltBlocks {
                 out.put(new BlockPos(fill.box.minX(), y, fill.box.minZ()), state);
             }
         }
-        for (TemplateBlock block : template.blocks().subList(0, written)) {
+        for (TemplateBlock block : template.blocks().between(0, written)) {
             if (!block.air()) {
                 out.put(new BlockPos(transform.worldX(block.x(), block.z()), transform.worldY(block.y()), transform.worldZ(block.x(), block.z())),
                         block.state().withRotation(rotation));
