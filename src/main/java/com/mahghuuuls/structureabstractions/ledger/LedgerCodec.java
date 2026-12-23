@@ -38,7 +38,7 @@ final class LedgerCodec {
     static final int FORMAT = 7;
 
     /** The format of a file without a sky or island placement. */
-    static final int FORMAT_WITHOUT_SKY = 6;
+    static final int FORMAT_GROUND_ONLY = 6;
 
     /** The first format with parts, modes, queued handoffs and decided candidates. */
     static final int FIRST_WITH_PARTS = 6;
@@ -62,10 +62,10 @@ final class LedgerCodec {
                 return FORMAT;
             }
         }
-        return FORMAT_WITHOUT_SKY;
+        return FORMAT_GROUND_ONLY;
     }
 
-    /** True for the modes that {@link #FORMAT_WITHOUT_SKY} does not have. */
+    /** True for the modes that {@link #FORMAT_GROUND_ONLY} does not have. */
     private static boolean needsNewest(StructureTypeSpec.PlacementMode mode) {
         return mode == StructureTypeSpec.PlacementMode.SKY || mode == StructureTypeSpec.PlacementMode.ISLAND;
     }
@@ -196,7 +196,7 @@ final class LedgerCodec {
     }
 
     static void read(NBTTagCompound root, PlacementLedger into) throws UnreadableLedgerException {
-        int format = root.hasKey("format") ? root.getInteger("format") : FORMAT_WITHOUT_SKY;
+        int format = root.hasKey("format") ? root.getInteger("format") : FORMAT_GROUND_ONLY;
         if (format > FORMAT) {
             throw new UnreadableLedgerException("saved format " + format + " is newer than this version reads (" + FORMAT + ")");
         }
@@ -360,7 +360,7 @@ final class LedgerCodec {
         } catch (IllegalArgumentException e) {
             throw new UnreadableLedgerException("placement " + id + " has unknown mode " + t.getString("mode"));
         }
-        if (needsNewest(mode) && format <= FORMAT_WITHOUT_SKY) {
+        if (needsNewest(mode) && format <= FORMAT_GROUND_ONLY) {
             throw new UnreadableLedgerException("placement " + id + " has mode " + mode + ", which format " + format + " does not have");
         }
         return mode;

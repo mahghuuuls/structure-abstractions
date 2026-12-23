@@ -619,6 +619,34 @@ class DefinitionLoadingTest {
     }
 
     @Test
+    void anIslandTellsWhichOfItsAirStaysUnderWaterAndNeedsADryEntrance() {
+        net.minecraft.init.Bootstrap.register();
+        // A floor with four air cells in the file: two at or below the ground layer, one of them cleared, and two above.
+        String space = "{\"ground_level\": 2, \"clear\": [[[1,2,1],[1,2,1]]]";
+        String[][] cases = {
+            {"cellar", space + "}"},
+            {"wet", space + ", \"access\": [{\"route\": [[0,2,0],[1,2,0]]}]}"},
+            {"dry", space + ", \"access\": [{\"route\": [[1,2,1],[1,3,1]]}]}"},
+        };
+        FakeEnvironment env = new FakeEnvironment();
+        RecordingReport report = new RecordingReport();
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        for (String[] c : cases) {
+            env.template("test:" + c[0], structure(3, 6, 3, new String[] {"minecraft:stonebrick", "minecraft:air"},
+                    new int[][] {{0, 0, 0, 0}, {1, 0, 1, 0}, {2, 1, 2, 1}, {1, 2, 1, 1}, {1, 3, 1, 1}, {2, 5, 2, 1}}));
+            env.sidecar("test:" + c[0], c[1]);
+            registry.register(new ResourceLocation("test", c[0]), StructureTypeSpec.builder().template(new ResourceLocation("test", c[0])).chance(0.1).island().build());
+        }
+        registry.closeAndLoad(env, env, NO_PACK);
+        assertTrue(registry.get(new ResourceLocation("test:cellar")).enabled());
+        assertTrue(report.infos.stream().anyMatch(i -> i.contains("test:cellar") && i.contains("has 1 air cell(s) at or below its ground layer")), report.infos.toString());
+        assertTrue(registry.get(new ResourceLocation("test:dry")).enabled(), registry.get(new ResourceLocation("test:dry")).disabledReasons().toString());
+        List<String> why = registry.get(new ResourceLocation("test:wet")).disabledReasons();
+        assertEquals(1, why.size(), why.toString());
+        assertTrue(why.get(0).contains("entrance route through water at 0,2,0"), why.toString());
+    }
+
+    @Test
     void chanceZeroIsReportedAsInformation() {
         RecordingReport report = new RecordingReport();
         FakeEnvironment env = new FakeEnvironment();

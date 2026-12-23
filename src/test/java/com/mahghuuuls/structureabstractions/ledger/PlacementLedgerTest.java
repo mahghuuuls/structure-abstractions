@@ -625,7 +625,7 @@ class PlacementLedgerTest {
         assertEquals(before + 1, changes[0], "progress marks the ledger changed");
         ledger.setProgress(p, "HALFWAY", -1234567890123L);
         NBTTagCompound saved = LedgerCodec.write(ledger);
-        assertEquals(LedgerCodec.FORMAT_WITHOUT_SKY, saved.getInteger("format"));
+        assertEquals(LedgerCodec.FORMAT_GROUND_ONLY, saved.getInteger("format"));
         PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
         LedgerCodec.read(saved, loaded);
         assertEquals("HALFWAY", loaded.get(p.id()).progress());

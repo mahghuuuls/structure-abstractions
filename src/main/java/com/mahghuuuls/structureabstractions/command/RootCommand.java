@@ -502,7 +502,7 @@ public final class RootCommand extends CommandBase {
         lines.add(String.format("previews %d (%d during another chunk's population), failed %d, %.1f ms total, worst %.3f ms", stats.previews(),
                 stats.nestedPreviews(), stats.previewFailures(), stats.previewNanos() / 1e6, stats.worstPreviewNanos() / 1e6));
         lines.add("parts written by placement mode: " + stats.partsByModeReport());
-        lines.add("chunks whose dungeons, fossils or gravel veins were kept away from underground and sky placements: " + stats.decorationDeniedReport());
+        lines.add("chunks whose dungeons, fossils or gravel veins were kept away from underground, sky and island placements: " + stats.decorationDeniedReport());
         lines.add("large candidates by the foundation depth they need: " + stats.foundationReport());
         return lines;
     }

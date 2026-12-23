@@ -110,7 +110,7 @@ interface Terrain {
     /** The biome's Forge biome dictionary type names, upper case. */
     Set<String> biomeTypes(int x, int z);
 
-    /** The vanilla structure pieces whose counted box meets the area (REQ-018). */
+    /** The vanilla structure pieces that meet the area with the box the caller counts them with. */
     List<VanillaStructureIndex.Piece> vanillaPieces(Box area, Function<VanillaStructureIndex.Piece, Box> form);
 
     /** The world spawn point of the dimension as x and z, or null while the game still searches for it. */

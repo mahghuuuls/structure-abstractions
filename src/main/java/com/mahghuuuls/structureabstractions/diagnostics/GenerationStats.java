@@ -59,7 +59,7 @@ public final class GenerationStats {
     private long worstPartNanos;
     private long handoffsQueued;
     private long featuresDenied;
-    /** Dungeons, fossils and gravel veins denied near underground and sky placements, by feature. */
+    /** Dungeons, fossils and gravel veins denied near underground, sky and island placements, by feature. */
     private final Map<String, Long> decorationDenied = new TreeMap<>();
     /** Parts written by placement mode: how many, their time and the longest. */
     private final Map<StructureTypeSpec.PlacementMode, long[]> partsByMode = new EnumMap<>(StructureTypeSpec.PlacementMode.class);
@@ -320,7 +320,7 @@ public final class GenerationStats {
         decorationDenied.merge(feature, 1L, Long::sum);
     }
 
-    /** The features denied near underground and sky placements, by feature, or "none". */
+    /** The features denied near underground, sky and island placements, by feature, or "none". */
     public String decorationDeniedReport() {
         if (decorationDenied.isEmpty()) {
             return "none";
