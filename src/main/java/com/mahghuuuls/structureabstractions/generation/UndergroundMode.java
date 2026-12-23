@@ -5,6 +5,7 @@ import java.util.Locale;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
@@ -63,7 +64,16 @@ final class UndergroundMode extends SiteMode {
             }
         }
         int[] range = range(spec, spot.template);
-        UndergroundFit.Result found = UndergroundFit.find(terrain::undergroundKind, spot.spaceAtZero(), range[0], range[1], spot.heightStart,
+        int highest = range[1];
+        if (terrain.roofed()) {
+            // Bedrock is solid too: the cover must end below the roof, or the roof would count as rock around the structure.
+            highest = Math.min(highest, terrain.usableHeight() - spec.undergroundCover() - spot.template.sizeY());
+            if (highest < range[0]) {
+                return Fit.refused(RejectionReason.INVALID, "in the range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY()
+                        + " the structure and its cover do not fit below the roof of this dimension at y " + terrain.usableHeight());
+            }
+        }
+        UndergroundFit.Result found = UndergroundFit.find(terrain::undergroundKind, spot.spaceAtZero(), range[0], highest, spot.heightStart,
                 spec.undergroundShell(), spec.undergroundCover());
         return found.fits() ? Fit.at(found.anchorY) : Fit.refused(found.reason, found.detail);
     }

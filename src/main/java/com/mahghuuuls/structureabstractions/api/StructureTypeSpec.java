@@ -72,6 +72,8 @@ public final class StructureTypeSpec {
     private final List<ResourceLocation> packTemplates;
     private final Set<Integer> allowedDimensions;
     private final Set<Integer> deniedDimensions;
+    private final Set<String> allowedDimensionTypes;
+    private final Set<String> deniedDimensionTypes;
     private final Set<ResourceLocation> allowedBiomes;
     private final Set<ResourceLocation> deniedBiomes;
     private final Set<String> allowedBiomeTypes;
@@ -111,6 +113,8 @@ public final class StructureTypeSpec {
         packTemplates = Collections.unmodifiableList(new ArrayList<>(b.packTemplates));
         allowedDimensions = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedDimensions));
         deniedDimensions = Collections.unmodifiableSet(new LinkedHashSet<>(b.deniedDimensions));
+        allowedDimensionTypes = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedDimensionTypes));
+        deniedDimensionTypes = Collections.unmodifiableSet(new LinkedHashSet<>(b.deniedDimensionTypes));
         allowedBiomes = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedBiomes));
         deniedBiomes = Collections.unmodifiableSet(new LinkedHashSet<>(b.deniedBiomes));
         allowedBiomeTypes = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedBiomeTypes));
@@ -166,6 +170,16 @@ public final class StructureTypeSpec {
 
     public Set<Integer> deniedDimensions() {
         return deniedDimensions;
+    }
+
+    /** Names of dimension types; see {@link Builder#allowDimensionTypes}. */
+    public Set<String> allowedDimensionTypes() {
+        return allowedDimensionTypes;
+    }
+
+    /** Names of dimension types; see {@link Builder#denyDimensionTypes}. */
+    public Set<String> deniedDimensionTypes() {
+        return deniedDimensionTypes;
     }
 
     public Set<ResourceLocation> allowedBiomes() {
@@ -359,6 +373,8 @@ public final class StructureTypeSpec {
         private final List<ResourceLocation> packTemplates = new ArrayList<>();
         private final Set<Integer> allowedDimensions = new LinkedHashSet<>();
         private final Set<Integer> deniedDimensions = new LinkedHashSet<>();
+        private final Set<String> allowedDimensionTypes = new LinkedHashSet<>();
+        private final Set<String> deniedDimensionTypes = new LinkedHashSet<>();
         private final Set<ResourceLocation> allowedBiomes = new LinkedHashSet<>();
         private final Set<ResourceLocation> deniedBiomes = new LinkedHashSet<>();
         private final Set<String> allowedBiomeTypes = new LinkedHashSet<>();
@@ -417,13 +433,38 @@ public final class StructureTypeSpec {
             return this;
         }
 
+        /**
+         * Places the type only in the dimensions with these numbers and in those that
+         * {@link #allowDimensionTypes} names. A type that names no dimension in either way is
+         * placed in every dimension with sky light. A dimension without it, such as the Nether
+         * and the End, gets the type only when it is named.
+         */
         public Builder allowDimensions(Integer... dimensions) {
             allowedDimensions.addAll(Arrays.asList(dimensions));
             return this;
         }
 
+        /** Keeps the type out of these dimensions, whatever the allowed ones are. */
         public Builder denyDimensions(Integer... dimensions) {
             deniedDimensions.addAll(Arrays.asList(dimensions));
+            return this;
+        }
+
+        /**
+         * As {@link #allowDimensions}, by the name of the dimension's type as the game registers
+         * it, such as {@code the_nether}, {@code the_end} or {@code AetherI}; a pack can give the
+         * dimension of a mod another number, but not another name. Capital letters count. Not
+         * every placement mode works in every dimension: a mode that does not is named in the
+         * log when the server starts.
+         */
+        public Builder allowDimensionTypes(String... names) {
+            allowedDimensionTypes.addAll(Arrays.asList(names));
+            return this;
+        }
+
+        /** As {@link #denyDimensions}, by the name of the dimension's type. */
+        public Builder denyDimensionTypes(String... names) {
+            deniedDimensionTypes.addAll(Arrays.asList(names));
             return this;
         }
 
@@ -525,8 +566,8 @@ public final class StructureTypeSpec {
          * from y {@code minY} to y {@code maxY}, inside solid ground with a shell around it and a
          * cover above it that touch no air, liquid, cave or block that can fall. Each candidate
          * tries every height in the range and is never moved sideways. The range starts at y 5 or
-         * above. Ground-height variation, foundation, hillside excavation and water do not apply
-         * underground.
+         * above, and in a dimension with a roof, such as the Nether, the cover ends below the roof.
+         * Ground-height variation, foundation, hillside excavation and water do not apply underground.
          */
         public Builder underground(int minY, int maxY) {
             placementMode = PlacementMode.UNDERGROUND;

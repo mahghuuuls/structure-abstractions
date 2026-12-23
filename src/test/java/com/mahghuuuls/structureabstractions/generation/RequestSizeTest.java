@@ -109,7 +109,7 @@ class RequestSizeTest {
 
     @Test
     void theStatusOfATypeSaysWhatIsTooBig() {
-        TypeStatus status = TypeStatus.registered(Collections.<String>emptyList(), "why");
+        TypeStatus status = TypeStatus.registered(Collections.<String>emptyList(), null, "why");
         assertEquals(TypeStatus.State.ENABLED, status.state());
         assertEquals("why", status.tooBigForRequest());
         assertNull(TypeStatus.notRegistered().tooBigForRequest());

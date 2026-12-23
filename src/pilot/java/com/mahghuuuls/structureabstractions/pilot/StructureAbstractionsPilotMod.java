@@ -64,6 +64,7 @@ import org.apache.logging.log4j.Logger;
  * whose files a test run brings itself, see {@link #registerBig}.
  * {@code structureabstractions.pilot.solid=true} makes land without caves and ravines, and
  * {@code structureabstractions.pilot.frozen=true} makes every ocean a frozen ocean.
+ * {@code structureabstractions.pilot.features=true} logs each Nether feature a chunk is allowed to make.
  * {@code structureabstractions.pilot.rotations=north} allows the ruin only its built ("north")
  * rotation; {@code structureabstractions.pilot.requests=true} adds the types and commands of
  * {@link RequestPilot}, which places structures on request;
@@ -116,6 +117,9 @@ public class StructureAbstractionsPilotMod {
         }
         if ("true".equals(System.getProperty("structureabstractions.pilot.frozen"))) {
             MinecraftForge.TERRAIN_GEN_BUS.register(FrozenSeas.class);
+        }
+        if ("true".equals(System.getProperty("structureabstractions.pilot.features"))) {
+            MinecraftForge.TERRAIN_GEN_BUS.register(new AllowedFeatures());
         }
         if (CLASH) {
             // Between the library's builder (a low weight) and its clash check (the highest weight).
@@ -296,14 +300,25 @@ public class StructureAbstractionsPilotMod {
 
     /**
      * Test only: a structure whose files a test run puts into the pack folder as {@code big/<name>},
-     * given as name, "surface", "underground", "sky" or "island", and chance; a sky type also has its
+     * given as name, "surface", "underground", "sky" or "island", and chance. The name may have its
+     * dimensions after an @, as numbers and type names joined by +, or "any" for a type without a list;
+     * without them it is for the overworld. An underground type may have its range; a sky type also has its
      * lowest and highest y and may have its free distance; an island may have its smallest and largest
      * water depth and then the name of its fill block. Big files stay out of the pilot this way.
      */
     private static void registerBig(StructureRegistrationEvent event, String[] big) {
-        StructureTypeSpec.Builder spec = StructureTypeSpec.builder().packTemplate(id("big/" + big[0])).allowDimensions(0).chance(Double.parseDouble(big[2]));
+        StructureTypeSpec.Builder spec = StructureTypeSpec.builder().chance(Double.parseDouble(big[2]));
+        String[] at = big[0].split("@");
+        spec.packTemplate(id("big/" + at[0]));
+        for (String dimension : (at.length > 1 ? at[1] : "0").split("\\+")) {
+            if (dimension.matches("-?\\d+")) {
+                spec.allowDimensions(Integer.parseInt(dimension));
+            } else if (!dimension.equals("any")) {
+                spec.allowDimensionTypes(dimension);
+            }
+        }
         if (big[1].equals("underground")) {
-            spec.underground(6, 60);
+            spec.underground(big.length > 4 ? Integer.parseInt(big[3]) : 6, big.length > 4 ? Integer.parseInt(big[4]) : 60);
         } else if (big[1].equals("sky")) {
             spec.sky(Integer.parseInt(big[3]), Integer.parseInt(big[4]));
             if (big.length > 5) {
@@ -318,7 +333,7 @@ public class StructureAbstractionsPilotMod {
                 spec.islandFill(net.minecraft.block.Block.getBlockFromName(big[5]).getDefaultState());
             }
         }
-        event.register(id("big_" + big[0]), spec.build());
+        event.register(id("big_" + at[0]), spec.build());
     }
 
     /** The crypt for test placements only, in the given range, in its built rotation and with no spacing. */

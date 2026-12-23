@@ -30,6 +30,9 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * parts, underground ones included. The shield asks the ledger only, loads nothing and holds no
  * state. Generators that do not post the Forge events are not covered.
  *
+ * <p>In a dimension with a roof, as the Nether, fire, glowstone and magma are denied too, and
+ * everything the shield denies is denied near every placement, one on the ground too.
+ *
  * <p>It is registered on the terrain generation bus (population and decoration events) and on the
  * ore generation bus (gravel veins); each bus calls only the handlers of its own events.
  */
@@ -43,7 +46,7 @@ public final class DecorationShield {
 
     @SubscribeEvent
     public void onPopulate(PopulateChunkEvent.Populate event) {
-        String feature = populateFeature(event.getType());
+        String feature = populateFeature(event.getType(), WorldTerrain.roofed(event.getWorld()));
         if (feature != null && event.getResult() != Event.Result.DENY && shielded(event.getWorld(), event.getChunkX(), event.getChunkZ())) {
             event.setResult(Event.Result.DENY);
             stats.decorationDenied(feature);
@@ -77,10 +80,21 @@ public final class DecorationShield {
         return type == OreGenEvent.GenerateMinable.EventType.GRAVEL ? "gravel vein" : null;
     }
 
-    /** The population features the shield denies: dungeons; null for any other (lakes are {@link FeatureShield}'s). */
+    /** The population features the shield denies: dungeons, and below a roof the fire, glowstone and magma of the Nether; null for any other (lakes and lava are {@link FeatureShield}'s). */
     @Nullable
-    static String populateFeature(PopulateChunkEvent.Populate.EventType type) {
-        return type == PopulateChunkEvent.Populate.EventType.DUNGEON ? "dungeon" : null;
+    static String populateFeature(PopulateChunkEvent.Populate.EventType type, boolean roofed) {
+        switch (type) {
+            case DUNGEON:
+                return "dungeon";
+            case FIRE:
+                return roofed ? "fire" : null;
+            case GLOWSTONE:
+                return roofed ? "glowstone" : null;
+            case NETHER_MAGMA:
+                return roofed ? "magma" : null;
+            default:
+                return null;
+        }
     }
 
     /** The decoration features the shield denies: fossils; null for any other (springs are {@link FeatureShield}'s). */
@@ -94,13 +108,13 @@ public final class DecorationShield {
             return false;
         }
         PlacementLedger ledger = Ledgers.of(world);
-        return ledger != null && shielded(ledger, FeatureShield.reach(chunkX, chunkZ, world.getHeight()));
+        return ledger != null && shielded(ledger, FeatureShield.reach(chunkX, chunkZ, world.getHeight()), WorldTerrain.roofed(world));
     }
 
-    /** True when the reach meets an underground, sky or island placement. */
-    static boolean shielded(PlacementLedger ledger, Box reach) {
+    /** True when the reach meets an underground, sky or island placement, or any in a dimension with a roof. */
+    static boolean shielded(PlacementLedger ledger, Box reach, boolean roofed) {
         for (Placement p : near(ledger, reach)) {
-            if (p.mode() != StructureTypeSpec.PlacementMode.SURFACE && guards(p, reach)) {
+            if ((roofed || p.mode() != StructureTypeSpec.PlacementMode.SURFACE) && guards(p, reach)) {
                 return true;
             }
         }

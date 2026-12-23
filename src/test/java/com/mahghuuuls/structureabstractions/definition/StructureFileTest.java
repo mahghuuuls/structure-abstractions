@@ -109,6 +109,16 @@ class StructureFileTest {
         public boolean biomeTypeExists(String typeName) {
             return true;
         }
+
+        @Override
+        public String dimensionType(int dimension) {
+            return null;
+        }
+
+        @Override
+        public boolean dimensionTypeExists(String name) {
+            return true;
+        }
     }
 
     /**

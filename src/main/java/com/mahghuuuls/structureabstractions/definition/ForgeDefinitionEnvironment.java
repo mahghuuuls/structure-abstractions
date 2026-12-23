@@ -13,7 +13,9 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.datafix.FixTypes;
+import net.minecraft.world.DimensionType;
 import net.minecraftforge.common.BiomeDictionary;
+import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
@@ -71,6 +73,22 @@ public final class ForgeDefinitionEnvironment implements DefinitionEnvironment {
     public boolean biomeTypeExists(String typeName) {
         for (BiomeDictionary.Type type : BiomeDictionary.Type.getAll()) {
             if (type.getName().equalsIgnoreCase(typeName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    @Override
+    public String dimensionType(int dimension) {
+        return DimensionManager.isDimensionRegistered(dimension) ? DimensionManager.getProviderType(dimension).getName() : null;
+    }
+
+    @Override
+    public boolean dimensionTypeExists(String name) {
+        for (DimensionType type : DimensionManager.getRegisteredDimensions().keySet()) {
+            if (type.getName().equals(name)) {
                 return true;
             }
         }

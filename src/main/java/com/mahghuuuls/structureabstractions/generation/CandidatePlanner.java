@@ -11,6 +11,7 @@ import javax.annotation.Nullable;
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.RequiredChunks;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.DimensionRule;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateView;
@@ -28,6 +29,7 @@ import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
 
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.World;
 
 /**
@@ -66,6 +68,8 @@ public final class CandidatePlanner {
         /** The chunks it needs, when nothing was attempted because one is missing; otherwise null. */
         @Nullable
         final RequiredChunks needed;
+        /** True when no rule refused the candidate before its site was read. */
+        private boolean readSite;
 
         private Outcome(RejectionReason reason, Placement placement, Template template, String notAttempted, Foundation foundation) {
             this(reason, placement, template, notAttempted, foundation, null);
@@ -114,6 +118,11 @@ public final class CandidatePlanner {
 
         static Outcome rejected(RejectionReason reason, String detail) {
             return new Outcome(reason, null, null, null, Foundation.NONE, detail);
+        }
+
+        private Outcome afterSite() {
+            readSite = true;
+            return this;
         }
 
         boolean candidate() {
@@ -172,6 +181,11 @@ public final class CandidatePlanner {
     /** The builder of the parts of placements built in parts. */
     public PartBuilder parts() {
         return parts;
+    }
+
+    /** The library's generator runs for the chunk: the game's own features of it are done. */
+    void populationDone(World world, int chunkX, int chunkZ) {
+        newTerrain.populationDone(world.provider.getDimension(), chunkX, chunkZ);
     }
 
     /**
@@ -394,7 +408,7 @@ public final class CandidatePlanner {
         if (fit.reason != null) {
             return Site.refused(fit);
         }
-        Candidate candidate = candidate(spot, terrain.dimension(), fit, purpose);
+        Candidate candidate = candidate(spot, terrain, fit, purpose);
         VolumeSet kept = mode.keptFromVanilla(candidate, fit.anchorY, spot);
         VanillaStructureIndex.Piece near = PlacementLedger.nearVanilla(kept, terrain.vanillaPieces(PlacementLedger.vanillaArea(kept), mode::counted),
                 mode::counted);
@@ -429,7 +443,7 @@ public final class CandidatePlanner {
             log.candidateApproved(d.originX, d.originZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
                     outcome.placement.id());
         }
-        stats.checkTime(System.nanoTime() - start);
+        countTime(type, outcome, System.nanoTime() - start);
         return outcome;
     }
 
@@ -438,7 +452,8 @@ public final class CandidatePlanner {
      * first: dimension, biome, the reservation rules that hold at any height (external, spacing, limit),
      * vanilla pieces that count at every height, new terrain (a chunk in the save that is not
      * loaded has unknown age and counts as old, as does a population area it would write into
-     * that has populated already), the site checks (see {@link #site}), a higher-ranking
+     * that has populated already), below a roof a chunk nearby that still populates
+     * ({@link #unfinishedBeside}), the site checks (see {@link #site}), a higher-ranking
      * candidate that passes its own site checks and cannot be reserved with this one (spacing),
      * then the ledger's reservation of the whole placement with its slot.
      */
@@ -455,6 +470,16 @@ public final class CandidatePlanner {
         if (old != null) {
             return Outcome.rejected(RejectionReason.OLD_TERRAIN, old);
         }
+        String unfinished = unfinishedBeside(terrain, written);
+        if (unfinished != null) {
+            return Outcome.rejected(RejectionReason.OLD_TERRAIN, unfinished);
+        }
+        return decideSite(terrain, ledger, large, d, sites).afterSite();
+    }
+
+    /** The checks of {@link #decide} from the site checks on. */
+    private Outcome decideSite(PlanTerrain terrain, PlacementLedger ledger, List<StructureType> large, Drawn d, Map<String, Site> sites) {
+        SiteMode.Spot spot = d.spot;
         Site site = site(terrain, spot, Purpose.GENERATION);
         if (site.fit.foundationNeeded != null) {
             stats.foundationNeeded(site.fit.foundationNeeded);
@@ -486,14 +511,14 @@ public final class CandidatePlanner {
             return wrongPlace;
         }
         // At height 0 for now: only rules that hold at any height are applied to it.
-        RejectionReason geometry = ledger.refusalAtAnyHeight(candidate(spot, terrain.dimension(), SiteMode.Fit.at(0), purpose));
+        RejectionReason geometry = ledger.refusalAtAnyHeight(candidate(spot, terrain, SiteMode.Fit.at(0), purpose));
         if (geometry != null) {
             return Outcome.rejected(geometry);
         }
         SiteMode mode = SiteMode.of(spot.type);
         // What a piece that counts from the lowest height up refuses there, it refuses at every height.
         int lowest = mode.lowestAnchor(spot.type.spec(), spot.template);
-        VolumeSet kept = mode.keptFromVanilla(candidate(spot, terrain.dimension(), SiteMode.Fit.at(lowest), purpose), lowest, spot);
+        VolumeSet kept = mode.keptFromVanilla(candidate(spot, terrain, SiteMode.Fit.at(lowest), purpose), lowest, spot);
         int top = terrain.buildHeight() - 1;
         List<VanillaStructureIndex.Piece> everyHeight = new ArrayList<>();
         for (VanillaStructureIndex.Piece p : terrain.vanillaPieces(PlacementLedger.vanillaArea(kept), mode::counted)) {
@@ -524,11 +549,18 @@ public final class CandidatePlanner {
                 ? Outcome.rejected(RejectionReason.SPAWN, "within " + far + " columns of the world spawn point at " + spawn[0] + " " + spawn[1]) : null;
     }
 
+    private void countTime(StructureType type, Outcome outcome, long nanos) {
+        stats.checkTime(nanos);
+        if (outcome.readSite) {
+            stats.siteDecided(type.id(), outcome.placement != null, nanos);
+        }
+    }
+
     /** The refusal by the type's dimension and biome rules, or null. */
     @Nullable
     private static Outcome dimensionAndBiome(Terrain terrain, SiteMode.Spot spot) {
         StructureTypeSpec spec = spot.type.spec();
-        if (!SiteRules.dimensionAllowed(spec, terrain.dimension(), terrain.hasSkyLight())) {
+        if (!DimensionRule.allows(spec, terrain.dimension(), terrain.dimensionType(), terrain.hasSkyLight())) {
             return Outcome.rejected(RejectionReason.DIMENSION);
         }
         return biomesAllowed(terrain, spec, spot.extent, spot.anchorX, spot.anchorZ) ? null : Outcome.rejected(RejectionReason.BIOME);
@@ -564,15 +596,34 @@ public final class CandidatePlanner {
         return null;
     }
 
+    /**
+     * Below a roof: why the columns are too near a chunk whose population is still running around
+     * this one, or null. {@link FeatureShield} was asked about its hidden lava before the placement
+     * was there, so that lava could still be put into it. In a dimension with open sky the few
+     * lakes and springs of such a chunk are left to the check each part makes before it is written.
+     */
+    @Nullable
+    private static String unfinishedBeside(Terrain terrain, Box columns) {
+        if (!terrain.roofed()) {
+            return null;
+        }
+        for (ChunkPos c : terrain.populating()) {
+            if (FeatureShield.lateLava(c.x, c.z).withinColumns(columns) != null) {
+                return "chunk " + c.x + " " + c.z + " is still being populated and its lava can reach the structure";
+            }
+        }
+        return null;
+    }
+
     /** The candidate a template at an anchor makes, with its type's rules; built in parts when its type is. */
-    private static Candidate candidate(SiteMode.Spot spot, int dimension, SiteMode.Fit fit, Purpose purpose) {
+    private static Candidate candidate(SiteMode.Spot spot, Terrain terrain, SiteMode.Fit fit, Purpose purpose) {
         StructureTypeSpec spec = spot.type.spec();
         Template template = spot.template;
         TemplateView view = spot.view;
         int anchorX = spot.anchorX;
         int anchorY = fit.anchorY;
         int anchorZ = spot.anchorZ;
-        Candidate candidate = new Candidate(spot.type.id(), template.id(), dimension, anchorX, anchorY, anchorZ, spot.rotation,
+        Candidate candidate = new Candidate(spot.type.id(), template.id(), terrain.dimension(), anchorX, anchorY, anchorZ, spot.rotation,
                 view.structureSpace().offset(anchorX, anchorY, anchorZ),
                 view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ).union(fit.below),
                 view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ),
@@ -583,6 +634,9 @@ public final class CandidatePlanner {
             Box whole = view.whole();
             candidate = candidate.requested(purpose.requestKey, view.markersAt(anchorX, anchorY, anchorZ),
                     new BlockPos(anchorX + whole.maxX(), anchorY + whole.maxY(), anchorZ + whole.maxZ()));
+        }
+        if (!terrain.hasSkyLight()) {
+            candidate = candidate.withoutSkyLight();
         }
         return SiteMode.of(spot.type).withSettings(candidate, spot.type, fit);
     }
@@ -626,7 +680,7 @@ public final class CandidatePlanner {
             log.candidateApproved(chunkX, chunkZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
                     outcome.placement.id());
         }
-        stats.checkTime(System.nanoTime() - start);
+        countTime(type, outcome, System.nanoTime() - start);
         return outcome;
     }
 
@@ -764,7 +818,7 @@ public final class CandidatePlanner {
             } else {
                 stats.approved(terrain.dimension(), outcome.placement.id());
             }
-            stats.checkTime(System.nanoTime() - start);
+            countTime(type, outcome, System.nanoTime() - start);
         }
         return outcome;
     }
@@ -819,10 +873,19 @@ public final class CandidatePlanner {
         if (!allNewTerrain(terrain, spot.columns)) {
             return Outcome.rejected(RejectionReason.OLD_TERRAIN);
         }
+        String unfinished = unfinishedBeside(terrain, spot.columns);
+        if (unfinished != null) {
+            return Outcome.rejected(RejectionReason.OLD_TERRAIN, unfinished);
+        }
         Outcome seen = seenByPlayers(spot.extent, purpose);
         if (seen != null) {
             return seen;
         }
+        return checkSiteAndReserve(terrain, ledger, spot, purpose).afterSite();
+    }
+
+    /** The checks of {@link #checkAndReserve} from the site checks on. */
+    private static Outcome checkSiteAndReserve(Terrain terrain, PlacementLedger ledger, SiteMode.Spot spot, Purpose purpose) {
         Site site = site(terrain, spot, purpose);
         if (site.reason != null) {
             return Outcome.rejected(site.reason, site.detail);

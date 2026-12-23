@@ -196,10 +196,28 @@ class PlannedPlacementTest {
             return Collections.singleton("PLAINS");
         }
 
+        boolean roofed;
+        final java.util.List<net.minecraft.util.math.ChunkPos> populating = new java.util.ArrayList<>();
+
         // The base terrain: identity and vanilla pieces only.
         @Override
         public int dimension() {
             return 0;
+        }
+
+        @Override
+        public String dimensionType() {
+            return "overworld";
+        }
+
+        @Override
+        public boolean roofed() {
+            return roofed;
+        }
+
+        @Override
+        public int usableHeight() {
+            return 256;
         }
 
         @Override
@@ -250,6 +268,11 @@ class PlannedPlacementTest {
         @Override
         public boolean isLoadedAndDecorated(int chunkX, int chunkZ) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public java.util.List<net.minecraft.util.math.ChunkPos> populating() {
+            return populating;
         }
 
         @Override
@@ -427,6 +450,28 @@ class PlannedPlacementTest {
             }
         }
         throw new AssertionError("every candidate was outranked");
+    }
+
+    @Test
+    void belowARoofNothingIsReservedBesideAChunkThatIsStillBeingPopulated() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        World far = new World();
+        far.roofed = true;
+        far.populating.add(new ChunkPos(50, 50));
+        assertNotNull(first(type, far, ledger()).placement, "control: a chunk that cannot reach it");
+        World open = new World();
+        World near = new World();
+        near.roofed = true;
+        for (int x = -6; x <= 6; x++) {
+            for (int z = -6; z <= 6; z++) {
+                near.populating.add(new ChunkPos(x, z));
+                open.populating.add(new ChunkPos(x, z));
+            }
+        }
+        assertNotNull(first(type, open, ledger()).placement, "below open sky the choices stay as they were");
+        CandidatePlanner.Outcome refused = first(type, near, ledger());
+        assertEquals(RejectionReason.OLD_TERRAIN, refused.reason);
+        assertTrue(refused.detail.contains("is still being populated"), refused.detail);
     }
 
     @Test
@@ -945,6 +990,21 @@ class PlannedPlacementTest {
         }
 
         @Override
+        public String dimensionType() {
+            return "overworld";
+        }
+
+        @Override
+        public boolean roofed() {
+            return false;
+        }
+
+        @Override
+        public int usableHeight() {
+            return 256;
+        }
+
+        @Override
         public boolean hasSkyLight() {
             return true;
         }
@@ -1015,6 +1075,11 @@ class PlannedPlacementTest {
         @Override
         public boolean isLoadedAndDecorated(int chunkX, int chunkZ) {
             return true;
+        }
+
+        @Override
+        public java.util.List<net.minecraft.util.math.ChunkPos> populating() {
+            return java.util.Collections.emptyList();
         }
 
         @Override

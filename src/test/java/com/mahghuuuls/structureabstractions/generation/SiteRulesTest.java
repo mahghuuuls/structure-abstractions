@@ -28,21 +28,6 @@ class SiteRulesTest {
     }
 
     @Test
-    void dimensionFilter() {
-        StructureTypeSpec open = StructureTypeSpec.builder().build();
-        assertTrue(SiteRules.dimensionAllowed(open, 0, true));
-        assertTrue(SiteRules.dimensionAllowed(open, 42, true));
-        assertFalse(SiteRules.dimensionAllowed(open, -1, false), "no sky light: never a ground-surface placement");
-
-        StructureTypeSpec overworld = StructureTypeSpec.builder().allowDimensions(0).build();
-        assertTrue(SiteRules.dimensionAllowed(overworld, 0, true));
-        assertFalse(SiteRules.dimensionAllowed(overworld, 1, true));
-
-        StructureTypeSpec both = StructureTypeSpec.builder().allowDimensions(0).denyDimensions(0).build();
-        assertFalse(SiteRules.dimensionAllowed(both, 0, true), "the deny list wins");
-    }
-
-    @Test
     void biomeFilter() {
         assertTrue(SiteRules.biomeAllowed(StructureTypeSpec.builder().build(), DESERT, types("SANDY", "HOT", "DRY")), "empty lists allow all");
 

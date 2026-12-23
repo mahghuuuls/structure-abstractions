@@ -12,6 +12,7 @@ import com.mahghuuuls.structureabstractions.geometry.Box;
 
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.chunk.Chunk;
@@ -65,6 +66,11 @@ final class WorldTerrain implements Terrain {
     }
 
     @Override
+    public List<ChunkPos> populating() {
+        return tracker.populating(dimension());
+    }
+
+    @Override
     public boolean decorationRunning() {
         try {
             return Decoration.CHUNK.get(null) != null;
@@ -90,6 +96,11 @@ final class WorldTerrain implements Terrain {
     }
 
     @Override
+    public String dimensionType() {
+        return world.provider.getDimensionType().getName();
+    }
+
+    @Override
     public boolean hasSkyLight() {
         return world.provider.hasSkyLight();
     }
@@ -102,6 +113,24 @@ final class WorldTerrain implements Terrain {
     @Override
     public int buildHeight() {
         return world.getHeight();
+    }
+
+    @Override
+    public boolean roofed() {
+        return roofed(world);
+    }
+
+    /** A dimension with sky light is open, whatever its provider says of itself. */
+    static boolean roofed(World world) {
+        return world.provider.isNether() && !world.provider.hasSkyLight();
+    }
+
+    /** The bedrock of the roof lies in the highest {@value #ROOF} layers of the land. */
+    private static final int ROOF = 5;
+
+    @Override
+    public int usableHeight() {
+        return world.getActualHeight() - (roofed() ? ROOF : 0);
     }
 
     @Override

@@ -286,6 +286,11 @@ final class PlanTerrain implements Terrain {
     }
 
     @Override
+    public List<ChunkPos> populating() {
+        return base.populating();
+    }
+
+    @Override
     public ResourceLocation biome(int x, int z) {
         return chunks.biome(x, z);
     }
@@ -301,6 +306,16 @@ final class PlanTerrain implements Terrain {
     }
 
     @Override
+    public String dimensionType() {
+        return base.dimensionType();
+    }
+
+    @Override
+    public boolean roofed() {
+        return base.roofed();
+    }
+
+    @Override
     public boolean hasSkyLight() {
         return base.hasSkyLight();
     }
@@ -313,6 +328,11 @@ final class PlanTerrain implements Terrain {
     @Override
     public int buildHeight() {
         return base.buildHeight();
+    }
+
+    @Override
+    public int usableHeight() {
+        return base.usableHeight();
     }
 
     @Override

@@ -46,6 +46,7 @@ public final class Placement {
     private final List<PendingHandoff> pendingHandoffs = new ArrayList<>();
     /** The terrain settings it was approved with, for a placement built in parts: variation, depth, hillside (1), water (1). */
     private int[] plan = new int[PLAN_SIZE];
+    private boolean noSkyLight;
     @Nullable
     private SkySettings sky;
     @Nullable
@@ -244,6 +245,19 @@ public final class Placement {
 
     void setIsland(@Nullable IslandRecord record) {
         island = record;
+    }
+
+    /**
+     * True when its dimension has no sky light, as the Nether. Release 1.3.0 never placed anything
+     * there and would check its later parts by the wrong rules, so its record needs a newer format;
+     * the record says it because a saved file knows only the number of its dimension.
+     */
+    boolean noSkyLight() {
+        return noSkyLight;
+    }
+
+    void setNoSkyLight(boolean without) {
+        noSkyLight = without;
     }
 
     /** Where the placement goes: on the ground surface, underground, in the sky or in the sea. */

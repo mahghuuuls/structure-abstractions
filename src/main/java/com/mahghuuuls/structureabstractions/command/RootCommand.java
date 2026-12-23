@@ -14,6 +14,7 @@ import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
+import com.mahghuuuls.structureabstractions.definition.DimensionRule;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.diagnostics.AdapterStatus;
@@ -217,7 +218,8 @@ public final class RootCommand extends CommandBase {
                         + ", shares columns with " + s.sharesColumnsWith() + ", occurrence limit "
                         + (s.occurrenceLimit() == StructureTypeSpec.UNLIMITED ? "unlimited" : s.occurrenceLimit() + " per " + s.limitScope())
                         + ", " + placementSettings(type)
-                        + ", dimensions allowed " + s.allowedDimensions() + " denied " + s.deniedDimensions()
+                        + ", dimensions allowed " + DimensionRule.listed(s.allowedDimensions(), s.allowedDimensionTypes()) + " denied "
+                        + DimensionRule.listed(s.deniedDimensions(), s.deniedDimensionTypes()) + ", placed in " + definitions.dimensions(type)
                         + ", biome check " + s.biomeCheck().name().toLowerCase(java.util.Locale.ROOT) + ", biomes allowed " + s.allowedBiomes()
                         + " biome types allowed " + s.allowedBiomeTypes() + " biomes denied " + s.deniedBiomes() + " biome types denied "
                         + s.deniedBiomeTypes() + ", markers " + s.markerHandlers().keySet());
@@ -314,7 +316,8 @@ public final class RootCommand extends CommandBase {
         if (p.request() != null) {
             lines.add("requested under key " + p.request().key());
         }
-        lines.add("anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label() + " dimension " + p.dimension());
+        lines.add("anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label() + " dimension " + p.dimension()
+                + " (" + world.provider.getDimensionType().getName() + ")");
         lines.add("placement mode " + p.mode().name().toLowerCase(java.util.Locale.ROOT) + (p.sky() == null ? "" : ", " + p.sky())
                 + (p.island() == null ? "" : ", " + p.island()));
         lines.add("structure space " + p.structureSpace().boxes());
@@ -497,12 +500,13 @@ public final class RootCommand extends CommandBase {
         lines.add("parts of placements built in parts, in loaded dimensions: " + parts[0] + " built, " + parts[1] + " pending, " + parts[2]
                 + " failed");
         lines.add(String.format("placements with pending parts %d, parts built %d (%.1f ms total, worst %.3f ms), markers queued for their chunk %d,"
-                + " lakes and springs kept away %d", pending, stats.partsBuilt(), stats.partNanos() / 1e6, stats.worstPartNanos() / 1e6,
+                + " lakes, springs and lava pockets kept away %d", pending, stats.partsBuilt(), stats.partNanos() / 1e6, stats.worstPartNanos() / 1e6,
                 stats.handoffsQueued(), stats.featuresDenied()));
         lines.add(String.format("previews %d (%d during another chunk's population), failed %d, %.1f ms total, worst %.3f ms", stats.previews(),
                 stats.nestedPreviews(), stats.previewFailures(), stats.previewNanos() / 1e6, stats.worstPreviewNanos() / 1e6));
+        lines.addAll(stats.siteDecisionsReport());
         lines.add("parts written by placement mode: " + stats.partsByModeReport());
-        lines.add("chunks whose dungeons, fossils or gravel veins were kept away from underground, sky and island placements: " + stats.decorationDeniedReport());
+        lines.add("chunks whose other features were kept away from placements: " + stats.decorationDeniedReport());
         lines.add("large candidates by the foundation depth they need: " + stats.foundationReport());
         return lines;
     }

@@ -51,6 +51,8 @@ public final class Candidate {
     /** What an island placement made from this keeps; null for any other. */
     @Nullable
     final IslandRecord island;
+    /** See {@link Placement#noSkyLight()}; set once, by {@link #withoutSkyLight}. */
+    private boolean noSkyLight;
     /** The key of the mod's request this candidate answers, or null. */
     @Nullable
     final String requestKey;
@@ -134,11 +136,23 @@ public final class Candidate {
         // Only a placement on the ground surface may be built in one step.
         this.builtInParts = builtInParts || mode != StructureTypeSpec.PlacementMode.SURFACE;
         this.plan = plan.clone();
+        this.noSkyLight = c.noSkyLight;
         this.sky = sky;
         this.island = island;
         this.requestKey = requestKey;
         this.requestMarkers = requestMarkers;
         this.requestHighestCorner = requestHighestCorner;
+    }
+
+    /** The same candidate in a dimension without sky light. */
+    public Candidate withoutSkyLight() {
+        Candidate same = new Candidate(this, foundation, templateIdentity, mode, builtInParts);
+        same.noSkyLight = true;
+        return same;
+    }
+
+    boolean noSkyLight() {
+        return noSkyLight;
     }
 
     /**

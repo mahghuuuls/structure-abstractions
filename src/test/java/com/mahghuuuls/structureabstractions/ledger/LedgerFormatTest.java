@@ -351,6 +351,30 @@ class LedgerFormatTest {
     }
 
     @Test
+    void aFileWithAPlacementWithoutSkyLightIsInTheNewestFormat() throws Exception {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(HALL, 0, 0, 48, 48, OccurrenceLimit.UNLIMITED).inParts());
+        ledger.reserve(body(ISLE, 200, 200, 16, 16, OccurrenceLimit.UNLIMITED).sky(new SkySettings(120, 200, 40)));
+        NBTTagCompound before = LedgerCodec.write(ledger);
+        assertEquals(7, before.getInteger("format"));
+        Placement deep = ledger.reserve(body(HALL, 400, 400, 16, 16, OccurrenceLimit.UNLIMITED).withoutSkyLight().underground(1, 4)).placement();
+        assertTrue(deep.noSkyLight(), "every later form of the candidate keeps it");
+        NBTTagCompound newest = LedgerCodec.write(ledger);
+        assertEquals(8, newest.getInteger("format"));
+        for (int i = 0; i < 2; i++) {
+            assertEquals(before.getTagList("placements", 10).getCompoundTagAt(i), newest.getTagList("placements", 10).getCompoundTagAt(i),
+                    "the entry of another placement does not change");
+        }
+        PlacementLedger loaded = new PlacementLedger(-1, ids(), () -> { });
+        LedgerCodec.read(newest, loaded);
+        assertTrue(loaded.get(deep.id()).noSkyLight());
+        assertEquals(newest, LedgerCodec.write(loaded), "what is read is written back unchanged");
+        NBTTagCompound old = newest.copy();
+        old.setInteger("format", 7);
+        assertRefused(old);
+    }
+
+    @Test
     void anIslandIsReadBackWithItsSeaFloor() throws Exception {
         PlacementLedger ledger = ledger();
         IslandRecord record = new IslandRecord(5, 40, new ResourceLocation("minecraft:planks"), 4, Box.ofSize(200, 0, 300, 20, 1, 9));
@@ -417,7 +441,7 @@ class LedgerFormatTest {
         bits.getTagList("decided", 10).getCompoundTagAt(0).setIntArray("bits", new int[3]);
         assertRefused(bits);
         NBTTagCompound newer = good.copy();
-        newer.setInteger("format", 8);
+        newer.setInteger("format", LedgerCodec.FORMAT + 1);
         assertRefused(newer);
         NBTTagCompound repeated = good.copy();
         repeated.getTagList("decided", 10).appendTag(repeated.getTagList("decided", 10).getCompoundTagAt(0).copy());

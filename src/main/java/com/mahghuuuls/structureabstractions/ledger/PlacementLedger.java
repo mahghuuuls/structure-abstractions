@@ -248,6 +248,7 @@ public final class PlacementLedger {
                 candidate.spacing, candidate.test, candidate.mode, candidate.builtInParts, candidate.parts(), PlacementState.APPROVED, "");
         placement.setBuildRecord(candidate.foundation, candidate.templateIdentity);
         placement.setPlan(candidate.plan());
+        placement.setNoSkyLight(candidate.noSkyLight());
         placement.setSky(candidate.sky);
         placement.setIsland(candidate.island == null ? null : candidate.island.copy());
         if (candidate.requestKey != null) {

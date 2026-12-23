@@ -94,6 +94,25 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         report.info(summary());
     }
 
+    /**
+     * Reports what is wrong with the dimensions the enabled types name. Call when a server has
+     * started: mods can add dimensions until then.
+     */
+    public void checkDimensions() {
+        for (StructureType type : types()) {
+            if (type.enabled()) {
+                for (String warning : DimensionRule.warnings(type.id(), type.spec(), env)) {
+                    report.warn(warning);
+                }
+            }
+        }
+    }
+
+    /** The dimensions the type can be placed in, as text for people. */
+    public String dimensions(StructureType type) {
+        return DimensionRule.describe(type.spec(), env);
+    }
+
     private static final int MAX_LISTED_REASONS = 10;
 
     /** The lowest y an underground range may start at, above the bedrock layers. */
@@ -227,6 +246,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         } catch (RuntimeException | LinkageError e) {
             problems = Collections.singletonList("loading failed: " + e);
         }
+        warnings.addAll(DimensionRule.warnings(id, spec, env));
         return new TypeCheck(problems, warnings);
     }
 
@@ -470,12 +490,17 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         return spec.skyMinY() > spec.skyMaxY() ? range + " is empty" : null;
     }
 
+    /** What a type of the mode "is", for a message about it. */
+    static String where(StructureTypeSpec.PlacementMode mode) {
+        return mode == StructureTypeSpec.PlacementMode.SURFACE ? "on the ground surface"
+                : mode == StructureTypeSpec.PlacementMode.UNDERGROUND ? "underground"
+                : mode == StructureTypeSpec.PlacementMode.SKY ? "in the sky" : "an island";
+    }
+
     /** Settings of another placement mode have no effect: one WARN names those of the ground surface, and one those of any other mode. */
     private static void warnUnusedSettings(ResourceLocation id, StructureTypeSpec spec, Report report) {
         StructureTypeSpec.PlacementMode mode = spec.placementMode();
-        String where = mode == StructureTypeSpec.PlacementMode.SURFACE ? "on the ground surface"
-                : mode == StructureTypeSpec.PlacementMode.UNDERGROUND ? "underground"
-                : mode == StructureTypeSpec.PlacementMode.SKY ? "in the sky" : "an island";
+        String where = where(mode);
         if (mode != StructureTypeSpec.PlacementMode.UNDERGROUND
                 && (spec.undergroundShell() != StructureTypeSpec.DEFAULT_SHELL || spec.undergroundCover() != StructureTypeSpec.DEFAULT_COVER)) {
             report.warn("Structure type " + id + " is " + where + ", so its underground shell and cover settings have no effect.");

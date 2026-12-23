@@ -89,6 +89,7 @@ class CandidatePlannerTest {
     /** Flat ground at 64 everywhere unless a column is overridden. */
     static class FakeTerrain implements Terrain {
         int dimension;
+        String dimensionType = "overworld";
         boolean sky = true;
         long seed = 1234;
         int height = 256;
@@ -98,6 +99,7 @@ class CandidatePlannerTest {
         final Set<Long> oldChunks = new HashSet<>();
         final Set<Long> notReady = new HashSet<>();
         boolean decorating;
+        boolean roofed;
         /** Air positions at or below a column's ground, such as a cave. */
         final Set<String> voids = new HashSet<>();
         /** Non-air positions above a column's ground that the ground rule passes over, such as tall grass. */
@@ -114,6 +116,21 @@ class CandidatePlannerTest {
         @Override
         public int dimension() {
             return dimension;
+        }
+
+        @Override
+        public String dimensionType() {
+            return dimensionType;
+        }
+
+        @Override
+        public boolean roofed() {
+            return roofed;
+        }
+
+        @Override
+        public int usableHeight() {
+            return height;
         }
 
         @Override
@@ -177,6 +194,13 @@ class CandidatePlannerTest {
         @Override
         public boolean isLoadedAndDecorated(int chunkX, int chunkZ) {
             return !notReady.contains(key(chunkX, chunkZ));
+        }
+
+        final java.util.List<net.minecraft.util.math.ChunkPos> populating = new java.util.ArrayList<>();
+
+        @Override
+        public java.util.List<net.minecraft.util.math.ChunkPos> populating() {
+            return populating;
         }
 
         @Override
@@ -362,6 +386,7 @@ class CandidatePlannerTest {
         nether.sky = false;
         everywhere((x, z) -> nether.liquid.add(FakeTerrain.key(x, z)));
         assertEquals(RejectionReason.DIMENSION, planner.evaluate(nether, ledger(), 0, 0, type(always())).reason);
+        assertEquals(Collections.emptyList(), stats.siteDecisionsReport(), "it never came to the site");
 
         // Biome before liquid.
         FakeTerrain desertLake = new FakeTerrain();
@@ -370,6 +395,14 @@ class CandidatePlannerTest {
             desertLake.liquid.add(FakeTerrain.key(x, z));
         });
         assertEquals(RejectionReason.BIOME, planner.evaluate(desertLake, ledger(), 0, 0, type(always().allowBiomeTypes("PLAINS"))).reason);
+
+        // Below a roof, a chunk beside it that is still being populated; one too far away does not matter.
+        FakeTerrain unfinished = new FakeTerrain();
+        unfinished.roofed = true;
+        unfinished.populating.add(new net.minecraft.util.math.ChunkPos(1, 0));
+        assertEquals(RejectionReason.OLD_TERRAIN, planner.evaluate(unfinished, ledger(), 0, 0, type(always())).reason);
+        unfinished.populating.set(0, new net.minecraft.util.math.ChunkPos(2, 0));
+        assertNotNull(planner.evaluate(unfinished, ledger(), 0, 0, type(always())).placement);
 
         // Old terrain after biome, before liquid: chunk 1,1 holds part of chunk 0's population area.
         FakeTerrain oldNeighbour = new FakeTerrain();
@@ -572,6 +605,23 @@ class CandidatePlannerTest {
             drawn.add(planner.evaluateTest(new FakeTerrain(), ledger(), two, x, 8, null).placement.libraryRotation());
         }
         assertEquals(allowed, drawn, "only allowed rotations are drawn, and both of them");
+    }
+
+    @Test
+    void aPlacementRemembersThatItsDimensionHasNoSkyLightAndItsSiteIsCounted() {
+        FakeTerrain dark = new FakeTerrain();
+        dark.sky = false;
+        dark.dimensionType = "cavern";
+        PlacementLedger ledger = ledger();
+        assertEquals(RejectionReason.DIMENSION, planner.evaluate(dark, ledger, 0, 0, type(always().allowDimensionTypes("Cavern"))).reason, "capital letters count");
+        CandidatePlanner.Outcome outcome = planner.evaluate(dark, ledger, 0, 0, type(always().allowDimensionTypes("cavern")));
+        assertNotNull(outcome.placement);
+        assertEquals(8, LedgerTestAccess.write(ledger).getInteger("format"));
+        assertEquals(1, stats.siteDecisionsReport().size());
+        assertTrue(stats.siteDecisionsReport().get(0).startsWith("test:ruin: 1 decisions read the site, 1 approved"), stats.siteDecisionsReport().toString());
+        PlacementLedger light = ledger();
+        assertNotNull(planner.evaluate(new FakeTerrain(), light, 0, 0, type(always())).placement);
+        assertEquals(6, LedgerTestAccess.write(light).getInteger("format"));
     }
 
     @Test

@@ -206,6 +206,7 @@ final class AuthoringCommands {
                 lines.add("Structure type " + id + ": " + (check.problems.isEmpty() ? "no problems; it would be enabled"
                         : check.problems.size() + " problem(s); it would be disabled") + ". It is " + (loaded.enabled() ? "enabled" : "disabled")
                         + " now, as loaded at server start. Nothing was placed or registered.");
+                lines.add("placed in " + definitions.dimensions(loaded));
                 for (String p : check.problems) {
                     lines.add("problem: " + p);
                 }

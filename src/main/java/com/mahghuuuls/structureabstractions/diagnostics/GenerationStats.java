@@ -1,15 +1,21 @@
 package com.mahghuuuls.structureabstractions.diagnostics;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+
+import net.minecraft.util.ResourceLocation;
 
 /**
  * Counters and timings of the library's generation work since the server started. Server
@@ -69,6 +75,33 @@ public final class GenerationStats {
     /** Upper bounds of the foundation-depth buckets, in blocks; the last bucket is deeper than all of them or without ground. */
     private static final int[] FOUNDATION_BUCKETS = {0, 2, 4, 6, 8, 16, 32};
 
+    /** The decisions of each structure type that reached the site rules. */
+    private final Map<ResourceLocation, SiteDecisions> siteDecisions = new LinkedHashMap<>();
+
+    /** The decisions of one type that got as far as reading its site. */
+    private static final class SiteDecisions {
+        /** As many of the latest times as the median is taken from. */
+        private static final int KEPT = 1000;
+
+        private long count;
+        private long approved;
+        private long worstNanos;
+        private final long[] latest = new long[KEPT];
+
+        void add(boolean fits, long nanos) {
+            latest[(int) (count % KEPT)] = nanos;
+            count++;
+            approved += fits ? 1 : 0;
+            worstNanos = Math.max(worstNanos, nanos);
+        }
+
+        long medianNanos() {
+            long[] times = Arrays.copyOf(latest, (int) Math.min(count, KEPT));
+            Arrays.sort(times);
+            return times[times.length / 2];
+        }
+    }
+
     /** Sets every counter and timing back to zero, at the start of a server run. */
     public void reset() {
         eligibleChunks = 0;
@@ -101,7 +134,8 @@ public final class GenerationStats {
         featuresDenied = 0;
         decorationDenied.clear();
         partsByMode.clear();
-        java.util.Arrays.fill(foundationNeeded, 0);
+        siteDecisions.clear();
+        Arrays.fill(foundationNeeded, 0);
     }
 
     /** A chunk and enabled structure type pair considered for a candidate. */
@@ -208,6 +242,25 @@ public final class GenerationStats {
         worstCheckNanos = Math.max(worstCheckNanos, nanos);
     }
 
+    /**
+     * A decided candidate that no rule refused before its site was read, with the time of the whole
+     * decision. The refusals before that cost almost nothing and would hide what a site costs.
+     */
+    public void siteDecided(ResourceLocation type, boolean approved, long nanos) {
+        siteDecisions.computeIfAbsent(type, t -> new SiteDecisions()).add(approved, nanos);
+    }
+
+    /** One line for each structure type with a decision that reached its site: how many, how many approved, the median and worst time. */
+    public List<String> siteDecisionsReport() {
+        List<String> lines = new ArrayList<>();
+        for (Map.Entry<ResourceLocation, SiteDecisions> e : siteDecisions.entrySet()) {
+            SiteDecisions d = e.getValue();
+            lines.add(String.format("%s: %d decisions read the site, %d approved, median %.3f ms%s, worst %.3f ms", e.getKey(), d.count, d.approved,
+                    d.medianNanos() / 1e6, d.count > SiteDecisions.KEPT ? " (of the last " + SiteDecisions.KEPT + ")" : "", d.worstNanos / 1e6));
+        }
+        return lines;
+    }
+
     /** One chunk previewed by the terrain preview, with the time it took. */
     public synchronized void previewed(long nanos) {
         previews++;
@@ -239,14 +292,9 @@ public final class GenerationStats {
         return worstPreviewNanos;
     }
 
-    /** A chunk's population started (the game's population event before it). */
-    public synchronized void populationStarted() {
-        openPopulations++;
-    }
-
-    /** A chunk's population ended. */
-    public synchronized void populationEnded() {
-        openPopulations = Math.max(0, openPopulations - 1);
+    /** The number of chunks whose population runs now, over all dimensions. */
+    public synchronized void populationsRunning(int count) {
+        openPopulations = count;
     }
 
     /**

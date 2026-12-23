@@ -41,6 +41,7 @@ public final class StructureWorldGenerator implements IWorldGenerator {
         if (world.isRemote) {
             return;
         }
+        planner.populationDone(world, chunkX, chunkZ);
         PlacementLedger ledger = Ledgers.of(world);
         if (ledger == null) {
             // Reported once when the world loaded; placement stays off in this dimension.

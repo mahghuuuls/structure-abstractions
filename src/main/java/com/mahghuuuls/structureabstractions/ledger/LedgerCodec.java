@@ -25,19 +25,23 @@ final class LedgerCodec {
 
     /**
      * The newest format this version reads and writes. A higher saved version is refused rather than
-     * misread, so a release that reads only format 6 refuses a file in format 7.
-     * Format 7 adds sky placements with their settings; the entry of any other placement has the
-     * form of format 6 in it. A file is in format 7 only while it holds a sky placement
-     * ({@link #formatFor}), so release 1.2.0 can read every other file.
+     * misread. A file is written in the lowest format that has room for its placements
+     * ({@link #formatFor}), and the entry of a placement is the same in each of them, so an older
+     * release can read every file without anything it does not know.
+     * Format 8 adds placements in a dimension without sky light; format 7 adds sky and island
+     * placements with their settings.
      * Format 6 adds each placement's mode, its parts and its queued marker handoffs, and the
      * decided candidates; format 5 adds the clash monitor's record of a completed placement;
      * format 4 adds the build progress, its fingerprint, the foundation boxes and the template
      * identity; format 3 adds the markers handed off; format 2 adds the external decisions;
-     * format 1 has none of these. Release 1.0.0 writes format 5, releases 1.1.0 and 1.2.0 format 6.
+     * format 1 has none of these. Release 1.0.0 writes format 5, releases 1.1.0 and 1.2.0 format 6, release 1.3.0 formats 6 and 7.
      */
-    static final int FORMAT = 7;
+    static final int FORMAT = 8;
 
-    /** The format of a file without a sky or island placement. */
+    /** The first format with sky and island placements. */
+    static final int FORMAT_SKY_AND_ISLAND = 7;
+
+    /** The format of a file whose placements are all underground or on the ground, with sky light. */
     static final int FORMAT_GROUND_ONLY = 6;
 
     /** The first format with parts, modes, queued handoffs and decided candidates. */
@@ -57,17 +61,19 @@ final class LedgerCodec {
 
     /** The format of a file that holds these placements, whatever their states: the lowest that has room for all of them. */
     static int formatFor(Iterable<Placement> placements) {
+        int format = FORMAT_GROUND_ONLY;
         for (Placement p : placements) {
-            if (needsNewest(p.mode())) {
-                return FORMAT;
-            }
+            format = Math.max(format, formatFor(p.mode(), p.noSkyLight()));
         }
-        return FORMAT_GROUND_ONLY;
+        return format;
     }
 
-    /** True for the modes that {@link #FORMAT_GROUND_ONLY} does not have. */
-    private static boolean needsNewest(StructureTypeSpec.PlacementMode mode) {
-        return mode == StructureTypeSpec.PlacementMode.SKY || mode == StructureTypeSpec.PlacementMode.ISLAND;
+    /** The first format that has room for a placement of the mode in such a dimension. */
+    private static int formatFor(StructureTypeSpec.PlacementMode mode, boolean noSkyLight) {
+        if (noSkyLight) {
+            return FORMAT;
+        }
+        return mode == StructureTypeSpec.PlacementMode.SKY || mode == StructureTypeSpec.PlacementMode.ISLAND ? FORMAT_SKY_AND_ISLAND : FORMAT_GROUND_ONLY;
     }
 
     static NBTTagCompound write(PlacementLedger ledger) {
@@ -158,6 +164,9 @@ final class LedgerCodec {
         t.setBoolean("inParts", p.builtInParts());
         if (p.builtInParts()) {
             t.setIntArray("plan", p.plan());
+        }
+        if (p.noSkyLight()) {
+            t.setBoolean("noSkyLight", true);
         }
         if (p.sky() != null) {
             t.setIntArray("sky", new int[] {p.sky().minY(), p.sky().maxY(), p.sky().freeDistance()});
@@ -327,6 +336,11 @@ final class LedgerCodec {
             }
             placement.setPlan(plan);
         }
+        placement.setNoSkyLight(t.getBoolean("noSkyLight"));
+        if (placement.noSkyLight() && format < FORMAT) {
+            throw new UnreadableLedgerException("placement " + t.getLong("id") + " is in a dimension without sky light, which format " + format
+                    + " does not have");
+        }
         if (mode == StructureTypeSpec.PlacementMode.SKY) {
             int[] sky = t.getIntArray("sky");
             if (sky.length != 3) {
@@ -360,7 +374,7 @@ final class LedgerCodec {
         } catch (IllegalArgumentException e) {
             throw new UnreadableLedgerException("placement " + id + " has unknown mode " + t.getString("mode"));
         }
-        if (needsNewest(mode) && format <= FORMAT_GROUND_ONLY) {
+        if (format < formatFor(mode, false)) {
             throw new UnreadableLedgerException("placement " + id + " has mode " + mode + ", which format " + format + " does not have");
         }
         return mode;

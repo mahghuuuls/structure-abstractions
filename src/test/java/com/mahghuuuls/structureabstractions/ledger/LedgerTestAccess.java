@@ -13,6 +13,11 @@ public final class LedgerTestAccess {
     private LedgerTestAccess() {
     }
 
+    /** The ledger as it would be saved. */
+    public static net.minecraft.nbt.NBTTagCompound write(PlacementLedger ledger) {
+        return LedgerCodec.write(ledger);
+    }
+
     /** The requested placements of a save that has none; nothing is ever written. */
     static RequestStore noRequests() {
         return new RequestStore(new File("no such folder", "requests.dat"), () -> {

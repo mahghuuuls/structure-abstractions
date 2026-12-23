@@ -73,7 +73,8 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
     @Override
     public TypeStatus typeStatus(ResourceLocation type) {
         StructureType known = type == null ? null : definitions.get(type);
-        return known == null ? TypeStatus.notRegistered() : TypeStatus.registered(known.disabledReasons(), known.tooBigForRequest());
+        return known == null ? TypeStatus.notRegistered() : TypeStatus.registered(known.disabledReasons(),
+                known.spec().placementMode(), known.tooBigForRequest());
     }
 
     @Override

@@ -40,4 +40,10 @@ public interface DefinitionEnvironment {
     boolean biomeExists(ResourceLocation biome);
 
     boolean biomeTypeExists(String typeName);
+
+    /** The name of the type of a dimension, or null when no dimension has that number. */
+    @Nullable
+    String dimensionType(int dimension);
+
+    boolean dimensionTypeExists(String name);
 }

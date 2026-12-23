@@ -55,6 +55,21 @@ class SiteModeTest {
         }
 
         @Override
+        public String dimensionType() {
+            return "overworld";
+        }
+
+        @Override
+        public boolean roofed() {
+            return false;
+        }
+
+        @Override
+        public int usableHeight() {
+            return 256;
+        }
+
+        @Override
         public boolean hasSkyLight() {
             return true;
         }
@@ -127,6 +142,11 @@ class SiteModeTest {
         }
 
         @Override
+        public java.util.List<net.minecraft.util.math.ChunkPos> populating() {
+            return java.util.Collections.emptyList();
+        }
+
+        @Override
         public boolean decorationRunning() {
             return false;
         }
@@ -195,6 +215,42 @@ class SiteModeTest {
         StructureType shell = type(StructureTypeSpec.builder().underground(10, 40).undergroundShell(3), 16, declared);
         assertNull(SiteMode.of(shell).fit(wider, spot(shell, true)).reason);
         assertEquals(9, wider.asked.size(), "a shell of 3 reaches every chunk around: " + wider.asked);
+    }
+
+    /** Rock from bedrock to bedrock, as the Nether without its caves; the rock of its roof is solid like any other. */
+    private static final class Roofed extends Land {
+        @Override
+        public boolean roofed() {
+            return true;
+        }
+
+        @Override
+        public int usableHeight() {
+            return 123;
+        }
+
+        @Override
+        public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
+            return y > 127 || y < 0 ? ChunkSummary.Kind.OPEN : ChunkSummary.Kind.SOLID;
+        }
+    }
+
+    @Test
+    void belowARoofTheWholeCoverStaysUnderIt() {
+        // 8 high with a cover of 4: the space can start at y 111 at most, so the cover ends at y 122.
+        StructureType type = type(StructureTypeSpec.builder().underground(100, 123).undergroundCover(4), 16, Declarations.none());
+        Set<Integer> chosen = new TreeSet<>();
+        for (int start = 0; start < SiteMode.of(type).heights(type.spec(), type.templates().get(0)); start++) {
+            SiteMode.Fit fit = SiteMode.of(type).fit(new Roofed(), new SiteMode.Spot(type, type.templates().get(0), Rotation.NONE, 0, 0, start, false));
+            assertNull(fit.reason, fit.detail);
+            chosen.add(fit.anchorY);
+        }
+        assertEquals(100, chosen.iterator().next());
+        assertEquals(12, chosen.size(), "y 100 to 111: " + chosen);
+        StructureType high = type(StructureTypeSpec.builder().underground(112, 125), 16, Declarations.none());
+        SiteMode.Fit none = SiteMode.of(high).fit(new Roofed(), spot(high, false));
+        assertEquals(RejectionReason.INVALID, none.reason);
+        assertTrue(none.detail.contains("below the roof of this dimension at y 123"), none.detail);
     }
 
     private static final int NO_LAND = ChunkOutline.EMPTY;

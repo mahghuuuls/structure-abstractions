@@ -233,7 +233,7 @@ class RequestStoreTest {
     }
 
     @Test
-    void onlyARequestInTheSkyChangesTheFormatOfItsFile() throws IOException {
+    void aRequestThatNeedsANewerFormatChangesTheFormatOfItsFile() throws IOException {
         Run run = new Run();
         run.ledger(0).reserve(at(0, 0).requested("ground", MARKERS, HIGHEST));
         assertEquals(6, content().getInteger("placementFormat"));
@@ -245,6 +245,8 @@ class RequestStoreTest {
         assertEquals(StructureTypeSpec.PlacementMode.SKY, kept.mode());
         assertEquals(32, kept.sky().freeDistance());
         assertEquals("isle", kept.request().key());
+        run.ledger(0).reserve(at(0, 200).withoutSkyLight().requested("deep", MARKERS, HIGHEST));
+        assertEquals(8, content().getInteger("placementFormat"), "and one without sky light");
     }
 
     @Test

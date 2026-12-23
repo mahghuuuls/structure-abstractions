@@ -9,23 +9,12 @@ import net.minecraft.util.ResourceLocation;
 
 /**
  * The pure decisions of candidate planning, kept apart from world access so they can be tested
- * without a game: dimension and biome filters, where an anchor may go, and whether ground
+ * without a game: the biome filter, where an anchor may go, and whether ground
  * heights are even enough.
  */
 final class SiteRules {
 
     private SiteRules() {
-    }
-
-    /**
-     * Dimension filter: an empty allow list allows every dimension, the deny list wins, and
-     * dimensions without sky light never take ground-surface placements.
-     */
-    static boolean dimensionAllowed(StructureTypeSpec spec, int dimension, boolean hasSkyLight) {
-        if (!hasSkyLight || spec.deniedDimensions().contains(dimension)) {
-            return false;
-        }
-        return spec.allowedDimensions().isEmpty() || spec.allowedDimensions().contains(dimension);
     }
 
     /**

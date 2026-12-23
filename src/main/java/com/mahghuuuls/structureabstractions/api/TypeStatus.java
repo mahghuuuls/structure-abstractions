@@ -21,9 +21,12 @@ public final class TypeStatus {
     private final State state;
     private final List<String> reasons;
     @Nullable
+    private final StructureTypeSpec.PlacementMode kind;
+    @Nullable
     private final String tooBigForRequest;
 
-    private TypeStatus(State state, List<String> reasons, @Nullable String tooBigForRequest) {
+    private TypeStatus(State state, List<String> reasons, @Nullable StructureTypeSpec.PlacementMode kind, @Nullable String tooBigForRequest) {
+        this.kind = kind;
         this.state = state;
         this.tooBigForRequest = tooBigForRequest;
         this.reasons = Collections.unmodifiableList(new ArrayList<>(reasons));
@@ -31,12 +34,17 @@ public final class TypeStatus {
 
     /** Made by the library. */
     public static TypeStatus notRegistered() {
-        return new TypeStatus(State.NOT_REGISTERED, Collections.<String>emptyList(), null);
+        return new TypeStatus(State.NOT_REGISTERED, Collections.<String>emptyList(), null, null);
     }
 
-    /** Made by the library, from the problems it found and what is too big for a request. */
+    /** As {@link #registered(List, StructureTypeSpec.PlacementMode, String)}, without a placement mode. */
     public static TypeStatus registered(List<String> problems, @Nullable String tooBigForRequest) {
-        return new TypeStatus(problems.isEmpty() ? State.ENABLED : State.DISABLED, problems, tooBigForRequest);
+        return registered(problems, null, tooBigForRequest);
+    }
+
+    /** Made by the library, from the problems it found, the type's placement mode and what is too big for a request. */
+    public static TypeStatus registered(List<String> problems, @Nullable StructureTypeSpec.PlacementMode kind, @Nullable String tooBigForRequest) {
+        return new TypeStatus(problems.isEmpty() ? State.ENABLED : State.DISABLED, problems, kind, tooBigForRequest);
     }
 
     public State state() {
@@ -46,6 +54,12 @@ public final class TypeStatus {
     /** Why the type is disabled, each in one text for people, as in the log (which shortens a long list); empty in the other states. */
     public List<String> reasons() {
         return reasons;
+    }
+
+    /** Where the type is placed, so a mod can look for a fitting spot; null when it is not registered or names none. */
+    @Nullable
+    public StructureTypeSpec.PlacementMode kind() {
+        return kind;
     }
 
     /**

@@ -25,7 +25,6 @@ import com.mahghuuuls.structureabstractions.generation.MarkerHandoff;
 import com.mahghuuuls.structureabstractions.generation.NewTerrainTracker;
 import com.mahghuuuls.structureabstractions.generation.PartBuilder;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
-import com.mahghuuuls.structureabstractions.generation.PopulationWatch;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.RecoveryService;
 import com.mahghuuuls.structureabstractions.generation.RequestService;
@@ -67,6 +66,7 @@ public class StructureAbstractionsMod {
     private DefinitionRegistry definitions;
     private StructureWorldGenerator generator;
     private CandidatePlanner planner;
+    private NewTerrainTracker newTerrain;
     private MarkerHandoff handoff;
     private PreviewTools previews;
     private RecoveryService recovery;
@@ -130,7 +130,7 @@ public class StructureAbstractionsMod {
         });
         MinecraftForge.EVENT_BUS.post(new StructureRegistrationEvent(definitions));
         definitions.closeAndLoad(new ForgeDefinitionEnvironment(), new JarTemplates(), packTemplates);
-        NewTerrainTracker newTerrain = new NewTerrainTracker();
+        newTerrain = new NewTerrainTracker(stats);
         MinecraftForge.EVENT_BUS.register(newTerrain);
         VisitedLand visited = new VisitedLand();
         MinecraftForge.EVENT_BUS.register(visited);
@@ -146,7 +146,6 @@ public class StructureAbstractionsMod {
         MinecraftForge.EVENT_BUS.register(handoff);
         PartBuilder parts = new PartBuilder(definitions, stats, log, newTerrain, handoff, stamps, clash::completed);
         MinecraftForge.EVENT_BUS.register(parts);
-        MinecraftForge.EVENT_BUS.register(new PopulationWatch(stats));
         MinecraftForge.TERRAIN_GEN_BUS.register(new FeatureShield(stats));
         DecorationShield decoration = new DecorationShield(stats);
         MinecraftForge.TERRAIN_GEN_BUS.register(decoration);
@@ -229,6 +228,7 @@ public class StructureAbstractionsMod {
         stats.reset();
         log.reset();
         planner.builder().reset();
+        newTerrain.forgetPopulations();
         handoff.reset();
         planner.parts().reset();
         recovery.reset();
@@ -246,6 +246,7 @@ public class StructureAbstractionsMod {
 
     @Mod.EventHandler
     public void serverStarted(FMLServerStartedEvent event) {
+        definitions.checkDimensions();
         commands.checkAfterStart(FMLCommonHandler.instance().getMinecraftServerInstance());
     }
 }

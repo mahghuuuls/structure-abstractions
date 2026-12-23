@@ -58,12 +58,35 @@ class DecorationShieldTest {
     }
 
     @Test
+    void lavaThatIsStillToComeLiesInTheChunkOrItsPopulationArea() {
+        Box late = FeatureShield.lateLava(-3, 2);
+        assertEquals(java.util.Arrays.asList(-48, -25, 32, 55), java.util.Arrays.asList(late.minX(), late.maxX(), late.minZ(), late.maxZ()));
+    }
+
+    @Test
     void eachFeatureHasOneShield() {
         // Dungeons, fossils and gravel veins are the decoration shield's; lakes and springs the feature shield's.
-        assertEquals("dungeon", DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.DUNGEON));
-        assertNull(DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.LAKE));
-        assertNull(DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.LAVA));
-        assertNull(DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.ANIMALS));
+        assertEquals("dungeon", DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.DUNGEON, true));
+        assertNull(DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.LAKE, true));
+        assertNull(DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.LAVA, true));
+        assertNull(DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.ANIMALS, true));
+        assertEquals("fire", DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.FIRE, true));
+        assertEquals("glowstone", DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.GLOWSTONE, true));
+        assertEquals("magma", DecorationShield.populateFeature(PopulateChunkEvent.Populate.EventType.NETHER_MAGMA, true));
+        for (PopulateChunkEvent.Populate.EventType type : PopulateChunkEvent.Populate.EventType.values()) {
+            assertFalse(FeatureShield.liquid(type, true) && DecorationShield.populateFeature(type, true) != null, type + " has two shields");
+        }
+        for (PopulateChunkEvent.Populate.EventType nether : new PopulateChunkEvent.Populate.EventType[] {PopulateChunkEvent.Populate.EventType.FIRE,
+                PopulateChunkEvent.Populate.EventType.GLOWSTONE, PopulateChunkEvent.Populate.EventType.NETHER_MAGMA, PopulateChunkEvent.Populate.EventType.NETHER_LAVA,
+                PopulateChunkEvent.Populate.EventType.NETHER_LAVA2}) {
+            assertNull(DecorationShield.populateFeature(nether, false), nether + " under the open sky");
+            assertFalse(FeatureShield.liquid(nether, false), nether + " under the open sky");
+        }
+        assertTrue(FeatureShield.liquid(PopulateChunkEvent.Populate.EventType.LAKE, false));
+        assertTrue(FeatureShield.liquid(PopulateChunkEvent.Populate.EventType.LAKE, true));
+        assertTrue(FeatureShield.liquid(PopulateChunkEvent.Populate.EventType.LAVA, true));
+        assertTrue(FeatureShield.liquid(PopulateChunkEvent.Populate.EventType.NETHER_LAVA, true), "the springs");
+        assertTrue(FeatureShield.liquid(PopulateChunkEvent.Populate.EventType.NETHER_LAVA2, true), "the pockets hidden in the rock");
         assertEquals("fossil", DecorationShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.FOSSIL));
         assertNull(DecorationShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.LAKE_WATER));
         assertNull(DecorationShield.decorateFeature(DecorateBiomeEvent.Decorate.EventType.LAKE_LAVA));
@@ -91,11 +114,11 @@ class DecorationShieldTest {
     void aSkyPlacementIsKeptFromEveryFeature() {
         PlacementLedger ledger = ledger();
         ledger.reserve(body(CRYPT, 100, 100).sky(new SkySettings(20, 30, 1)));
-        assertTrue(DecorationShield.shielded(ledger, block(100, 27, 115)), "dungeons, fossils and gravel");
-        assertTrue(FeatureShield.shielded(ledger, block(100, 27, 115)), "lakes and springs");
-        assertFalse(DecorationShield.shielded(ledger, block(99, 23, 107)), "it has no shell");
-        assertFalse(DecorationShield.shielded(ledger, block(107, 28, 107)), "and no cover");
-        assertTrue(DecorationShield.shielded(ledger, FeatureShield.reach(5, 5, 256)), "a feature near it, at any height");
+        assertTrue(DecorationShield.shielded(ledger, block(100, 27, 115), false), "dungeons, fossils and gravel");
+        assertTrue(FeatureShield.shielded(ledger, block(100, 27, 115), false), "lakes and springs");
+        assertFalse(DecorationShield.shielded(ledger, block(99, 23, 107), false), "it has no shell");
+        assertFalse(DecorationShield.shielded(ledger, block(107, 28, 107), false), "and no cover");
+        assertTrue(DecorationShield.shielded(ledger, FeatureShield.reach(5, 5, 256), false), "a feature near it, at any height");
     }
 
     @Test
@@ -103,10 +126,10 @@ class DecorationShieldTest {
         PlacementLedger ledger = ledger();
         ledger.reserve(body(CRYPT, 100, 100).underground(3, 4));
         // Only the shell reaches x 97, 3 blocks west of the space: the ledger must be asked 3 blocks wider.
-        assertTrue(DecorationShield.shielded(ledger, block(97, 23, 107)));
-        assertFalse(DecorationShield.shielded(ledger, block(96, 23, 107)));
-        assertTrue(FeatureShield.shielded(ledger, block(97, 23, 107)), "lakes and springs are kept out of the shell too");
-        assertFalse(FeatureShield.shielded(ledger, block(96, 23, 107)));
+        assertTrue(DecorationShield.shielded(ledger, block(97, 23, 107), false));
+        assertFalse(DecorationShield.shielded(ledger, block(96, 23, 107), false));
+        assertTrue(FeatureShield.shielded(ledger, block(97, 23, 107), false), "lakes and springs are kept out of the shell too");
+        assertFalse(FeatureShield.shielded(ledger, block(96, 23, 107), false));
     }
 
     @Test
@@ -114,8 +137,17 @@ class DecorationShieldTest {
         PlacementLedger ledger = ledger();
         ledger.reserve(body(HALL, 300, 300).inParts());
         ledger.reserve(body(HALL, 500, 500));
-        assertTrue(FeatureShield.shielded(ledger, block(307, 23, 307)), "a surface placement built in parts");
-        assertFalse(FeatureShield.shielded(ledger, block(507, 23, 507)), "a placement built in one step is not shielded");
-        assertFalse(DecorationShield.shielded(ledger, block(307, 23, 307)), "dungeons, fossils and gravel only near underground placements");
+        assertTrue(FeatureShield.shielded(ledger, block(307, 23, 307), false), "a surface placement built in parts");
+        assertFalse(FeatureShield.shielded(ledger, block(507, 23, 507), false), "a placement built in one step is not shielded");
+        assertFalse(DecorationShield.shielded(ledger, block(307, 23, 307), false), "dungeons, fossils and gravel only near underground placements");
+    }
+
+    @Test
+    void belowARoofEveryPlacementIsKeptFromEveryFeature() {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(HALL, 500, 500));
+        assertTrue(FeatureShield.shielded(ledger, block(507, 23, 507), true), "one built in one step too");
+        assertTrue(DecorationShield.shielded(ledger, block(507, 23, 507), true), "and on the ground too");
+        assertFalse(FeatureShield.shielded(ledger, block(499, 23, 507), true), "it has no shell");
     }
 }

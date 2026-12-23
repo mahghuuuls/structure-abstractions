@@ -9,6 +9,7 @@ import javax.annotation.Nullable;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.ChunkPos;
 
 /**
  * What candidate planning reads from a world: its identity and, per column, the ground height
@@ -22,12 +23,21 @@ interface Terrain {
 
     int dimension();
 
+    /** The registered name of the dimension's type, such as "overworld". */
+    String dimensionType();
+
     boolean hasSkyLight();
+
+    /** True when the dimension has a roof of bedrock over all its land, as the Nether has. */
+    boolean roofed();
 
     long seed();
 
     /** Height of the world: blocks may be placed from 0 to this value minus 1. */
     int buildHeight();
+
+    /** The height below which the land lies: {@link #buildHeight}, or less when the dimension is lower or {@link #roofed}. */
+    int usableHeight();
 
     /**
      * Y of the top ground block of a column: the highest block that is not air, a plant, leaves,
@@ -104,6 +114,12 @@ interface Terrain {
      * for a chunk whose trees and lakes are still to come.
      */
     boolean decorationRunning();
+
+    /**
+     * The chunks whose population has started and whose own features are not done, other than the
+     * one the library is asked for: the game was in the middle of them when it had to make more land.
+     */
+    List<ChunkPos> populating();
 
     ResourceLocation biome(int x, int z);
 

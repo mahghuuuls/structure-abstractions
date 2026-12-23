@@ -715,6 +715,39 @@ class DefinitionLoadingTest {
     }
 
     @Test
+    void theDimensionsATypeNamesAreCheckedWhenEveryDimensionIsKnown() {
+        RecordingReport report = new RecordingReport();
+        FakeEnvironment env = new FakeEnvironment();
+        env.template("test:a", structure(3, 1, 3, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}}));
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        ResourceLocation a = new ResourceLocation("test:a");
+        Map<String, StructureTypeSpec.Builder> specs = new java.util.LinkedHashMap<>();
+        specs.put("open", StructureTypeSpec.builder());
+        specs.put("nether", StructureTypeSpec.builder().underground(10, 60).allowDimensions(-1).allowDimensionTypes("the_nether"));
+        specs.put("typo", StructureTypeSpec.builder().underground(10, 60).allowDimensions(-1).allowDimensionTypes("The Nether"));
+        specs.put("island_end", StructureTypeSpec.builder().island().allowDimensionTypes("the_end"));
+        specs.put("denied", StructureTypeSpec.builder().island().allowDimensions(0, 1).denyDimensionTypes("the_end"));
+        specs.put("later", StructureTypeSpec.builder().allowDimensions(99));
+        for (Map.Entry<String, StructureTypeSpec.Builder> e : specs.entrySet()) {
+            registry.register(new ResourceLocation("test:" + e.getKey()), e.getValue().template(a).chance(0.1).build());
+        }
+        registry.closeAndLoad(env, env, NO_PACK);
+        assertTrue(report.warns.stream().noneMatch(w -> w.contains("dimension")), "a mod may still add dimensions: " + report.warns);
+        report.warns.clear();
+        registry.checkDimensions();
+        assertEquals(Arrays.asList(
+                "Structure type test:typo names dimension type The Nether, which no dimension has; the name has no effect.",
+                "Structure type test:island_end is an island and allows dimension the_end, where that kind of structure does not work; it is never placed there."),
+                report.warns);
+        assertTrue(registry.validate(new ResourceLocation("test:typo")).warnings.contains(report.warns.get(0)));
+        String[][] expected = {{"open", "every dimension with sky light that is not denied"}, {"nether", "-1 (the_nether), the_nether"},
+                {"typo", "-1 (the_nether)"}, {"island_end", "none"}, {"denied", "0 (overworld)"}, {"later", "99 (not registered)"}};
+        for (String[] e : expected) {
+            assertEquals(e[1], registry.dimensions(registry.get(new ResourceLocation("test:" + e[0]))), e[0]);
+        }
+    }
+
+    @Test
     void rotationNamesMapBothWays() {
         for (net.minecraft.util.Rotation r : net.minecraft.util.Rotation.values()) {
             assertEquals(r, Rotations.toMinecraft(Rotations.fromMinecraft(r)));
@@ -1241,6 +1274,8 @@ class DefinitionLoadingTest {
         assertEquals("[spawn at 2 1 6 facing east]", markers.get(new ResourceLocation("origin:oak")).toString());
 
         assertNull(good.tooBigForRequest());
+        assertEquals(StructureTypeSpec.PlacementMode.SURFACE, good.kind());
+        assertNull(api.typeStatus(new ResourceLocation("test:none")).kind());
         TypeStatus huge = api.typeStatus(new ResourceLocation("test:huge"));
         assertEquals(TypeStatus.State.ENABLED, huge.state(), huge.toString());
         assertTrue(huge.tooBigForRequest().contains("origin:huge writes 655,361 blocks"), huge.tooBigForRequest());
@@ -1482,6 +1517,16 @@ class DefinitionLoadingTest {
         @Override
         public boolean biomeTypeExists(String typeName) {
             return typeName.equals("PLAINS");
+        }
+
+        @Override
+        public String dimensionType(int dimension) {
+            return dimension == 0 ? "overworld" : dimension == -1 ? "the_nether" : dimension == 1 ? "the_end" : dimension == 7 ? "far" : null;
+        }
+
+        @Override
+        public boolean dimensionTypeExists(String name) {
+            return Arrays.asList("overworld", "the_nether", "the_end", "far").contains(name);
         }
     }
 }
