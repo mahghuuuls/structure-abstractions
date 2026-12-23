@@ -1,7 +1,9 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
@@ -28,6 +30,7 @@ final class OpenEdges {
     static final int REACH = 8;
     private static final int[][] BESIDE = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
 
+    private final BlockWriter writer;
     private final World world;
     private final TemplateTransform transform;
     /** Blocks of the part that is about to be written. */
@@ -35,8 +38,9 @@ final class OpenEdges {
     /** Blocks of parts built before that are there now. */
     private final List<TemplateBlock> earlier = new ArrayList<>();
 
-    private OpenEdges(World world, TemplateTransform transform) {
-        this.world = world;
+    private OpenEdges(BlockWriter writer, TemplateTransform transform) {
+        this.writer = writer;
+        this.world = writer.world;
         this.transform = transform;
     }
 
@@ -44,14 +48,14 @@ final class OpenEdges {
      * Notes, before the part of that area is written, which blocks must be there after it. A block that
      * is gone from a built part already, because a player took it, is not one of them.
      */
-    static OpenEdges before(World world, Placement p, Template template, Box area) {
-        OpenEdges edges = new OpenEdges(world, template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ()));
+    static OpenEdges before(BlockWriter writer, Placement p, Template template, Box area) {
+        OpenEdges edges = new OpenEdges(writer, template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ()));
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (TemplateBlock block : of(p, template, area)) {
             edges.at(pos, block);
             if (pos.getX() >= area.minX() && pos.getX() <= area.maxX() && pos.getZ() >= area.minZ() && pos.getZ() <= area.maxZ()) {
                 edges.own.add(block);
-            } else if (world.getBlockState(pos).getBlock() == block.state().getBlock()) {
+            } else if (writer.world.getBlockState(pos).getBlock() == block.state().getBlock()) {
                 edges.earlier.add(block);
             }
         }
@@ -119,13 +123,18 @@ final class OpenEdges {
     }
 
     private void putBack(List<TemplateBlock> blocks, BlockPos.MutableBlockPos pos) {
-        // From the last to the first: where a template names a place twice, its last block counts.
+        // From the last to the first: where a template names a place twice, only its last block counts.
+        // A plant is written later, so the place can still be empty after its turn.
+        Set<BlockPos> done = new HashSet<>();
         for (int i = blocks.size() - 1; i >= 0; i--) {
             TemplateBlock block = blocks.get(i);
             at(pos, block);
+            if (!done.add(pos.toImmutable())) {
+                continue;
+            }
             IBlockState now = world.getBlockState(pos);
             if (now.getBlock().isAir(now, world, pos)) {
-                PlacementBuilder.write(world, pos, block, transform, false);
+                writer.write(pos, block, transform, false);
             }
         }
     }

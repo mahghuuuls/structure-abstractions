@@ -131,7 +131,12 @@ public final class PartBuilder {
         if (!extendFoundation(ledger, p, part, check)) {
             return;
         }
-        write(world, p, template, check.foundation, area);
+        BlockWriter writer = BlockWriter.lightAtTheEnd(world);
+        try {
+            write(writer, p, template, check.foundation, area);
+        } finally {
+            writer.finish();
+        }
         // A test placement's parts and those an operator's retry writes are not timed.
         if (!p.test()) {
             stats.partBuilt(System.nanoTime() - start);
@@ -161,12 +166,23 @@ public final class PartBuilder {
      * written.
      */
     void buildWhole(World world, PlacementLedger ledger, Placement p, StructureType type, Template template, Foundation foundation) {
+        // One writer for all parts, so heights and light are worked out once.
+        BlockWriter writer = BlockWriter.lightAtTheEnd(world);
+        try {
+            buildWhole(writer, ledger, p, type, template, foundation);
+        } finally {
+            writer.finish();
+        }
+    }
+
+    private void buildWhole(BlockWriter writer, PlacementLedger ledger, Placement p, StructureType type, Template template, Foundation foundation) {
+        World world = writer.world;
         for (Part part : p.parts()) {
             if (p.state() == PlacementState.SUSPENDED) {
                 return;
             }
             long start = System.nanoTime();
-            write(world, p, template, foundation, part.area());
+            write(writer, p, template, foundation, part.area());
             if (!p.test()) {
                 stats.partBuilt(System.nanoTime() - start);
             }
@@ -398,10 +414,11 @@ public final class PartBuilder {
         }
         ledger.setState(p, p.partsBuilt() > 0 ? PlacementState.UNDER_CONSTRUCTION : PlacementState.APPROVED, "");
         log.partsRetried(p.id(), p.structureType(), plan.parts.size(), p.parts().size() - p.partsBuilt() - plan.parts.size());
+        BlockWriter writer = BlockWriter.lightAtTheEnd(world);
         try {
             for (int i = 0; i < plan.parts.size() && p.state() != PlacementState.SUSPENDED; i++) {
                 Part part = plan.parts.get(i);
-                write(world, p, template, plan.checks.get(i).foundation, part.area());
+                write(writer, p, template, plan.checks.get(i).foundation, part.area());
                 finishPart(world, ledger, p, part, type, template, part.area());
             }
             if (plan.parts.isEmpty() && p.partsBuilt() == p.parts().size()) {
@@ -420,6 +437,8 @@ public final class PartBuilder {
             }
             return name + " stays suspended (interrupted): its retry failed while its parts were written; " + p.partsBuilt() + " of "
                     + p.parts().size() + " part(s) are built; the log says why.";
+        } finally {
+            writer.finish();
         }
         if (p.state() == PlacementState.SUSPENDED) {
             return name + " stays suspended (" + p.stateReason() + "); the log says why.";
@@ -551,32 +570,41 @@ public final class PartBuilder {
     }
 
     /** Writes the part of that area. */
-    void write(World world, Placement p, Template template, Foundation foundation, Box area) {
+    void write(BlockWriter writer, Placement p, Template template, Foundation foundation, Box area) {
         Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        OpenEdges edges = OpenEdges.before(world, p, template, area);
+        OpenEdges edges = OpenEdges.before(writer, p, template, area);
         boolean written = false;
         try {
             writePart(p, template, foundation, area, new Writes() {
                 @Override
                 public void clearSpaces(List<Box> boxes, Box columns) {
-                    PlacementBuilder.clearSpaces(world, boxes, PlacementBuilder.columnsOf(columns),
+                    PlacementBuilder.clearSpaces(writer, boxes, PlacementBuilder.columnsOf(columns),
                             template.view(p.libraryRotation()).preserve().offset(p.anchorX(), p.anchorY(), p.anchorZ()), log, p);
                 }
 
                 @Override
                 public void fill(Foundation.Fill fill) {
-                    PlacementBuilder.fill(world, fill, rotation);
+                    PlacementBuilder.fill(writer, fill, rotation);
                 }
 
                 @Override
                 public void block(TemplateBlock block, TemplateTransform transform) {
-                    PlacementBuilder.write(world, pos, block, transform, true);
+                    writer.write(pos, block, transform, true);
                 }
             });
             written = true;
         } finally {
             edges.putBack(written);
+        }
+        Powered powered = Powered.of(writer, p, template, area);
+        if (powered.tellCarriers()) {
+            edges.putBack(true);
+        }
+        powered.settleLamps();
+        if (p.partsBuilt() == p.parts().size() - 1) {
+            // This part completes the placement: the handlers of its markers find a finished world.
+            writer.finish();
         }
     }
 

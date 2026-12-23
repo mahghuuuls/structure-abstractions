@@ -33,7 +33,6 @@ import net.minecraft.block.BlockFalling;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.inventory.IInventory;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityLockableLoot;
 import net.minecraft.util.EnumFacing;
@@ -70,13 +69,6 @@ import net.minecraft.world.World;
  * expects, and is suspended with reason "world changed" when it does not.
  */
 public final class PlacementBuilder {
-
-    /**
-     * Block update flags: send to clients (2) and skip observer updates (16), without neighbour
-     * notifications. Blocks that notify their own neighbours when added, such as chests, still
-     * do; those neighbours lie within chunks the planner found loaded.
-     */
-    private static final int FLAGS = 2 | 16;
 
     /** The fingerprint of no cells. */
     private static final long EMPTY_FINGERPRINT = 0xcbf29ce484222325L;
@@ -379,6 +371,8 @@ public final class PlacementBuilder {
 
     private Step run(Job job) {
         long start = System.nanoTime();
+        // A build that can stop on its way leaves a world that is right at every stop.
+        BlockWriter writer = pausePoints.getAsBoolean() ? BlockWriter.blockByBlock(job.world) : BlockWriter.lightAtTheEnd(job.world);
         try {
             while (job.next != Step.FINISHED) {
                 if (pausePoints.getAsBoolean() && job.pausedAt != job.next) {
@@ -391,12 +385,16 @@ public final class PlacementBuilder {
                 switch (job.next) {
                     case BEFORE_FIRST_BLOCK:
                         job.ledger.setState(job.placement, PlacementState.UNDER_CONSTRUCTION, "");
-                        clearAndFound(job);
-                        writeBlocks(job, 0, blocksWrittenBefore(job.template, Step.HALFWAY));
+                        clearAndFound(job, writer);
+                        writeBlocks(job, writer, 0, blocksWrittenBefore(job.template, Step.HALFWAY));
                         job.next = Step.HALFWAY;
                         break;
                     case HALFWAY:
-                        writeBlocks(job, blocksWrittenBefore(job.template, Step.HALFWAY), blocksWrittenBefore(job.template, Step.BEFORE_CHECKS));
+                        writeBlocks(job, writer, blocksWrittenBefore(job.template, Step.HALFWAY), blocksWrittenBefore(job.template, Step.BEFORE_CHECKS));
+                        Powered powered = Powered.of(writer, job.placement, job.template, job.columns);
+                        powered.tellCarriers();
+                        powered.settleLamps();
+                        writer.finish();
                         job.next = Step.BEFORE_CHECKS;
                         break;
                     default:
@@ -407,6 +405,7 @@ public final class PlacementBuilder {
             }
             return Step.FINISHED;
         } finally {
+            writer.finish();
             job.nanos += System.nanoTime() - start;
             if (job.next == Step.FINISHED && job.timed) {
                 stats.buildTime(job.nanos);
@@ -414,47 +413,48 @@ public final class PlacementBuilder {
         }
     }
 
-    private void clearAndFound(Job job) {
+    private void clearAndFound(Job job, BlockWriter writer) {
         Placement p = job.placement;
         TemplateView view = job.template.view(p.libraryRotation());
-        clearSpaces(job.world, view.clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes(), job.columns,
+        clearSpaces(writer, view.clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes(), job.columns,
                 view.preserve().offset(p.anchorX(), p.anchorY(), p.anchorZ()), log, p);
         Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
         for (Foundation.Fill fill : job.foundation.fills()) {
-            fill(job.world, fill, rotation);
+            fill(writer, fill, rotation);
         }
     }
 
     /** Writes the template's non-air blocks with indexes from {@code from} up to, not including, {@code to}. */
-    private static void writeBlocks(Job job, int from, int to) {
+    private static void writeBlocks(Job job, BlockWriter writer, int from, int to) {
         Placement p = job.placement;
         TemplateTransform transform = job.template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (TemplateBlock b : job.template.blocks().between(from, to)) {
             if (!b.air()) {
-                write(job.world, pos, b, transform, true);
+                writer.write(pos, b, transform, true);
             }
         }
     }
 
-    // The write steps both builders use: clear the clear spaces with what they cut, fill a foundation column, write a template block.
+    // The write steps both builders use: clear the clear spaces with what they cut, fill a foundation column.
 
     /**
      * Clears the clear boxes, then takes away what they cut loose from trees ({@link CutTrees}),
      * reading and writing for that only inside the columns given, outside the preserve spaces and
      * only in loaded chunks, and logs what it took away.
      */
-    static void clearSpaces(World world, Iterable<Box> boxes, Box columns, VolumeSet preserve, DiagnosticLog log, Placement p) {
+    static void clearSpaces(BlockWriter writer, Iterable<Box> boxes, Box columns, VolumeSet preserve, DiagnosticLog log, Placement p) {
         CutTrees.Cut cut = new CutTrees.Cut();
         for (Box box : boxes) {
-            clear(world, box, cut);
+            clear(writer, box, cut);
         }
-        CutTrees.Result r = CutTrees.remove(access(world, new CutTrees.Region(columns, preserve)), cut);
+        CutTrees.Result r = CutTrees.remove(access(writer, new CutTrees.Region(columns, preserve)), cut);
         log.treesCut(p.id(), p.structureType(), r.wood, r.leaves, r.leavesMarked, r.attached, r.groupsStanding, r.groupsAtEdge, r.stopped);
     }
 
     /** Turns every block of the box that is not air into air, and records each tree block it removed in {@code cut}. */
-    private static void clear(World world, Box box, CutTrees.Cut cut) {
+    private static void clear(BlockWriter writer, Box box, CutTrees.Cut cut) {
+        World world = writer.world;
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int x = box.minX(); x <= box.maxX(); x++) {
             for (int y = box.minY(); y <= box.maxY(); y++) {
@@ -463,7 +463,7 @@ public final class PlacementBuilder {
                     IBlockState state = world.getBlockState(pos);
                     if (!state.getBlock().isAir(state, world, pos)) {
                         cut.add(pos, state, world);
-                        world.setBlockState(pos, Blocks.AIR.getDefaultState(), FLAGS);
+                        writer.set(pos, Blocks.AIR.getDefaultState());
                     }
                 }
             }
@@ -471,7 +471,7 @@ public final class PlacementBuilder {
     }
 
     /** The world as {@link CutTrees} may see and change it: inside the region given and in loaded chunks only. */
-    private static CutTrees.Access access(World world, CutTrees.Region region) {
+    private static CutTrees.Access access(BlockWriter writer, CutTrees.Region region) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         return new CutTrees.Access() {
             @Override
@@ -480,20 +480,20 @@ public final class PlacementBuilder {
                 if (!region.contains(x, y, z)) {
                     return null;
                 }
-                return LoadedChunks.state(world, pos.setPos(x, y, z));
+                return LoadedChunks.state(writer.world, pos.setPos(x, y, z));
             }
 
             @Override
             public void set(int x, int y, int z, IBlockState state) {
                 // Never outside the region, whatever the caller asks.
                 if (region.contains(x, y, z)) {
-                    world.setBlockState(pos.setPos(x, y, z), state, FLAGS);
+                    writer.set(pos.setPos(x, y, z), state);
                 }
             }
 
             @Override
             public IBlockAccess blocks() {
-                return world;
+                return writer.world;
             }
         };
     }
@@ -514,72 +514,12 @@ public final class PlacementBuilder {
     }
 
     /** Fills one foundation stretch with the block of the floor column above it. */
-    static void fill(World world, Foundation.Fill fill, Rotation rotation) {
+    static void fill(BlockWriter writer, Foundation.Fill fill, Rotation rotation) {
         IBlockState state = foundationBlock(fill.bottom, rotation);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int y = fill.box.minY(); y <= fill.box.maxY(); y++) {
-            world.setBlockState(pos.setPos(fill.box.minX(), y, fill.box.minZ()), state, FLAGS);
+            writer.set(pos.setPos(fill.box.minX(), y, fill.box.minZ()), state);
         }
-    }
-
-    /**
-     * Writes one non-air template block, turned, at its world position, with its block data.
-     *
-     * @param tell whether the block is told that it was placed. A block whose support is still missing, as
-     *             a torch without its wall, takes itself away when it is told.
-     */
-    static void write(World world, BlockPos.MutableBlockPos pos, TemplateBlock block, TemplateTransform transform, boolean tell) {
-        Rotation rotation = Rotations.toMinecraft(transform.rotation());
-        pos.setPos(transform.worldX(block.x(), block.z()), transform.worldY(block.y()), transform.worldZ(block.x(), block.z()));
-        IBlockState state = block.state().withRotation(rotation);
-        if (tell) {
-            setWithoutItem(world, pos, state);
-        } else {
-            setUntold(world, pos, state);
-        }
-        NBTTagCompound data = block.tileData();
-        if (data != null) {
-            TileEntity tile = world.getTileEntity(pos);
-            if (tile != null) {
-                data.setInteger("x", pos.getX());
-                data.setInteger("y", pos.getY());
-                data.setInteger("z", pos.getZ());
-                tile.readFromNBT(data);
-                tile.rotate(rotation);
-                tile.markDirty();
-            }
-        }
-    }
-
-    /** Sets a block; when it takes itself away at once, its item does not stay on the ground. */
-    private static void setWithoutItem(World world, BlockPos pos, IBlockState state) {
-        IBlockState old = world.getBlockState(pos);
-        boolean refusing = world.restoringBlockSnapshots;
-        // While a world restores blocks it takes no items. A container that is replaced still drops what it holds.
-        world.restoringBlockSnapshots = refusing || !old.getBlock().hasTileEntity(old);
-        try {
-            world.setBlockState(pos, state, FLAGS);
-        } finally {
-            world.restoringBlockSnapshots = refusing;
-        }
-    }
-
-    /** Sets a block that is not told of it: while a world captures its changes, a block without a tile entity is not. */
-    private static void setUntold(World world, BlockPos pos, IBlockState state) {
-        IBlockState old = world.getBlockState(pos);
-        boolean capturing = world.captureBlockSnapshots;
-        int captured = world.capturedBlockSnapshots.size();
-        world.captureBlockSnapshots = true;
-        try {
-            world.setBlockState(pos, state, FLAGS);
-        } finally {
-            world.captureBlockSnapshots = capturing;
-            while (world.capturedBlockSnapshots.size() > captured) {
-                world.capturedBlockSnapshots.remove(world.capturedBlockSnapshots.size() - 1);
-            }
-        }
-        // The client is told of the change here, since the capture left that out.
-        world.markAndNotifyBlock(pos.toImmutable(), world.getChunk(pos), old, state, FLAGS);
     }
 
     /** The access recheck and the content check, then completion and the marker handoff. */

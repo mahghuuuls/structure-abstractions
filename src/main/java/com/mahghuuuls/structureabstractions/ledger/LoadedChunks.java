@@ -12,8 +12,7 @@ import net.minecraft.world.chunk.Chunk;
 /**
  * Reads chunks that are loaded, without loading one and without cancelling a queued unload: the
  * game's own chunk getters keep a chunk that is about to unload loaded, so a check that reads a
- * chunk far from every player through them would keep it in memory. Server worlds only; on any
- * other world nothing counts as loaded.
+ * chunk far from every player through them would keep it in memory.
  */
 public final class LoadedChunks {
 
@@ -24,8 +23,9 @@ public final class LoadedChunks {
     @Nullable
     public static Chunk get(World world, int chunkX, int chunkZ) {
         if (!(world instanceof WorldServer)) {
-            return null;
+            return world == null ? null : world.getChunkProvider().getLoadedChunk(chunkX, chunkZ);
         }
+        // The server's own answer to that question also takes the chunk off the list of those to unload.
         return ((WorldServer) world).getChunkProvider().loadedChunks.get(ChunkPos.asLong(chunkX, chunkZ));
     }
 
