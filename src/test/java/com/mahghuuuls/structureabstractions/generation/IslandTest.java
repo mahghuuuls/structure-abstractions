@@ -260,6 +260,20 @@ class IslandTest {
     }
 
     @Test
+    void theBlocksBelowAreCountedAsTheyAreFilled() {
+        Sea sea = uneven();
+        for (Rotation rotation : Rotation.values()) {
+            StructureType type = type(island(), rotation);
+            SiteMode.Spot spot = new SiteMode.Spot(type, isle(), rotation, -7, 13, 0, false);
+            SiteMode.Fit fit = SiteMode.of(type).fit(sea, spot);
+            Placement p = placed(sea, LedgerTestAccess.ledgerForRequests(0), type, rotation);
+            int filled = expectedFill(p, sea).size();
+            assertEquals(filled, fit.blocksBelow(spot), rotation.toString());
+            assertTrue(fit.below.size() > filled, "the reserved boxes hold open columns, cleared cells and sea floor too");
+        }
+    }
+
+    @Test
     void aPartWritesTheFillThenTheTemplate() {
         Sea sea = uneven();
         Placement p = placed(sea, LedgerTestAccess.ledgerForRequests(0), type(island().islandFill(Blocks.PLANKS.getDefaultState()
@@ -334,6 +348,29 @@ class IslandTest {
         assertTrue(check.detail.contains("31 deep, outside 5 to 30"), check.detail);
         deeper.floor = (a, b) -> a == x && b == z ? SURFACE : 40;
         assertEquals("ground changed", PartBuilder.check(deeper, ledger, p, part, type, template, part.area()).reason, "filled up");
+    }
+
+    @Test
+    void theFloorThatIsThereIsRecordedBeforeAPartIsWritten() {
+        PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+        StructureType type = type(island(), Rotation.NONE);
+        Placement p = placed(new Sea(), ledger, type, Rotation.NONE);
+        Part part = p.parts().get(0);
+        Sea lower = new Sea();
+        lower.floor = (a, b) -> 38;
+        PartBuilder.Check check = PartBuilder.check(lower, ledger, p, part, type, isle(), part.area());
+        PartBuilder builder = new PartBuilder(null, new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null);
+        assertTrue(builder.recordGround(ledger, p, part, check));
+        int[] columns = new int[2];
+        BuiltBlocks.fill(p, isle(), p.structureSpace().bounds(), column -> {
+            boolean here = column.minX() >= part.area().minX() && column.maxX() <= part.area().maxX() && column.minZ() >= part.area().minZ()
+                    && column.maxZ() <= part.area().maxZ();
+            if (column.minY() < p.anchorY()) {
+                assertEquals(here ? 39 : 41, column.minY(), "the planned floor stays for the other parts");
+                columns[here ? 0 : 1]++;
+            }
+        });
+        assertTrue(columns[0] > 0 && columns[1] > 0);
     }
 
     @Test

@@ -1199,6 +1199,9 @@ class DefinitionLoadingTest {
         DefinitionRegistry registry = new DefinitionRegistry(report);
         registry.register(new ResourceLocation("test:good"), pack("origin:oak"));
         registry.register(new ResourceLocation("test:bad"), pack("origin:missing"));
+        write(dir.resolve("origin/huge.nbt"), structure(128, 60, 128, new String[] {"minecraft:planks"}, new int[][] {{0, 0, 0, 0}}));
+        Files.write(dir.resolve("origin/huge.sa.json"), "{\"clear\": [[[0,1,0],[127,40,127]]]}".getBytes(StandardCharsets.UTF_8));
+        registry.register(new ResourceLocation("test:huge"), pack("origin:huge"));
         registry.closeAndLoad(new FakeEnvironment(), new FakeEnvironment(), new PackTemplates(dir.toFile()));
         RequestService api = new RequestService(registry, null, null, null);
 
@@ -1208,6 +1211,11 @@ class DefinitionLoadingTest {
         Map<ResourceLocation, List<MarkerPosition>> markers = api.templateMarkers(new ResourceLocation("test:good"));
         assertEquals(Collections.singleton(new ResourceLocation("origin:oak")), markers.keySet());
         assertEquals("[spawn at 2 1 6 facing east]", markers.get(new ResourceLocation("origin:oak")).toString());
+
+        assertNull(good.tooBigForRequest());
+        TypeStatus huge = api.typeStatus(new ResourceLocation("test:huge"));
+        assertEquals(TypeStatus.State.ENABLED, huge.state(), huge.toString());
+        assertTrue(huge.tooBigForRequest().contains("origin:huge writes 655,361 blocks"), huge.tooBigForRequest());
 
         TypeStatus bad = api.typeStatus(new ResourceLocation("test:bad"));
         assertEquals(TypeStatus.State.DISABLED, bad.state());

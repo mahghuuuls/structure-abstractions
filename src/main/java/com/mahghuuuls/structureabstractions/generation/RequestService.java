@@ -43,8 +43,9 @@ import net.minecraft.world.World;
  * <li>the key's text is allowed;</li>
  * <li>the key is free, or the answer is that of a lookup, whatever else is asked;</li>
  * <li>the type is enabled, the rotation is allowed and the dimension's records can be read;</li>
+ * <li>the template is not too big for a request at every spot;</li>
  * <li>every needed chunk is loaded and decorated, and the game decorates no chunk now;</li>
- * <li>the placement rules, then the ledger, which saves the record before it reserves
+ * <li>the placement rules, the size with what this spot needs below it, then the ledger, which saves the record before it reserves
  * ({@link CandidatePlanner});</li>
  * <li>the build.</li>
  * </ol>
@@ -72,7 +73,7 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
     @Override
     public TypeStatus typeStatus(ResourceLocation type) {
         StructureType known = type == null ? null : definitions.get(type);
-        return known == null ? TypeStatus.notRegistered() : TypeStatus.registered(known.disabledReasons());
+        return known == null ? TypeStatus.notRegistered() : TypeStatus.registered(known.disabledReasons(), known.tooBigForRequest());
     }
 
     @Override

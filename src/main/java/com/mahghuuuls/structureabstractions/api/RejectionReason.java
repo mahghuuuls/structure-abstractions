@@ -38,6 +38,11 @@ public enum RejectionReason {
     SPACING,
     /** The placement would block or undermine another placement's entrance. */
     ACCESS,
+    /**
+     * Only for a request: building it writes more blocks than one step may, which would stop the
+     * server for too long; see {@link TypeStatus#tooBigForRequest()}.
+     */
+    TOO_BIG,
     /** The type's occurrence limit is reached. */
     LIMIT,
     /**

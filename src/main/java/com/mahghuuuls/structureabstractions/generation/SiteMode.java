@@ -94,7 +94,7 @@ abstract class SiteMode {
         /** What an island keeps of its spot; null for any other mode. */
         @Nullable
         final IslandRecord island;
-        /** The space the fill below the template needs, a foundation or an island's. */
+        /** The space reserved for the fill below the template: exactly a foundation's, and boxes around an island's. */
         final VolumeSet below;
         /** The deepest foundation the ground needs, -1 when a column has no ground within reach, null when no foundation was looked for. */
         @Nullable
@@ -113,6 +113,16 @@ abstract class SiteMode {
             this.foundationNeeded = foundationNeeded;
             this.reason = reason;
             this.detail = detail;
+        }
+
+        /** How many blocks a build at the spot writes below the template: its foundation, or the fill of its island. */
+        long blocksBelow(Spot spot) {
+            if (island == null) {
+                return below.size();
+            }
+            long[] cells = new long[1];
+            BuiltBlocks.fill(island, spot.view, spot.anchorX, anchorY, spot.anchorZ, spot.columns, column -> cells[0] += column.sizeY());
+            return cells[0];
         }
 
         static Fit at(int anchorY) {

@@ -65,6 +65,15 @@ public final class VolumeSet {
         return bounds;
     }
 
+    /** How many positions the boxes hold together; a position that two boxes hold counts twice. */
+    public long size() {
+        long all = 0;
+        for (Box box : boxes) {
+            all += (long) box.sizeX() * box.sizeY() * box.sizeZ();
+        }
+        return all;
+    }
+
     /** True when any box of the set holds the position. */
     public boolean contains(int x, int y, int z) {
         if (bounds == null || !bounds.contains(x, y, z)) {

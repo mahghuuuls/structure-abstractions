@@ -152,7 +152,7 @@ public final class PartBuilder {
      * floor under an island. When that would reach another placement's space the placement is suspended
      * instead and false is returned.
      */
-    private boolean recordGround(PlacementLedger ledger, Placement p, Part part, Check check) {
+    boolean recordGround(PlacementLedger ledger, Placement p, Part part, Check check) {
         String inTheWay = check.island != null ? ledger.recordSeaFloor(p, check.island, check.extra)
                 : check.extra.isEmpty() ? null : ledger.extendFoundation(p, check.extra);
         if (inTheWay != null) {
@@ -428,7 +428,8 @@ public final class PartBuilder {
             }
         } catch (RuntimeException | LinkageError e) {
             // A failure costs only this placement. It is suspended again, so the operator can retry or release it; the parts already
-            // written stay recorded as built, and a part whose write failed is written again by the next retry.
+            // written stay recorded as built. A part that failed halfway may hold blocks that its own check takes for changed ground;
+            // the retry then says so, and the placement can only be released.
             log.generationFailure(p.structureType(), e);
             if (p.completed()) {
                 // Completed before the failure: its blocks are in place, so it stays completed; the log says which markers were handed off.

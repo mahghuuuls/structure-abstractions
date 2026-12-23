@@ -125,15 +125,19 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
         if (island == null) {
             return;
         }
-        TemplateView view = template.view(placement.libraryRotation());
-        VolumeSet keep = view.preserve().union(view.clear()).offset(placement.anchorX(), placement.anchorY(), placement.anchorZ());
+        fill(island, template.view(placement.libraryRotation()), placement.anchorX(), placement.anchorY(), placement.anchorZ(), columns, out);
+    }
+
+    /** As {@link #fill(Placement, Template, Box, Consumer)}, for an island that is not placed yet. */
+    static void fill(IslandRecord island, TemplateView view, int anchorX, int anchorY, int anchorZ, Box columns, Consumer<Box> out) {
+        VolumeSet keep = view.preserve().union(view.clear()).offset(anchorX, anchorY, anchorZ);
         for (FloorColumn c : view.floorColumns()) {
-            int x = placement.anchorX() + c.x();
-            int z = placement.anchorZ() + c.z();
+            int x = anchorX + c.x();
+            int z = anchorZ + c.z();
             if (x < columns.minX() || x > columns.maxX() || z < columns.minZ() || z > columns.maxZ() || island.lowest(x, z) == IslandRecord.NONE) {
                 continue;
             }
-            int top = placement.anchorY() + c.bottomY() - 1;
+            int top = anchorY + c.bottomY() - 1;
             int from = island.lowest(x, z);
             for (int y = from; y <= top + 1; y++) {
                 if (y > top || keep.contains(x, y, z)) {

@@ -576,7 +576,7 @@ public final class CandidatePlanner {
                 view.structureSpace().offset(anchorX, anchorY, anchorZ),
                 view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ).union(fit.below),
                 view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ),
-                spacingRule(spec), purpose == Purpose.TEST,
+                spacingRule(spec), purpose.test,
                 OccurrenceLimit.of(spec.occurrenceLimit(), spec.limitScope() == StructureTypeSpec.LimitScope.SAVE))
                 .withBuildRecord(fit.foundation.volume(), template.identity());
         if (purpose.requestKey != null) {
@@ -687,8 +687,9 @@ public final class CandidatePlanner {
      * @param rotation the rotation to use, or null to draw one as generation draws it
      */
     public TestPlacement testPlace(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ,
-                                   @Nullable Rotation rotation) {
-        Outcome outcome = evaluateTest(new WorldTerrain(world, newTerrain, vanilla), ledger, type, anchorX, anchorZ, rotation);
+                                   @Nullable Rotation rotation, boolean anySize) {
+        Outcome outcome = evaluateTest(new WorldTerrain(world, newTerrain, vanilla), ledger, type, anchorX, anchorZ, rotation,
+                anySize ? Purpose.TEST_OF_ANY_SIZE : Purpose.TEST);
         if (outcome.notAttempted != null) {
             return TestPlacement.notAttempted(outcome.notAttempted + (outcome.needed == null ? "" : "; run the command near the spot"));
         }
@@ -733,8 +734,13 @@ public final class CandidatePlanner {
 
     /** A test placement up to its reservation. */
     Outcome evaluateTest(Terrain terrain, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, @Nullable Rotation rotation) {
+        return evaluateTest(terrain, ledger, type, anchorX, anchorZ, rotation, Purpose.TEST);
+    }
+
+    Outcome evaluateTest(Terrain terrain, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, @Nullable Rotation rotation,
+                         Purpose purpose) {
         String notPlaceable = notPlaceable(type, rotation);
-        return notPlaceable != null ? Outcome.notAttempted(notPlaceable) : evaluateAt(terrain, ledger, type, anchorX, anchorZ, rotation, Purpose.TEST);
+        return notPlaceable != null ? Outcome.notAttempted(notPlaceable) : evaluateAt(terrain, ledger, type, anchorX, anchorZ, rotation, purpose);
     }
 
     /**
@@ -782,6 +788,10 @@ public final class CandidatePlanner {
             chosen = rotation;
         }
         int heightStart = heightStart(type, template, random);
+        Outcome tooBig = tooBig(template, 0, purpose);
+        if (tooBig != null) {
+            return tooBig;
+        }
         RequiredChunks needed = NeededChunks.of(type, anchorX, anchorZ, chosen);
         if (terrain.decorationRunning()) {
             return Outcome.notReady(needed, "the game is generating land right now; ask again in a later tick");
@@ -817,8 +827,19 @@ public final class CandidatePlanner {
         if (site.reason != null) {
             return Outcome.rejected(site.reason, site.detail);
         }
+        Outcome tooBig = tooBig(spot.template, purpose.limited ? site.fit.blocksBelow(spot) : 0, purpose);
+        if (tooBig != null) {
+            return tooBig;
+        }
         Outcome occupied = occupied(site.candidate, purpose);
         return occupied != null ? occupied : Outcome.of(ledger.reserve(site.candidate), spot.template, site.fit.foundation);
+    }
+
+    /** For a placement built in one step, the refusal when it writes too many blocks, those below the template included; otherwise null. */
+    @Nullable
+    private static Outcome tooBig(Template template, long below, Purpose purpose) {
+        String why = purpose.limited ? StructureType.tooBigForRequest(template, below) : null;
+        return why == null ? null : Outcome.rejected(RejectionReason.TOO_BIG, why);
     }
 
     /** The seeded height a search starts at; draws nothing for a type whose height follows from the ground. */

@@ -106,7 +106,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|requests [page]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|requests [page]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation] [big]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
     }
 
     @Override
@@ -191,7 +191,10 @@ public final class RootCommand extends CommandBase {
             return getTabCompletionCoordinateXZ(args, 2, targetPos);
         }
         if (args.length == 5 && args[0].equals("testplace")) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("0", "90", "180", "270", "north", "east", "south", "west"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("0", "90", "180", "270", "north", "east", "south", "west", "big"));
+        }
+        if (args.length == 6 && args[0].equals("testplace")) {
+            return getListOfStringsMatchingLastWord(args, Collections.singletonList("big"));
         }
         if (args.length == 2 && (args[0].equals("locate") || args[0].equals("testplace"))) {
             List<String> ids = new ArrayList<>();
@@ -218,6 +221,10 @@ public final class RootCommand extends CommandBase {
                         + ", biome check " + s.biomeCheck().name().toLowerCase(java.util.Locale.ROOT) + ", biomes allowed " + s.allowedBiomes()
                         + " biome types allowed " + s.allowedBiomeTypes() + " biomes denied " + s.deniedBiomes() + " biome types denied "
                         + s.deniedBiomeTypes() + ", markers " + s.markerHandlers().keySet());
+                String tooBig = type.tooBigForRequest();
+                if (tooBig != null) {
+                    lines.add("  " + type.id() + " is too big for a placement request: " + tooBig);
+                }
             } else {
                 lines.add(type.id() + ": disabled: " + String.join("; ", type.disabledReasons()));
             }
@@ -690,14 +697,17 @@ public final class RootCommand extends CommandBase {
     }
 
     /**
-     * {@code testplace <type> <x> <z> [rotation]}: x and z are the anchor columns, the rotated
+     * {@code testplace <type> <x> <z> [rotation] [big]}: x and z are the anchor columns, the rotated
      * template's lowest corner as {@code inspect} shows it, and accept {@code ~}; the height
      * comes from the ground as in generation. The rotation is a clockwise angle seen from above or
-     * its compass name; without it the planner draws one from the allowed rotations.
+     * its compass name; without it the planner draws one from the allowed rotations. The word
+     * {@code big} at the end builds a structure that is too big for a request, while the server waits.
      */
     private List<String> testPlace(ICommandSender sender, String[] args) throws CommandException {
-        if (args.length < 4 || args.length > 5) {
-            throw new WrongUsageException("/" + getName() + " testplace <type> <x> <z> [0|90|180|270|north|east|south|west]");
+        boolean anySize = args.length > 4 && args[args.length - 1].equals("big");
+        int given = anySize ? args.length - 1 : args.length;
+        if (given < 4 || given > 5) {
+            throw new WrongUsageException("/" + getName() + " testplace <type> <x> <z> [0|90|180|270|north|east|south|west] [big]");
         }
         ResourceLocation id = new ResourceLocation(args[1]);
         StructureType type = definitions.get(id);
@@ -707,17 +717,18 @@ public final class RootCommand extends CommandBase {
         int x = MathHelper.floor(parseCoordinate(sender.getPositionVector().x, args[2], false).getResult());
         int z = MathHelper.floor(parseCoordinate(sender.getPositionVector().z, args[3], false).getResult());
         Rotation rotation = null;
-        if (args.length == 5) {
+        if (given == 5) {
             rotation = parseRotation(args[4]);
         }
         World world = sender.getEntityWorld();
-        TestPlacement result = planner.testPlace(world, ledger(world), type, x, z, rotation);
+        TestPlacement result = planner.testPlace(world, ledger(world), type, x, z, rotation, anySize);
         if (result.notAttempted() != null) {
             return Collections.singletonList("Not attempted: " + result.notAttempted() + ".");
         }
         if (result.reason() != null) {
             return Collections.singletonList("Refused: " + result.reason().displayName() + (result.detail() == null ? "" : " (" + result.detail() + ")")
-                    + ". Nothing was recorded or built.");
+                    + ". Nothing was recorded or built." + (result.reason() == RejectionReason.TOO_BIG
+                    ? " Add the word big at the end to build it anyway; the server waits until it is done." : ""));
         }
         Placement p = result.placement();
         String where = " at anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label() + " in dimension "

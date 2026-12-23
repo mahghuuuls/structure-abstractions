@@ -45,6 +45,7 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
     private final int areasZ;
     @Nullable
     private final Box solidBounds;
+    private final int solid;
 
     private TemplateBlocks(int[] positions, int[] kinds, IBlockState[] states, boolean[] air, Map<Integer, NBTTagCompound> tileData) {
         this.positions = positions;
@@ -54,6 +55,7 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
         this.tileData = tileData;
         int farX = -1;
         int farZ = -1;
+        int solidCount = 0;
         int[] low = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE};
         int[] high = {-1, -1, -1};
         for (int i = 0; i < positions.length; i++) {
@@ -63,6 +65,7 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
             farX = Math.max(farX, x);
             farZ = Math.max(farZ, z);
             if (!air[kinds[i]]) {
+                solidCount++;
                 low[0] = Math.min(low[0], x);
                 low[1] = Math.min(low[1], y);
                 low[2] = Math.min(low[2], z);
@@ -72,6 +75,7 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
             }
         }
         this.solidBounds = high[0] < 0 ? null : Box.between(low[0], low[1], low[2], high[0], high[1], high[2]);
+        this.solid = solidCount;
         this.areasX = farX / AREA + 1;
         this.areasZ = farZ / AREA + 1;
         this.areaStart = new int[areasX * areasZ + 1];
@@ -153,6 +157,11 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
 
     public int size() {
         return positions.length;
+    }
+
+    /** How many blocks are not air. */
+    int solid() {
+        return solid;
     }
 
     /** The box around every block that is not air, or null when all are air. */

@@ -76,6 +76,14 @@ public final class Template {
     }
 
     /**
+     * How many blocks a build of this template writes at every spot: its blocks that are not air
+     * and the cells of its clear spaces. What the spot needs below it comes on top.
+     */
+    public long blocksToWrite() {
+        return blocks.solid() + declarations.clear().size();
+    }
+
+    /**
      * A preserve space keeps the world's own blocks, so no template block and no clear space may
      * lie in it; the author must decide which one is meant. Empty when the declarations agree.
      *

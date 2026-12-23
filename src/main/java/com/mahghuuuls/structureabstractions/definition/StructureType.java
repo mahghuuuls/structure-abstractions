@@ -1,9 +1,13 @@
 package com.mahghuuuls.structureabstractions.definition;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+
+import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -14,8 +18,8 @@ import net.minecraft.util.ResourceLocation;
 /**
  * A registered structure type after loading: its spec, its loaded templates, its allowed
  * rotations, and whether it is enabled. A disabled type keeps the reasons it was disabled.
- * It also owns the rules that follow from the templates' size: whether the type is large, and
- * the terrain defaults for its size. Immutable.
+ * It also owns the rules that follow from the templates' size: whether the type is large, the
+ * terrain defaults for its size, and what is too big for a request. Immutable.
  */
 public final class StructureType {
 
@@ -24,6 +28,12 @@ public final class StructureType {
      * rotation.
      */
     public static final int MAX_SIZE = 128;
+
+    /**
+     * The most blocks one request may write. It is built in one step while the server waits, and a
+     * server that waits for 60 seconds stops itself.
+     */
+    static final long MAX_REQUEST_BLOCKS = 600_000;
 
     private final ResourceLocation id;
     private final StructureTypeSpec spec;
@@ -99,6 +109,31 @@ public final class StructureType {
      */
     public boolean builtInParts() {
         return large() || spec.placementMode() != StructureTypeSpec.PlacementMode.SURFACE;
+    }
+
+    /** Which templates are too big for a request at every spot, with their size and the limit; null when none is. */
+    @Nullable
+    public String tooBigForRequest() {
+        List<String> found = new ArrayList<>();
+        for (Template t : templates) {
+            String big = tooBigForRequest(t, 0);
+            if (big != null) {
+                found.add(big);
+            }
+        }
+        return found.isEmpty() ? null : String.join("; ", found);
+    }
+
+    /**
+     * Why a template is too big for a request, or null.
+     *
+     * @param below how many blocks the spot needs below the template: its foundation, or the fill of an island
+     */
+    @Nullable
+    public static String tooBigForRequest(Template template, long below) {
+        long blocks = template.blocksToWrite() + below;
+        return blocks <= MAX_REQUEST_BLOCKS ? null : String.format(Locale.ROOT, "template %s writes %,d blocks%s; the most for a request is %,d",
+                template.id(), blocks, below == 0 ? "" : String.format(Locale.ROOT, " here, %,d of them below it", below), MAX_REQUEST_BLOCKS);
     }
 
     /** The ground-height variation in use: the author's value, or the default for the type's size. */

@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import javax.annotation.Nullable;
+
 /** Whether the library can place a structure type. It does not change while the game runs. Immutable. */
 public final class TypeStatus {
 
@@ -18,20 +20,23 @@ public final class TypeStatus {
 
     private final State state;
     private final List<String> reasons;
+    @Nullable
+    private final String tooBigForRequest;
 
-    private TypeStatus(State state, List<String> reasons) {
+    private TypeStatus(State state, List<String> reasons, @Nullable String tooBigForRequest) {
         this.state = state;
+        this.tooBigForRequest = tooBigForRequest;
         this.reasons = Collections.unmodifiableList(new ArrayList<>(reasons));
     }
 
     /** Made by the library. */
     public static TypeStatus notRegistered() {
-        return new TypeStatus(State.NOT_REGISTERED, Collections.<String>emptyList());
+        return new TypeStatus(State.NOT_REGISTERED, Collections.<String>emptyList(), null);
     }
 
-    /** Made by the library, from the problems it found. */
-    public static TypeStatus registered(List<String> problems) {
-        return new TypeStatus(problems.isEmpty() ? State.ENABLED : State.DISABLED, problems);
+    /** Made by the library, from the problems it found and what is too big for a request. */
+    public static TypeStatus registered(List<String> problems, @Nullable String tooBigForRequest) {
+        return new TypeStatus(problems.isEmpty() ? State.ENABLED : State.DISABLED, problems, tooBigForRequest);
     }
 
     public State state() {
@@ -41,6 +46,18 @@ public final class TypeStatus {
     /** Why the type is disabled, each in one text for people, as in the log (which shortens a long list); empty in the other states. */
     public List<String> reasons() {
         return reasons;
+    }
+
+    /**
+     * Which templates of the type are too big for a placement request, with their size and the
+     * limit, in one text for people; null when none is. A request that would use such a template
+     * is rejected with {@link RejectionReason#TOO_BIG}; world generation places it as any other.
+     * A template named here is too big at every spot. Another one can still be too big at a spot
+     * that needs a deep foundation, or a deep fill below an island, because those blocks count too.
+     */
+    @Nullable
+    public String tooBigForRequest() {
+        return tooBigForRequest;
     }
 
     @Override
