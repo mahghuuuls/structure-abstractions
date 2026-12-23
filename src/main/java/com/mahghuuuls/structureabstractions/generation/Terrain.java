@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.List;
+import java.util.function.Function;
 import java.util.Set;
 
 import javax.annotation.Nullable;
@@ -101,5 +102,9 @@ interface Terrain {
     Set<String> biomeTypes(int x, int z);
 
     /** The vanilla structure pieces whose counted box meets the area (REQ-018). */
-    List<VanillaStructureIndex.Piece> vanillaPieces(Box area);
+    List<VanillaStructureIndex.Piece> vanillaPieces(Box area, Function<VanillaStructureIndex.Piece, Box> form);
+
+    /** The world spawn point of the dimension as x and z, or null while the game still searches for it. */
+    @Nullable
+    int[] spawn();
 }

@@ -159,14 +159,15 @@ public final class PlacementLedger {
 
     /**
      * The margin rule for vanilla structure pieces: the first piece whose box, grown by the
-     * external margin in X and Z but not in height, meets the space; null when none does. A piece
+     * external margin in X and Z but not in height, meets the space; null when none does. A piece without a box does not count. A piece
      * that counts at every height is thus kept the margin away at any height, while a deep piece
      * leaves the surface above it free.
      */
     @Nullable
     public static <T> T nearVanilla(VolumeSet all, List<T> pieces, Function<T, Box> box) {
         for (T piece : pieces) {
-            if (all.intersects(RegionIndex.widen(box.apply(piece), EXTERNAL_MARGIN))) {
+            Box counted = box.apply(piece);
+            if (counted != null && all.intersects(RegionIndex.widen(counted, EXTERNAL_MARGIN))) {
                 return piece;
             }
         }
@@ -188,7 +189,8 @@ public final class PlacementLedger {
      * <li>"access": what the candidate occupies or changes meets another placement's entrance
      * routes or their supporting blocks, or the candidate's own entrance protection meets what
      * another placement occupies or changes;</li>
-     * <li>"spacing": fewer empty columns between the two structure spaces than the larger of the
+     * <li>"spacing": one of the two is in the sky over the other ({@link #skyOver}), or fewer
+     * empty columns between the two structure spaces than the larger of the
      * two clearances, at any height. The one exception: the two structure
      * spaces stand over common columns, one above the other without meeting, and both sides let
      * the other's spacing group share their columns. Side by side the clearance still applies.</li>
@@ -280,8 +282,8 @@ public final class PlacementLedger {
      * The rules between two placements or candidates at their heights, strongest first:
      * "reserved" when what one occupies or changes meets what the other occupies or changes or
      * keeps solid underground; "access" when what one occupies or changes meets the other's
-     * entrance protection; "spacing" when they are too close by {@link SpacingRule#tooClose}.
-     * Null when none applies.
+     * entrance protection; "spacing" when they are too close by {@link SpacingRule#tooClose} or
+     * one stands in the sky over the other ({@link #skyOver}). Null when none applies.
      */
     @Nullable
     private static RejectionReason between(Claim one, Claim other) {
@@ -289,7 +291,20 @@ public final class PlacementLedger {
         if (meeting != null) {
             return meeting;
         }
-        return one.spacing.tooClose(one.space, other.spacing, other.space) ? RejectionReason.SPACING : null;
+        return one.spacing.tooClose(one.space, other.spacing, other.space) || skyOver(one, other) ? RejectionReason.SPACING : null;
+    }
+
+    /**
+     * True when one of the two is in the sky and both occupy or change blocks over a common
+     * column, whatever their spacing and groups say. Only an underground placement may lie under
+     * a sky structure, when their groups allow it on both sides.
+     */
+    private static boolean skyOver(Claim one, Claim other) {
+        if (one.mode != StructureTypeSpec.PlacementMode.SKY && other.mode != StructureTypeSpec.PlacementMode.SKY) {
+            return false;
+        }
+        boolean below = one.mode == StructureTypeSpec.PlacementMode.UNDERGROUND || other.mode == StructureTypeSpec.PlacementMode.UNDERGROUND;
+        return !(below && one.spacing.mayShareColumnsWith(other.spacing)) && one.occupied.sharesColumnsWith(other.occupied);
     }
 
     /**
@@ -316,26 +331,31 @@ public final class PlacementLedger {
         @Nullable
         final SpacingRule spacing;
         final VolumeSet space;
+        /** Null for {@link #cells}. */
+        @Nullable
+        final StructureTypeSpec.PlacementMode mode;
 
-        private Claim(VolumeSet occupied, VolumeSet protection, VolumeSet solid, SpacingRule spacing, VolumeSet space) {
+        private Claim(VolumeSet occupied, VolumeSet protection, VolumeSet solid, @Nullable SpacingRule spacing, VolumeSet space,
+                      @Nullable StructureTypeSpec.PlacementMode mode) {
             this.occupied = occupied;
             this.protection = protection;
             this.solid = solid;
             this.spacing = spacing;
             this.space = space;
+            this.mode = mode;
         }
 
         static Claim of(Candidate c) {
-            return new Claim(c.occupied(), c.accessProtection(), c.keptSolid(), c.spacing, c.structureSpace);
+            return new Claim(c.occupied(), c.accessProtection(), c.keptSolid(), c.spacing, c.structureSpace, c.mode);
         }
 
         static Claim of(Placement p) {
-            return new Claim(p.occupied(), p.accessProtection(), p.keptSolid(), p.spacing(), p.structureSpace());
+            return new Claim(p.occupied(), p.accessProtection(), p.keptSolid(), p.spacing(), p.structureSpace(), p.mode());
         }
 
         /** Cells a placement would change, with no space, protection or spacing of their own. */
         static Claim cells(VolumeSet changed) {
-            return new Claim(changed, VolumeSet.empty(), VolumeSet.empty(), null, VolumeSet.empty());
+            return new Claim(changed, VolumeSet.empty(), VolumeSet.empty(), null, VolumeSet.empty(), null);
         }
     }
 
@@ -347,7 +367,8 @@ public final class PlacementLedger {
      * approaches depend on height and wait for the full rules); "spacing" when another
      * placement is too close by {@link SpacingRule#tooClose} and nothing either of them occupies,
      * changes or protects shares a column with the other (so no height can make them stack or
-     * meet, and they are too close at every height); and "limit" when the occurrence limit is
+     * meet, and they are too close at every height), or one of the two is in the sky over the
+     * other ({@link #skyOver}); and "limit" when the occurrence limit is
      * reached. Null when none applies;
      * the full rules of {@link #reserve} still run once the height is known. Records nothing.
      */
@@ -362,7 +383,13 @@ public final class PlacementLedger {
         }
         int reach = Math.max(candidate.spacing.clearance(), largestClearance);
         for (Placement other : placementIndex.near(RegionIndex.widen(all.bounds(), reach))) {
-            if (!other.holdsSpace() || all.sharesColumnsWith(other.everything())) {
+            if (!other.holdsSpace()) {
+                continue;
+            }
+            if (all.sharesColumnsWith(other.everything())) {
+                if (skyOver(Claim.of(candidate), Claim.of(other))) {
+                    return RejectionReason.SPACING;
+                }
                 continue;
             }
             if (candidate.spacing.tooClose(candidate.structureSpace, other.spacing(), other.structureSpace())) {

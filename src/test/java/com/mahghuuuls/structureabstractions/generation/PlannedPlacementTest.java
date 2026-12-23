@@ -100,6 +100,9 @@ class PlannedPlacementTest {
         boolean allPopulated;
         int previews;
         final List<VanillaStructureIndex.Piece> pieces = new ArrayList<>();
+        /** The world spawn point, far away unless a test moves it; null while the game searches for it. */
+        @Nullable
+        int[] spawn = {100000, 100000};
 
         @Nullable
         @Override
@@ -245,10 +248,15 @@ class PlannedPlacementTest {
         }
 
         @Override
-        public List<VanillaStructureIndex.Piece> vanillaPieces(Box area) {
+        public int[] spawn() {
+            return spawn;
+        }
+
+        @Override
+        public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, java.util.function.Function<VanillaStructureIndex.Piece, Box> form) {
             List<VanillaStructureIndex.Piece> near = new ArrayList<>();
             for (VanillaStructureIndex.Piece piece : pieces) {
-                if (piece.counted.intersects(area)) {
+                if (form.apply(piece) != null && form.apply(piece).intersects(area)) {
                     near.add(piece);
                 }
             }
@@ -831,7 +839,7 @@ class PlannedPlacementTest {
         // A built house over every candidate: more than 20 blocks above the crypts, which reach y 24 with their cover.
         World over = new World();
         over.pieces.add(new VanillaStructureIndex.Piece("Village", "ViBH", everywhere, counted,
-                VanillaStructureIndex.below("Village", "ViBH", everywhere, 61, counted, VanillaStructureIndex.Levels.DEFAULT)));
+                VanillaStructureIndex.below("Village", "ViBH", everywhere, 61, counted, VanillaStructureIndex.Levels.DEFAULT), counted));
         assertNotNull(first(type, over, ledger()).placement, "a crypt well below a village is allowed");
         // A deep piece of another kind counts as saved.
         World deep = new World();
@@ -855,7 +863,7 @@ class PlannedPlacementTest {
         // Open ground everywhere in the range, so the ground alone would refuse with "cave".
         World caves = new World();
         caves.previewAll = (cx, cz) -> ChunkSummaryTest.chunk(cx, cz, 64, (x, y, z) -> y >= 5 && y <= 60 ? ChunkSummary.Kind.OPEN : null);
-        caves.pieces.add(new VanillaStructureIndex.Piece("Temple", "TeDP", temple, counted, below));
+        caves.pieces.add(new VanillaStructureIndex.Piece("Temple", "TeDP", temple, counted, below, counted));
         // y 38 to 45 for an 8 high crypt: its only height 38, its cover up to y 49, meets the chamber's gap at every height.
         StructureType near = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(38, 45));
         CandidatePlanner.Outcome o = planner.decideIn(caves.terrain(), ledger(), 5, 5, Collections.singletonList(near)).get(0);
@@ -1005,7 +1013,12 @@ class PlannedPlacementTest {
         }
 
         @Override
-        public List<VanillaStructureIndex.Piece> vanillaPieces(Box area) {
+        public int[] spawn() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, java.util.function.Function<VanillaStructureIndex.Piece, Box> form) {
             return Collections.emptyList();
         }
     }
@@ -1605,6 +1618,61 @@ class PlannedPlacementTest {
     }
 
     @Test
+    void aSkyStructureStaysAwayFromTheWorldSpawn() {
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).sky(110, 200));
+        World land = new World();
+        land.spawn = new int[] {100, 90};
+        Set<String> near = new TreeSet<>();
+        int far = 0;
+        for (Placement p : exploreUnderground(Collections.singletonList(type), land, ledger(), false, true)) {
+            Box space = p.structureSpace().bounds();
+            int gap = Math.max(Math.max(space.minX() - 100, 100 - space.maxX()), Math.max(space.minZ() - 90, 90 - space.maxZ()));
+            if (gap <= 32) {
+                near.add(space.toString());
+            }
+            far++;
+        }
+        assertEquals(Collections.emptySet(), near, "none within 32 columns");
+        assertTrue(far > 0 && stats.rejections(RejectionReason.SPAWN) > 0);
+        long before = stats.rejections(RejectionReason.SPAWN);
+        World searching = new World();
+        searching.spawn = null;
+        assertTrue(exploreUnderground(Collections.singletonList(type), searching, ledger(), false, true).isEmpty(), "none while the game searches for the spawn");
+        assertTrue(stats.rejections(RejectionReason.SPAWN) > before);
+        // The ground and the rock do not ask for the spawn.
+        World again = new World();
+        again.spawn = null;
+        assertFalse(exploreUnderground(Collections.singletonList(crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).underground(10, 40))),
+                again, ledger(), false, true).isEmpty());
+    }
+
+    @Test
+    void aSkyRivalThatIsRefusedAtTheSpawnRejectsNothing() {
+        ResourceLocation other = new ResourceLocation("test:crypt_b");
+        StructureType own = crypt(16, StructureTypeSpec.builder().chance(0.4).spacing(0).underground(10, 40));
+        StructureType rival = crypt(other, 16, StructureTypeSpec.builder().chance(1).spacing(40).sky(110, 200));
+        Set<String> alone = anchorsOf(own, Collections.singletonList(own));
+        assertTrue(anchorsOf(own, java.util.Arrays.asList(own, rival)).size() < alone.size(), "control: the rival wins some spots");
+        World searching = new World();
+        searching.spawn = null;
+        assertEquals(alone, anchorsOf(own, java.util.Arrays.asList(own, rival), searching));
+    }
+
+    @Test
+    void aSkyRequestIsBuiltAtTheWorldSpawnAndRefusedOverAVillage() {
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).sky(100, 100));
+        CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
+        land.spawn = new int[] {8, 8};
+        assertNotNull(planner.evaluateRequest(land, CandidatePlannerTest.LAND, LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE, "a").placement);
+        Box house = Box.between(17, 64, 0, 25, 70, 8);
+        Box counted = VanillaStructureIndex.counted("Monument", "OMB", house, 255);
+        land.vanilla.add(new VanillaStructureIndex.Piece("Monument", "OMB", house, counted, counted, VanillaStructureIndex.above("Monument", counted, 255)));
+        CandidatePlanner.Outcome o = planner.evaluateRequest(land, CandidatePlannerTest.LAND, LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE, "a");
+        assertEquals(RejectionReason.VANILLA, o.reason, "a monument far below, one column beside it");
+        assertTrue(o.detail.contains("counted in the sky"), o.detail);
+    }
+
+    @Test
     void aSkyPartIsWrittenOnlyWhileItsColumnsKeepTheFreeDistance() {
         StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).sky(100, 100));
         Placement p = planner.evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, LedgerTestAccess.ledgerForRequests(0), type, 0, 0,
@@ -1647,8 +1715,12 @@ class PlannedPlacementTest {
 
     /** The anchors of one type's placements when all these types explore the same land. */
     private Set<String> anchorsOf(StructureType one, List<StructureType> types) {
+        return anchorsOf(one, types, new World());
+    }
+
+    private Set<String> anchorsOf(StructureType one, List<StructureType> types, World world) {
         Set<String> anchors = new TreeSet<>();
-        for (Placement p : exploreUnderground(types, new World(), ledger(), false, true)) {
+        for (Placement p : exploreUnderground(types, world, ledger(), false, true)) {
             if (p.structureType().equals(one.id())) {
                 anchors.add(p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
             }

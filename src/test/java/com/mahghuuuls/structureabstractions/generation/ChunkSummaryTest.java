@@ -34,6 +34,12 @@ class ChunkSummaryTest {
     }
 
     @Test
+    void theHighestBlockOfAnOutlineMayBeTheFirstOneRead() {
+        assertEquals(95, ChunkOutline.highest(y -> y <= 95 ? ChunkSummary.Kind.SOLID : ChunkSummary.Kind.OPEN, 95));
+        assertEquals(ChunkOutline.EMPTY, ChunkOutline.highest(y -> ChunkSummary.Kind.OPEN, 95));
+    }
+
+    @Test
     void groundHeightFollowsTheTerrainRule() {
         ChunkSummary s = chunk(0, 0, 64, (x, y, z) -> {
             if (x == 1 && z == 1 && y == 65) {

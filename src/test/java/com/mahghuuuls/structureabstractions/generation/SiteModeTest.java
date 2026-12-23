@@ -132,7 +132,12 @@ class SiteModeTest {
         }
 
         @Override
-        public List<VanillaStructureIndex.Piece> vanillaPieces(Box area) {
+        public int[] spawn() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, java.util.function.Function<VanillaStructureIndex.Piece, Box> form) {
             return Collections.emptyList();
         }
     }

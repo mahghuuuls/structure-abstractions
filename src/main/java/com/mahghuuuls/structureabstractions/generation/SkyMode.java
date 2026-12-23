@@ -119,17 +119,23 @@ final class SkyMode extends SiteMode {
 
     @Override
     Box counted(VanillaStructureIndex.Piece piece) {
-        return piece.counted;
+        return piece.above;
+    }
+
+    /** The game puts a new player on the highest block near the spawn point, which must not be a roof in the sky. */
+    @Override
+    int fromSpawn() {
+        return 32;
     }
 
     @Override
     boolean countsUpward(VanillaStructureIndex.Piece piece, int top) {
-        return piece.counted.maxY() >= top;
+        return piece.above != null && piece.above.maxY() >= top;
     }
 
     @Override
     String describe(VanillaStructureIndex.Piece piece) {
-        return piece.toString();
+        return piece.aboveText();
     }
 
     @Override

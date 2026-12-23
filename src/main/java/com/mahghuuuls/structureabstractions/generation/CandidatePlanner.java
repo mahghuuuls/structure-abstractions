@@ -158,7 +158,7 @@ public final class CandidatePlanner {
      */
     public List<String> vanillaPiecesNear(World world, Box area) {
         List<String> lines = new ArrayList<>();
-        for (VanillaStructureIndex.Piece p : vanilla.near(world, area)) {
+        for (VanillaStructureIndex.Piece p : vanilla.near(world, area, p -> p.counted)) {
             lines.add(p.toString());
         }
         return lines;
@@ -289,7 +289,7 @@ public final class CandidatePlanner {
 
     /**
      * The highest-ranking candidate of the large types that ranks above this one, may stand there
-     * by its type's dimension and biome rules, passes its own site checks (ground, height,
+     * by its type's dimension and biome rules and the world spawn, passes its own site checks (ground, height,
      * foundation, entrances, vanilla pieces), and cannot be reserved with this one at the heights
      * both were found ({@link PlacementLedger#between}); null when there is none. Its old-terrain
      * check, its own rivals and the reservations are not looked at, so this looks one level deep
@@ -318,7 +318,7 @@ public final class CandidatePlanner {
                     Drawn rival = Drawn.of(terrain.seed(), other, ox, oz);
                     if (rival == null || !rival.outranks(d) || (best != null && !rival.outranks(best))
                             || !mayConflict(d, rival, mine, theirs)
-                            || dimensionAndBiome(terrain, rival.spot) != null) {
+                            || dimensionAndBiome(terrain, rival.spot) != null || nearSpawn(terrain, rival.spot) != null) {
                         continue;
                     }
                     Site site = sites.computeIfAbsent(siteKey(other, ox, oz), k -> site(terrain, rival.spot, Purpose.GENERATION));
@@ -396,7 +396,7 @@ public final class CandidatePlanner {
         }
         Candidate candidate = candidate(spot, terrain.dimension(), fit.anchorY, fit.foundation, purpose);
         VolumeSet kept = mode.keptFromVanilla(candidate, fit.anchorY, spot);
-        VanillaStructureIndex.Piece near = PlacementLedger.nearVanilla(kept, terrain.vanillaPieces(PlacementLedger.vanillaArea(kept)),
+        VanillaStructureIndex.Piece near = PlacementLedger.nearVanilla(kept, terrain.vanillaPieces(PlacementLedger.vanillaArea(kept), mode::counted),
                 mode::counted);
         return near != null ? Site.refused(fit, RejectionReason.VANILLA, mode.describe(near)) : new Site(fit, null, null, candidate);
     }
@@ -476,7 +476,8 @@ public final class CandidatePlanner {
      * The checks of a large candidate made before its ground is read, in their fixed order, for
      * generation and for a test placement alike: dimension, biome, the ledger's rules that do
      * not depend on height ("external", "spacing", "limit"), then the vanilla pieces that it
-     * meets at every height its placement mode could give it. Null when it passes them.
+     * meets at every height its placement mode could give it; in generation also the world spawn
+     * point. Null when it passes them.
      */
     @Nullable
     private static Outcome rulesBeforeGround(Terrain terrain, PlacementLedger ledger, SiteMode.Spot spot, Purpose purpose) {
@@ -495,13 +496,32 @@ public final class CandidatePlanner {
         VolumeSet kept = mode.keptFromVanilla(candidate(spot, terrain.dimension(), lowest, Foundation.NONE, purpose), lowest, spot);
         int top = terrain.buildHeight() - 1;
         List<VanillaStructureIndex.Piece> everyHeight = new ArrayList<>();
-        for (VanillaStructureIndex.Piece p : terrain.vanillaPieces(PlacementLedger.vanillaArea(kept))) {
+        for (VanillaStructureIndex.Piece p : terrain.vanillaPieces(PlacementLedger.vanillaArea(kept), mode::counted)) {
             if (mode.countsUpward(p, top)) {
                 everyHeight.add(p);
             }
         }
         VanillaStructureIndex.Piece near = PlacementLedger.nearVanilla(kept, everyHeight, mode::counted);
-        return near == null ? null : Outcome.rejected(RejectionReason.VANILLA, mode.describe(near));
+        if (near != null) {
+            return Outcome.rejected(RejectionReason.VANILLA, mode.describe(near));
+        }
+        return purpose == Purpose.GENERATION ? nearSpawn(terrain, spot) : null;
+    }
+
+    /** The refusal of world generation near the world spawn point, for a mode that keeps away from it, or null. */
+    @Nullable
+    private static Outcome nearSpawn(Terrain terrain, SiteMode.Spot spot) {
+        int far = SiteMode.of(spot.type).fromSpawn();
+        if (far == 0) {
+            return null;
+        }
+        int[] spawn = terrain.spawn();
+        if (spawn == null) {
+            return Outcome.rejected(RejectionReason.SPAWN, "the game still searches for the world spawn point");
+        }
+        Box around = Box.between(spawn[0] - far, 0, spawn[1] - far, spawn[0] + far, 0, spawn[1] + far);
+        return spot.view.structureSpace().offset(spot.anchorX, 0, spot.anchorZ).sharesColumnsWith(VolumeSet.of(around))
+                ? Outcome.rejected(RejectionReason.SPAWN, "within " + far + " columns of the world spawn point at " + spawn[0] + " " + spawn[1]) : null;
     }
 
     /** The refusal by the type's dimension and biome rules, or null. */

@@ -9,6 +9,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Function;
+
+import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
@@ -36,6 +39,9 @@ import net.minecraft.world.storage.MapStorage;
  * For underground candidates a village or temple piece counts down to where it can really write
  * and {@link #UNDERGROUND_GAP} blocks below that, not at every height; see
  * {@link #below}. Every other piece counts for them as for a surface candidate.
+ * <p>
+ * No sky candidate stands over a village, a temple, a monument or a mansion, however high it is;
+ * mineshafts and strongholds do not count for it; see {@link #above}.
  * <p>
  * Server thread only. Parsed starts are kept per record (compared by identity: the game's
  * record class has no {@code equals} of its own) and parsed again when the game replaces a
@@ -77,8 +83,8 @@ final class VanillaStructureIndex {
 
     /**
      * One vanilla piece: the structure's record name, the piece's id, its saved box, its counted
-     * box for surface candidates and its box for underground candidates, which never reaches past
-     * the counted one.
+     * box for surface candidates, its box for underground candidates, which never reaches past
+     * the counted one, and its box for sky candidates, null when it does not count for them.
      */
     static final class Piece {
         final String structure;
@@ -86,17 +92,20 @@ final class VanillaStructureIndex {
         final Box saved;
         final Box counted;
         final Box below;
+        @Nullable
+        final Box above;
 
         Piece(String structure, String id, Box saved, Box counted) {
-            this(structure, id, saved, counted, counted);
+            this(structure, id, saved, counted, counted, counted);
         }
 
-        Piece(String structure, String id, Box saved, Box counted, Box below) {
+        Piece(String structure, String id, Box saved, Box counted, Box below, @Nullable Box above) {
             this.structure = structure;
             this.id = id;
             this.saved = saved;
             this.counted = counted;
             this.below = below;
+            this.above = above;
         }
 
         @Override
@@ -107,6 +116,11 @@ final class VanillaStructureIndex {
         /** As {@link #toString}, with the box an underground candidate meets. */
         String belowText() {
             return structure + " piece " + id + " saved " + saved + " counted underground " + below;
+        }
+
+        /** As {@link #toString}, with the box a sky candidate meets. */
+        String aboveText() {
+            return structure + " piece " + id + " saved " + saved + " counted in the sky " + above;
         }
     }
 
@@ -127,10 +141,11 @@ final class VanillaStructureIndex {
     private final Map<Object, Map<String, Start>> parsed = new WeakHashMap<>();
 
     /**
-     * The pieces whose counted box meets the area, from every structure record the world has.
+     * The pieces whose box meets the area, from every structure record the world has. {@code form}
+     * gives the box a piece counts with, or null when it does not count.
      * Reads only the world's per-world storage; never loads chunks.
      */
-    List<Piece> near(World world, Box area) {
+    List<Piece> near(World world, Box area, Function<Piece, Box> form) {
         MapStorage storage = world.getPerWorldStorage();
         int top = world.getHeight() - 1;
         Levels levels = new Levels(world.getSeaLevel(), world.provider.getAverageGroundLevel());
@@ -138,7 +153,7 @@ final class VanillaStructureIndex {
         for (String name : NAMES) {
             MapGenStructureData data = (MapGenStructureData) storage.getOrLoadData(MapGenStructureData.class, name);
             if (data != null) {
-                out.addAll(near(data, name, data.getTagCompound(), area, top, levels));
+                out.addAll(near(data, name, data.getTagCompound(), area, form, top, levels));
             }
         }
         return out;
@@ -150,11 +165,11 @@ final class VanillaStructureIndex {
      * {@code top} the world's highest block.
      */
     List<Piece> near(Object owner, String name, NBTTagCompound features, Box area, int top) {
-        return near(owner, name, features, area, top, Levels.DEFAULT);
+        return near(owner, name, features, area, p -> p.counted, top, Levels.DEFAULT);
     }
 
-    /** {@link #near(Object, String, NBTTagCompound, Box, int)} with the world's levels for the underground boxes. */
-    List<Piece> near(Object owner, String name, NBTTagCompound features, Box area, int top, Levels levels) {
+    /** {@link #near(Object, String, NBTTagCompound, Box, int)} with the form of the pieces and the world's levels for the underground boxes. */
+    List<Piece> near(Object owner, String name, NBTTagCompound features, Box area, Function<Piece, Box> form, int top, Levels levels) {
         Map<String, Start> starts = parsed.computeIfAbsent(owner, o -> new HashMap<>());
         List<Piece> out = new ArrayList<>();
         for (String key : features.getKeySet()) {
@@ -168,7 +183,8 @@ final class VanillaStructureIndex {
                 continue;
             }
             for (Piece p : start.pieces) {
-                if (p.counted.intersects(area)) {
+                Box box = form.apply(p);
+                if (box != null && box.intersects(area)) {
                     out.add(p);
                 }
             }
@@ -204,7 +220,7 @@ final class VanillaStructureIndex {
             // HPos: the height the game moved a village or temple piece to, -1 while it has not built it yet.
             int moved = child.hasKey("HPos") ? child.getInteger("HPos") : -1;
             Box counted = counted(name, id, saved, top);
-            pieces.add(new Piece(name, id, saved, counted, below(name, id, saved, moved, counted, levels)));
+            pieces.add(new Piece(name, id, saved, counted, below(name, id, saved, moved, counted, levels), above(name, counted, top)));
         }
         return new Start(tag, Box.between(bb[0], bb[1], bb[2], bb[3], bb[4], bb[5]), pieces);
     }
@@ -278,6 +294,26 @@ final class VanillaStructureIndex {
             return counted;
         }
         return Box.between(counted.minX(), Math.max(0, lowest - UNDERGROUND_GAP), counted.minZ(), counted.maxX(), counted.maxY(), counted.maxZ());
+    }
+
+    /**
+     * Where a piece counts for a sky candidate: a village, temple, monument or mansion piece over
+     * its columns at every height, a mineshaft or stronghold nowhere (null), any other as {@code counted}.
+     */
+    @Nullable
+    static Box above(String name, Box counted, int top) {
+        switch (name) {
+            case "Village":
+            case "Temple":
+            case "Monument":
+            case "Mansion":
+                return Box.between(counted.minX(), 0, counted.minZ(), counted.maxX(), Math.max(top, counted.maxY()), counted.maxZ());
+            case "Mineshaft":
+            case "Stronghold":
+                return null;
+            default:
+                return counted;
+        }
     }
 
     /** The ids of the game's own village pieces other than paths. */

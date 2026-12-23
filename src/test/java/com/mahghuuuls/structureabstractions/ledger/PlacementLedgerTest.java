@@ -276,6 +276,56 @@ class PlacementLedgerTest {
         assertEquals(RejectionReason.RESERVED, e.reserve(body(0, 62, 0, group("layers", "layers"))).reason(), "sharing columns never allows overlap");
     }
 
+    /** Reserves the two in one order and answers for the second; {@code early} asks the rules that hold at any height. */
+    private RejectionReason second(Candidate first, Candidate then, boolean early) {
+        PlacementLedger ledger = ledger();
+        assertTrue(ledger.reserve(first).reserved());
+        return early ? ledger.refusalAtAnyHeight(then) : ledger.reserve(then).reason();
+    }
+
+    /** Every way to ask for the pair must give this answer: both orders, before and at the height, and between two candidates. */
+    private void assertPair(RejectionReason expected, Candidate a, Candidate b, String why) {
+        for (boolean early : new boolean[] {false, true}) {
+            assertEquals(expected, second(a, b, early), why + ", in this order, early " + early);
+            assertEquals(expected, second(b, a, early), why + ", in the other order, early " + early);
+        }
+        assertEquals(expected, PlacementLedger.between(a, b), why);
+        assertEquals(expected, PlacementLedger.between(b, a), why);
+    }
+
+    @Test
+    void nothingStandsUnderASkyStructure() {
+        SkySettings settings = new SkySettings(100, 200, 32);
+        SpacingRule open = SpacingRule.of(0, "g", Collections.singleton("g"));
+        for (SpacingRule rule : new SpacingRule[] {clearance(0), clearance(10), open}) {
+            Candidate sky = body(0, 150, 0, rule).sky(settings);
+            assertPair(RejectionReason.SPACING, sky, body(0, 64, 0, rule), "a building right below, " + rule);
+            assertPair(RejectionReason.SPACING, sky, body(8, 64, 8, rule), "one common column, " + rule);
+            assertPair(RejectionReason.SPACING, sky, body(4, 200, 4, rule).sky(settings), "another sky structure, " + rule);
+        }
+        Candidate sky = body(0, 150, 0, clearance(0)).sky(settings);
+        assertPair(null, sky, body(9, 64, 0, clearance(0)), "side by side with spacing 0");
+        assertPair(null, body(0, 150, 0, open).sky(settings), body(0, 20, 0, open).underground(1, 4), "underground, both groups allow it");
+        assertPair(RejectionReason.SPACING, sky, body(0, 20, 0, clearance(0)).underground(1, 4), "underground without the exception");
+        assertPair(RejectionReason.SPACING, body(0, 150, 0, open).sky(settings), body(0, 20, 0, SpacingRule.of(0, "g", Collections.<String>emptySet()))
+                .underground(1, 4), "underground, only one side allows it");
+        // Without a sky structure the exception holds as before.
+        assertPair(null, body(0, 150, 0, open), body(0, 64, 0, open), "two on the ground that may share columns");
+    }
+
+    @Test
+    void anExternalStructureAndASkyStructureNeverShareColumns() {
+        Candidate sky = body(0, 150, 0, clearance(0)).sky(new SkySettings(100, 200, 32));
+        Box town = Box.between(5, 60, 5, 30, 80, 30);
+        PlacementLedger skyFirst = ledger();
+        skyFirst.reserve(sky);
+        assertEquals(ExternalStructureGate.Decision.CANCEL, skyFirst.decideExternal("aw2", "town", town, Collections.<Box>emptyList()).decision);
+        PlacementLedger townFirst = ledger();
+        assertEquals(ExternalStructureGate.Decision.PROCEED, townFirst.decideExternal("aw2", "town", town, Collections.<Box>emptyList()).decision);
+        assertEquals(RejectionReason.EXTERNAL, townFirst.reserve(sky).reason());
+        assertEquals(RejectionReason.EXTERNAL, townFirst.refusalAtAnyHeight(sky));
+    }
+
     @Test
     void nothingStandsInTheRockAnUndergroundPlacementKeepsSolid() {
         // A crypt body at x 0..8, y 20..23, z 0..8, with a shell of 2 and a cover of 4: rock kept

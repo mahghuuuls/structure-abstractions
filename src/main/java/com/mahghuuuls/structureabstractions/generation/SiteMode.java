@@ -146,7 +146,8 @@ abstract class SiteMode {
     /** The site rules: the anchor height and foundation for the spot, or why it does not fit. */
     abstract Fit fit(Terrain terrain, Spot spot);
 
-    /** The box a vanilla structure piece counts with. */
+    /** The box a vanilla structure piece counts with, or null when it does not count. */
+    @Nullable
     abstract Box counted(VanillaStructureIndex.Piece piece);
 
     /** True when a piece that refuses the lowest anchor height refuses every higher one too. */
@@ -154,6 +155,11 @@ abstract class SiteMode {
 
     /** The piece as the logs name it for this mode. */
     abstract String describe(VanillaStructureIndex.Piece piece);
+
+    /** The columns world generation keeps free between a structure space and the world spawn point; 0 when the mode has no such rule. */
+    int fromSpawn() {
+        return 0;
+    }
 
     /** The space of a candidate at the spot and height that keeps the margin from vanilla structures. */
     abstract VolumeSet keptFromVanilla(Candidate candidate, int anchorY, Spot spot);

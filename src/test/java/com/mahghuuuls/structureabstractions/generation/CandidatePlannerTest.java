@@ -104,6 +104,8 @@ class CandidatePlannerTest {
         final Set<String> plants = new HashSet<>();
         /** Vanilla structure pieces, as the index would return them. */
         final List<VanillaStructureIndex.Piece> vanilla = new ArrayList<>();
+        /** The world spawn point, far away unless a test moves it; null while the game searches for it. */
+        int[] spawn = {100000, 100000};
 
         static long key(int x, int z) {
             return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
@@ -205,10 +207,15 @@ class CandidatePlannerTest {
         }
 
         @Override
-        public List<VanillaStructureIndex.Piece> vanillaPieces(Box area) {
+        public int[] spawn() {
+            return spawn;
+        }
+
+        @Override
+        public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, java.util.function.Function<VanillaStructureIndex.Piece, Box> form) {
             List<VanillaStructureIndex.Piece> out = new ArrayList<>();
             for (VanillaStructureIndex.Piece p : vanilla) {
-                if (p.counted.intersects(area)) {
+                if (form.apply(p) != null && form.apply(p).intersects(area)) {
                     out.add(p);
                 }
             }

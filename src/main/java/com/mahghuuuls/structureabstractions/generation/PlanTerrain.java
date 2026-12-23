@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import javax.annotation.Nullable;
 
@@ -294,8 +295,14 @@ final class PlanTerrain implements Terrain {
     }
 
     @Override
-    public List<VanillaStructureIndex.Piece> vanillaPieces(Box area) {
-        return base.vanillaPieces(area);
+    public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, Function<VanillaStructureIndex.Piece, Box> form) {
+        return base.vanillaPieces(area, form);
+    }
+
+    @Nullable
+    @Override
+    public int[] spawn() {
+        return base.spawn();
     }
 
     /** The world-backed chunks; null-safe for a world that is not a server world (nothing is loaded or previewed then). */

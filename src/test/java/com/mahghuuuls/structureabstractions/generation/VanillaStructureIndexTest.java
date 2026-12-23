@@ -70,6 +70,29 @@ class VanillaStructureIndexTest {
     }
 
     @Test
+    void forTheSkyBuildingsCountAtEveryHeightAndDeepPiecesNowhere() {
+        Box saved = Box.between(10, 40, 10, 15, 60, 15);
+        VanillaStructureIndex index = new VanillaStructureIndex();
+        Box high = Box.between(0, 150, 0, 30, 160, 30);
+        for (String name : VanillaStructureIndex.NAMES) {
+            NBTTagCompound features = new NBTTagCompound();
+            features.setTag("[0,0]", start(name, piece("x", saved)));
+            boolean building = name.equals("Village") || name.equals("Temple") || name.equals("Monument") || name.equals("Mansion");
+            List<VanillaStructureIndex.Piece> found = index.near(name, name, features, high, p -> p.above, TOP, VanillaStructureIndex.Levels.DEFAULT);
+            assertEquals(building ? 1 : 0, found.size(), name + " under y 150");
+            if (building) {
+                assertEquals(Box.between(10, 0, 10, 15, TOP, 15), found.get(0).above, name);
+            }
+            // At the height of the piece itself a mineshaft and a stronghold do not count either.
+            boolean never = name.equals("Mineshaft") || name.equals("Stronghold");
+            assertEquals(never ? 0 : 1, index.near(name, name, features, Box.between(0, 50, 0, 30, 55, 30), p -> p.above, TOP,
+                    VanillaStructureIndex.Levels.DEFAULT).size(), name + " at its height");
+        }
+        // The columns an igloo can reach with any turn.
+        assertEquals(Box.between(3, 0, 3, 17, TOP, 17), VanillaStructureIndex.above("Temple", VanillaStructureIndex.counted("Temple", "Iglu", saved, TOP), TOP));
+    }
+
+    @Test
     void piecesAreFoundByTheirCountedBox() {
         VanillaStructureIndex index = new VanillaStructureIndex();
         NBTTagCompound villages = new NBTTagCompound();
@@ -155,7 +178,7 @@ class VanillaStructureIndexTest {
         NBTTagCompound waiting = piece("ViBH", Box.between(30, 64, 30, 35, 72, 35));
         waiting.setInteger("HPos", -1);
         features.setTag("[0,0]", start("Village", built, waiting));
-        List<VanillaStructureIndex.Piece> found = index.near(OWNER, "Village", features, Box.between(0, 0, 0, 40, TOP, 40), TOP,
+        List<VanillaStructureIndex.Piece> found = index.near(OWNER, "Village", features, Box.between(0, 0, 0, 40, TOP, 40), p -> p.counted, TOP,
                 new VanillaStructureIndex.Levels(63, 64));
         assertEquals(2, found.size());
         assertEquals(70 - 8, found.get(0).below.minY());

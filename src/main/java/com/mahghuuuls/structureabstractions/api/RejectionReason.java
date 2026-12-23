@@ -26,6 +26,8 @@ public enum RejectionReason {
     VISITED,
     /** A vanilla structure is in the way or too close. */
     VANILLA,
+    /** Only for a sky structure of world generation: too near the world spawn point, or the game has not chosen that point yet. */
+    SPAWN,
     /** Only for a request: a block with saved data of its own, such as a chest or a spawner, stands where the placement would change blocks. */
     OCCUPIED,
     /** A recorded structure of a supported mod is in the way or too close. */

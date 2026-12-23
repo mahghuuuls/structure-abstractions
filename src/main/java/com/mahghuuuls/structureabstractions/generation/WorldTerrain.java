@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -37,8 +38,18 @@ final class WorldTerrain implements Terrain {
     }
 
     @Override
-    public List<VanillaStructureIndex.Piece> vanillaPieces(Box area) {
-        return vanilla.near(world, area);
+    public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, Function<VanillaStructureIndex.Piece, Box> form) {
+        return vanilla.near(world, area, form);
+    }
+
+    @Override
+    public int[] spawn() {
+        // Until its first start is done the world has no spawn point of its own yet; the game makes land while it looks for one.
+        if (!world.getWorldInfo().isInitialized()) {
+            return null;
+        }
+        BlockPos at = world.getSpawnPoint();
+        return new int[] {at.getX(), at.getZ()};
     }
 
     @Override
