@@ -8,7 +8,7 @@ A Minecraft 1.12.2 library that places other mods' structures on new terrain wit
 
 ## Identity and installation
 
-- Mod ID `structureabstractions`, version 1.2.0, Java 8 bytecode, Forge 1.12.2 artifact.
+- Mod ID `structureabstractions`, version 1.3.0, Java 8 bytecode, Forge 1.12.2 artifact.
 - Tested on [Cleanroom](https://github.com/CleanroomMC/Cleanroom) 0.7.21-alpha dedicated servers, and briefly in a single-player world. On standard Forge, only a short dedicated server start without MixinBooter was tested: structures were placed, and the adapters stayed off.
 - Server side only. The library registers no blocks, items or packets, so clients without it can join (`acceptableRemoteVersions = "*"`), also clients without Forge. A mod that uses the library may still need its own client install for its own blocks or items.
 - No required dependencies. The adapters for the supported mods, except Recurrent Complex, need [MixinBooter](https://www.curseforge.com/minecraft/mc-mods/mixin-booter), which Cleanroom includes. Without it, those adapters report `off: Mixin runtime missing` and the rest of the library works.
@@ -18,7 +18,7 @@ A Minecraft 1.12.2 library that places other mods' structures on new terrain wit
 
 Everything in the package `com.mahghuuuls.structureabstractions.api` is the public API. Other packages are internal and can change. It has three parts: register structure types, get a call for each marker, and [place a structure on request](#place-a-structure-on-request).
 
-There is no Maven repository. Compile against the release jar, for example through [CurseMaven](https://www.cursemaven.com/) (`curse.maven:<slug>-<project id>:<file id>`) with your build's deobfuscation step (`rfg.deobf` on RetroFuturaGradle, `deobfCompile` on ForgeGradle 2.3). The `required-after` dependency makes the library load first and be present at runtime. The 1.1.0 and 1.2.0 APIs only add to the API before them. A type wider than 16 columns, or one that calls `underground`, needs 1.1.0: declare `required-after:structureabstractions@[1.1.0,)`. Requests and pack templates (`StructureAbstractionsApi`, `onlyOnRequest`, `packTemplate`) need 1.2.0.
+There is no Maven repository. Compile against the release jar, for example through [CurseMaven](https://www.cursemaven.com/) (`curse.maven:<slug>-<project id>:<file id>`) with your build's deobfuscation step (`rfg.deobf` on RetroFuturaGradle, `deobfCompile` on ForgeGradle 2.3). The `required-after` dependency makes the library load first and be present at runtime. The 1.1.0, 1.2.0 and 1.3.0 APIs only add to the API before them. A type wider than 16 columns, or one that calls `underground`, needs 1.1.0: declare `required-after:structureabstractions@[1.1.0,)`. Requests and pack templates (`StructureAbstractionsApi`, `onlyOnRequest`, `packTemplate`) need 1.2.0. Sky and island types, and types wider than 64 columns, need 1.3.0: declare `required-after:structureabstractions@[1.3.0,)`.
 
 ### Register a structure type
 
@@ -54,6 +54,8 @@ public class ExampleMod {
 
 The values are checked once, after the event. A type with a problem is disabled with a warning that names the problem, and the other types keep working. `/structureabstractions types` shows every type and its settings.
 
+To make the template file, see [Templates and sidecar files](#templates-and-sidecar-files). To see the first result, start a new world, run `types` to check that your type is enabled, and then `testplace examplemod:ruin <x> <z>` a few chunks away from you. It places the structure without the chance, or says why the spot does not fit.
+
 ### Structure type options
 
 All are methods of `StructureTypeSpec.builder()`.
@@ -72,26 +74,31 @@ All are methods of `StructureTypeSpec.builder()`.
 | `spacingGroup(String)`, `shareColumnsWith(String...)` | Lets two placements stand closer when one stands above the other over a common column without their spaces meeting, and both groups allow it. | no group |
 | `rotations(Rotation...)` | Allowed rotations: `NONE` (north), `CLOCKWISE_90` (east), `CLOCKWISE_180` (south), `COUNTERCLOCKWISE_90` (west). | all four |
 | `occurrenceLimit(int, StructureTypeSpec.LimitScope)` | Upper bound per save (`SAVE`) or per dimension (`DIMENSION`). 0 means no limit. A slot is never freed by looting or breaking the structure. Test placements do not count. | no limit |
-| `maxGroundVariation(int)` | Largest ground height difference across the footprint. | 2; 4 for a type up to 32 columns wide, 6 up to 64 |
-| `foundationDepth(int)` | Deepest foundation the library may build under floor columns. It fills air, liquids, plants, leaves, logs, snow, and sand or gravel that would fall. 0 means none. | 4; 6 for a type up to 32 columns wide, 8 up to 64 |
+| `maxGroundVariation(int)` | Largest ground height difference across the footprint. | 2; 4 for a type wider than 16 columns, 6 above 32, 8 above 64 |
+| `foundationDepth(int)` | Deepest foundation the library may build under floor columns. It fills air, liquids, plants, leaves, logs, snow, and sand or gravel that would fall. 0 means none. | 4; 6 for a type wider than 16 columns, 8 above 32, 10 above 64 |
 | `hillsideExcavation(boolean)` | Off: the ground layer sits on the highest ground and no ground above it is removed. On: it sits on the lowest ground and clear spaces may cut into the slope, within the ground variation limit. | off |
 | `allowWater(boolean)` | Accepts footprint columns topped with water. Lava is never accepted. | off |
 | `onMarker(String, MarkerHandler)` | Calls the handler once for each marker of that name in each completed placement. | none |
-| `underground(int minY, int maxY)` | Places the type underground: its structure space lies fully below the ground surface, from `minY` to `maxY`, in solid ground. `minY` is at least 5. Ground variation, foundation, hillside excavation and water do not apply. | on the surface |
+| `underground(int minY, int maxY)` | Places the type underground: its structure space lies fully below the ground surface, from `minY` to `maxY`, in solid ground. `minY` is at least 5. Rooms need a `clear` box in the sidecar file, or they stay full of stone. Ground variation, foundation, hillside excavation and water do not apply. | on the surface |
 | `undergroundShell(int)` | Solid blocks kept around an underground structure space, on every side and below it. | 1 |
 | `undergroundCover(int)` | Solid blocks kept above every column of an underground structure space. | 4 |
+| `sky(int minY, int maxY)` | Places the type in the air: the lowest layer of the template gets a height from `minY` to `maxY`. The whole template must end at y 255 or below. Ground variation, foundation, hillside excavation and water do not apply. | on the surface |
+| `skyFreeDistance(int)` | Free blocks between a sky structure and the ground or water below every column, at least 1. | 32 |
+| `island()` | Places the type in the sea: the `ground_level` layer of the template is level with the top water block, y 62 in a normal world. Ground variation, foundation, hillside excavation and water do not apply. | on the surface |
+| `waterDepth(int min, int max)` | The depths the water may have under an island, from the surface to the floor, the surface block counted. | `min`: the template layers below `ground_level`, at least 1; no `max` |
+| `islandFill(IBlockState)` | The block between an island and the sea floor. It must be a full solid block without saved data. | stone |
 
-A template's structure space, terrain-change space and access protection must fit inside 64 by 64 columns in every rotation. Library structures also keep 4 blocks away from vanilla structures and from structures that the supported mods recorded.
+A template's structure space, terrain-change space and access protection must fit inside 128 by 128 columns in every rotation. Library structures also keep 4 blocks away from vanilla structures and from structures that the supported mods recorded.
 
-### Large and underground types
+### Types built in parts
 
-A surface type up to 16 columns wide is placed in one step, as in 1.0.0. A wider type, or an underground type, is planned once and built in parts:
+A surface type up to 16 columns wide is placed in one step, as in 1.0.0. A wider type, and every underground, sky and island type, is planned once and built in parts:
 
 - The candidate is decided once, when the first chunk its spaces can reach populates. The ground of chunks not generated yet is read from a preview of the world's own generator; no chunk is generated or loaded for it. A candidate that reaches an explored chunk that is not loaded is refused with `old terrain`.
 - When it is approved, its whole space and its occurrence slot are reserved at once. It is then built one part per population area (the 16 by 16 columns one chunk's population writes into), as each area populates. It keeps its reservation and slot while parts wait.
 - Each part is checked before it is written. A player's or an explosion's change in its space, a supported mod's structure recorded there since the plan, ground outside the type's limits, or an opening in an underground part's ground, suspends the placement. `resolve retry` checks it again on the real blocks.
 - Markers are handed off once, when the last part is built, or when the marker's chunk next loads.
-- While such a placement exists, the game's lakes and springs are kept out of the chunks around it. Around an underground placement the game's dungeons, fossils and gravel veins are also kept out; the other ores are not.
+- While such a placement exists, the game's lakes and springs are kept out of the chunks around it. Around an underground, sky or island placement the game's dungeons, fossils and gravel veins are also kept out; the other ores are not.
 
 An underground candidate tries every height of its range, from a seeded start, and is never moved sideways. A height fits when the structure space, shell and cover are all solid ground: air, liquids, caves and blocks that can fall do not count, and neither do cobblestone, mossy cobblestone, bone blocks and spawners, which dungeons and fossils are made of. Bedrock counts. When no height fits, the candidate is refused with `liquid` or `cave`. Underground placements keep 8 blocks below villages and temples.
 
@@ -100,6 +107,49 @@ Candidates of these types are ranked by their seeded chance roll. Of two that ca
 A test placement of such a type is checked in the same order as generation and built at once.
 
 Wider types fit far less often than small ones, because the ground must suit a larger area. Wide underground types rarely find room with mods that add many more caves. `stats` shows why candidates are refused.
+
+### Sky and island types
+
+```java
+event.register(castle, StructureTypeSpec.builder()
+        .template(castle)
+        .allowDimensions(0)
+        .chance(0.002)
+        .sky(84, 110)
+        .build());
+
+event.register(island, StructureTypeSpec.builder()
+        .template(island)
+        .allowDimensions(0)
+        .chance(0.01)
+        .island()
+        .islandFill(Blocks.SANDSTONE.getDefaultState())
+        .build());
+```
+
+**Sky types**
+
+- A candidate tries every height of the range, from a seeded start, and is never moved sideways. Trees and plants below do not count as ground.
+- Nothing is written below the template. Build the underside in the template.
+- World generation reads the land from a preview, so it asks for 5 free blocks more than `skyFreeDistance`, and for 53 more near ice spikes. With the range above, the land must be at y 72 or lower.
+- A sky structure never stands above a village, temple, mansion or ocean monument, above another library structure, or above a structure that a supported mod recorded. When the sky structure is there first, a supported mod's structure below it is cancelled.
+- World generation keeps sky structures 32 columns away from the world spawn, so that new players do not start on a roof. A server with a `spawnRadius` above 32 (10 is normal) can still put a new player on one. A request may place one at the spawn.
+
+**Island types**
+
+- You build the land: beach, soil, trees and the part below the water. Set `ground_level` in the sidecar file to the layer at the surface of the sea, or the island stands too high.
+- The whole footprint must be open water of an allowed depth. One column of land refuses the candidate. Ice on the sea counts as water.
+- Only columns whose lowest block is at or below `ground_level` are filled down to the sea floor. The water under a pier stays.
+- Template air below the surface keeps the water. Put a `clear` box around a cellar to keep it dry; an entrance route below the surface needs one too. The log says how many air cells stay under water.
+
+As for the other types, dimensions without sky light, such as the Nether and the End, get none.
+
+### Large types
+
+- Use a low chance for types wider than 64 columns: 0.02 or less. On the test computer, a type of 128 by 128 with a chance of 0.01 to 0.02 stopped the server for 0.35 seconds at most while a player explored. With a chance of 1 it can stop for seconds.
+- Do not expect types of 128 by 128 on natural land or underground. The test runs found no room for one. Use them in the sky, in the sea, or by request.
+- One decision about an underground type of 128 by 128 can take 0.6 seconds in a world without caves. With another land generator, a decision about a large sky or island type can take about 0.5 seconds.
+- Capturing a very large area needs much free memory. Give the game more than usual for it.
 
 ### Templates and sidecar files
 
@@ -163,6 +213,10 @@ static boolean placeHouse(WorldServer world, int x, int z) {
             LOGGER.warn("No house: {}, rotation {}", StructureAbstractionsApi.typeStatus(HOUSE), rotation);
             return true;
         }
+        if (StructureAbstractionsApi.typeStatus(HOUSE).tooBigForRequest() != null) { // for a type with one template, no spot can help
+            LOGGER.warn("No house: {}", StructureAbstractionsApi.typeStatus(HOUSE).tooBigForRequest());
+            return true;
+        }
         for (int cx = needed.minChunkX(); cx <= needed.generateMaxChunkX(); cx++) {
             for (int cz = needed.minChunkZ(); cz <= needed.generateMaxChunkZ(); cz++) {
                 world.getChunk(cx, cz);
@@ -198,7 +252,8 @@ static boolean placeHouse(WorldServer world, int x, int z) {
 - **The moment.** Ask on the server thread, from a server tick or a command. While the game makes land, for example in a world generator or in a marker handler of a structure that world generation placed, the answer is "not ready", also for another spot. Ask again in a later tick.
 - **The key.** The key is your name for this one structure. One key starts at most one build in a dimension of a save, also after a restart or a crash. Nothing frees a used key. Start it with your mod id. It has 1 to 200 characters and no control characters, such as a line break.
 - **Two more rules.** A request is refused with `visited` when a player ever had a chunk of the spot in view distance, and with `occupied` when a block with saved data, such as a chest, a spawner or a furnace, is in the space that the structure fills or changes. The library does not see a structure of an unsupported mod that has no such block. In a few cases it cannot know of a visit: a short visit under 1.1.0 or older that ended in a crash, and the far edge of a player's view when the server stopped while the player was there.
-- **Time.** The server waits while the structure is built. On the test computer, a furnished house of 13 by 10 by 6 blocks took less than 0.1 seconds and a house of 32 by 24 by 12 blocks 0.25 to 0.75 seconds. Making new land takes more time. In a world with 500 requested houses, each build took 0.07 to 0.08 seconds more.
+- **Size.** A request may write at most 600,000 blocks, because the server waits while it builds. Blocks of the template, cells of its `clear` boxes, and the foundation or fill below count; boxes that overlap count twice. Above the limit the answer is `REJECTED` with the reason `TOO_BIG`. A spot with less water or less slope below may still fit. `typeStatus(type).tooBigForRequest()` names the templates that are too big at every spot. To offer several sizes, register one type for each template and ask for the next smaller one. World generation has no such limit.
+- **Time.** On the test computer, a structure just below the limit took 0.25 to 0.6 seconds. Making new land takes more time. In a world with 500 requested houses, each build took 0.07 to 0.08 seconds more.
 - **Exceptions.** `request` and `lookup` throw an `IllegalStateException` on another thread than the server thread and for a client world. Every method of `StructureAbstractionsApi` throws one before the library's post-initialization.
 
 `request` and `lookup` give the same kind of answer. A lookup loads no chunk, changes nothing, and works also when the structure type or its template is gone.
@@ -209,7 +264,7 @@ static boolean placeHouse(WorldServer world, int x, int z) {
 | `SUSPENDED` | The build started and stopped. `text()` has the reason. | used | Do not use the place. `resolve retry` can finish some of these builds; `resolve release` frees the space, never the key. |
 | `UNRESOLVED` | A build started, and nothing shows that it finished, for example after a crash. Or the saved keys cannot be read; then `placement()` is null and nothing is built. | used | Do not use the place, and do not ask under another key: there may be a whole structure or a part of one. |
 | `NOT_FOUND` | Only from `lookup`: no build ever started under this key. | free | Ask for the structure. |
-| `REJECTED` | A rule refused the spot. `rejectionReason()` names it. Nothing changed. | free | Try another spot with the same key. Another spot does not help against `dimension` and `limit`. |
+| `REJECTED` | A rule refused the spot. `rejectionReason()` names it. Nothing changed. | free | Try another spot with the same key. Another spot does not help against `dimension` and `limit`, and against `too big` only when less foundation or fill is needed there. |
 | `NOT_READY` | A chunk is not loaded or not decorated, or the game makes land now. Nothing changed. | free | Load the chunks of `requiredChunks()` and ask again later. |
 | `ERROR` | The request cannot be answered, for example for a disabled type. `text()` has the reason. Nothing changed. | free | Tell the user. Asking again gives the same answer until the cause is gone. |
 
@@ -247,7 +302,7 @@ A handler is not called again after a reload or a normal restart. After a crash 
 - `stats`: counts since the server started, rejections per reason, and check and build times. Each structure's first outcome since the server started, completed or suspended, is counted once, also after a retry; markers handed off count every hand-off, a retry's too; build times count world generation and the recovery of an interrupted build when its world loads, not a retry.
 - `adapters`: each adapter's state and what it promises.
 - `externals [radius]`: structures from supported mods recorded or cancelled near you.
-- `testplace <type> <x> <z> [rotation]`: places a structure at a chosen spot under every placement rule. It is marked as a test and takes no occurrence slot.
+- `testplace <type> <x> <z> [rotation] [big]`: places a structure at a chosen spot under every placement rule. It is marked as a test and takes no occurrence slot. It has the size limit of a request; `big` at the end builds a larger one anyway, and the server can stop for some seconds.
 - `suspended`, `resolve <release|retry> <id>`: list suspended placements, with the stopped part and the reason, then free their space or retry them. A structure built in parts is retried when the chunks of its parts are loaded.
 - `clashes`: placements that later world generation changed.
 - `capture`, `declare`, `validate`: make and check a template from an area of a world. Files go to `structureabstractions/exports/` in the server folder.
@@ -295,6 +350,8 @@ An unreadable data file is copied aside as `<file>.unreadable` and never overwri
 1.1.0 saves the ledger in a new format. Worlds saved by 1.0.0 load unchanged. A world saved by 1.1.0 cannot be opened again with 1.0.0: 1.0.0 refuses the newer ledger and places nothing in that dimension.
 
 1.2.0 keeps that format and adds the file of requested structures. Worlds saved by 1.0.0 and 1.1.0 load unchanged. 1.0.0 cannot open a world saved by 1.2.0 either. Do not open a world with requested structures in 1.1.0 again: 1.1.0 does not know them, so it does not keep other structures away from them.
+
+1.3.0 loads worlds saved by 1.0.0, 1.1.0 and 1.2.0 unchanged. As long as a dimension has no sky structure and no island, 1.2.0 can open it again. After that, older versions refuse its ledger and place nothing there.
 
 ## Building
 

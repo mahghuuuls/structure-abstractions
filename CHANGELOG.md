@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.3.0
+
+### Added
+
+- Sky structures: `sky(minY, maxY)` places a structure type in the air, with `skyFreeDistance` free blocks below it (32 by default). They are never above a village, temple, mansion or ocean monument, or above a recorded structure of a supported mod, and world generation keeps them 32 columns away from the world spawn. New rejection reason: `spawn`.
+- Islands: `island()` places a structure type in the sea and fills the water below it down to the sea floor, with `waterDepth` and `islandFill`. They also fit in frozen oceans.
+- Structure types up to 128 by 128 columns, 64 by 64 before. Above 64 columns the default ground variation is 8 and the default foundation depth 10. Template capture allows the same size.
+- `TypeStatus.tooBigForRequest()`, and the word `big` at the end of `testplace`.
+- `types`, `inspect` and `stats` show the placement mode.
+
+### Changed
+
+- A request may write at most 600,000 blocks: template blocks, cells of `clear` boxes, and the foundation or fill. A bigger one is refused with the new reason `too big`; 1.2.0 tried to build it. `testplace` has the same limit unless you add `big`. World generation has none.
+- Structures are built much faster, by requests and by world generation. The light is worked out once for each part. In high places, structures no longer leave wrong light below them.
+- Large template files need much less memory when the game starts. A file that is damaged or too large turns off only its own structure type.
+
+### Fixed
+
+- Torches, signs, ladders and other blocks that hang on a wall could fall off where two parts of a large structure meet. Structures that are already built do not change.
+- Redstone lamps that are lit and powered in the template were often dark in the world.
+
+### Compatibility
+
+- Tested on Cleanroom 0.7.21-alpha, with the same builds of the supported mods as 1.2.0.
+- The API only adds to that of 1.2.0. A mod that switches over `PlacementMode` or `RejectionReason` can meet the new values.
+- Worlds saved by 1.0.0, 1.1.0 and 1.2.0 load unchanged. 1.2.0 can open a world again as long as it has no sky structure and no island. After that, older versions place nothing in that dimension.
+
+### Known Issues
+
+- Ore and dirt veins of the game can appear in natural stone of a structure, also in the stone fill of an island, and gravel veins in that of a ground structure. Near the sea floor, sand, clay and gravel can replace dirt and grass. The log then says that later world generation changed the structure. Use bricks, planks or sandstone where this matters.
+- Sand or gravel on the sea floor above a cave can fall when an island is built on it. A few blocks of air then lie below the fill. Players see this only from inside the cave.
+- When a block of another mod fails while a part is written, `resolve retry` answers that the ground changed. Release that placement.
+- The known issues of 1.2.0 are still there.
+
 ## 1.2.0
 
 ### Added
