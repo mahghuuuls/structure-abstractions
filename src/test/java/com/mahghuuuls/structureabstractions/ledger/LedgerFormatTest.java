@@ -371,6 +371,18 @@ class LedgerFormatTest {
         assertEquals(200, p.island().lowest(219, 308));
         assertEquals(IslandRecord.NONE, p.island().lowest(204, 301));
         assertEquals(saved, LedgerCodec.write(loaded), "what is read is written back unchanged");
+        IslandRecord floor = new IslandRecord(5, 40, new ResourceLocation("minecraft:planks"), 4, Box.ofSize(204, 0, 301, 1, 1, 1));
+        floor.fillFrom(204, 301, 33);
+        assertNull(loaded.recordSeaFloor(p, floor, VolumeSet.empty()));
+        PlacementLedger later = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(LedgerCodec.write(loaded), later);
+        assertEquals(33, later.get(isle.id()).island().lowest(204, 301), "a floor found after the last save is in the next one");
+        assertEquals(41, later.get(isle.id()).island().lowest(203, 301));
+        for (int[] columns : new int[][] {{200, 300, 20, 10}, {200, 300, 19, 9}, {200, 300, 1 << 20, 1 << 11}, {200, 300, -20, -9}}) {
+            NBTTagCompound other = saved.copy();
+            other.getTagList("placements", 10).getCompoundTagAt(0).getCompoundTag("island").setIntArray("columns", columns);
+            assertRefused(other);
+        }
         for (String tag : new String[] {"depth", "block", "columns", "lowest"}) {
             NBTTagCompound unset = saved.copy();
             unset.getTagList("placements", 10).getCompoundTagAt(0).getCompoundTag("island").removeTag(tag);

@@ -1,5 +1,15 @@
 package com.mahghuuuls.structureabstractions.ledger;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.zip.DeflaterOutputStream;
+import java.util.zip.InflaterInputStream;
+
+import javax.annotation.Nullable;
+
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
 import net.minecraft.util.ResourceLocation;
@@ -15,12 +25,18 @@ public final class IslandRecord {
     /** In place of a height: the column gets no fill. Height 0 is the lowest a sea floor can have, so it is never filled. */
     public static final int NONE = 0;
 
+    /** Far more columns than an island can have; a record that names more is broken. */
+    static final int MOST_COLUMNS = 1 << 20;
+
     private final int minDepth;
     private final int maxDepth;
     private final ResourceLocation block;
     private final int metadata;
     private final Box columns;
     private final byte[] lowest;
+    /** {@link #lowest} compressed, or null when it changed since. Every save writes every island, and a finished one never changes. */
+    @Nullable
+    private byte[] packed;
 
     /**
      * @param block   the fill block's name
@@ -30,10 +46,7 @@ public final class IslandRecord {
         this(minDepth, maxDepth, block, metadata, columns, new byte[columns.sizeX() * columns.sizeZ()]);
     }
 
-    IslandRecord(int minDepth, int maxDepth, ResourceLocation block, int metadata, Box columns, byte[] lowest) {
-        if (lowest.length != columns.sizeX() * columns.sizeZ()) {
-            throw new IllegalArgumentException(lowest.length + " fill heights for " + columns.sizeX() + " by " + columns.sizeZ() + " columns");
-        }
+    private IslandRecord(int minDepth, int maxDepth, ResourceLocation block, int metadata, Box columns, byte[] lowest) {
         this.minDepth = minDepth;
         this.maxDepth = maxDepth;
         this.block = block;
@@ -72,20 +85,48 @@ public final class IslandRecord {
     /** Sets a column's lowest filled height, for a record that no placement holds yet. */
     public void fillFrom(int x, int z, int y) {
         lowest[index(x, z)] = (byte) y;
+        packed = null;
     }
 
-    /** The heights, column by column along x, then row by row along z, as they are saved. */
-    byte[] heights() {
-        return lowest.clone();
+    /** The heights, column by column along x, then row by row along z, compressed, as they are saved. Not to be changed. */
+    byte[] packed() {
+        if (packed == null) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (DeflaterOutputStream deflater = new DeflaterOutputStream(out)) {
+                deflater.write(lowest);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            packed = out.toByteArray();
+        }
+        return packed;
+    }
+
+    /** A record as it was saved, or null when the compressed heights are not one for each column. */
+    @Nullable
+    static IslandRecord unpack(int minDepth, int maxDepth, ResourceLocation block, int metadata, Box columns, byte[] packed) {
+        byte[] heights = new byte[columns.sizeX() * columns.sizeZ()];
+        try (DataInputStream in = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(packed)))) {
+            in.readFully(heights);
+            if (in.read() >= 0) {
+                return null;
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        IslandRecord record = new IslandRecord(minDepth, maxDepth, block, metadata, columns, heights);
+        record.packed = packed;
+        return record;
     }
 
     /** The same with heights of its own. */
     IslandRecord copy() {
-        return new IslandRecord(minDepth, maxDepth, block, metadata, columns, heights());
+        return new IslandRecord(minDepth, maxDepth, block, metadata, columns, lowest.clone());
     }
 
     /** Takes over the heights of the other record's columns, which must lie inside these. */
     void take(IslandRecord part) {
+        packed = null;
         for (int x = part.columns.minX(); x <= part.columns.maxX(); x++) {
             for (int z = part.columns.minZ(); z <= part.columns.maxZ(); z++) {
                 lowest[index(x, z)] = part.lowest[part.index(x, z)];

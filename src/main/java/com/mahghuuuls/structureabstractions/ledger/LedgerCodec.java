@@ -170,7 +170,7 @@ final class LedgerCodec {
             island.setString("block", i.block().toString());
             island.setInteger("metadata", i.metadata());
             island.setIntArray("columns", new int[] {c.minX(), c.minZ(), c.sizeX(), c.sizeZ()});
-            island.setByteArray("lowest", i.heights());
+            island.setByteArray("lowest", i.packed());
             t.setTag("island", island);
         }
         NBTTagList parts = new NBTTagList();
@@ -343,12 +343,14 @@ final class LedgerCodec {
     private static IslandRecord island(NBTTagCompound t, long id) throws UnreadableLedgerException {
         int[] depth = t.getIntArray("depth");
         int[] c = t.getIntArray("columns");
-        byte[] lowest = t.getByteArray("lowest");
-        if (depth.length != 2 || t.getString("block").isEmpty() || c.length != 4 || c[2] < 1 || c[3] < 1 || lowest.length != c[2] * c[3]) {
+        boolean complete = depth.length == 2 && !t.getString("block").isEmpty() && c.length == 4 && c[2] > 0 && c[3] > 0
+                && (long) c[2] * c[3] <= IslandRecord.MOST_COLUMNS;
+        IslandRecord record = !complete ? null : IslandRecord.unpack(depth[0], depth[1], new ResourceLocation(t.getString("block")),
+                t.getInteger("metadata"), Box.ofSize(c[0], 0, c[1], c[2], 1, c[3]), t.getByteArray("lowest"));
+        if (record == null) {
             throw new UnreadableLedgerException("placement " + id + " is an island but its water depth, its fill or its sea floor is missing");
         }
-        return new IslandRecord(depth[0], depth[1], new ResourceLocation(t.getString("block")), t.getInteger("metadata"),
-                Box.ofSize(c[0], 0, c[1], c[2], 1, c[3]), lowest);
+        return record;
     }
 
     private static StructureTypeSpec.PlacementMode mode(NBTTagCompound t, long id, int format) throws UnreadableLedgerException {
