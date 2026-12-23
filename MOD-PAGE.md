@@ -25,9 +25,9 @@ The same island under water, seen with night vision. Under water, the author bui
 
 ### On the ground
 
-<p align="center"><img src="https://raw.githubusercontent.com/mahghuuuls/structure-abstractions/main/docs/images/inn.png" alt="A two-story inn with a garden on a gentle slope, beside a village" width="640"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/mahghuuuls/structure-abstractions/main/docs/images/inn.png" alt="A two-story inn on a meadow with flowers" width="640"></p>
 
-The library sets the building level on the slope, fills in the ground under its lower side, removes the trees in the space that the author marked, and keeps clear of the village next to it. Spots that are too uneven, or under water when the structure does not allow it, are skipped.
+The library removes the trees in the space that the author marked, and keeps clear of the village near this inn. On a slope, it sets the building on the highest ground by default and fills in the ground straight down under its lower side. Spots that are too uneven, or under water when the structure does not allow it, are skipped.
 
 ### Underground
 
@@ -37,7 +37,7 @@ A structure can lie fully inside solid ground, between two heights that its mod 
 
 ### At a spot the mod chooses
 
-<p align="center"><img src="https://raw.githubusercontent.com/mahghuuuls/structure-abstractions/main/docs/images/cottage.png" alt="A small wooden cottage with a brick roof and flowers beside the door" width="640"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/mahghuuuls/structure-abstractions/main/docs/images/cottage.png" alt="A small wooden cottage with a brick roof beside the water" width="640"></p>
 
 A mod asked for this cottage at this spot. A mod can do that for a starter house, for example. The library checks the spot by the rules of world generation and two more: the land was never in a player's view distance, and no chest or other block that stores data stands in the way. Then it builds the whole structure at once, or it refuses, builds nothing and tells the mod why. It never builds the same request twice, not even after a crash. If the game crashes during the build, a part of it can remain, and the library does not finish it.
 
