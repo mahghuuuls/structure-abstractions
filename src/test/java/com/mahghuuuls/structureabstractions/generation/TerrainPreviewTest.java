@@ -213,13 +213,15 @@ class TerrainPreviewTest {
     @Test
     void thePreviewCheckComparesEachPreviewOnceWithTheGeneratedChunk() {
         PreviewCheck check = new PreviewCheck(new TerrainPreview(stats, log, 64));
-        check.expect(PreviewCheck.key(0, 1, 1), ChunkSummaryTest.flat(1, 1, 64));
-        check.expect(PreviewCheck.key(0, 2, 2), ChunkSummaryTest.flat(2, 2, 64));
+        check.expect(PreviewCheck.key(0, 1, 1), ChunkSummaryTest.flat(1, 1, 64), ChunkSummaryTest.flat(1, 1, 64).outline());
+        ChunkSummary sea = ChunkSummaryTest.chunk(2, 2, 60, (x, y, z) -> y > 60 && y <= 62 ? ChunkSummary.Kind.WATER : null);
+        check.expect(PreviewCheck.key(0, 2, 2), ChunkSummaryTest.flat(2, 2, 64), sea.outline());
         check.generated(PreviewCheck.key(0, 1, 1), ChunkSummaryTest.flat(1, 1, 64));
         check.generated(PreviewCheck.key(0, 2, 2), ChunkSummaryTest.flat(2, 2, 66));
         check.generated(PreviewCheck.key(0, 3, 3), ChunkSummaryTest.flat(3, 3, 64));
         List<String> report = check.report();
         assertTrue(report.get(0).startsWith("preview check: 2 chunk(s) compared, 1 exact, 256 ground column(s) and 512 block(s) differ"), report.get(0));
+        assertTrue(report.get(0).contains("256 column(s) with another water depth"), report.get(0));
         assertEquals(2, report.size(), "one line names the differing chunk");
         assertEquals(0, check.pendingForTests());
         check.reset();

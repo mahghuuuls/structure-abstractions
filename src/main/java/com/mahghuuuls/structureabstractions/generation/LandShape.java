@@ -32,6 +32,8 @@ final class LandShape {
         overworld.setBlocksInChunk(chunkX, chunkZ, blocks);
         Biome[] biomes = world.getBiomeProvider().getBiomes(null, chunkX * 16, chunkZ * 16, 16, 16);
         overworld.replaceBiomeBlocks(chunkX, chunkZ, blocks, biomes);
-        return ChunkOutline.of((x, y, z) -> BlockKinds.of(blocks.getBlockState(x, y, z)), ChunkSummary.HEIGHT - 1);
+        int seaSurface = world.getSeaLevel() - 1;
+        return ChunkOutline.of((x, y, z) -> BlockKinds.of(blocks.getBlockState(x, y, z)), ChunkSummary.HEIGHT - 1, seaSurface,
+                (x, z) -> BlockKinds.waterOrIce(blocks.getBlockState(x, seaSurface, z)));
     }
 }

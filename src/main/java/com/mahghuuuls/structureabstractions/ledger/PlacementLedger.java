@@ -249,6 +249,7 @@ public final class PlacementLedger {
         placement.setBuildRecord(candidate.foundation, candidate.templateIdentity);
         placement.setPlan(candidate.plan());
         placement.setSky(candidate.sky);
+        placement.setIsland(candidate.island == null ? null : candidate.island.copy());
         if (candidate.requestKey != null) {
             placement.setRequest(new RequestRecord(candidate.requestKey, candidate.requestMarkers, candidate.requestHighestCorner));
             try {
@@ -818,6 +819,26 @@ public final class PlacementLedger {
     }
 
     /**
+     * Records the sea floor that is really there under one part of an island, before the part is written:
+     * the heights its fill starts at, and the space beyond the plan that a deeper floor needs. Refused,
+     * changing nothing, when that space is taken, as {@link #extendFoundation} refuses it.
+     *
+     * @param real the heights of the part's columns
+     * @return what is in the way, or null
+     */
+    @Nullable
+    public String recordSeaFloor(Placement placement, IslandRecord real, VolumeSet extra) {
+        String inTheWay = extra.isEmpty() ? null : inTheWay(placement, extra);
+        if (inTheWay != null) {
+            return inTheWay;
+        }
+        placement.extendTerrainChange(extra);
+        placement.island().take(real);
+        recordChanged(placement);
+        return null;
+    }
+
+    /**
      * Adds foundation cells to a placement built in parts, when the real ground under a part is
      * lower than planned but within the type's foundation depth: they join its foundation and
      * terrain-change space, so later candidates keep out of them. Refused, changing nothing, when
@@ -830,11 +851,24 @@ public final class PlacementLedger {
      */
     @Nullable
     public String extendFoundation(Placement placement, VolumeSet extra) {
-        if (placements.get(placement.id()) != placement || !placement.builtInParts()) {
-            throw new IllegalArgumentException("placement " + placement.id() + " is not a placement built in parts in this ledger");
-        }
         if (extra.isEmpty()) {
             return null;
+        }
+        String inTheWay = inTheWay(placement, extra);
+        if (inTheWay != null) {
+            return inTheWay;
+        }
+        // Foundation cells lie in the placement's own columns, so its place in the index stays right.
+        placement.extendFoundation(extra);
+        recordChanged(placement);
+        return null;
+    }
+
+    /** What keeps a placement from taking more cells in its own columns, or null when nothing does. */
+    @Nullable
+    private String inTheWay(Placement placement, VolumeSet extra) {
+        if (placements.get(placement.id()) != placement || !placement.builtInParts()) {
+            throw new IllegalArgumentException("placement " + placement.id() + " is not a placement built in parts in this ledger");
         }
         Claim cells = Claim.cells(extra);
         for (Placement other : placementIndex.near(RegionIndex.widen(extra.bounds(), widestShell))) {
@@ -842,14 +876,7 @@ public final class PlacementLedger {
                 return "placement #" + other.id();
             }
         }
-        String external = externalIn(extra);
-        if (external != null) {
-            return external;
-        }
-        // Foundation cells lie in the placement's own columns, so its place in the index stays right.
-        placement.extendFoundation(extra);
-        recordChanged(placement);
-        return null;
+        return externalIn(extra);
     }
 
     /**

@@ -172,6 +172,16 @@ class PlannedPlacementTest {
         }
 
         @Override
+        public int seaSurface() {
+            return 62;
+        }
+
+        @Override
+        public int waterDepth(int x, int z) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public String surfaceReadable(int chunkX, int chunkZ) {
             throw new UnsupportedOperationException();
         }
@@ -972,6 +982,16 @@ class PlannedPlacementTest {
         @Override
         public int highestSurface(int x, int z) {
             return hill != null && hill[0] == x && hill[2] == z ? hill[1] : height;
+        }
+
+        @Override
+        public int seaSurface() {
+            return 62;
+        }
+
+        @Override
+        public int waterDepth(int x, int z) {
+            return 0;
         }
 
         @Override
@@ -1891,6 +1911,11 @@ class PlannedPlacementTest {
                     assertTrue(fill.box.minX() >= area.minX() && fill.box.minX() <= area.maxX() && fill.box.minZ() >= area.minZ()
                             && fill.box.minZ() <= area.maxZ(), "a foundation stretch lies inside its area");
                     filled.merge(fill.box.minX() + " " + fill.box.minZ(), 1, Integer::sum);
+                }
+
+                @Override
+                public void fillSea(Box column) {
+                    throw new AssertionError("no island");
                 }
 
                 @Override

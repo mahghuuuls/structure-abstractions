@@ -48,6 +48,8 @@ public final class Placement {
     private int[] plan = new int[PLAN_SIZE];
     @Nullable
     private SkySettings sky;
+    @Nullable
+    private IslandRecord island;
     private PlacementState state;
     private String stateReason;
     private final Set<String> markersHandedOff = new LinkedHashSet<>();
@@ -234,7 +236,17 @@ public final class Placement {
         sky = settings;
     }
 
-    /** Where the placement goes: on the ground surface, underground or in the sky. */
+    /** What an island placement keeps of its type and of the sea floor; null for any other placement. */
+    @Nullable
+    public IslandRecord island() {
+        return island;
+    }
+
+    void setIsland(@Nullable IslandRecord record) {
+        island = record;
+    }
+
+    /** Where the placement goes: on the ground surface, underground, in the sky or in the sea. */
     public StructureTypeSpec.PlacementMode mode() {
         return mode;
     }
@@ -447,6 +459,11 @@ public final class Placement {
     /** Adds foundation cells to the foundation and to the terrain-change space. */
     void extendFoundation(VolumeSet extra) {
         foundation = foundation.union(extra);
+        terrainChangeSpace = terrainChangeSpace.union(extra);
+    }
+
+    /** Adds cells to the terrain-change space only. */
+    void extendTerrainChange(VolumeSet extra) {
         terrainChangeSpace = terrainChangeSpace.union(extra);
     }
 

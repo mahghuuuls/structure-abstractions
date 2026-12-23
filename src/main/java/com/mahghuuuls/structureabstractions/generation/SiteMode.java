@@ -16,6 +16,7 @@ import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.Candidate;
+import com.mahghuuuls.structureabstractions.ledger.IslandRecord;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 
 /**
@@ -39,6 +40,8 @@ abstract class SiteMode {
                 return UndergroundMode.INSTANCE;
             case SKY:
                 return SkyMode.INSTANCE;
+            case ISLAND:
+                return IslandMode.INSTANCE;
             default:
                 throw new IllegalArgumentException("no site rules for placement mode " + mode);
         }
@@ -84,10 +87,15 @@ abstract class SiteMode {
         }
     }
 
-    /** What the rules of a mode answer for a spot: a height with its foundation, or a reason with its detail. */
+    /** What the rules of a mode answer for a spot: a height with what is filled below the template, or a reason with its detail. */
     static final class Fit {
         final int anchorY;
         final Foundation foundation;
+        /** What an island keeps of its spot; null for any other mode. */
+        @Nullable
+        final IslandRecord island;
+        /** The space the fill below the template needs, a foundation or an island's. */
+        final VolumeSet below;
         /** The deepest foundation the ground needs, -1 when a column has no ground within reach, null when no foundation was looked for. */
         @Nullable
         final Integer foundationNeeded;
@@ -96,29 +104,36 @@ abstract class SiteMode {
         @Nullable
         final String detail;
 
-        private Fit(int anchorY, Foundation foundation, @Nullable Integer foundationNeeded, @Nullable RejectionReason reason, @Nullable String detail) {
+        private Fit(int anchorY, Foundation foundation, @Nullable IslandRecord island, VolumeSet below, @Nullable Integer foundationNeeded,
+                    @Nullable RejectionReason reason, @Nullable String detail) {
             this.anchorY = anchorY;
             this.foundation = foundation;
+            this.island = island;
+            this.below = below;
             this.foundationNeeded = foundationNeeded;
             this.reason = reason;
             this.detail = detail;
         }
 
         static Fit at(int anchorY) {
-            return new Fit(anchorY, Foundation.NONE, null, null, null);
+            return new Fit(anchorY, Foundation.NONE, null, VolumeSet.empty(), null, null, null);
         }
 
         static Fit at(int anchorY, Foundation foundation) {
-            return new Fit(anchorY, foundation, foundation.deepest(), null, null);
+            return new Fit(anchorY, foundation, null, foundation.volume(), foundation.deepest(), null, null);
+        }
+
+        static Fit at(int anchorY, IslandRecord island, VolumeSet fill) {
+            return new Fit(anchorY, Foundation.NONE, island, fill, null, null, null);
         }
 
         static Fit refused(RejectionReason reason, @Nullable String detail) {
-            return new Fit(0, Foundation.NONE, null, reason, detail);
+            return new Fit(0, Foundation.NONE, null, VolumeSet.empty(), null, reason, detail);
         }
 
         /** Refused by the foundation rules, after the foundation was worked out. */
         static Fit refused(RejectionReason reason, int foundationNeeded) {
-            return new Fit(0, Foundation.NONE, foundationNeeded, reason, null);
+            return new Fit(0, Foundation.NONE, null, VolumeSet.empty(), foundationNeeded, reason, null);
         }
     }
 
@@ -143,7 +158,7 @@ abstract class SiteMode {
     /** The lowest height the anchor could get. */
     abstract int lowestAnchor(StructureTypeSpec spec, Template template);
 
-    /** The site rules: the anchor height and foundation for the spot, or why it does not fit. */
+    /** The site rules: the anchor height and what is filled below the template at the spot, or why it does not fit. */
     abstract Fit fit(Terrain terrain, Spot spot);
 
     /** The box a vanilla structure piece counts with, or null when it does not count. */
@@ -164,8 +179,8 @@ abstract class SiteMode {
     /** The space of a candidate at the spot and height that keeps the margin from vanilla structures. */
     abstract VolumeSet keptFromVanilla(Candidate candidate, int anchorY, Spot spot);
 
-    /** The candidate with the settings that the checks of its parts ask for later. */
-    abstract Candidate withSettings(Candidate candidate, StructureType type);
+    /** The candidate with the settings that the checks of its parts ask for later, and what those need of the fit. */
+    abstract Candidate withSettings(Candidate candidate, StructureType type, Fit fit);
 
     /**
      * Whether the land under one part still fits, before the part is written. It asks the
@@ -186,6 +201,22 @@ abstract class SiteMode {
     static Fit unreadable(@Nullable String why, int chunkX, int chunkZ) {
         return why == null ? null : Fit.refused(why.equals(RejectionReason.OLD_TERRAIN.displayName()) ? RejectionReason.OLD_TERRAIN : RejectionReason.TERRAIN,
                 "chunk " + chunkX + " " + chunkZ + ": " + why);
+    }
+
+    /**
+     * Reads the corner chunks in full, for a mode that needs only the surface of the others: that makes
+     * every vanilla structure known that starts up to 8 chunks from the columns, which span at most 9
+     * chunks. The refusal when one cannot be read, or null.
+     */
+    @Nullable
+    static Fit cornersInFull(Terrain terrain, Box columns) {
+        for (int[] chunk : corners(columns)) {
+            Fit unreadable = unreadable(terrain.readable(chunk[0], chunk[1]), chunk[0], chunk[1]);
+            if (unreadable != null) {
+                return unreadable;
+            }
+        }
+        return null;
     }
 
     /** The four corner chunks under the columns; narrow columns name one more than once. */

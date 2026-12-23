@@ -584,6 +584,41 @@ class DefinitionLoadingTest {
     }
 
     @Test
+    void islandTypesAreCheckedAgainstTheirWaterAndFill() {
+        net.minecraft.init.Bootstrap.register();
+        FakeEnvironment env = new FakeEnvironment();
+        env.template("test:isle", structure(16, 8, 16, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {15, 7, 15, 0}}));
+        RecordingReport report = new RecordingReport();
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        java.util.function.Function<String, ResourceLocation> id = name -> new ResourceLocation("test:" + name);
+        java.util.function.Supplier<StructureTypeSpec.Builder> isle = () -> StructureTypeSpec.builder().template(id.apply("isle")).chance(0.1).island();
+        registry.register(id.apply("ok"), isle.get().build());
+        registry.register(id.apply("deep"), isle.get().waterDepth(4, 30).islandFill(net.minecraft.init.Blocks.SANDSTONE.getDefaultState()).build());
+        registry.register(id.apply("dry"), isle.get().waterDepth(0, 30).build());
+        registry.register(id.apply("empty"), isle.get().waterDepth(9, 8).build());
+        registry.register(id.apply("torch"), isle.get().islandFill(net.minecraft.init.Blocks.TORCH.getDefaultState()).build());
+        registry.register(id.apply("nothing"), isle.get().islandFill(null).build());
+        registry.register(id.apply("unused"), isle.get().foundationDepth(3).build());
+        registry.register(id.apply("ground"), StructureTypeSpec.builder().template(id.apply("isle")).chance(0.1).waterDepth(3, 9).build());
+        registry.closeAndLoad(env, env, NO_PACK);
+        for (String good : new String[] {"ok", "deep", "unused", "ground"}) {
+            assertTrue(registry.get(id.apply(good)).enabled(), good + registry.get(id.apply(good)).disabledReasons());
+        }
+        StructureType ok = registry.get(id.apply("ok"));
+        assertTrue(ok.spec().placementMode() == StructureTypeSpec.PlacementMode.ISLAND && ok.builtInParts(), "an island is built in parts at any size");
+        assertEquals(1, ok.minWaterDepth(ok.templates().get(0)), "no layer below the ground layer still needs water");
+        assertEquals(4, registry.get(id.apply("deep")).minWaterDepth(ok.templates().get(0)));
+        for (String bad : new String[] {"dry", "empty", "torch", "nothing"}) {
+            assertEquals(1, registry.get(id.apply(bad)).disabledReasons().size(), bad + registry.get(id.apply(bad)).disabledReasons());
+            assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:" + bad)), bad + report.warns);
+        }
+        assertTrue(registry.get(id.apply("torch")).disabledReasons().get(0).contains("torch"), registry.get(id.apply("torch")).disabledReasons().toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is an island, so its foundation depth")), report.warns.toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:ground is on the ground surface, so its")), report.warns.toString());
+        assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:ok") || w.contains("test:deep")), report.warns.toString());
+    }
+
+    @Test
     void chanceZeroIsReportedAsInformation() {
         RecordingReport report = new RecordingReport();
         FakeEnvironment env = new FakeEnvironment();

@@ -31,6 +31,11 @@ final class ChunkSummary {
         int at(int localX, int localZ);
     }
 
+    /** Tells whether the block of a column at the surface of the sea is water or ice ({@link BlockKinds#waterOrIce}). */
+    interface SeaSurface {
+        boolean water(int localX, int localZ);
+    }
+
     static final int HEIGHT = 256;
     private static final int BLOCKS = 16 * 16 * HEIGHT;
 
@@ -41,6 +46,8 @@ final class ChunkSummary {
     private final BitSet lava = new BitSet(BLOCKS);
     private final BitSet falling = new BitSet(BLOCKS);
     private final int[] heights = new int[256];
+    private final BitSet sea = new BitSet(256);
+    private int seaSurface;
 
     private ChunkSummary(int chunkX, int chunkZ) {
         this.chunkX = chunkX;
@@ -48,11 +55,13 @@ final class ChunkSummary {
     }
 
     /** Reads every block and height map value of the chunk once. */
-    static ChunkSummary of(int chunkX, int chunkZ, Reader reader, Heights heightMap) {
+    static ChunkSummary of(int chunkX, int chunkZ, Reader reader, Heights heightMap, int seaSurface, SeaSurface sea) {
         ChunkSummary s = new ChunkSummary(chunkX, chunkZ);
+        s.seaSurface = seaSurface;
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {
                 s.heights[(z << 4) | x] = heightMap.at(x, z);
+                s.sea.set((z << 4) | x, sea.water(x, z));
                 for (int y = 0; y < HEIGHT; y++) {
                     int i = index(x, y, z);
                     switch (reader.at(x, y, z)) {
@@ -107,9 +116,9 @@ final class ChunkSummary {
         return falling.get(i) ? Kind.FALLING : Kind.SOLID;
     }
 
-    /** The highest ground or liquid block of each column. */
+    /** The highest ground or liquid block of each column, and the depth of its water. */
     ChunkOutline outline() {
-        return ChunkOutline.of(this::kind, HEIGHT - 1);
+        return ChunkOutline.of(this::kind, HEIGHT - 1, seaSurface, (x, z) -> sea.get((z << 4) | x));
     }
 
     /** The ground height of a column, by {@link GroundRule#groundHeight} from its height map value, as {@link Terrain#groundHeight}. */

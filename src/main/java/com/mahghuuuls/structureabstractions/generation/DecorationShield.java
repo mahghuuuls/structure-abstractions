@@ -20,12 +20,12 @@ import net.minecraftforge.fml.common.eventhandler.Event;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 /**
- * Keeps the game's dungeons, fossils and gravel veins out of underground and sky placements: from
+ * Keeps the game's dungeons, fossils and gravel veins out of underground, sky and island placements: from
  * its reservation on and while it holds its space, a chunk's dungeon, fossil or gravel vein is denied
  * when its reach ({@link FeatureShield#reach}) meets the placement ({@link #guards}): the game picks
  * the height of such a feature anywhere up to the top of the world, so the reach has every height.
  * A gravel vein is denied because it can put gravel over an open pocket in the shell of an
- * underground placement, which then no longer holds, or into the stone of a sky structure; the
+ * underground placement, which then no longer holds, or into the stone of a sky structure or an island; the
  * other ores are not denied. Lakes and springs are {@link FeatureShield}'s, for every placement built in
  * parts, underground ones included. The shield asks the ledger only, loads nothing and holds no
  * state. Generators that do not post the Forge events are not covered.
@@ -97,7 +97,7 @@ public final class DecorationShield {
         return ledger != null && shielded(ledger, FeatureShield.reach(chunkX, chunkZ, world.getHeight()));
     }
 
-    /** True when the reach meets an underground or sky placement. */
+    /** True when the reach meets an underground, sky or island placement. */
     static boolean shielded(PlacementLedger ledger, Box reach) {
         for (Placement p : near(ledger, reach)) {
             if (p.mode() != StructureTypeSpec.PlacementMode.SURFACE && guards(p, reach)) {

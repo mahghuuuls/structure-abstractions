@@ -162,11 +162,32 @@ final class PlanTerrain implements Terrain {
         if (l != null) {
             return ChunkOutline.highest(y -> BlockKinds.of(l.state(x & 15, y, z & 15)), l.top());
         }
+        return outline(x, z).highest(x & 15, z & 15);
+    }
+
+    /** The outline of a column whose chunk is not loaded. */
+    private ChunkOutline outline(int x, int z) {
         ChunkOutline outline = outlines.get(ChunkPos.asLong(x >> 4, z >> 4));
         if (outline == null) {
             throw new IllegalStateException("the surface of chunk " + (x >> 4) + " " + (z >> 4) + " was not made readable before it was read");
         }
-        return outline.highest(x & 15, z & 15);
+        return outline;
+    }
+
+    @Override
+    public int seaSurface() {
+        return base.seaSurface();
+    }
+
+    @Override
+    public int waterDepth(int x, int z) {
+        Loaded l = loadedChunk(x >> 4, z >> 4);
+        if (l == null) {
+            return outline(x, z).waterDepth(x & 15, z & 15);
+        }
+        int surface = seaSurface();
+        return GroundRule.waterDepth(y -> BlockKinds.of(l.state(x & 15, y, z & 15)), BlockKinds.waterOrIce(l.state(x & 15, surface, z & 15)), surface,
+                highestSurface(x, z));
     }
 
     @Nullable

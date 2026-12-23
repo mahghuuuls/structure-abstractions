@@ -140,6 +140,19 @@ final class WorldTerrain implements Terrain {
     }
 
     @Override
+    public int seaSurface() {
+        return world.getSeaLevel() - 1;
+    }
+
+    @Override
+    public int waterDepth(int x, int z) {
+        Chunk chunk = world.getChunk(x >> 4, z >> 4);
+        int surface = seaSurface();
+        return GroundRule.waterDepth(y -> BlockKinds.of(chunk.getBlockState(x & 15, y, z & 15)),
+                BlockKinds.waterOrIce(chunk.getBlockState(x & 15, surface, z & 15)), surface, highestSurface(x, z));
+    }
+
+    @Override
     public String surfaceReadable(int chunkX, int chunkZ) {
         return readable(chunkX, chunkZ);
     }

@@ -19,6 +19,7 @@ import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.BuildStamps;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
+import com.mahghuuuls.structureabstractions.ledger.IslandRecord;
 import com.mahghuuuls.structureabstractions.ledger.LoadedChunks;
 import com.mahghuuuls.structureabstractions.ledger.Part;
 import com.mahghuuuls.structureabstractions.ledger.PartState;
@@ -130,7 +131,7 @@ public final class PartBuilder {
             suspend(ledger, p, part, check.reason, check.detail);
             return;
         }
-        if (!extendFoundation(ledger, p, part, check)) {
+        if (!recordGround(ledger, p, part, check)) {
             return;
         }
         BlockWriter writer = BlockWriter.lightAtTheEnd(world);
@@ -147,16 +148,15 @@ public final class PartBuilder {
     }
 
     /**
-     * Records the foundation cells the check found beyond the plan; when they would reach another
-     * placement's space the placement is suspended instead and false is returned.
+     * Records what the check found of the real ground: the foundation cells beyond the plan, or the sea
+     * floor under an island. When that would reach another placement's space the placement is suspended
+     * instead and false is returned.
      */
-    private boolean extendFoundation(PlacementLedger ledger, Placement p, Part part, Check check) {
-        if (check.extra.isEmpty()) {
-            return true;
-        }
-        String inTheWay = ledger.extendFoundation(p, check.extra);
+    private boolean recordGround(PlacementLedger ledger, Placement p, Part part, Check check) {
+        String inTheWay = check.island != null ? ledger.recordSeaFloor(p, check.island, check.extra)
+                : check.extra.isEmpty() ? null : ledger.extendFoundation(p, check.extra);
         if (inTheWay != null) {
-            suspend(ledger, p, part, "ground changed", "the ground is lower than planned and its foundation would reach " + inTheWay);
+            suspend(ledger, p, part, "ground changed", "the ground is lower than planned and what is filled below it would reach " + inTheWay);
             return false;
         }
         return true;
@@ -410,7 +410,7 @@ public final class PartBuilder {
                     + plan.failure.detail + ("world changed".equals(plan.failure.reason) ? "; release it instead." : ".");
         }
         for (int i = 0; i < plan.parts.size(); i++) {
-            if (!extendFoundation(ledger, p, plan.parts.get(i), plan.checks.get(i))) {
+            if (!recordGround(ledger, p, plan.parts.get(i), plan.checks.get(i))) {
                 return name + " stays suspended (" + p.stateReason() + "); the log says why.";
             }
         }
@@ -461,16 +461,24 @@ public final class PartBuilder {
         }, world);
     }
 
-    /** What the check before writing found: a reason with its detail, or the foundation to write. */
+    /** What the check before writing found: a reason with its detail, or what is to be filled below the template. */
     static final class Check {
         @Nullable
         final String reason;
         final String detail;
         final Foundation foundation;
-        /** Foundation cells the plan did not record, where the real ground is lower but within the depth. */
+        /** Cells to fill that the plan did not reserve, where the real ground is lower but within the depth. */
         final VolumeSet extra;
+        /** The sea floor under an island's part; null for any other placement. */
+        @Nullable
+        final IslandRecord island;
 
         Check(@Nullable String reason, String detail, Foundation foundation, VolumeSet extra) {
+            this(reason, detail, foundation, extra, null);
+        }
+
+        private Check(@Nullable String reason, String detail, Foundation foundation, VolumeSet extra, @Nullable IslandRecord island) {
+            this.island = island;
             this.reason = reason;
             this.detail = detail;
             this.foundation = foundation;
@@ -480,6 +488,11 @@ public final class PartBuilder {
         /** Nothing in the way, and no foundation to write. */
         static Check pass() {
             return new Check(null, "", Foundation.NONE, VolumeSet.empty());
+        }
+
+        /** The part of an island fits the sea floor that is there. */
+        static Check island(IslandRecord real, VolumeSet extra) {
+            return new Check(null, "", Foundation.NONE, extra, real);
         }
 
         static Check fail(String reason, String detail) {
@@ -541,12 +554,15 @@ public final class PartBuilder {
         /** Fills one foundation stretch. */
         void fill(Foundation.Fill fill);
 
+        /** Fills a stretch of one column under an island. */
+        void fillSea(Box column);
+
         /** Writes one non-air template block. */
         void block(TemplateBlock block, TemplateTransform transform);
     }
 
     /**
-     * Hands a part's writes to {@code out}: the clear spaces with what they cut, the foundation and the
+     * Hands a part's writes to {@code out}: the clear spaces with what they cut, the foundation or island fill and the
      * non-air template blocks, each only where it lies inside the area's columns, in that order.
      */
     static void writePart(Placement p, Template template, Foundation foundation, Box area, Writes out) {
@@ -563,6 +579,7 @@ public final class PartBuilder {
                 out.fill(fill);
             }
         }
+        BuiltBlocks.fill(p, template, area, out::fillSea);
         TemplateTransform transform = template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
         for (TemplateBlock block : template.blocks().in(transform.toTemplate(area))) {
             if (!block.air()) {
@@ -575,6 +592,7 @@ public final class PartBuilder {
     void write(BlockWriter writer, Placement p, Template template, Foundation foundation, Box area) {
         Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        IBlockState seaFill = BuiltBlocks.fillBlock(p);
         OpenEdges edges = OpenEdges.before(writer, p, template, area);
         boolean written = false;
         try {
@@ -588,6 +606,13 @@ public final class PartBuilder {
                 @Override
                 public void fill(Foundation.Fill fill) {
                     PlacementBuilder.fill(writer, fill, rotation);
+                }
+
+                @Override
+                public void fillSea(Box column) {
+                    for (int y = column.minY(); y <= column.maxY(); y++) {
+                        writer.set(pos.setPos(column.minX(), y, column.minZ()), seaFill);
+                    }
                 }
 
                 @Override

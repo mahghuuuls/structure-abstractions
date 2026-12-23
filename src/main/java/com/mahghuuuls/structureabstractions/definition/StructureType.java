@@ -95,7 +95,7 @@ public final class StructureType {
 
     /**
      * True when the type's placements are planned once and built in parts: a large type, or any
-     * underground or sky type. Other types are planned and built in one step.
+     * type that does not stand on the ground surface. Other types are planned and built in one step.
      */
     public boolean builtInParts() {
         return large() || spec.placementMode() != StructureTypeSpec.PlacementMode.SURFACE;
@@ -109,6 +109,11 @@ public final class StructureType {
     /** The foundation depth in use: the author's value, or the default for the type's size. */
     public int foundationDepth() {
         return spec.foundationDepthSet() ? spec.foundationDepth() : defaultFoundationDepth(largestSide);
+    }
+
+    /** The lowest water depth in use for an island template: the author's value, or the template layers below its ground layer. */
+    public int minWaterDepth(Template template) {
+        return spec.waterDepthSet() ? spec.minWaterDepth() : Math.max(1, template.declarations().groundLevel());
     }
 
     /** The default ground-height variation for a type whose larger side is {@code side} columns. */

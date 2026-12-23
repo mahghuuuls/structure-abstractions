@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,12 +26,15 @@ public final class PreviewCheck {
 
     private final TerrainPreview preview;
     private final Map<String, ChunkSummary> pending = new LinkedHashMap<>();
+    /** What a sky or island site would read of the waiting chunks. */
+    private final Map<String, ChunkOutline> outlines = new HashMap<>();
     private volatile boolean anyPending;
     private final List<String> mismatches = new ArrayList<>();
     private int compared;
     private int exact;
     private long columns;
     private long blocks;
+    private long waterDepths;
 
     public PreviewCheck(TerrainPreview preview) {
         this.preview = preview;
@@ -55,7 +59,7 @@ public final class PreviewCheck {
                 }
                 ChunkSummary s = preview.previewNow(world, x, z);
                 if (s != null) {
-                    expect(key(world.provider.getDimension(), x, z), s);
+                    expect(key(world.provider.getDimension(), x, z), s, preview.outlineNow(world, x, z, s));
                     n++;
                 }
             }
@@ -63,8 +67,9 @@ public final class PreviewCheck {
         return n;
     }
 
-    synchronized void expect(String key, ChunkSummary previewed) {
+    synchronized void expect(String key, ChunkSummary previewed, ChunkOutline outline) {
         pending.put(key, previewed);
+        outlines.put(key, outline);
         anyPending = true;
     }
 
@@ -79,7 +84,7 @@ public final class PreviewCheck {
             expected = pending.get(key);
         }
         if (expected != null) {
-            generated(key, BlockKinds.summarize(event.getChunk()));
+            generated(key, BlockKinds.summarize(event.getChunk(), event.getWorld().getSeaLevel() - 1));
         }
     }
 
@@ -90,6 +95,7 @@ public final class PreviewCheck {
         if (expected == null) {
             return;
         }
+        waterDepths += outlines.remove(key).waterDepthsUnlike(real.outline());
         ChunkSummary.Difference d = expected.differenceFrom(real);
         compared++;
         if (d.none()) {
@@ -106,7 +112,7 @@ public final class PreviewCheck {
     public synchronized List<String> report() {
         List<String> lines = new ArrayList<>();
         lines.add("preview check: " + compared + " chunk(s) compared, " + exact + " exact, " + columns + " ground column(s) and " + blocks
-                + " block(s) differ in the others; " + pending.size() + " previewed chunk(s) not generated yet");
+                + " block(s) differ in the others; " + waterDepths + " column(s) with another water depth; " + pending.size() + " previewed chunk(s) not generated yet");
         lines.addAll(mismatches);
         return lines;
     }
@@ -116,13 +122,16 @@ public final class PreviewCheck {
         if (world != null) {
             String prefix = world.provider.getDimension() + ":";
             pending.keySet().removeIf(k -> k.startsWith(prefix));
+            outlines.keySet().retainAll(pending.keySet());
             anyPending = !pending.isEmpty();
         }
     }
 
     public synchronized void reset() {
         pending.clear();
+        outlines.clear();
         anyPending = false;
+        waterDepths = 0;
         mismatches.clear();
         compared = 0;
         exact = 0;

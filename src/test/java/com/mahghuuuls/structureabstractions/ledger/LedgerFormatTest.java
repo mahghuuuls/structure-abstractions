@@ -351,6 +351,37 @@ class LedgerFormatTest {
     }
 
     @Test
+    void anIslandIsReadBackWithItsSeaFloor() throws Exception {
+        PlacementLedger ledger = ledger();
+        IslandRecord record = new IslandRecord(5, 40, new ResourceLocation("minecraft:planks"), 4, Box.ofSize(200, 0, 300, 20, 1, 9));
+        record.fillFrom(203, 301, 41);
+        record.fillFrom(219, 308, 200);
+        Placement isle = ledger.reserve(body(ISLE, 200, 300, 20, 9, OccurrenceLimit.UNLIMITED).island(record)).placement();
+        record.fillFrom(203, 301, 7);
+        assertEquals(41, isle.island().lowest(203, 301), "the placement has heights of its own");
+        assertTrue(isle.builtInParts());
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        assertEquals(7, saved.getInteger("format"));
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        Placement p = loaded.get(isle.id());
+        assertEquals(StructureTypeSpec.PlacementMode.ISLAND, p.mode());
+        assertEquals("water depth 5 to 40, fill minecraft:planks 4", p.island().toString());
+        assertEquals(41, p.island().lowest(203, 301));
+        assertEquals(200, p.island().lowest(219, 308));
+        assertEquals(IslandRecord.NONE, p.island().lowest(204, 301));
+        assertEquals(saved, LedgerCodec.write(loaded), "what is read is written back unchanged");
+        for (String tag : new String[] {"depth", "block", "columns", "lowest"}) {
+            NBTTagCompound unset = saved.copy();
+            unset.getTagList("placements", 10).getCompoundTagAt(0).getCompoundTag("island").removeTag(tag);
+            assertRefused(unset);
+        }
+        NBTTagCompound old = saved.copy();
+        old.setInteger("format", 6);
+        assertRefused(old);
+    }
+
+    @Test
     void brokenPartsAreRefused() throws Exception {
         PlacementLedger source = ledger();
         source.reserve(body(HALL, 0, 0, 48, 48, OccurrenceLimit.UNLIMITED).inParts());

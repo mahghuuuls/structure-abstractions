@@ -394,7 +394,7 @@ public final class CandidatePlanner {
         if (fit.reason != null) {
             return Site.refused(fit);
         }
-        Candidate candidate = candidate(spot, terrain.dimension(), fit.anchorY, fit.foundation, purpose);
+        Candidate candidate = candidate(spot, terrain.dimension(), fit, purpose);
         VolumeSet kept = mode.keptFromVanilla(candidate, fit.anchorY, spot);
         VanillaStructureIndex.Piece near = PlacementLedger.nearVanilla(kept, terrain.vanillaPieces(PlacementLedger.vanillaArea(kept), mode::counted),
                 mode::counted);
@@ -486,14 +486,14 @@ public final class CandidatePlanner {
             return wrongPlace;
         }
         // At height 0 for now: only rules that hold at any height are applied to it.
-        RejectionReason geometry = ledger.refusalAtAnyHeight(candidate(spot, terrain.dimension(), 0, Foundation.NONE, purpose));
+        RejectionReason geometry = ledger.refusalAtAnyHeight(candidate(spot, terrain.dimension(), SiteMode.Fit.at(0), purpose));
         if (geometry != null) {
             return Outcome.rejected(geometry);
         }
         SiteMode mode = SiteMode.of(spot.type);
         // What a piece that counts from the lowest height up refuses there, it refuses at every height.
         int lowest = mode.lowestAnchor(spot.type.spec(), spot.template);
-        VolumeSet kept = mode.keptFromVanilla(candidate(spot, terrain.dimension(), lowest, Foundation.NONE, purpose), lowest, spot);
+        VolumeSet kept = mode.keptFromVanilla(candidate(spot, terrain.dimension(), SiteMode.Fit.at(lowest), purpose), lowest, spot);
         int top = terrain.buildHeight() - 1;
         List<VanillaStructureIndex.Piece> everyHeight = new ArrayList<>();
         for (VanillaStructureIndex.Piece p : terrain.vanillaPieces(PlacementLedger.vanillaArea(kept), mode::counted)) {
@@ -565,25 +565,26 @@ public final class CandidatePlanner {
     }
 
     /** The candidate a template at an anchor makes, with its type's rules; built in parts when its type is. */
-    private static Candidate candidate(SiteMode.Spot spot, int dimension, int anchorY, Foundation foundation, Purpose purpose) {
+    private static Candidate candidate(SiteMode.Spot spot, int dimension, SiteMode.Fit fit, Purpose purpose) {
         StructureTypeSpec spec = spot.type.spec();
         Template template = spot.template;
         TemplateView view = spot.view;
         int anchorX = spot.anchorX;
+        int anchorY = fit.anchorY;
         int anchorZ = spot.anchorZ;
         Candidate candidate = new Candidate(spot.type.id(), template.id(), dimension, anchorX, anchorY, anchorZ, spot.rotation,
                 view.structureSpace().offset(anchorX, anchorY, anchorZ),
-                view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ).union(foundation.volume()),
+                view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ).union(fit.below),
                 view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ),
                 spacingRule(spec), purpose == Purpose.TEST,
                 OccurrenceLimit.of(spec.occurrenceLimit(), spec.limitScope() == StructureTypeSpec.LimitScope.SAVE))
-                .withBuildRecord(foundation.volume(), template.identity());
+                .withBuildRecord(fit.foundation.volume(), template.identity());
         if (purpose.requestKey != null) {
             Box whole = view.whole();
             candidate = candidate.requested(purpose.requestKey, view.markersAt(anchorX, anchorY, anchorZ),
                     new BlockPos(anchorX + whole.maxX(), anchorY + whole.maxY(), anchorZ + whole.maxZ()));
         }
-        return SiteMode.of(spot.type).withSettings(candidate, spot.type);
+        return SiteMode.of(spot.type).withSettings(candidate, spot.type, fit);
     }
 
     Outcome evaluate(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {

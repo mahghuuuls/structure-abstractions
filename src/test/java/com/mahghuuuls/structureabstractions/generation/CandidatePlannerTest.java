@@ -191,6 +191,16 @@ class CandidatePlannerTest {
         }
 
         @Override
+        public int seaSurface() {
+            return 62;
+        }
+
+        @Override
+        public int waterDepth(int x, int z) {
+            return 0;
+        }
+
+        @Override
         public String surfaceReadable(int chunkX, int chunkZ) {
             return readable(chunkX, chunkZ);
         }

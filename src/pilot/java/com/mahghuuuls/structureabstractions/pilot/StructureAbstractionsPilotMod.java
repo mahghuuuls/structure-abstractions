@@ -62,7 +62,8 @@ import org.apache.logging.log4j.Logger;
  * player to another dimension.
  * {@code structureabstractions.pilot.big=<name>:<surface|underground|sky>:<chance>,...} registers types
  * whose files a test run brings itself, see {@link #registerBig}.
- * {@code structureabstractions.pilot.solid=true} makes land without caves and ravines.
+ * {@code structureabstractions.pilot.solid=true} makes land without caves and ravines, and
+ * {@code structureabstractions.pilot.frozen=true} makes every ocean a frozen ocean.
  * {@code structureabstractions.pilot.rotations=north} allows the ruin only its built ("north")
  * rotation; {@code structureabstractions.pilot.requests=true} adds the types and commands of
  * {@link RequestPilot}, which places structures on request;
@@ -112,6 +113,9 @@ public class StructureAbstractionsPilotMod {
         RequestPilot.start();
         if ("true".equals(System.getProperty("structureabstractions.pilot.solid"))) {
             MinecraftForge.TERRAIN_GEN_BUS.register(SolidRock.class);
+        }
+        if ("true".equals(System.getProperty("structureabstractions.pilot.frozen"))) {
+            MinecraftForge.TERRAIN_GEN_BUS.register(FrozenSeas.class);
         }
         if (CLASH) {
             // Between the library's builder (a low weight) and its clash check (the highest weight).
@@ -255,6 +259,30 @@ public class StructureAbstractionsPilotMod {
         }
     }
 
+    /** Test only: oceans freeze over. This version of the game has the frozen ocean biome but never makes one by itself. */
+    public static final class FrozenSeas {
+        @SubscribeEvent
+        public static void biomes(net.minecraftforge.event.terraingen.WorldTypeEvent.InitBiomeGens event) {
+            net.minecraft.world.gen.layer.GenLayer[] layers = event.getNewBiomeGens().clone();
+            for (int i = 0; i < layers.length; i++) {
+                net.minecraft.world.gen.layer.GenLayer sea = layers[i];
+                layers[i] = new net.minecraft.world.gen.layer.GenLayer(1) {
+                    @Override
+                    public int[] getInts(int x, int z, int width, int height) {
+                        int[] ids = sea.getInts(x, z, width, height).clone();
+                        for (int k = 0; k < ids.length; k++) {
+                            if (ids[k] == 0 || ids[k] == 24) {
+                                ids[k] = 10;
+                            }
+                        }
+                        return ids;
+                    }
+                };
+            }
+            event.setNewBiomeGens(layers);
+        }
+    }
+
     /** Test only: a world without caves and ravines, where a big underground structure has room. */
     public static final class SolidRock {
         @SubscribeEvent
@@ -268,8 +296,9 @@ public class StructureAbstractionsPilotMod {
 
     /**
      * Test only: a structure whose files a test run puts into the pack folder as {@code big/<name>},
-     * given as name, "surface", "underground" or "sky", and chance; a sky type also has its lowest and
-     * highest y and may have its free distance. Big files stay out of the pilot this way.
+     * given as name, "surface", "underground", "sky" or "island", and chance; a sky type also has its
+     * lowest and highest y and may have its free distance; an island may have its smallest and largest
+     * water depth and then the name of its fill block. Big files stay out of the pilot this way.
      */
     private static void registerBig(StructureRegistrationEvent event, String[] big) {
         StructureTypeSpec.Builder spec = StructureTypeSpec.builder().packTemplate(id("big/" + big[0])).allowDimensions(0).chance(Double.parseDouble(big[2]));
@@ -279,6 +308,14 @@ public class StructureAbstractionsPilotMod {
             spec.sky(Integer.parseInt(big[3]), Integer.parseInt(big[4]));
             if (big.length > 5) {
                 spec.skyFreeDistance(Integer.parseInt(big[5]));
+            }
+        } else if (big[1].equals("island")) {
+            spec.island();
+            if (big.length > 4) {
+                spec.waterDepth(Integer.parseInt(big[3]), Integer.parseInt(big[4]));
+            }
+            if (big.length > 5) {
+                spec.islandFill(net.minecraft.block.Block.getBlockFromName(big[5]).getDefaultState());
             }
         }
         event.register(id("big_" + big[0]), spec.build());

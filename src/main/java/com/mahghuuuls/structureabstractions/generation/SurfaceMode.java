@@ -118,7 +118,7 @@ final class SurfaceMode extends SiteMode {
     }
 
     @Override
-    Candidate withSettings(Candidate candidate, StructureType type) {
+    Candidate withSettings(Candidate candidate, StructureType type, Fit fit) {
         return type.builtInParts() ? candidate.inParts().withPlanSettings(type.maxGroundVariation(), type.foundationDepth(),
                 type.spec().hillsideExcavation(), type.spec().allowWater()) : candidate;
     }

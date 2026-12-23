@@ -26,7 +26,7 @@ class ChunkSummaryTest {
                 }
             }
             return 0;
-        });
+        }, 62, (x, z) -> reader.at(x, 62, z) == ChunkSummary.Kind.WATER);
     }
 
     static ChunkSummary flat(int cx, int cz, int ground) {
@@ -72,7 +72,7 @@ class ChunkSummaryTest {
     void groundHeightStartsAtTheHeightMapLikeTheWorldReader() {
         // A block the height map does not count (a torch or glass pane, for example) stands at y 70 over ground at 64.
         ChunkSummary.Reader reader = (x, y, z) -> y <= 64 || (x == 0 && z == 0 && y == 70) ? ChunkSummary.Kind.SOLID : ChunkSummary.Kind.OPEN;
-        ChunkSummary s = ChunkSummary.of(0, 0, reader, (x, z) -> 65);
+        ChunkSummary s = ChunkSummary.of(0, 0, reader, (x, z) -> 65, 62, (x, z) -> false);
         assertEquals(64, s.groundHeight(0, 0, false), "the search starts at the height map, as WorldTerrain does");
         assertEquals(ChunkSummary.Kind.SOLID, s.kind(0, 70, 0), "the block is still in the summary for the underground checks");
     }

@@ -235,6 +235,10 @@ public final class RootCommand extends CommandBase {
         if (s.placementMode() == StructureTypeSpec.PlacementMode.SKY) {
             return size + ", sky, lowest layer y " + s.skyMinY() + " to " + s.skyMaxY() + ", free distance " + s.skyFreeDistance();
         }
+        if (s.placementMode() == StructureTypeSpec.PlacementMode.ISLAND) {
+            return size + ", island, water depth " + (s.waterDepthSet() ? s.minWaterDepth() : "of the layers below its ground layer") + " to "
+                    + (s.maxWaterDepth() >= StructureTypeSpec.ANY_WATER_DEPTH ? "any" : s.maxWaterDepth()) + ", fill " + s.islandFill();
+        }
         if (s.placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
             return size + ", underground y " + s.undergroundMinY() + " to " + s.undergroundMaxY() + ", shell " + s.undergroundShell()
                     + ", cover " + s.undergroundCover();
@@ -304,7 +308,8 @@ public final class RootCommand extends CommandBase {
             lines.add("requested under key " + p.request().key());
         }
         lines.add("anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label() + " dimension " + p.dimension());
-        lines.add("placement mode " + p.mode().name().toLowerCase(java.util.Locale.ROOT) + (p.sky() == null ? "" : ", " + p.sky()));
+        lines.add("placement mode " + p.mode().name().toLowerCase(java.util.Locale.ROOT) + (p.sky() == null ? "" : ", " + p.sky())
+                + (p.island() == null ? "" : ", " + p.island()));
         lines.add("structure space " + p.structureSpace().boxes());
         lines.add("terrain-change space " + p.terrainChangeSpace().boxes());
         for (int i = 0; i < p.accessRoutes().size(); i++) {

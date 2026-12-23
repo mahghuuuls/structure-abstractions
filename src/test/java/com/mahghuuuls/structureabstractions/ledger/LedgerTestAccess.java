@@ -44,6 +44,11 @@ public final class LedgerTestAccess {
         }
     }
 
+    /** Gives a placement another island record, as one read from a save of another set of mods. */
+    public static void setIsland(Placement placement, IslandRecord record) {
+        placement.setIsland(record);
+    }
+
     /** As {@link ExternalStructureGate#record}. */
     public static ExternalStructureGate.Result recordExternal(PlacementLedger ledger, String adapter, String key, Box envelope, List<Box> entrances) {
         return ledger.recordExternal(adapter, key, envelope, entrances);

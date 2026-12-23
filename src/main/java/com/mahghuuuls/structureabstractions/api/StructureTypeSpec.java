@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
 import net.minecraft.util.Rotation;
 
 /**
@@ -43,7 +45,9 @@ public final class StructureTypeSpec {
         /** Fully below the ground surface, in solid ground, inside a range of heights. */
         UNDERGROUND,
         /** In the air, inside a range of heights, with free space between it and the land or water below. */
-        SKY
+        SKY,
+        /** In water, with its ground layer level with the surface of the sea, filled down to the sea floor. */
+        ISLAND
     }
 
     /** An occurrence limit of 0 means unlimited. */
@@ -60,6 +64,9 @@ public final class StructureTypeSpec {
 
     /** Free blocks a sky placement keeps between its lowest layer and what is below unless it declares otherwise. */
     public static final int DEFAULT_SKY_FREE_DISTANCE = 32;
+
+    /** The highest water depth of an island type that sets none: every depth the world can have. */
+    public static final int ANY_WATER_DEPTH = 255;
 
     private final List<ResourceLocation> templates;
     private final List<ResourceLocation> packTemplates;
@@ -90,6 +97,11 @@ public final class StructureTypeSpec {
     private final int skyMinY;
     private final int skyMaxY;
     private final int skyFreeDistance;
+    private final int minWaterDepth;
+    private final int maxWaterDepth;
+    private final boolean waterDepthSet;
+    private final IBlockState islandFill;
+    private final boolean islandFillSet;
     private final boolean hillsideExcavation;
     private final boolean allowWater;
     private final Map<String, MarkerHandler> markerHandlers;
@@ -124,6 +136,11 @@ public final class StructureTypeSpec {
         skyMinY = b.skyMinY;
         skyMaxY = b.skyMaxY;
         skyFreeDistance = b.skyFreeDistance;
+        minWaterDepth = b.minWaterDepth;
+        maxWaterDepth = b.maxWaterDepth;
+        waterDepthSet = b.waterDepthSet;
+        islandFill = b.islandFill;
+        islandFillSet = b.islandFillSet;
         hillsideExcavation = b.hillsideExcavation;
         allowWater = b.allowWater;
         markerHandlers = Collections.unmodifiableMap(new LinkedHashMap<>(b.markerHandlers));
@@ -244,7 +261,7 @@ public final class StructureTypeSpec {
         return foundationDepthSet;
     }
 
-    /** Where the type's placements go; {@link PlacementMode#SURFACE} unless {@link Builder#underground} or {@link Builder#sky} was called. */
+    /** Where the type's placements go; {@link PlacementMode#SURFACE} unless {@link Builder#underground}, {@link Builder#sky} or {@link Builder#island} was called. */
     public PlacementMode placementMode() {
         return placementMode;
     }
@@ -282,6 +299,36 @@ public final class StructureTypeSpec {
     /** For a sky type, the free blocks between the lowest layer of its template and the highest ground or liquid of each column below. */
     public int skyFreeDistance() {
         return skyFreeDistance;
+    }
+
+    /**
+     * For an island type, the lowest depth the water may have in every column, in blocks from the surface
+     * of the sea down to the floor. When the author did not set the depths ({@link #waterDepthSet()}
+     * false) this returns 1, and the library uses the number of template layers below the ground layer,
+     * at least 1.
+     */
+    public int minWaterDepth() {
+        return minWaterDepth;
+    }
+
+    /** For an island type, the highest depth the water may have in every column. */
+    public int maxWaterDepth() {
+        return maxWaterDepth;
+    }
+
+    /** True when the author set the water depths. */
+    public boolean waterDepthSet() {
+        return waterDepthSet;
+    }
+
+    /** For an island type, the block that fills the water between the structure and the sea floor; stone unless the author sets another. */
+    public IBlockState islandFill() {
+        return islandFillSet ? islandFill : Blocks.STONE.getDefaultState();
+    }
+
+    /** True when the author set the fill block. */
+    public boolean islandFillSet() {
+        return islandFillSet;
     }
 
     /**
@@ -337,6 +384,11 @@ public final class StructureTypeSpec {
         private int skyMinY;
         private int skyMaxY;
         private int skyFreeDistance = DEFAULT_SKY_FREE_DISTANCE;
+        private int minWaterDepth = 1;
+        private int maxWaterDepth = ANY_WATER_DEPTH;
+        private boolean waterDepthSet;
+        private IBlockState islandFill;
+        private boolean islandFillSet;
         private boolean hillsideExcavation;
         private boolean allowWater;
         private final Map<String, MarkerHandler> markerHandlers = new LinkedHashMap<>();
@@ -514,6 +566,43 @@ public final class StructureTypeSpec {
         /** Free blocks kept between a sky structure and the ground or liquid below it, at least 1; the default is 32. */
         public Builder skyFreeDistance(int blocks) {
             skyFreeDistance = blocks;
+            return this;
+        }
+
+        /**
+         * Places the type in the sea: its template's ground layer ({@code ground_level}) is level with the
+         * top water block, y 62 in a normal world, and every column of the footprint must have open water
+         * there, of a depth {@link #waterDepth} allows; ice on the sea counts as water. Under every column
+         * whose lowest block lies at or below that layer, the library fills the water down to the sea
+         * floor with the {@link #islandFill} block. Other columns, such as those under a pier, keep their
+         * water. Template air below the surface keeps the water too, except inside a clear space.
+         * Ground-height variation, foundation, hillside excavation and water do not apply to an island.
+         */
+        public Builder island() {
+            placementMode = PlacementMode.ISLAND;
+            return this;
+        }
+
+        /**
+         * The depths the water may have under an island, in blocks from the surface of the sea down to the
+         * floor, the surface block counted. Without it the lowest depth is the number of template layers
+         * below the ground layer, at least 1, and there is no highest depth. With a lower lowest depth the
+         * template's lower layers can replace blocks of the sea floor.
+         */
+        public Builder waterDepth(int min, int max) {
+            minWaterDepth = min;
+            maxWaterDepth = max;
+            waterDepthSet = true;
+            return this;
+        }
+
+        /**
+         * The block that fills the water between an island and the sea floor; the default is stone. It must
+         * be a full solid block without saved data of its own.
+         */
+        public Builder islandFill(IBlockState block) {
+            islandFill = block;
+            islandFillSet = true;
             return this;
         }
 

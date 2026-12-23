@@ -314,6 +314,17 @@ class PlacementLedgerTest {
     }
 
     @Test
+    void anIslandAndASkyStructureNeverShareColumns() {
+        SpacingRule open = SpacingRule.of(0, "g", Collections.singleton("g"));
+        for (SpacingRule rule : new SpacingRule[] {clearance(0), clearance(10), open}) {
+            Candidate sky = body(0, 150, 0, rule).sky(new SkySettings(100, 200, 32));
+            Candidate isle = body(4, 58, 4, rule);
+            isle = isle.island(new IslandRecord(1, 255, new ResourceLocation("minecraft:stone"), 0, Box.ofSize(4, 0, 4, 8, 1, 8)));
+            assertPair(RejectionReason.SPACING, sky, isle, "an island under a sky structure, " + rule);
+        }
+    }
+
+    @Test
     void anExternalStructureAndASkyStructureNeverShareColumns() {
         Candidate sky = body(0, 150, 0, clearance(0)).sky(new SkySettings(100, 200, 32));
         Box town = Box.between(5, 60, 5, 30, 80, 30);

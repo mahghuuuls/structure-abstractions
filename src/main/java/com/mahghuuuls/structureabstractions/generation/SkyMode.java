@@ -83,13 +83,9 @@ final class SkyMode extends SiteMode {
                 }
             }
         }
-        for (int[] chunk : corners(spot.columns)) {
-            // Reading the corners in full makes every vanilla structure known that starts up to 8 chunks from the columns, which span
-            // at most 9 chunks.
-            Fit unreadable = unreadable(terrain.readable(chunk[0], chunk[1]), chunk[0], chunk[1]);
-            if (unreadable != null) {
-                return unreadable;
-            }
+        Fit corners = cornersInFull(terrain, spot.columns);
+        if (corners != null) {
+            return corners;
         }
         for (int i = 0; ; i++) {
             // The highest height has the free distance, so this ends.
@@ -144,7 +140,7 @@ final class SkyMode extends SiteMode {
     }
 
     @Override
-    Candidate withSettings(Candidate candidate, StructureType type) {
+    Candidate withSettings(Candidate candidate, StructureType type, Fit fit) {
         StructureTypeSpec spec = type.spec();
         return candidate.sky(new SkySettings(spec.skyMinY(), spec.skyMaxY(), spec.skyFreeDistance()));
     }

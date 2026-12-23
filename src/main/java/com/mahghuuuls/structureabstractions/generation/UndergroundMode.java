@@ -93,7 +93,7 @@ final class UndergroundMode extends SiteMode {
     }
 
     @Override
-    Candidate withSettings(Candidate candidate, StructureType type) {
+    Candidate withSettings(Candidate candidate, StructureType type, Fit fit) {
         // Built in parts; the ground settings of the surface do not apply underground.
         return candidate.underground(type.spec().undergroundShell(), type.spec().undergroundCover());
     }

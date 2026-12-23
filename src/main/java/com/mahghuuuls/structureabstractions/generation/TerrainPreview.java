@@ -192,6 +192,14 @@ public final class TerrainPreview {
         return preview(chunks::generate, chunkX, chunkZ);
     }
 
+    /** A new outline of a chunk that is not generated, for the preview check, as a sky or island site gets it; null as {@link #previewNow} is. */
+    @Nullable
+    ChunkOutline outlineNow(World world, int chunkX, int chunkZ, ChunkSummary whole) {
+        Chunks chunks = chunks(world);
+        ChunkOutline shape = chunks == null ? null : preview(chunks::shape, chunkX, chunkZ);
+        return shape == null ? whole.outline() : shape;
+    }
+
     /** One way to make a preview; null when it cannot make this one. */
     private interface Maker<T> {
         @Nullable
@@ -236,7 +244,7 @@ public final class TerrainPreview {
             public ChunkSummary loaded(int chunkX, int chunkZ) {
                 // Read the map directly: getLoadedChunk would cancel a queued unload.
                 Chunk chunk = provider.loadedChunks.get(ChunkPos.asLong(chunkX, chunkZ));
-                return chunk == null ? null : BlockKinds.summarize(chunk);
+                return chunk == null ? null : BlockKinds.summarize(chunk, server.getSeaLevel() - 1);
             }
 
             @Override
@@ -246,7 +254,7 @@ public final class TerrainPreview {
 
             @Override
             public ChunkSummary generate(int chunkX, int chunkZ) {
-                return BlockKinds.summarize(provider.chunkGenerator.generateChunk(chunkX, chunkZ));
+                return BlockKinds.summarize(provider.chunkGenerator.generateChunk(chunkX, chunkZ), server.getSeaLevel() - 1);
             }
 
             @Override

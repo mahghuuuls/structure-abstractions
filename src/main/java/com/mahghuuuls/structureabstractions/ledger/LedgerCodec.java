@@ -37,7 +37,7 @@ final class LedgerCodec {
      */
     static final int FORMAT = 7;
 
-    /** The format of a file without a sky placement. */
+    /** The format of a file without a sky or island placement. */
     static final int FORMAT_WITHOUT_SKY = 6;
 
     /** The first format with parts, modes, queued handoffs and decided candidates. */
@@ -58,11 +58,16 @@ final class LedgerCodec {
     /** The format of a file that holds these placements, whatever their states: the lowest that has room for all of them. */
     static int formatFor(Iterable<Placement> placements) {
         for (Placement p : placements) {
-            if (p.mode() == StructureTypeSpec.PlacementMode.SKY) {
+            if (needsNewest(p.mode())) {
                 return FORMAT;
             }
         }
         return FORMAT_WITHOUT_SKY;
+    }
+
+    /** True for the modes that {@link #FORMAT_WITHOUT_SKY} does not have. */
+    private static boolean needsNewest(StructureTypeSpec.PlacementMode mode) {
+        return mode == StructureTypeSpec.PlacementMode.SKY || mode == StructureTypeSpec.PlacementMode.ISLAND;
     }
 
     static NBTTagCompound write(PlacementLedger ledger) {
@@ -156,6 +161,17 @@ final class LedgerCodec {
         }
         if (p.sky() != null) {
             t.setIntArray("sky", new int[] {p.sky().minY(), p.sky().maxY(), p.sky().freeDistance()});
+        }
+        if (p.island() != null) {
+            IslandRecord i = p.island();
+            Box c = i.columns();
+            NBTTagCompound island = new NBTTagCompound();
+            island.setIntArray("depth", new int[] {i.minDepth(), i.maxDepth()});
+            island.setString("block", i.block().toString());
+            island.setInteger("metadata", i.metadata());
+            island.setIntArray("columns", new int[] {c.minX(), c.minZ(), c.sizeX(), c.sizeZ()});
+            island.setByteArray("lowest", i.heights());
+            t.setTag("island", island);
         }
         NBTTagList parts = new NBTTagList();
         for (Part part : p.parts()) {
@@ -318,7 +334,21 @@ final class LedgerCodec {
             }
             placement.setSky(new SkySettings(sky[0], sky[1], sky[2]));
         }
+        if (mode == StructureTypeSpec.PlacementMode.ISLAND) {
+            placement.setIsland(island(t.getCompoundTag("island"), t.getLong("id")));
+        }
         return placement;
+    }
+
+    private static IslandRecord island(NBTTagCompound t, long id) throws UnreadableLedgerException {
+        int[] depth = t.getIntArray("depth");
+        int[] c = t.getIntArray("columns");
+        byte[] lowest = t.getByteArray("lowest");
+        if (depth.length != 2 || t.getString("block").isEmpty() || c.length != 4 || c[2] < 1 || c[3] < 1 || lowest.length != c[2] * c[3]) {
+            throw new UnreadableLedgerException("placement " + id + " is an island but its water depth, its fill or its sea floor is missing");
+        }
+        return new IslandRecord(depth[0], depth[1], new ResourceLocation(t.getString("block")), t.getInteger("metadata"),
+                Box.ofSize(c[0], 0, c[1], c[2], 1, c[3]), lowest);
     }
 
     private static StructureTypeSpec.PlacementMode mode(NBTTagCompound t, long id, int format) throws UnreadableLedgerException {
@@ -328,7 +358,7 @@ final class LedgerCodec {
         } catch (IllegalArgumentException e) {
             throw new UnreadableLedgerException("placement " + id + " has unknown mode " + t.getString("mode"));
         }
-        if (mode == StructureTypeSpec.PlacementMode.SKY && format <= FORMAT_WITHOUT_SKY) {
+        if (needsNewest(mode) && format <= FORMAT_WITHOUT_SKY) {
             throw new UnreadableLedgerException("placement " + id + " has mode " + mode + ", which format " + format + " does not have");
         }
         return mode;

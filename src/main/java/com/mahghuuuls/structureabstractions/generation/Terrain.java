@@ -43,8 +43,17 @@ interface Terrain {
      */
     int highestSurface(int x, int z);
 
+    /** The height of the top water block of the sea: one below the sea level. */
+    int seaSurface();
+
     /**
-     * As {@link #readable}, for {@link #highestSurface} only: cheaper for land that is not
+     * The depth of the open sea in a column, from {@link #seaSurface} down to the floor; 0 when the
+     * column has none ({@link GroundRule#waterDepth}). Ice on the surface counts as water.
+     */
+    int waterDepth(int x, int z);
+
+    /**
+     * As {@link #readable}, for {@link #highestSurface} and {@link #waterDepth} only: cheaper for land that is not
      * generated yet. It does not make the vanilla structures near the chunk known.
      */
     @Nullable

@@ -49,6 +49,30 @@ final class GroundRule {
         return 0;
     }
 
+    /**
+     * The depth of the open sea in a column: the number of blocks from its surface down to the first
+     * ground block under it, the surface block counted, open space in the water too. 0 when the column
+     * has no open sea: no water at the surface, something above it, lava below it or no floor.
+     *
+     * @param waterAtSurface whether the block at {@code surface} is water, or ice, which floats on it
+     * @param highest        the highest ground or liquid block of the column
+     */
+    static int waterDepth(Kinds column, boolean waterAtSurface, int surface, int highest) {
+        if (!waterAtSurface || highest != surface) {
+            return 0;
+        }
+        for (int y = surface - 1; y >= 0; y--) {
+            ChunkSummary.Kind k = column.at(y);
+            if (k == ChunkSummary.Kind.LAVA) {
+                return 0;
+            }
+            if (k == ChunkSummary.Kind.SOLID || k == ChunkSummary.Kind.FALLING) {
+                return surface - y;
+            }
+        }
+        return 0;
+    }
+
     /** What a block kind is to the downward ground search: open space and liquids are passed over. */
     static Kind searchKind(ChunkSummary.Kind kind) {
         switch (kind) {

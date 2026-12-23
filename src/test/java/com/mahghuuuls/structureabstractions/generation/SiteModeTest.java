@@ -44,7 +44,7 @@ class SiteModeTest {
     }
 
     /** Land that notes which chunks it was asked for; flat stone at 64 unless a test changes a column. */
-    private static class Land implements Terrain {
+    static class Land implements Terrain {
         final Set<String> asked = new TreeSet<>();
         /** The chunks asked for their surface only. */
         final Set<String> outlined = new TreeSet<>();
@@ -106,6 +106,16 @@ class SiteModeTest {
         }
 
         @Override
+        public int seaSurface() {
+            return 62;
+        }
+
+        @Override
+        public int waterDepth(int x, int z) {
+            return 0;
+        }
+
+        @Override
         public String surfaceReadable(int chunkX, int chunkZ) {
             outlined.add(chunkX + " " + chunkZ);
             return null;
@@ -150,7 +160,7 @@ class SiteModeTest {
         }
     }
 
-    private static StructureType type(StructureTypeSpec.Builder spec, int side, Declarations declarations) {
+    static StructureType type(StructureTypeSpec.Builder spec, int side, Declarations declarations) {
         List<TemplateBlock> blocks = new ArrayList<>();
         for (int x = 0; x < side; x++) {
             for (int z = 0; z < side; z++) {
@@ -163,7 +173,7 @@ class SiteModeTest {
     }
 
     /** The type's one template unturned with its anchor at 0 0. */
-    private static SiteMode.Spot spot(StructureType type, boolean ahead) {
+    static SiteMode.Spot spot(StructureType type, boolean ahead) {
         return new SiteMode.Spot(type, type.templates().get(0), Rotation.NONE, 0, 0, 0, ahead);
     }
 

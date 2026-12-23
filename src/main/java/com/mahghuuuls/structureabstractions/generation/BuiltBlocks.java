@@ -2,17 +2,21 @@ package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.definition.ChunkBlocks;
+import com.mahghuuuls.structureabstractions.definition.FloorColumn;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateBlock;
+import com.mahghuuuls.structureabstractions.definition.TemplateView;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
+import com.mahghuuuls.structureabstractions.ledger.IslandRecord;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 
 import net.minecraft.block.Block;
@@ -23,7 +27,7 @@ import net.minecraft.world.World;
 
 /**
  * The blocks a build placed, by world position: the template's non-air blocks, turned, and the
- * foundation's fill, as the builder writes them. Clear-space air is not a placed block. Rebuilt
+ * fill below them, a foundation's or an island's, as the builder writes them. Clear-space air is not a placed block. Rebuilt
  * from the placement's record, so it can be asked after a restart. Also the one rule for whether
  * what a build did is still in the world ({@link #changed}).
  */
@@ -84,6 +88,14 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
                 out.put(fill.box.minX(), y, fill.box.minZ(), state);
             }
         }
+        if (withFoundation) {
+            IBlockState state = fillBlock(placement);
+            fill(placement, template, chunk, column -> {
+                for (int y = column.minY(); y <= column.maxY() && state != null; y++) {
+                    out.put(column.minX(), y, column.minZ(), state);
+                }
+            });
+        }
         for (TemplateBlock block : template.blocks().in(transform.toTemplate(chunk), written)) {
             if (!block.air()) {
                 out.put(transform.worldX(block.x(), block.z()), transform.worldY(block.y()), transform.worldZ(block.x(), block.z()),
@@ -91,6 +103,47 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
             }
         }
         return out;
+    }
+
+    /** The block an island is filled with below its template, or null when the placement is no island or the block is not registered now. */
+    @Nullable
+    @SuppressWarnings("deprecation")
+    static IBlockState fillBlock(Placement placement) {
+        IslandRecord island = placement.island();
+        return island == null || !Block.REGISTRY.containsKey(island.block()) ? null
+                : Block.REGISTRY.getObject(island.block()).getStateFromMeta(island.metadata());
+    }
+
+    /**
+     * The cells an island fills in the columns given, as boxes of one column each: under every column that
+     * stands on the sea floor, from the height its record names up to its lowest template block, except
+     * what the template clears or preserves. None for a placement that is no island. The one place that
+     * knows which cells are fill.
+     */
+    static void fill(Placement placement, Template template, Box columns, Consumer<Box> out) {
+        IslandRecord island = placement.island();
+        if (island == null) {
+            return;
+        }
+        TemplateView view = template.view(placement.libraryRotation());
+        VolumeSet keep = view.preserve().union(view.clear()).offset(placement.anchorX(), placement.anchorY(), placement.anchorZ());
+        for (FloorColumn c : view.floorColumns()) {
+            int x = placement.anchorX() + c.x();
+            int z = placement.anchorZ() + c.z();
+            if (x < columns.minX() || x > columns.maxX() || z < columns.minZ() || z > columns.maxZ() || island.lowest(x, z) == IslandRecord.NONE) {
+                continue;
+            }
+            int top = placement.anchorY() + c.bottomY() - 1;
+            int from = island.lowest(x, z);
+            for (int y = from; y <= top + 1; y++) {
+                if (y > top || keep.contains(x, y, z)) {
+                    if (from < y) {
+                        out.accept(Box.between(x, from, z, x, y - 1, z));
+                    }
+                    from = y + 1;
+                }
+            }
+        }
     }
 
     private static Box chunkColumns(int chunkX, int chunkZ) {

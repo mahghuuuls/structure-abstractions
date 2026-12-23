@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,7 +18,10 @@ import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 
+import net.minecraft.block.material.Material;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
 
 /**
  * Collects structure type registrations, then loads and checks every type once registration
@@ -272,6 +276,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             templates.add(check.template);
             checkUnderground(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkSky(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
+            checkIsland(type, files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons, report);
         }
     }
 
@@ -324,6 +329,17 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
             if (spec.skyFreeDistance() < 1) {
                 reasons.add("sky free distance " + spec.skyFreeDistance() + " is less than 1");
+            }
+        } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.ISLAND) {
+            if (spec.minWaterDepth() < 1) {
+                reasons.add("lowest water depth " + spec.minWaterDepth() + " is less than 1");
+            } else if (spec.minWaterDepth() > spec.maxWaterDepth()) {
+                reasons.add("water depth range " + spec.minWaterDepth() + " to " + spec.maxWaterDepth() + " is empty");
+            }
+            if (spec.islandFill() == null) {
+                reasons.add("island fill block is missing");
+            } else if (!fillsWater(spec.islandFill())) {
+                reasons.add("island fill block " + spec.islandFill() + " is not a full solid block without saved data");
             }
         }
         for (Map.Entry<String, ?> handler : spec.markerHandlers().entrySet()) {
@@ -397,6 +413,53 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
     }
 
+    /** True for a block that can fill the water under an island: a full solid cube without data of its own, other than leaves, which decay. */
+    @SuppressWarnings("deprecation")
+    private static boolean fillsWater(IBlockState block) {
+        return block.isFullCube() && block.isOpaqueCube() && block.getMaterial().isSolid() && block.getMaterial() != Material.LEAVES
+                && !block.getBlock().hasTileEntity(block);
+    }
+
+    /**
+     * The layers of an island up to its ground layer stand in water. An entrance route there would
+     * never be free unless the template clears it or puts a block there, so such a template is
+     * refused; and a note tells how much of the template's air stays under water.
+     */
+    private static void checkIsland(ResourceLocation type, String name, StructureTypeSpec spec, Template template, List<String> reasons, Report report) {
+        if (spec.placementMode() != StructureTypeSpec.PlacementMode.ISLAND) {
+            return;
+        }
+        Declarations d = template.declarations();
+        Set<BlockPos> written = new HashSet<>();
+        int underWater = 0;
+        for (TemplateBlock b : template.blocks()) {
+            if (b.y() > d.groundLevel()) {
+                continue;
+            }
+            if (!b.air()) {
+                if (!d.access().isEmpty()) {
+                    written.add(new BlockPos(b.x(), b.y(), b.z()));
+                }
+            } else if (!d.clear().contains(b.x(), b.y(), b.z()) && !d.preserve().contains(b.x(), b.y(), b.z())) {
+                underWater++;
+            }
+        }
+        for (AccessVolume a : d.access()) {
+            Box r = a.route();
+            for (BlockPos at : BlockPos.getAllInBox(new BlockPos(r.minX(), r.minY(), r.minZ()), new BlockPos(r.maxX(), Math.min(r.maxY(), d.groundLevel()), r.maxZ()))) {
+                if (at.getY() >= r.minY() && at.getY() <= d.groundLevel() && !d.clear().contains(at.getX(), at.getY(), at.getZ()) && !written.contains(at)) {
+                    reasons.add(name + " has an entrance route through water at " + at.getX() + "," + at.getY() + "," + at.getZ()
+                            + ", at or below its ground layer; an island needs a clear space there");
+                    return;
+                }
+            }
+        }
+        if (underWater > 0) {
+            report.info("Structure type " + type + ": " + name + " has " + underWater
+                    + " air cell(s) at or below its ground layer outside every clear space; on an island they stay under water.");
+        }
+    }
+
     /** What is wrong with a sky type's range of heights, or null. */
     @Nullable
     private static String skyRange(StructureTypeSpec spec) {
@@ -411,13 +474,17 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     private static void warnUnusedSettings(ResourceLocation id, StructureTypeSpec spec, Report report) {
         StructureTypeSpec.PlacementMode mode = spec.placementMode();
         String where = mode == StructureTypeSpec.PlacementMode.SURFACE ? "on the ground surface"
-                : mode == StructureTypeSpec.PlacementMode.UNDERGROUND ? "underground" : "in the sky";
+                : mode == StructureTypeSpec.PlacementMode.UNDERGROUND ? "underground"
+                : mode == StructureTypeSpec.PlacementMode.SKY ? "in the sky" : "an island";
         if (mode != StructureTypeSpec.PlacementMode.UNDERGROUND
                 && (spec.undergroundShell() != StructureTypeSpec.DEFAULT_SHELL || spec.undergroundCover() != StructureTypeSpec.DEFAULT_COVER)) {
             report.warn("Structure type " + id + " is " + where + ", so its underground shell and cover settings have no effect.");
         }
         if (mode != StructureTypeSpec.PlacementMode.SKY && spec.skyFreeDistance() != StructureTypeSpec.DEFAULT_SKY_FREE_DISTANCE) {
             report.warn("Structure type " + id + " is " + where + ", so its sky free distance setting has no effect.");
+        }
+        if (mode != StructureTypeSpec.PlacementMode.ISLAND && (spec.waterDepthSet() || spec.islandFillSet())) {
+            report.warn("Structure type " + id + " is " + where + ", so its water depth and island fill settings have no effect.");
         }
         if (mode == StructureTypeSpec.PlacementMode.SURFACE) {
             return;
