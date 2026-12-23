@@ -46,6 +46,8 @@ class SiteModeTest {
     /** Land that notes which chunks it was asked for; flat stone at 64 unless a test changes a column. */
     private static class Land implements Terrain {
         final Set<String> asked = new TreeSet<>();
+        /** The chunks asked for their surface only. */
+        final Set<String> outlined = new TreeSet<>();
 
         @Override
         public int dimension() {
@@ -95,6 +97,17 @@ class SiteModeTest {
         @Override
         public String readable(int chunkX, int chunkZ) {
             asked.add(chunkX + " " + chunkZ);
+            return null;
+        }
+
+        @Override
+        public int highestSurface(int x, int z) {
+            return 64;
+        }
+
+        @Override
+        public String surfaceReadable(int chunkX, int chunkZ) {
+            outlined.add(chunkX + " " + chunkZ);
             return null;
         }
 
@@ -167,6 +180,98 @@ class SiteModeTest {
         StructureType shell = type(StructureTypeSpec.builder().underground(10, 40).undergroundShell(3), 16, declared);
         assertNull(SiteMode.of(shell).fit(wider, spot(shell, true)).reason);
         assertEquals(9, wider.asked.size(), "a shell of 3 reaches every chunk around: " + wider.asked);
+    }
+
+    private static final int NO_LAND = ChunkOutline.EMPTY;
+
+    /** Land at one height with one column at another, and a biome of its own when set. */
+    private static final class OneHill extends Land {
+        final int ground;
+        final int hillX;
+        final int hillZ;
+        final int hill;
+        String biome = "minecraft:plains";
+
+        OneHill(int ground, int hillX, int hillZ, int hill) {
+            this.ground = ground;
+            this.hillX = hillX;
+            this.hillZ = hillZ;
+            this.hill = hill;
+        }
+
+        @Override
+        public int highestSurface(int x, int z) {
+            return x == hillX && z == hillZ ? hill : ground;
+        }
+
+        @Override
+        public ResourceLocation biome(int x, int z) {
+            return new ResourceLocation(biome);
+        }
+    }
+
+    private static StructureTypeSpec.Builder sky(int minY, int maxY) {
+        return StructureTypeSpec.builder().sky(minY, maxY);
+    }
+
+    @Test
+    void aSkySiteTriesEveryHeightFromItsStartAndKeepsTheFreeDistance() {
+        StructureType type = type(sky(90, 100), 16, Declarations.none());
+        // The hill reaches y 64: 32 free blocks need a lowest layer at y 97 or above.
+        Land land = new OneHill(40, 5, 9, 64);
+        Set<Integer> chosen = new TreeSet<>();
+        for (int start = 0; start < 11; start++) {
+            SiteMode.Fit fit = SiteMode.of(type).fit(land, new SiteMode.Spot(type, type.templates().get(0), Rotation.NONE, 0, 0, start, false));
+            assertNull(fit.reason, fit.detail);
+            assertEquals(90 + start >= 97 ? 90 + start : 97, fit.anchorY, "start " + start);
+            assertTrue(fit.foundation.fills().isEmpty(), "nothing is written below a sky structure");
+            chosen.add(fit.anchorY);
+        }
+        assertEquals(4, chosen.size(), "every height that fits can be chosen: " + chosen);
+        assertNull(SiteMode.of(type).fit(new OneHill(40, 5, 9, 67), spot(type, false)).reason, "one height is left, y 100");
+        SiteMode.Fit none = SiteMode.of(type).fit(new OneHill(40, 5, 9, 68), spot(type, false));
+        assertEquals(RejectionReason.TERRAIN, none.reason);
+        assertTrue(none.detail.contains("5 9 reaches y 68"), none.detail);
+        assertNull(SiteMode.of(type).fit(new OneHill(NO_LAND, 0, 0, NO_LAND), spot(type, false)).reason, "over nothing at all");
+    }
+
+    @Test
+    void aSkySiteStaysBelowTheTopOfTheWorld() {
+        // The template is 8 high, so its lowest layer can be at y 248 at most.
+        StructureType type = type(sky(246, 255), 16, Declarations.none());
+        assertEquals(3, SiteMode.of(type).heights(type.spec(), type.templates().get(0)));
+        for (int start = 0; start < 3; start++) {
+            assertEquals(246 + start, SiteMode.of(type).fit(new Land(), new SiteMode.Spot(type, type.templates().get(0), Rotation.NONE, 0, 0, start,
+                    true)).anchorY);
+        }
+    }
+
+    @Test
+    void aSkySitePlannedAheadLeavesRoomForWhatTheGameDecoratesLater() {
+        StructureType type = type(sky(100, 100), 16, Declarations.none());
+        assertNull(SiteMode.of(type).fit(new OneHill(62, 0, 0, 62), spot(type, true)).reason, "37 blocks are free");
+        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type).fit(new OneHill(63, 0, 0, 63), spot(type, true)).reason);
+        assertNull(SiteMode.of(type).fit(new OneHill(64, 0, 0, 64), spot(type, false)).reason, "land that is finished gets no higher");
+        OneHill ice = new OneHill(15, 0, 0, 15);
+        ice.biome = "minecraft:mutated_ice_flats";
+        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type).fit(ice, spot(type, true)).reason, "84 blocks free; ice spikes need 85");
+        ice = new OneHill(14, 0, 0, 14);
+        ice.biome = "minecraft:mutated_ice_flats";
+        assertNull(SiteMode.of(type).fit(ice, spot(type, true)).reason);
+    }
+
+    @Test
+    void aSkySiteLooksAtTheSurfaceOfItsColumnsAndInFullOnlyAtTheCorners() {
+        StructureType type = type(sky(120, 130), 40, Declarations.none());
+        Land land = new Land();
+        assertNull(SiteMode.of(type).fit(land, spot(type, true)).reason);
+        assertEquals(9, land.outlined.size());
+        assertEquals(new TreeSet<>(java.util.Arrays.asList("0 0", "0 2", "2 0", "2 2")), land.asked);
+        // The first corner has a mountain: no other land is made.
+        Land mountain = new OneHill(64, 3, 3, 130);
+        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type).fit(mountain, spot(type, true)).reason);
+        assertEquals(Collections.singleton("0 0"), mountain.outlined);
+        assertTrue(mountain.asked.isEmpty());
     }
 
     @Test

@@ -41,7 +41,9 @@ public final class StructureTypeSpec {
         /** On the ground surface, the default. */
         SURFACE,
         /** Fully below the ground surface, in solid ground, inside a range of heights. */
-        UNDERGROUND
+        UNDERGROUND,
+        /** In the air, inside a range of heights, with free space between it and the land or water below. */
+        SKY
     }
 
     /** An occurrence limit of 0 means unlimited. */
@@ -55,6 +57,9 @@ public final class StructureTypeSpec {
 
     /** Solid blocks an underground placement keeps above every column unless it declares otherwise. */
     public static final int DEFAULT_COVER = 4;
+
+    /** Free blocks a sky placement keeps between its lowest layer and what is below unless it declares otherwise. */
+    public static final int DEFAULT_SKY_FREE_DISTANCE = 32;
 
     private final List<ResourceLocation> templates;
     private final List<ResourceLocation> packTemplates;
@@ -82,6 +87,9 @@ public final class StructureTypeSpec {
     private final int undergroundMaxY;
     private final int undergroundShell;
     private final int undergroundCover;
+    private final int skyMinY;
+    private final int skyMaxY;
+    private final int skyFreeDistance;
     private final boolean hillsideExcavation;
     private final boolean allowWater;
     private final Map<String, MarkerHandler> markerHandlers;
@@ -113,6 +121,9 @@ public final class StructureTypeSpec {
         undergroundMaxY = b.undergroundMaxY;
         undergroundShell = b.undergroundShell;
         undergroundCover = b.undergroundCover;
+        skyMinY = b.skyMinY;
+        skyMaxY = b.skyMaxY;
+        skyFreeDistance = b.skyFreeDistance;
         hillsideExcavation = b.hillsideExcavation;
         allowWater = b.allowWater;
         markerHandlers = Collections.unmodifiableMap(new LinkedHashMap<>(b.markerHandlers));
@@ -233,7 +244,7 @@ public final class StructureTypeSpec {
         return foundationDepthSet;
     }
 
-    /** Where the type's placements go; {@link PlacementMode#SURFACE} unless {@link Builder#underground} was called. */
+    /** Where the type's placements go; {@link PlacementMode#SURFACE} unless {@link Builder#underground} or {@link Builder#sky} was called. */
     public PlacementMode placementMode() {
         return placementMode;
     }
@@ -256,6 +267,21 @@ public final class StructureTypeSpec {
     /** For an underground type, the solid blocks kept above every column of the structure space. */
     public int undergroundCover() {
         return undergroundCover;
+    }
+
+    /** For a sky type, the lowest y the lowest layer of its template may get; 0 for any other type. */
+    public int skyMinY() {
+        return skyMinY;
+    }
+
+    /** For a sky type, the highest y the lowest layer of its template may get; 0 for any other type. */
+    public int skyMaxY() {
+        return skyMaxY;
+    }
+
+    /** For a sky type, the free blocks between the lowest layer of its template and the highest ground or liquid of each column below. */
+    public int skyFreeDistance() {
+        return skyFreeDistance;
     }
 
     /**
@@ -308,6 +334,9 @@ public final class StructureTypeSpec {
         private int undergroundMaxY;
         private int undergroundShell = DEFAULT_SHELL;
         private int undergroundCover = DEFAULT_COVER;
+        private int skyMinY;
+        private int skyMaxY;
+        private int skyFreeDistance = DEFAULT_SKY_FREE_DISTANCE;
         private boolean hillsideExcavation;
         private boolean allowWater;
         private final Map<String, MarkerHandler> markerHandlers = new LinkedHashMap<>();
@@ -463,6 +492,28 @@ public final class StructureTypeSpec {
         /** Solid blocks kept above every column of an underground structure space; the default is 4. */
         public Builder undergroundCover(int blocks) {
             undergroundCover = blocks;
+            return this;
+        }
+
+        /**
+         * Places the type in the air: the lowest layer of its template gets a height from y
+         * {@code minY} to y {@code maxY}, with at least {@link #skyFreeDistance} free blocks between
+         * that layer and the highest ground or liquid block of every column below, and the whole
+         * template at or below y 255. Trees and plants do not count as ground. Each candidate tries
+         * every height in the range and is never moved sideways. Nothing is written below the
+         * template. Ground-height variation, foundation, hillside excavation and water do not apply
+         * in the sky.
+         */
+        public Builder sky(int minY, int maxY) {
+            placementMode = PlacementMode.SKY;
+            skyMinY = minY;
+            skyMaxY = maxY;
+            return this;
+        }
+
+        /** Free blocks kept between a sky structure and the ground or liquid below it, at least 1; the default is 32. */
+        public Builder skyFreeDistance(int blocks) {
+            skyFreeDistance = blocks;
             return this;
         }
 

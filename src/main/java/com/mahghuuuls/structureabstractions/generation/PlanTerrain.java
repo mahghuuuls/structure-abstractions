@@ -43,6 +43,9 @@ final class PlanTerrain implements Terrain {
 
         /** The height map value of a column. */
         int height(int localX, int localZ);
+
+        /** The highest y at which the chunk can hold a block. */
+        int top();
     }
 
     /** What the planned checks need from a world; a test can stand in for it. */
@@ -55,6 +58,9 @@ final class PlanTerrain implements Terrain {
 
         /** The preview of a chunk that is not generated. */
         TerrainPreview.Result preview(int chunkX, int chunkZ);
+
+        /** The outline of a chunk that is not generated. */
+        TerrainPreview.Result outline(int chunkX, int chunkZ);
 
         ResourceLocation biome(int x, int z);
 
@@ -75,6 +81,7 @@ final class PlanTerrain implements Terrain {
     private final Chunks chunks;
     private final Map<Long, Loaded> loaded = new HashMap<>();
     private final Map<Long, ChunkSummary> previews = new HashMap<>();
+    private final Map<Long, ChunkOutline> outlines = new HashMap<>();
     /** The chunk read last, as {@link #seek} found it: a check reads a column block by block. */
     private int seekX;
     private int seekZ;
@@ -131,6 +138,34 @@ final class PlanTerrain implements Terrain {
         }
         previews.put(key, r.summary);
         return null;
+    }
+
+    @Nullable
+    @Override
+    public String surfaceReadable(int chunkX, int chunkZ) {
+        long key = ChunkPos.asLong(chunkX, chunkZ);
+        if (loadedChunk(chunkX, chunkZ) != null || outlines.containsKey(key)) {
+            return null;
+        }
+        TerrainPreview.Result r = chunks.outline(chunkX, chunkZ);
+        if (r.outline == null) {
+            return r.kind.reason;
+        }
+        outlines.put(key, r.outline);
+        return null;
+    }
+
+    @Override
+    public int highestSurface(int x, int z) {
+        Loaded l = loadedChunk(x >> 4, z >> 4);
+        if (l != null) {
+            return ChunkOutline.highest(y -> BlockKinds.of(l.state(x & 15, y, z & 15)), l.top());
+        }
+        ChunkOutline outline = outlines.get(ChunkPos.asLong(x >> 4, z >> 4));
+        if (outline == null) {
+            throw new IllegalStateException("the surface of chunk " + (x >> 4) + " " + (z >> 4) + " was not made readable before it was read");
+        }
+        return outline.highest(x & 15, z & 15);
     }
 
     @Nullable
@@ -293,6 +328,11 @@ final class PlanTerrain implements Terrain {
                     public int height(int localX, int localZ) {
                         return chunk.getHeightValue(localX, localZ);
                     }
+
+                    @Override
+                    public int top() {
+                        return BlockKinds.top(chunk);
+                    }
                 };
             }
 
@@ -304,6 +344,11 @@ final class PlanTerrain implements Terrain {
             @Override
             public TerrainPreview.Result preview(int chunkX, int chunkZ) {
                 return preview.summary(world, chunkX, chunkZ);
+            }
+
+            @Override
+            public TerrainPreview.Result outline(int chunkX, int chunkZ) {
+                return preview.outline(world, chunkX, chunkZ);
             }
 
             @Override

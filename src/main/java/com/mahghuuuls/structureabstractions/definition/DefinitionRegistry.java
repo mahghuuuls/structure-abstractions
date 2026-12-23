@@ -253,7 +253,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
         if (reasons.isEmpty()) {
             warnMarkerHandlers(id, spec, templates, report);
-            warnSurfaceSettings(id, spec, report);
+            warnUnusedSettings(id, spec, report);
             if (spec.chance() == 0 && !spec.onlyOnRequest()) {
                 report.info("Structure type " + id + " has chance 0, so world generation never places it; only a request of a mod or a test placement does.");
             }
@@ -271,6 +271,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (check.template != null) {
             templates.add(check.template);
             checkUnderground(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
+            checkSky(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
         }
     }
 
@@ -315,6 +316,14 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
             if (spec.undergroundCover() < 0) {
                 reasons.add("underground cover " + spec.undergroundCover() + " is negative");
+            }
+        } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.SKY) {
+            String range = skyRange(spec);
+            if (range != null) {
+                reasons.add(range);
+            }
+            if (spec.skyFreeDistance() < 1) {
+                reasons.add("sky free distance " + spec.skyFreeDistance() + " is less than 1");
             }
         }
         for (Map.Entry<String, ?> handler : spec.markerHandlers().entrySet()) {
@@ -376,14 +385,41 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     }
 
     /**
-     * Settings of the other placement mode have no effect: one WARN names those an underground
-     * type sets for the ground surface, or a surface type sets for underground.
+     * A sky template must stay at or below the highest block of the world at the lowest height of
+     * its type's range. A range that is empty or outside the world is refused by the spec check,
+     * so it is not checked again here.
      */
-    private static void warnSurfaceSettings(ResourceLocation id, StructureTypeSpec spec, Report report) {
-        if (spec.placementMode() != StructureTypeSpec.PlacementMode.UNDERGROUND) {
-            if (spec.undergroundShell() != StructureTypeSpec.DEFAULT_SHELL || spec.undergroundCover() != StructureTypeSpec.DEFAULT_COVER) {
-                report.warn("Structure type " + id + " is on the ground surface, so its underground shell and cover settings have no effect.");
-            }
+    private static void checkSky(String name, StructureTypeSpec spec, Template template, List<String> reasons) {
+        if (spec.placementMode() == StructureTypeSpec.PlacementMode.SKY && skyRange(spec) == null
+                && spec.skyMinY() + template.sizeY() - 1 > HIGHEST_Y) {
+            reasons.add(name + " is " + template.sizeY() + " blocks high and at the lowest height of sky range y " + spec.skyMinY() + " to "
+                    + spec.skyMaxY() + " reaches above the world's top, y " + HIGHEST_Y);
+        }
+    }
+
+    /** What is wrong with a sky type's range of heights, or null. */
+    @Nullable
+    private static String skyRange(StructureTypeSpec spec) {
+        String range = "sky range y " + spec.skyMinY() + " to " + spec.skyMaxY();
+        if (spec.skyMinY() < 0 || spec.skyMaxY() > HIGHEST_Y) {
+            return range + " is not inside the world, y 0 to " + HIGHEST_Y;
+        }
+        return spec.skyMinY() > spec.skyMaxY() ? range + " is empty" : null;
+    }
+
+    /** Settings of another placement mode have no effect: one WARN names those of the ground surface, and one those of any other mode. */
+    private static void warnUnusedSettings(ResourceLocation id, StructureTypeSpec spec, Report report) {
+        StructureTypeSpec.PlacementMode mode = spec.placementMode();
+        String where = mode == StructureTypeSpec.PlacementMode.SURFACE ? "on the ground surface"
+                : mode == StructureTypeSpec.PlacementMode.UNDERGROUND ? "underground" : "in the sky";
+        if (mode != StructureTypeSpec.PlacementMode.UNDERGROUND
+                && (spec.undergroundShell() != StructureTypeSpec.DEFAULT_SHELL || spec.undergroundCover() != StructureTypeSpec.DEFAULT_COVER)) {
+            report.warn("Structure type " + id + " is " + where + ", so its underground shell and cover settings have no effect.");
+        }
+        if (mode != StructureTypeSpec.PlacementMode.SKY && spec.skyFreeDistance() != StructureTypeSpec.DEFAULT_SKY_FREE_DISTANCE) {
+            report.warn("Structure type " + id + " is " + where + ", so its sky free distance setting has no effect.");
+        }
+        if (mode == StructureTypeSpec.PlacementMode.SURFACE) {
             return;
         }
         List<String> unused = new ArrayList<>();
@@ -400,7 +436,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             unused.add("water");
         }
         if (!unused.isEmpty()) {
-            report.warn("Structure type " + id + " is underground, so its " + String.join(", ", unused) + " setting(s) have no effect.");
+            report.warn("Structure type " + id + " is " + where + ", so its " + String.join(", ", unused) + " setting(s) have no effect.");
         }
     }
 

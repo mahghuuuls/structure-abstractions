@@ -20,12 +20,13 @@ import net.minecraftforge.fml.common.eventhandler.Event;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 /**
- * Keeps the game's dungeons, fossils and gravel veins out of underground placements: from its
- * reservation on and while it holds its space, a chunk's dungeon, fossil or gravel vein is denied
- * when its reach ({@link FeatureShield#reach}) meets the structure space, shell or cover of an
- * underground placement, as the placement was approved with them. A gravel vein is denied because
- * it can put gravel over an open pocket in the shell, which then no longer holds; the other ores
- * are not denied. Lakes and springs are {@link FeatureShield}'s, for every placement built in
+ * Keeps the game's dungeons, fossils and gravel veins out of underground and sky placements: from
+ * its reservation on and while it holds its space, a chunk's dungeon, fossil or gravel vein is denied
+ * when its reach ({@link FeatureShield#reach}) meets the placement ({@link #guards}): the game picks
+ * the height of such a feature anywhere up to the top of the world, so the reach has every height.
+ * A gravel vein is denied because it can put gravel over an open pocket in the shell of an
+ * underground placement, which then no longer holds, or into the stone of a sky structure; the
+ * other ores are not denied. Lakes and springs are {@link FeatureShield}'s, for every placement built in
  * parts, underground ones included. The shield asks the ledger only, loads nothing and holds no
  * state. Generators that do not post the Forge events are not covered.
  *
@@ -45,7 +46,7 @@ public final class DecorationShield {
         String feature = populateFeature(event.getType());
         if (feature != null && event.getResult() != Event.Result.DENY && shielded(event.getWorld(), event.getChunkX(), event.getChunkZ())) {
             event.setResult(Event.Result.DENY);
-            stats.undergroundFeatureDenied(feature);
+            stats.decorationDenied(feature);
         }
     }
 
@@ -55,7 +56,7 @@ public final class DecorationShield {
         if (feature != null && event.getResult() != Event.Result.DENY
                 && shielded(event.getWorld(), event.getChunkPos().x, event.getChunkPos().z)) {
             event.setResult(Event.Result.DENY);
-            stats.undergroundFeatureDenied(feature);
+            stats.decorationDenied(feature);
         }
     }
 
@@ -66,7 +67,7 @@ public final class DecorationShield {
         if (feature != null && event.getResult() != Event.Result.DENY
                 && shielded(event.getWorld(), event.getPos().getX() >> 4, event.getPos().getZ() >> 4)) {
             event.setResult(Event.Result.DENY);
-            stats.undergroundFeatureDenied(feature);
+            stats.decorationDenied(feature);
         }
     }
 
@@ -96,10 +97,10 @@ public final class DecorationShield {
         return ledger != null && shielded(ledger, FeatureShield.reach(chunkX, chunkZ, world.getHeight()));
     }
 
-    /** True when the reach meets the structure space, shell or cover of an underground placement. */
+    /** True when the reach meets an underground or sky placement. */
     static boolean shielded(PlacementLedger ledger, Box reach) {
         for (Placement p : near(ledger, reach)) {
-            if (p.mode() == StructureTypeSpec.PlacementMode.UNDERGROUND && guards(p, reach)) {
+            if (p.mode() != StructureTypeSpec.PlacementMode.SURFACE && guards(p, reach)) {
                 return true;
             }
         }
@@ -116,8 +117,11 @@ public final class DecorationShield {
                 box.maxZ() + around));
     }
 
-    /** True when the underground placement's structure space, shell or cover, as approved, meets the box. */
+    /** True when the box meets what decoration is kept out of: for an underground placement its structure space, shell and cover, as approved, otherwise everything it holds. */
     static boolean guards(Placement p, Box box) {
+        if (p.mode() != StructureTypeSpec.PlacementMode.UNDERGROUND) {
+            return p.everything().intersects(box);
+        }
         List<Box> spaceAtZero = new ArrayList<>();
         for (Box b : p.structureSpace().boxes()) {
             spaceAtZero.add(b.offset(0, -p.anchorY(), 0));

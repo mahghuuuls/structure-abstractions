@@ -17,6 +17,7 @@ import com.mahghuuuls.structureabstractions.ledger.Candidate;
 import com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
+import com.mahghuuuls.structureabstractions.ledger.SkySettings;
 import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
 
 import net.minecraft.util.ResourceLocation;
@@ -84,6 +85,17 @@ class DecorationShieldTest {
         assertFalse(DecorationShield.guards(p, block(107, 18, 107)), "below the shell");
         assertTrue(DecorationShield.guards(p, block(107, 31, 107)), "the cover, 4 blocks above");
         assertFalse(DecorationShield.guards(p, block(107, 32, 107)), "above the cover");
+    }
+
+    @Test
+    void aSkyPlacementIsKeptFromEveryFeature() {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(CRYPT, 100, 100).sky(new SkySettings(20, 30, 1)));
+        assertTrue(DecorationShield.shielded(ledger, block(100, 27, 115)), "dungeons, fossils and gravel");
+        assertTrue(FeatureShield.shielded(ledger, block(100, 27, 115)), "lakes and springs");
+        assertFalse(DecorationShield.shielded(ledger, block(99, 23, 107)), "it has no shell");
+        assertFalse(DecorationShield.shielded(ledger, block(107, 28, 107)), "and no cover");
+        assertTrue(DecorationShield.shielded(ledger, FeatureShield.reach(5, 5, 256)), "a feature near it, at any height");
     }
 
     @Test

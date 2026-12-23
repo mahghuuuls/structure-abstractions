@@ -37,6 +37,8 @@ abstract class SiteMode {
                 return SurfaceMode.INSTANCE;
             case UNDERGROUND:
                 return UndergroundMode.INSTANCE;
+            case SKY:
+                return SkyMode.INSTANCE;
             default:
                 throw new IllegalArgumentException("no site rules for placement mode " + mode);
         }
@@ -170,27 +172,36 @@ abstract class SiteMode {
     /** The refusal when the chunk cannot be read, or null when it can. */
     @Nullable
     static Fit unreadable(Terrain terrain, int chunkX, int chunkZ) {
-        String why = terrain.readable(chunkX, chunkZ);
+        return unreadable(terrain.readable(chunkX, chunkZ), chunkX, chunkZ);
+    }
+
+    /** The refusal for the reason a chunk cannot be read, or null when there is none. */
+    @Nullable
+    static Fit unreadable(@Nullable String why, int chunkX, int chunkZ) {
         return why == null ? null : Fit.refused(why.equals(RejectionReason.OLD_TERRAIN.displayName()) ? RejectionReason.OLD_TERRAIN : RejectionReason.TERRAIN,
                 "chunk " + chunkX + " " + chunkZ + ": " + why);
     }
 
-    /** The chunks under the columns, the four corner chunks first, so a corner that does not fit stops the check early. */
-    static List<int[]> cornersFirst(Box columns) {
+    /** The four corner chunks under the columns; narrow columns name one more than once. */
+    static int[][] corners(Box columns) {
         int x0 = columns.minX() >> 4;
         int x1 = columns.maxX() >> 4;
         int z0 = columns.minZ() >> 4;
         int z1 = columns.maxZ() >> 4;
+        return new int[][] {{x0, z0}, {x1, z1}, {x1, z0}, {x0, z1}};
+    }
+
+    /** The chunks under the columns, the four corner chunks first, so a corner that does not fit stops the check early. */
+    static List<int[]> cornersFirst(Box columns) {
         List<int[]> order = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
-        int[][] corners = {{x0, z0}, {x1, z1}, {x1, z0}, {x0, z1}};
-        for (int[] c : corners) {
+        for (int[] c : corners(columns)) {
             if (seen.add(chunkKey(c[0], c[1]))) {
                 order.add(c);
             }
         }
-        for (int cx = x0; cx <= x1; cx++) {
-            for (int cz = z0; cz <= z1; cz++) {
+        for (int cx = columns.minX() >> 4; cx <= columns.maxX() >> 4; cx++) {
+            for (int cz = columns.minZ() >> 4; cz <= columns.maxZ() >> 4; cz++) {
                 if (seen.add(chunkKey(cx, cz))) {
                     order.add(new int[] {cx, cz});
                 }

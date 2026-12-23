@@ -123,6 +123,17 @@ final class WorldTerrain implements Terrain {
     }
 
     @Override
+    public int highestSurface(int x, int z) {
+        Chunk chunk = world.getChunk(x >> 4, z >> 4);
+        return ChunkOutline.highest(y -> BlockKinds.of(chunk.getBlockState(x & 15, y, z & 15)), BlockKinds.top(chunk));
+    }
+
+    @Override
+    public String surfaceReadable(int chunkX, int chunkZ) {
+        return readable(chunkX, chunkZ);
+    }
+
+    @Override
     public ResourceLocation biome(int x, int z) {
         return world.getBiome(new BlockPos(x, 64, z)).getRegistryName();
     }

@@ -129,6 +129,11 @@ class PlannedPlacementTest {
                 public int height(int localX, int localZ) {
                     return ground + 1;
                 }
+
+                @Override
+                public int top() {
+                    return 255;
+                }
             };
         }
 
@@ -150,6 +155,22 @@ class PlannedPlacementTest {
             previews++;
             ChunkSummary s = previewAll != null ? previewAll.apply(chunkX, chunkZ) : previewOverride.get(key);
             return new TerrainPreview.Result(TerrainPreview.Kind.PREVIEW, s != null ? s : ChunkSummaryTest.flat(chunkX, chunkZ, 64));
+        }
+
+        @Override
+        public TerrainPreview.Result outline(int chunkX, int chunkZ) {
+            TerrainPreview.Result full = preview(chunkX, chunkZ);
+            return full.summary == null ? full : new TerrainPreview.Result(full.kind, null, full.summary.outline());
+        }
+
+        @Override
+        public int highestSurface(int x, int z) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String surfaceReadable(int chunkX, int chunkZ) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
@@ -892,6 +913,9 @@ class PlannedPlacementTest {
         /** When set, this block is open (a cave) for the underground rule. */
         @Nullable
         int[] cave;
+        /** When set, the column of this block reaches up to it. */
+        @Nullable
+        int[] hill;
 
         Ground(int height) {
             this.height = height;
@@ -935,6 +959,16 @@ class PlannedPlacementTest {
         @Override
         public boolean isAir(int x, int y, int z) {
             return y > height;
+        }
+
+        @Override
+        public int highestSurface(int x, int z) {
+            return hill != null && hill[0] == x && hill[2] == z ? hill[1] : height;
+        }
+
+        @Override
+        public String surfaceReadable(int chunkX, int chunkZ) {
+            return null;
         }
 
         @Override
@@ -1545,6 +1579,81 @@ class PlannedPlacementTest {
             }
         }
         return true;
+    }
+
+    @Test
+    void skyStructuresAreTheSameFromEitherDirectionAndKeepTheirSettings() {
+        List<StructureType> types = Collections.singletonList(crypt(16, StructureTypeSpec.builder().chance(0.5).spacing(20).sky(110, 200)));
+        World world = new World();
+        Set<String> anchors = new TreeSet<>();
+        Set<Integer> heights = new TreeSet<>();
+        for (Placement p : exploreUnderground(types, world, ledger(), false, true)) {
+            assertEquals(StructureTypeSpec.PlacementMode.SKY, p.mode());
+            assertEquals("lowest layer y 110 to 200, free distance 32", p.sky().toString());
+            assertTrue(p.foundation().isEmpty(), "no foundation");
+            assertTrue(p.anchorY() >= 110 && p.anchorY() <= 200);
+            anchors.add(p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+            heights.add(p.anchorY());
+        }
+        assertTrue(anchors.size() > 3 && heights.size() > 3, anchors.toString());
+        Set<String> backward = new TreeSet<>();
+        for (Placement p : exploreUnderground(types, new World(), ledger(), true, true)) {
+            backward.add(p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+        }
+        assertTrue(stats.rejections(RejectionReason.SPACING) > 0, "some candidates are outranked");
+        assertEquals(anchors, backward);
+    }
+
+    @Test
+    void aSkyPartIsWrittenOnlyWhileItsColumnsKeepTheFreeDistance() {
+        StructureType type = crypt(16, StructureTypeSpec.builder().chance(1).spacing(0).sky(100, 100));
+        Placement p = planner.evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, LedgerTestAccess.ledgerForRequests(0), type, 0, 0,
+                Rotation.NONE, "a").placement;
+        assertNotNull(p, "a request on finished land");
+        assertEquals(100, p.anchorY());
+        Part part = null;
+        for (Part each : p.parts()) {
+            if (each.area().contains(8, 100, 8)) {
+                part = each;
+            }
+        }
+        assertNotNull(part);
+        Template template = type.templates().get(0);
+        Ground land = new Ground(64);
+        assertNull(PartBuilder.check(land, ledger(), p, part, type, template, part.area()).reason);
+        land.hill = new int[] {9, 67, 9};
+        assertNull(PartBuilder.check(land, ledger(), p, part, type, template, part.area()).reason, "32 blocks are still free");
+        land.hill = new int[] {9, 68, 9};
+        PartBuilder.Check grown = PartBuilder.check(land, ledger(), p, part, type, template, part.area());
+        assertEquals("ground changed", grown.reason);
+        assertTrue(grown.detail.contains("9 9 reaches y 68"), grown.detail);
+        land.hill = new int[] {40, 90, 40};
+        assertNull(PartBuilder.check(land, ledger(), p, part, type, template, part.area()).reason, "land beside the part does not count");
+    }
+
+    @Test
+    void aRivalThatMayNotStandInItsDimensionOrBiomeRejectsNothing() {
+        ResourceLocation other = new ResourceLocation("test:crypt_b");
+        StructureType own = crypt(16, StructureTypeSpec.builder().chance(0.4).spacing(0).sky(110, 200));
+        Set<String> alone = anchorsOf(own, Collections.singletonList(own));
+        Set<String> rivalled = anchorsOf(own, java.util.Arrays.asList(own, crypt(other, 16,
+                StructureTypeSpec.builder().chance(1).spacing(40).sky(110, 200))));
+        assertTrue(rivalled.size() < alone.size(), "control: a rival that may stand there wins some spots");
+        assertEquals(alone, anchorsOf(own, java.util.Arrays.asList(own, crypt(other, 16,
+                StructureTypeSpec.builder().chance(1).spacing(40).sky(110, 200).allowBiomes(new ResourceLocation("minecraft:desert"))))));
+        assertEquals(alone, anchorsOf(own, java.util.Arrays.asList(own, crypt(other, 16,
+                StructureTypeSpec.builder().chance(1).spacing(40).sky(110, 200).allowDimensions(7)))));
+    }
+
+    /** The anchors of one type's placements when all these types explore the same land. */
+    private Set<String> anchorsOf(StructureType one, List<StructureType> types) {
+        Set<String> anchors = new TreeSet<>();
+        for (Placement p : exploreUnderground(types, new World(), ledger(), false, true)) {
+            if (p.structureType().equals(one.id())) {
+                anchors.add(p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
+            }
+        }
+        return anchors;
     }
 
     @Test

@@ -107,6 +107,11 @@ final class ChunkSummary {
         return falling.get(i) ? Kind.FALLING : Kind.SOLID;
     }
 
+    /** The highest ground or liquid block of each column. */
+    ChunkOutline outline() {
+        return ChunkOutline.of(this::kind, HEIGHT - 1);
+    }
+
     /** The ground height of a column, by {@link GroundRule#groundHeight} from its height map value, as {@link Terrain#groundHeight}. */
     int groundHeight(int localX, int localZ, boolean allowWater) {
         return GroundRule.groundHeight(y -> kind(localX, y, localZ), heights[(localZ << 4) | localX], allowWater);

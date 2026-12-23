@@ -1,6 +1,5 @@
 package com.mahghuuuls.structureabstractions.generation;
 
-import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
@@ -78,8 +77,7 @@ public final class FeatureShield {
     /** True when the reach meets a placement built in parts: its space, or for an underground one its space, shell or cover. */
     static boolean shielded(PlacementLedger ledger, Box reach) {
         for (Placement p : DecorationShield.near(ledger, reach)) {
-            if (p.mode() == StructureTypeSpec.PlacementMode.UNDERGROUND ? DecorationShield.guards(p, reach)
-                    : p.builtInParts() && p.everything().intersects(reach)) {
+            if (p.builtInParts() && DecorationShield.guards(p, reach)) {
                 return true;
             }
         }

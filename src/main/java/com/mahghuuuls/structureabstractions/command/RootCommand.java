@@ -228,11 +228,14 @@ public final class RootCommand extends CommandBase {
         return lines;
     }
 
-    /** How and where the type is placed: its size class and its ground or underground settings. */
+    /** How and where the type is placed: its size class and the settings of its placement mode. */
     private static String placementSettings(StructureType type) {
         StructureTypeSpec s = type.spec();
         String size = "largest side " + type.largestSide() + (type.large() ? " (large)" : "") + (type.builtInParts() ? ", built in parts" : "");
-        if (type.underground()) {
+        if (s.placementMode() == StructureTypeSpec.PlacementMode.SKY) {
+            return size + ", sky, lowest layer y " + s.skyMinY() + " to " + s.skyMaxY() + ", free distance " + s.skyFreeDistance();
+        }
+        if (s.placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
             return size + ", underground y " + s.undergroundMinY() + " to " + s.undergroundMaxY() + ", shell " + s.undergroundShell()
                     + ", cover " + s.undergroundCover();
         }
@@ -301,6 +304,7 @@ public final class RootCommand extends CommandBase {
             lines.add("requested under key " + p.request().key());
         }
         lines.add("anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label() + " dimension " + p.dimension());
+        lines.add("placement mode " + p.mode().name().toLowerCase(java.util.Locale.ROOT) + (p.sky() == null ? "" : ", " + p.sky()));
         lines.add("structure space " + p.structureSpace().boxes());
         lines.add("terrain-change space " + p.terrainChangeSpace().boxes());
         for (int i = 0; i < p.accessRoutes().size(); i++) {
@@ -485,7 +489,8 @@ public final class RootCommand extends CommandBase {
                 stats.handoffsQueued(), stats.featuresDenied()));
         lines.add(String.format("previews %d (%d during another chunk's population), failed %d, %.1f ms total, worst %.3f ms", stats.previews(),
                 stats.nestedPreviews(), stats.previewFailures(), stats.previewNanos() / 1e6, stats.worstPreviewNanos() / 1e6));
-        lines.add("chunks whose dungeons, fossils or gravel veins were kept away from underground placements: " + stats.undergroundDeniedReport());
+        lines.add("parts written by placement mode: " + stats.partsByModeReport());
+        lines.add("chunks whose dungeons, fossils or gravel veins were kept away from underground and sky placements: " + stats.decorationDeniedReport());
         lines.add("large candidates by the foundation depth they need: " + stats.foundationReport());
         return lines;
     }

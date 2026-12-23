@@ -183,6 +183,17 @@ class CandidatePlannerTest {
         }
 
         @Override
+        public int highestSurface(int x, int z) {
+            Integer g = ground.get(key(x, z));
+            return g == null ? 64 : g;
+        }
+
+        @Override
+        public String surfaceReadable(int chunkX, int chunkZ) {
+            return readable(chunkX, chunkZ);
+        }
+
+        @Override
         public ResourceLocation biome(int x, int z) {
             ResourceLocation b = biomes.get(key(x, z));
             return b == null ? PLAINS : b;
@@ -258,7 +269,7 @@ class CandidatePlannerTest {
                 Collections.singletonList(new Template(new ResourceLocation("test:hall"), 48, 4, 48, TemplateBlocks.of(blocks), Declarations.none())),
                 EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
         StructureType crypt = type(always().underground(10, 40));
-        assertTrue(hall.large() && crypt.underground());
+        assertTrue(hall.large() && crypt.spec().placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND);
         PlacementLedger ledger = ledger();
         for (int cx = -3; cx < 3; cx++) {
             assertFalse(planner.evaluate(new FakeTerrain(), ledger, cx, 0, hall).candidate());

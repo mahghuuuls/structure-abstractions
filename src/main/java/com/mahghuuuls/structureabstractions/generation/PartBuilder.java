@@ -48,6 +48,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * <li>a chunk of the area is not new terrain ("old terrain");</li>
  * <li>for an underground placement, a block of its structure space, shell or cover in the area
  * no longer holds: air, a liquid, a fossil or a block that can fall ("ground changed");</li>
+ * <li>for a sky placement, a column has less than the approved free distance below it ("ground
+ * changed");</li>
  * <li>a column's ground is a liquid, or lies outside the ground variation from the planned floor,
  * or needs a foundation deeper than the type allows, or a foundation the plan did not record that
  * would reach the space of another placement ("ground
@@ -139,7 +141,7 @@ public final class PartBuilder {
         }
         // A test placement's parts and those an operator's retry writes are not timed.
         if (!p.test()) {
-            stats.partBuilt(System.nanoTime() - start);
+            stats.partBuilt(p.mode(), System.nanoTime() - start);
         }
         finishPart(world, ledger, p, part, type, template, area);
     }
@@ -184,7 +186,7 @@ public final class PartBuilder {
             long start = System.nanoTime();
             write(writer, p, template, foundation, part.area());
             if (!p.test()) {
-                stats.partBuilt(System.nanoTime() - start);
+                stats.partBuilt(p.mode(), System.nanoTime() - start);
             }
             finishPart(world, ledger, p, part, type, template, part.area());
         }

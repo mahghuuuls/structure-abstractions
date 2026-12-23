@@ -102,6 +102,11 @@ final class BlockKinds {
         return leaf.getPropertyKeys().contains(BlockLeaves.CHECK_DECAY) ? leaf.withProperty(BlockLeaves.CHECK_DECAY, true) : leaf;
     }
 
+    /** The highest y at which the chunk can hold a block. */
+    static int top(Chunk chunk) {
+        return chunk.getTopFilledSegment() + 15;
+    }
+
     /** The summary of a chunk as it is now, with its height map. */
     static ChunkSummary summarize(Chunk chunk) {
         return ChunkSummary.of(chunk.x, chunk.z, (x, y, z) -> of(chunk.getBlockState(x, y, z)), chunk::getHeightValue);

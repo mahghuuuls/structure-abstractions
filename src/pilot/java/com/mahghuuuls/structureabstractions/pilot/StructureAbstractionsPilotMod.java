@@ -60,7 +60,7 @@ import org.apache.logging.log4j.Logger;
  * loading and ticking the chunks around their spot; {@code /pilotgenerated} counts the chunks of a
  * box that exist, without loading any; {@code /pilotgo} moves the
  * player to another dimension.
- * {@code structureabstractions.pilot.big=<name>:<surface|underground>:<chance>,...} registers types
+ * {@code structureabstractions.pilot.big=<name>:<surface|underground|sky>:<chance>,...} registers types
  * whose files a test run brings itself, see {@link #registerBig}.
  * {@code structureabstractions.pilot.solid=true} makes land without caves and ravines.
  * {@code structureabstractions.pilot.rotations=north} allows the ruin only its built ("north")
@@ -268,11 +268,20 @@ public class StructureAbstractionsPilotMod {
 
     /**
      * Test only: a structure whose files a test run puts into the pack folder as {@code big/<name>},
-     * given as name, "surface" or "underground", and chance. Big files stay out of the pilot this way.
+     * given as name, "surface", "underground" or "sky", and chance; a sky type also has its lowest and
+     * highest y and may have its free distance. Big files stay out of the pilot this way.
      */
     private static void registerBig(StructureRegistrationEvent event, String[] big) {
         StructureTypeSpec.Builder spec = StructureTypeSpec.builder().packTemplate(id("big/" + big[0])).allowDimensions(0).chance(Double.parseDouble(big[2]));
-        event.register(id("big_" + big[0]), (big[1].equals("underground") ? spec.underground(6, 60) : spec).build());
+        if (big[1].equals("underground")) {
+            spec.underground(6, 60);
+        } else if (big[1].equals("sky")) {
+            spec.sky(Integer.parseInt(big[3]), Integer.parseInt(big[4]));
+            if (big.length > 5) {
+                spec.skyFreeDistance(Integer.parseInt(big[5]));
+            }
+        }
+        event.register(id("big_" + big[0]), spec.build());
     }
 
     /** The crypt for test placements only, in the given range, in its built rotation and with no spacing. */

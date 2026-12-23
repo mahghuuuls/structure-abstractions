@@ -45,6 +45,9 @@ public final class Candidate {
      * underground.
      */
     private final int[] plan;
+    /** The settings of a sky candidate; null for any other. */
+    @Nullable
+    final SkySettings sky;
     /** The key of the mod's request this candidate answers, or null. */
     @Nullable
     final String requestKey;
@@ -94,17 +97,18 @@ public final class Candidate {
         this.mode = StructureTypeSpec.PlacementMode.SURFACE;
         this.builtInParts = false;
         this.plan = new int[Placement.PLAN_SIZE];
+        this.sky = null;
         this.requestKey = null;
         this.requestMarkers = Collections.emptyList();
         this.requestHighestCorner = null;
     }
 
     private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts) {
-        this(c, foundation, templateIdentity, mode, builtInParts, c.plan, c.requestKey, c.requestMarkers, c.requestHighestCorner);
+        this(c, foundation, templateIdentity, mode, builtInParts, c.plan, c.sky, c.requestKey, c.requestMarkers, c.requestHighestCorner);
     }
 
     private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts,
-                      int[] plan, @Nullable String requestKey, List<Marker> requestMarkers, @Nullable BlockPos requestHighestCorner) {
+                      int[] plan, @Nullable SkySettings sky, @Nullable String requestKey, List<Marker> requestMarkers, @Nullable BlockPos requestHighestCorner) {
         this.type = c.type;
         this.template = c.template;
         this.dimension = c.dimension;
@@ -122,9 +126,10 @@ public final class Candidate {
         this.foundation = foundation;
         this.templateIdentity = templateIdentity;
         this.mode = mode;
-        // Every underground placement is built in parts.
-        this.builtInParts = builtInParts || mode == StructureTypeSpec.PlacementMode.UNDERGROUND;
+        // Only a placement on the ground surface may be built in one step.
+        this.builtInParts = builtInParts || mode != StructureTypeSpec.PlacementMode.SURFACE;
         this.plan = plan.clone();
+        this.sky = sky;
         this.requestKey = requestKey;
         this.requestMarkers = requestMarkers;
         this.requestHighestCorner = requestHighestCorner;
@@ -138,7 +143,7 @@ public final class Candidate {
      * @param highestCorner the maximum corner of the turned template in the world
      */
     public Candidate requested(String key, List<Marker> markers, BlockPos highestCorner) {
-        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, plan, key, markers, highestCorner);
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, plan, sky, key, markers, highestCorner);
     }
 
     /**
@@ -151,7 +156,7 @@ public final class Candidate {
         values[Placement.PLAN_DEPTH] = foundationDepth;
         values[Placement.PLAN_HILLSIDE] = hillsideExcavation ? 1 : 0;
         values[Placement.PLAN_WATER] = allowWater ? 1 : 0;
-        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, values, requestKey, requestMarkers, requestHighestCorner);
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, values, sky, requestKey, requestMarkers, requestHighestCorner);
     }
 
     /**
@@ -172,7 +177,13 @@ public final class Candidate {
         int[] values = plan.clone();
         values[Placement.PLAN_SHELL] = shell;
         values[Placement.PLAN_COVER] = cover;
-        return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.UNDERGROUND, builtInParts, values, requestKey,
+        return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.UNDERGROUND, builtInParts, values, null,
+                requestKey, requestMarkers, requestHighestCorner);
+    }
+
+    /** The same candidate placed in the sky, with the settings its type has now, which the placement keeps. It is always built in parts. */
+    public Candidate sky(SkySettings settings) {
+        return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.SKY, builtInParts, plan, settings, requestKey,
                 requestMarkers, requestHighestCorner);
     }
 

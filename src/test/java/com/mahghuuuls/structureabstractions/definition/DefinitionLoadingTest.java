@@ -519,7 +519,7 @@ class DefinitionLoadingTest {
         registry.closeAndLoad(env, env, NO_PACK);
         StructureType ok = registry.get(new ResourceLocation("test:ok"));
         assertTrue(ok.enabled(), ok.disabledReasons().toString());
-        assertTrue(ok.underground() && ok.builtInParts() && !ok.large(), "an underground type is built in parts at any size");
+        assertTrue(ok.spec().placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND && ok.builtInParts() && !ok.large(), "an underground type is built in parts at any size");
         assertEquals(10, ok.spec().undergroundMinY());
         assertEquals(40, ok.spec().undergroundMaxY());
         assertTrue(registry.get(new ResourceLocation("test:exact")).enabled(), "8 high from y 5 up to y 12: one height fits");
@@ -536,6 +536,51 @@ class DefinitionLoadingTest {
         assertTrue(registry.get(new ResourceLocation("test:shellsurface")).enabled());
         assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:shellsurface is on the ground surface, so its underground shell and cover")),
                 report.warns.toString());
+    }
+
+    @Test
+    void skyTypesAreCheckedAgainstTheirRange() {
+        FakeEnvironment env = new FakeEnvironment();
+        env.template("test:isle", structure(16, 8, 16, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {15, 7, 15, 0}}));
+        RecordingReport report = new RecordingReport();
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        ResourceLocation isle = new ResourceLocation("test:isle");
+        registry.register(new ResourceLocation("test:ok"), StructureTypeSpec.builder().template(isle).chance(0.1).sky(120, 200).build());
+        registry.register(new ResourceLocation("test:exact"), StructureTypeSpec.builder().template(isle).chance(0.1).sky(248, 255).build());
+        registry.register(new ResourceLocation("test:top"), StructureTypeSpec.builder().template(isle).chance(0.1).sky(249, 255).build());
+        registry.register(new ResourceLocation("test:negative"), StructureTypeSpec.builder().template(isle).chance(0.1).sky(-1, 200).build());
+        registry.register(new ResourceLocation("test:above"), StructureTypeSpec.builder().template(isle).chance(0.1).sky(120, 256).build());
+        registry.register(new ResourceLocation("test:empty"), StructureTypeSpec.builder().template(isle).chance(0.1).sky(200, 120).build());
+        registry.register(new ResourceLocation("test:touching"), StructureTypeSpec.builder().template(isle).chance(0.1).sky(120, 200)
+                .skyFreeDistance(0).build());
+        registry.register(new ResourceLocation("test:unused"), StructureTypeSpec.builder().template(isle).chance(0.1).sky(120, 200)
+                .foundationDepth(3).hillsideExcavation(true).undergroundCover(9).build());
+        registry.register(new ResourceLocation("test:ground"), StructureTypeSpec.builder().template(isle).chance(0.1).skyFreeDistance(9).build());
+        registry.closeAndLoad(env, env, NO_PACK);
+        StructureType ok = registry.get(new ResourceLocation("test:ok"));
+        assertTrue(ok.enabled(), ok.disabledReasons().toString());
+        assertTrue(ok.spec().placementMode() == StructureTypeSpec.PlacementMode.SKY && ok.builtInParts() && !ok.large(),
+                "a sky type is built in parts at any size");
+        assertEquals(32, ok.spec().skyFreeDistance());
+        assertTrue(registry.get(new ResourceLocation("test:exact")).enabled(), "8 high from y 248 up to y 255: one height fits");
+        assertTrue(registry.get(new ResourceLocation("test:top")).disabledReasons().get(0).contains("reaches above the world's top, y 255"),
+                registry.get(new ResourceLocation("test:top")).disabledReasons().toString());
+        assertEquals(Collections.singletonList("sky range y -1 to 200 is not inside the world, y 0 to 255"),
+                registry.get(new ResourceLocation("test:negative")).disabledReasons());
+        assertEquals(Collections.singletonList("sky range y 120 to 256 is not inside the world, y 0 to 255"),
+                registry.get(new ResourceLocation("test:above")).disabledReasons());
+        assertEquals(Collections.singletonList("sky range y 200 to 120 is empty"), registry.get(new ResourceLocation("test:empty")).disabledReasons());
+        assertEquals(Collections.singletonList("sky free distance 0 is less than 1"),
+                registry.get(new ResourceLocation("test:touching")).disabledReasons());
+        assertTrue(registry.get(new ResourceLocation("test:unused")).enabled());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains(
+                "test:unused is in the sky, so its foundation depth, hillside excavation setting(s) have no effect")), report.warns.toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is in the sky, so its underground shell and cover")),
+                report.warns.toString());
+        assertTrue(registry.get(new ResourceLocation("test:ground")).enabled());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:ground is on the ground surface, so its sky free distance")),
+                report.warns.toString());
+        assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:ok")), "nothing to say about a plain sky type");
     }
 
     @Test

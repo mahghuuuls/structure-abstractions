@@ -23,6 +23,9 @@ import net.minecraft.world.gen.ChunkProviderServer;
  * but is not loaded is not read. Previews are kept in a small cache per world, since the same
  * chunk is asked for by many candidates.
  * <p>
+ * A sky candidate needs only the outline of the land ({@link ChunkOutline}). Where the dimension
+ * uses the game's own overworld generator that is made without the scratch chunk ({@link LandShape}).
+ * <p>
  * Side effect, by design: making a scratch chunk lets the world's vanilla structure generators
  * record the structure starts near it, as they would when the chunk is really generated; they
  * are saved with the world's structure data. Previews run only on the server thread.
@@ -44,15 +47,22 @@ public final class TerrainPreview {
         }
     }
 
-    /** A summary, or the reason there is none. */
+    /** A summary or an outline, whichever was asked for, or the reason there is none. */
     static final class Result {
         final Kind kind;
         @Nullable
         final ChunkSummary summary;
+        @Nullable
+        final ChunkOutline outline;
 
         Result(Kind kind, @Nullable ChunkSummary summary) {
+            this(kind, summary, null);
+        }
+
+        Result(Kind kind, @Nullable ChunkSummary summary, @Nullable ChunkOutline outline) {
             this.kind = kind;
             this.summary = summary;
+            this.outline = outline;
         }
     }
 
@@ -69,6 +79,10 @@ public final class TerrainPreview {
 
         /** A scratch chunk from the world's chunk generator, summarized. */
         ChunkSummary generate(int chunkX, int chunkZ);
+
+        /** The outline of a chunk made without a scratch chunk, or null when this generator needs one. */
+        @Nullable
+        ChunkOutline shape(int chunkX, int chunkZ);
     }
 
     /** Previews kept per world, about 32 KB each: enough for a candidate and its rivals of up to 64 columns, and for wider ones. */
@@ -80,6 +94,7 @@ public final class TerrainPreview {
     private final GenerationStats stats;
     private final DiagnosticLog log;
     private final Map<Object, Map<Long, ChunkSummary>> cache = new WeakHashMap<>();
+    private final Map<Object, Map<Long, ChunkOutline>> outlines = new WeakHashMap<>();
 
     /** @param largestSide the larger side of the widest structure type that can be placed, in columns */
     public TerrainPreview(GenerationStats stats, DiagnosticLog log, int largestSide) {
@@ -104,23 +119,59 @@ public final class TerrainPreview {
         if (chunks.saved(chunkX, chunkZ)) {
             return new Result(Kind.UNKNOWN_AGE, null);
         }
-        Map<Long, ChunkSummary> previews = cache.computeIfAbsent(owner, w -> new LinkedHashMap<Long, ChunkSummary>(64, 0.75f, true) {
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<Long, ChunkSummary> eldest) {
-                return size() > cacheSize;
-            }
-        });
+        Map<Long, ChunkSummary> previews = cache.computeIfAbsent(owner, w -> bounded());
         long key = ChunkPos.asLong(chunkX, chunkZ);
         ChunkSummary cached = previews.get(key);
         if (cached != null) {
             return new Result(Kind.PREVIEW, cached);
         }
-        ChunkSummary fresh = preview(chunks, chunkX, chunkZ);
+        ChunkSummary fresh = preview(chunks::generate, chunkX, chunkZ);
         if (fresh == null) {
             return new Result(Kind.FAILED, null);
         }
         previews.put(key, fresh);
         return new Result(Kind.PREVIEW, fresh);
+    }
+
+    /** The chunk's outline: a preview when it is not generated, none otherwise; the caller reads a loaded chunk itself. */
+    Result outline(World world, int chunkX, int chunkZ) {
+        return outline(world, chunks(world), chunkX, chunkZ);
+    }
+
+    synchronized Result outline(Object owner, @Nullable Chunks chunks, int chunkX, int chunkZ) {
+        if (chunks == null || !chunks.onServerThread()) {
+            return new Result(Kind.FAILED, null);
+        }
+        if (chunks.saved(chunkX, chunkZ)) {
+            return new Result(Kind.UNKNOWN_AGE, null);
+        }
+        Map<Long, ChunkOutline> known = outlines.computeIfAbsent(owner, w -> bounded());
+        long key = ChunkPos.asLong(chunkX, chunkZ);
+        ChunkOutline outline = known.get(key);
+        if (outline == null) {
+            Map<Long, ChunkSummary> previews = cache.get(owner);
+            ChunkSummary whole = previews == null ? null : previews.get(key);
+            outline = whole != null ? whole.outline() : preview(chunks::shape, chunkX, chunkZ);
+            if (outline == null) {
+                // This generator makes whole chunks only, or its short way failed.
+                Result full = summary(owner, chunks, chunkX, chunkZ);
+                if (full.summary == null) {
+                    return full;
+                }
+                outline = full.summary.outline();
+            }
+            known.put(key, outline);
+        }
+        return new Result(Kind.PREVIEW, null, outline);
+    }
+
+    private <T> Map<Long, T> bounded() {
+        return new LinkedHashMap<Long, T>(64, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<Long, T> eldest) {
+                return size() > cacheSize;
+            }
+        };
     }
 
     /**
@@ -138,16 +189,24 @@ public final class TerrainPreview {
         if (chunks == null || !chunks.onServerThread() || chunks.loaded(chunkX, chunkZ) != null || chunks.saved(chunkX, chunkZ)) {
             return null;
         }
-        return preview(chunks, chunkX, chunkZ);
+        return preview(chunks::generate, chunkX, chunkZ);
+    }
+
+    /** One way to make a preview; null when it cannot make this one. */
+    private interface Maker<T> {
+        @Nullable
+        T make(int chunkX, int chunkZ);
     }
 
     @Nullable
-    private ChunkSummary preview(Chunks chunks, int chunkX, int chunkZ) {
+    private <T> T preview(Maker<T> maker, int chunkX, int chunkZ) {
         long start = System.nanoTime();
         try {
-            ChunkSummary summary = chunks.generate(chunkX, chunkZ);
-            stats.previewed(System.nanoTime() - start);
-            return summary;
+            T made = maker.make(chunkX, chunkZ);
+            if (made != null) {
+                stats.previewed(System.nanoTime() - start);
+            }
+            return made;
         } catch (Exception | Error e) {
             if (e instanceof VirtualMachineError || e instanceof ThreadDeath) {
                 throw (Error) e;
@@ -189,17 +248,24 @@ public final class TerrainPreview {
             public ChunkSummary generate(int chunkX, int chunkZ) {
                 return BlockKinds.summarize(provider.chunkGenerator.generateChunk(chunkX, chunkZ));
             }
+
+            @Override
+            public ChunkOutline shape(int chunkX, int chunkZ) {
+                return LandShape.outline(server, provider.chunkGenerator, chunkX, chunkZ);
+            }
         };
     }
 
     /** Drops the previews of a world that unloads. */
     synchronized void forget(Object owner) {
         cache.remove(owner);
+        outlines.remove(owner);
     }
 
     /** A new server run starts with no previews. */
     synchronized void reset() {
         cache.clear();
+        outlines.clear();
     }
 
     /** Previews cached for an owner; for tests only. */

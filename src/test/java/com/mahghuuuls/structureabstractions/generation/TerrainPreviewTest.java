@@ -82,6 +82,20 @@ class TerrainPreviewTest {
             return ChunkSummaryTest.flat(x, z, 64);
         }
 
+        /** When true, the outline can be made without a whole chunk. */
+        boolean shapes;
+        int shaped;
+
+        @Nullable
+        @Override
+        public ChunkOutline shape(int x, int z) {
+            if (!shapes) {
+                return null;
+            }
+            shaped++;
+            return ChunkSummaryTest.flat(x, z, 66).outline();
+        }
+
         static long key(int x, int z) {
             return ((long) x << 32) ^ (z & 0xffffffffL);
         }
@@ -106,6 +120,35 @@ class TerrainPreviewTest {
         assertSame(previewed.summary, p.summary(w, w, 2, 0).summary, "a preview is cached");
         assertEquals(1, w.generated);
         assertEquals(1, stats.previews());
+    }
+
+    @Test
+    void anOutlineIsMadeTheShortWayWhereTheGeneratorHasOne() {
+        TerrainPreview p = new TerrainPreview(stats, log, 64);
+        FakeChunks w = new FakeChunks();
+        w.shapes = true;
+        w.saved.add(FakeChunks.key(1, 0));
+        assertEquals("old terrain", p.outline(w, w, 1, 0).kind.reason);
+        TerrainPreview.Result r = p.outline(w, w, 2, 0);
+        assertEquals(66, r.outline.highest(3, 3));
+        assertSame(r.outline, p.outline(w, w, 2, 0).outline, "an outline is cached");
+        assertEquals(1, w.shaped);
+        assertEquals(0, w.generated);
+        // A chunk that was made in full already is not made again.
+        p.summary(w, w, 3, 0);
+        assertEquals(64, p.outline(w, w, 3, 0).outline.highest(0, 0));
+        assertEquals(1, w.shaped);
+        p.forget(w);
+        p.outline(w, w, 2, 0);
+        assertEquals(2, w.shaped, "forgotten with the world");
+        // Any other generator makes the whole chunk, once.
+        w.shapes = false;
+        w.generated = 0;
+        assertEquals(64, p.outline(w, w, 4, 0).outline.highest(0, 0));
+        p.outline(w, w, 4, 0);
+        assertEquals(1, w.generated);
+        w.failure = new IllegalStateException("broken generator");
+        assertEquals("terrain", p.outline(w, w, 5, 0).kind.reason);
     }
 
     @Test

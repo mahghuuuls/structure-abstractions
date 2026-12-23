@@ -24,15 +24,21 @@ import net.minecraftforge.common.util.Constants;
 final class LedgerCodec {
 
     /**
-     * Format written by this version. A higher saved version is refused rather than misread, so
-     * a release that reads only format 5 refuses a file in format 6.
+     * The newest format this version reads and writes. A higher saved version is refused rather than
+     * misread, so a release that reads only format 6 refuses a file in format 7.
+     * Format 7 adds sky placements with their settings; the entry of any other placement has the
+     * form of format 6 in it. A file is in format 7 only while it holds a sky placement
+     * ({@link #formatFor}), so release 1.2.0 can read every other file.
      * Format 6 adds each placement's mode, its parts and its queued marker handoffs, and the
      * decided candidates; format 5 adds the clash monitor's record of a completed placement;
      * format 4 adds the build progress, its fingerprint, the foundation boxes and the template
      * identity; format 3 adds the markers handed off; format 2 adds the external decisions;
-     * format 1 has none of these. Release 1.0.0 writes format 5.
+     * format 1 has none of these. Release 1.0.0 writes format 5, releases 1.1.0 and 1.2.0 format 6.
      */
-    static final int FORMAT = 6;
+    static final int FORMAT = 7;
+
+    /** The format of a file without a sky placement. */
+    static final int FORMAT_WITHOUT_SKY = 6;
 
     /** The first format with parts, modes, queued handoffs and decided candidates. */
     static final int FIRST_WITH_PARTS = 6;
@@ -49,16 +55,28 @@ final class LedgerCodec {
         }
     }
 
+    /** The format of a file that holds these placements, whatever their states: the lowest that has room for all of them. */
+    static int formatFor(Iterable<Placement> placements) {
+        for (Placement p : placements) {
+            if (p.mode() == StructureTypeSpec.PlacementMode.SKY) {
+                return FORMAT;
+            }
+        }
+        return FORMAT_WITHOUT_SKY;
+    }
+
     static NBTTagCompound write(PlacementLedger ledger) {
         NBTTagCompound root = new NBTTagCompound();
-        root.setInteger("format", FORMAT);
         NBTTagList list = new NBTTagList();
+        List<Placement> here = new ArrayList<>();
         for (Placement p : ledger.all()) {
             // Requested placements are saved in the request file only.
             if (p.request() == null) {
+                here.add(p);
                 list.appendTag(writePlacement(p));
             }
         }
+        root.setInteger("format", formatFor(here));
         root.setTag("placements", list);
         NBTTagList decided = new NBTTagList();
         for (java.util.Map.Entry<DecidedAnchors.Key, int[]> e : ledger.decided().regions().entrySet()) {
@@ -83,7 +101,7 @@ final class LedgerCodec {
         return root;
     }
 
-    /** The saved form of one placement, in format {@value #FORMAT}. */
+    /** The saved form of one placement: the same in every format of {@link #formatFor} that has room for it. */
     static NBTTagCompound writePlacement(Placement p) {
         NBTTagCompound t = new NBTTagCompound();
         t.setLong("id", p.id());
@@ -136,6 +154,9 @@ final class LedgerCodec {
         if (p.builtInParts()) {
             t.setIntArray("plan", p.plan());
         }
+        if (p.sky() != null) {
+            t.setIntArray("sky", new int[] {p.sky().minY(), p.sky().maxY(), p.sky().freeDistance()});
+        }
         NBTTagList parts = new NBTTagList();
         for (Part part : p.parts()) {
             NBTTagCompound pt = new NBTTagCompound();
@@ -159,7 +180,7 @@ final class LedgerCodec {
     }
 
     static void read(NBTTagCompound root, PlacementLedger into) throws UnreadableLedgerException {
-        int format = root.hasKey("format") ? root.getInteger("format") : FORMAT;
+        int format = root.hasKey("format") ? root.getInteger("format") : FORMAT_WITHOUT_SKY;
         if (format > FORMAT) {
             throw new UnreadableLedgerException("saved format " + format + " is newer than this version reads (" + FORMAT + ")");
         }
@@ -229,14 +250,14 @@ final class LedgerCodec {
         boolean inParts;
         List<Part> parts;
         if (format >= FIRST_WITH_PARTS) {
-            mode = mode(t, t.getLong("id"));
+            mode = mode(t, t.getLong("id"), format);
             if (!t.hasKey("inParts")) {
                 throw new UnreadableLedgerException("placement " + t.getLong("id") + " does not say whether it is built in parts");
             }
             inParts = t.getBoolean("inParts");
             parts = parts(t, t.getLong("id"));
-            if (mode == StructureTypeSpec.PlacementMode.UNDERGROUND && !inParts) {
-                throw new UnreadableLedgerException("placement " + t.getLong("id") + " is underground but built in one step");
+            if (mode != StructureTypeSpec.PlacementMode.SURFACE && !inParts) {
+                throw new UnreadableLedgerException("placement " + t.getLong("id") + " has mode " + mode + " but is built in one step");
             }
             if (!inParts && parts.size() != 1) {
                 throw new UnreadableLedgerException("placement " + t.getLong("id") + " is built in one step but has " + parts.size() + " parts");
@@ -290,15 +311,27 @@ final class LedgerCodec {
             }
             placement.setPlan(plan);
         }
+        if (mode == StructureTypeSpec.PlacementMode.SKY) {
+            int[] sky = t.getIntArray("sky");
+            if (sky.length != 3) {
+                throw new UnreadableLedgerException("placement " + t.getLong("id") + " is in the sky but its range and free distance are missing");
+            }
+            placement.setSky(new SkySettings(sky[0], sky[1], sky[2]));
+        }
         return placement;
     }
 
-    private static StructureTypeSpec.PlacementMode mode(NBTTagCompound t, long id) throws UnreadableLedgerException {
+    private static StructureTypeSpec.PlacementMode mode(NBTTagCompound t, long id, int format) throws UnreadableLedgerException {
+        StructureTypeSpec.PlacementMode mode;
         try {
-            return StructureTypeSpec.PlacementMode.valueOf(t.getString("mode"));
+            mode = StructureTypeSpec.PlacementMode.valueOf(t.getString("mode"));
         } catch (IllegalArgumentException e) {
             throw new UnreadableLedgerException("placement " + id + " has unknown mode " + t.getString("mode"));
         }
+        if (mode == StructureTypeSpec.PlacementMode.SKY && format <= FORMAT_WITHOUT_SKY) {
+            throw new UnreadableLedgerException("placement " + id + " has mode " + mode + ", which format " + format + " does not have");
+        }
+        return mode;
     }
 
     private static List<Part> parts(NBTTagCompound t, long id) throws UnreadableLedgerException {

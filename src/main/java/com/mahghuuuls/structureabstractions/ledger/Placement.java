@@ -46,6 +46,8 @@ public final class Placement {
     private final List<PendingHandoff> pendingHandoffs = new ArrayList<>();
     /** The terrain settings it was approved with, for a placement built in parts: variation, depth, hillside (1), water (1). */
     private int[] plan = new int[PLAN_SIZE];
+    @Nullable
+    private SkySettings sky;
     private PlacementState state;
     private String stateReason;
     private final Set<String> markersHandedOff = new LinkedHashSet<>();
@@ -68,8 +70,8 @@ public final class Placement {
         if (!builtInParts && parts.size() != 1) {
             throw new IllegalArgumentException("placement " + id + " is built in one step but has " + parts.size() + " parts");
         }
-        if (!builtInParts && mode == StructureTypeSpec.PlacementMode.UNDERGROUND) {
-            throw new IllegalArgumentException("placement " + id + " is underground; every underground placement is built in parts");
+        if (!builtInParts && mode != StructureTypeSpec.PlacementMode.SURFACE) {
+            throw new IllegalArgumentException("placement " + id + " is " + mode + "; only a placement on the ground surface is built in one step");
         }
         this.id = id;
         this.type = type;
@@ -222,7 +224,17 @@ public final class Placement {
         plan = values.clone();
     }
 
-    /** Where the placement goes: on the ground surface or underground. */
+    /** The settings a sky placement was approved with; null for any other placement. */
+    @Nullable
+    public SkySettings sky() {
+        return sky;
+    }
+
+    void setSky(@Nullable SkySettings settings) {
+        sky = settings;
+    }
+
+    /** Where the placement goes: on the ground surface, underground or in the sky. */
     public StructureTypeSpec.PlacementMode mode() {
         return mode;
     }

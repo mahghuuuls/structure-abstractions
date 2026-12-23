@@ -93,17 +93,12 @@ public final class StructureType {
         return largestSide > Box.POPULATION_AREA_SIZE;
     }
 
-    /** True when the type is underground. */
-    public boolean underground() {
-        return spec.placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND;
-    }
-
     /**
      * True when the type's placements are planned once and built in parts: a large type, or any
-     * underground type. Other types are planned and built in one step.
+     * underground or sky type. Other types are planned and built in one step.
      */
     public boolean builtInParts() {
-        return large() || underground();
+        return large() || spec.placementMode() != StructureTypeSpec.PlacementMode.SURFACE;
     }
 
     /** The ground-height variation in use: the author's value, or the default for the type's size. */

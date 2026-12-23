@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 
 /**
  * Counters and timings of the library's generation work since the server started. Server
@@ -58,8 +59,10 @@ public final class GenerationStats {
     private long worstPartNanos;
     private long handoffsQueued;
     private long featuresDenied;
-    /** Features denied near underground placements, by feature. */
-    private final Map<String, Long> undergroundDenied = new TreeMap<>();
+    /** Dungeons, fossils and gravel veins denied near underground and sky placements, by feature. */
+    private final Map<String, Long> decorationDenied = new TreeMap<>();
+    /** Parts written by placement mode: how many, their time and the longest. */
+    private final Map<StructureTypeSpec.PlacementMode, long[]> partsByMode = new EnumMap<>(StructureTypeSpec.PlacementMode.class);
     /** Large candidates by the deepest foundation they would need, in the buckets of {@link #FOUNDATION_BUCKETS}. */
     private final long[] foundationNeeded = new long[FOUNDATION_BUCKETS.length + 1];
 
@@ -96,7 +99,8 @@ public final class GenerationStats {
         worstPartNanos = 0;
         handoffsQueued = 0;
         featuresDenied = 0;
-        undergroundDenied.clear();
+        decorationDenied.clear();
+        partsByMode.clear();
         java.util.Arrays.fill(foundationNeeded, 0);
     }
 
@@ -254,10 +258,28 @@ public final class GenerationStats {
     }
 
     /** One part of a placement written, with the time it took. */
-    public void partBuilt(long nanos) {
+    public void partBuilt(StructureTypeSpec.PlacementMode mode, long nanos) {
+        long[] sums = partsByMode.computeIfAbsent(mode, m -> new long[3]);
+        sums[0]++;
+        sums[1] += nanos;
+        sums[2] = Math.max(sums[2], nanos);
         partsBuilt++;
         partNanos += nanos;
         worstPartNanos = Math.max(worstPartNanos, nanos);
+    }
+
+    /** The parts written, by placement mode, with their total and longest time, or "none". */
+    public String partsByModeReport() {
+        if (partsByMode.isEmpty()) {
+            return "none";
+        }
+        StringBuilder text = new StringBuilder();
+        for (Map.Entry<StructureTypeSpec.PlacementMode, long[]> e : partsByMode.entrySet()) {
+            long[] sums = e.getValue();
+            text.append(text.length() == 0 ? "" : ", ").append(String.format("%s %d (%.1f ms total, worst %.3f ms)",
+                    e.getKey().name().toLowerCase(java.util.Locale.ROOT), sums[0], sums[1] / 1e6, sums[2] / 1e6));
+        }
+        return text.toString();
     }
 
     public long partsBuilt() {
@@ -291,20 +313,20 @@ public final class GenerationStats {
     }
 
     /**
-     * A chunk's dungeons, fossil or gravel veins denied near an underground placement: one event
+     * A chunk's dungeons, fossil or gravel veins denied near an underground or sky placement: one event
      * per chunk and feature, whatever number of them the chunk would have made.
      */
-    public void undergroundFeatureDenied(String feature) {
-        undergroundDenied.merge(feature, 1L, Long::sum);
+    public void decorationDenied(String feature) {
+        decorationDenied.merge(feature, 1L, Long::sum);
     }
 
-    /** The features denied near underground placements, by feature, or "none". */
-    public String undergroundDeniedReport() {
-        if (undergroundDenied.isEmpty()) {
+    /** The features denied near underground and sky placements, by feature, or "none". */
+    public String decorationDeniedReport() {
+        if (decorationDenied.isEmpty()) {
             return "none";
         }
         StringBuilder text = new StringBuilder();
-        for (Map.Entry<String, Long> e : undergroundDenied.entrySet()) {
+        for (Map.Entry<String, Long> e : decorationDenied.entrySet()) {
             text.append(text.length() == 0 ? "" : ", ").append(e.getKey()).append(' ').append(e.getValue());
         }
         return text.toString();

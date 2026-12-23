@@ -311,6 +311,45 @@ class LedgerFormatTest {
         assertEquals(saved, LedgerCodec.write(loaded), "what is read is written back unchanged");
     }
 
+    private static final ResourceLocation ISLE = new ResourceLocation("test:isle");
+
+    @Test
+    void onlyAFileWithASkyPlacementIsInTheNewFormat() throws Exception {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(HALL, 0, 0, 48, 48, OccurrenceLimit.UNLIMITED).inParts());
+        NBTTagCompound before = LedgerCodec.write(ledger);
+        assertEquals(6, before.getInteger("format"));
+        assertFalse(before.getTagList("placements", 10).getCompoundTagAt(0).hasKey("sky"));
+        Placement isle = ledger.reserve(body(ISLE, 200, 200, 16, 16, OccurrenceLimit.UNLIMITED).sky(new SkySettings(120, 200, 40))).placement();
+        assertTrue(isle.builtInParts());
+        NBTTagCompound mixed = LedgerCodec.write(ledger);
+        assertEquals(7, mixed.getInteger("format"));
+        assertEquals(before.getTagList("placements", 10).getCompoundTagAt(0), mixed.getTagList("placements", 10).getCompoundTagAt(0),
+                "the entry of another placement does not change");
+
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(mixed, loaded);
+        Placement p = loaded.get(isle.id());
+        assertEquals(StructureTypeSpec.PlacementMode.SKY, p.mode());
+        assertEquals(120, p.sky().minY());
+        assertEquals(200, p.sky().maxY());
+        assertEquals(40, p.sky().freeDistance());
+        assertEquals(mixed, LedgerCodec.write(loaded), "what is read is written back unchanged");
+        ledger.setState(isle, PlacementState.SUSPENDED, "test");
+        ledger.release(isle);
+        assertEquals(7, LedgerCodec.write(ledger).getInteger("format"), "a released one is still in the file");
+
+        NBTTagCompound old = mixed.copy();
+        old.setInteger("format", 6);
+        assertRefused(old);
+        NBTTagCompound unset = mixed.copy();
+        unset.getTagList("placements", 10).getCompoundTagAt(1).removeTag("sky");
+        assertRefused(unset);
+        NBTTagCompound oneStep = mixed.copy();
+        oneStep.getTagList("placements", 10).getCompoundTagAt(1).setBoolean("inParts", false);
+        assertRefused(oneStep);
+    }
+
     @Test
     void brokenPartsAreRefused() throws Exception {
         PlacementLedger source = ledger();
@@ -335,7 +374,7 @@ class LedgerFormatTest {
         bits.getTagList("decided", 10).getCompoundTagAt(0).setIntArray("bits", new int[3]);
         assertRefused(bits);
         NBTTagCompound newer = good.copy();
-        newer.setInteger("format", 7);
+        newer.setInteger("format", 8);
         assertRefused(newer);
         NBTTagCompound repeated = good.copy();
         repeated.getTagList("decided", 10).appendTag(repeated.getTagList("decided", 10).getCompoundTagAt(0).copy());

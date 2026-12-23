@@ -36,6 +36,20 @@ interface Terrain {
     int groundHeight(int x, int z, boolean allowWater);
 
     /**
+     * Y of the highest ground or liquid block of a column, water and lava alike; what the ground
+     * search passes over (air, plants, leaves, trunks, snow layers) does not count.
+     * {@link ChunkOutline#EMPTY} when there is none.
+     */
+    int highestSurface(int x, int z);
+
+    /**
+     * As {@link #readable}, for {@link #highestSurface} only: cheaper for land that is not
+     * generated yet. It does not make the vanilla structures near the chunk known.
+     */
+    @Nullable
+    String surfaceReadable(int chunkX, int chunkZ);
+
+    /**
      * True when the chunk was generated while the library was active. A chunk that is not loaded
      * is treated as pre-existing, so nothing is ever placed on the strength of a guess.
      */
@@ -58,6 +72,8 @@ interface Terrain {
     /**
      * Makes the chunk's blocks readable when it can: null when they are, or the rejection reason
      * name when they are not ("old terrain" for a chunk of unknown age, "terrain" otherwise).
+     * After that the vanilla structures that start up to 8 chunks from it are known to
+     * {@link #vanillaPieces}.
      */
     @Nullable
     String readable(int chunkX, int chunkZ);

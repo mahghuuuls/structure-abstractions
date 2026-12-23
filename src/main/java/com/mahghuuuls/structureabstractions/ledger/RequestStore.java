@@ -258,7 +258,11 @@ public final class RequestStore implements PlacementLedger.RequestRecords {
         }
         NBTTagCompound root = new NBTTagCompound();
         root.setInteger("format", FORMAT);
-        root.setInteger("placementFormat", LedgerCodec.FORMAT);
+        List<Placement> all = new ArrayList<>();
+        for (Map<String, Placement> keys : byDimension.values()) {
+            all.addAll(keys.values());
+        }
+        root.setInteger("placementFormat", LedgerCodec.formatFor(all));
         NBTTagList list = new NBTTagList();
         for (NBTTagCompound t : saved.values()) {
             list.appendTag(t);

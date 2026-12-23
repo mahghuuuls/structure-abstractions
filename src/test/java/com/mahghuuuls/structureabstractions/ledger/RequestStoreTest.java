@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -229,6 +230,21 @@ class RequestStoreTest {
         assertEquals(2, again.all().size());
         assertNull(again.get(natural.id()).request());
         assertEquals("a", again.get(requested.id()).request().key());
+    }
+
+    @Test
+    void onlyARequestInTheSkyChangesTheFormatOfItsFile() throws IOException {
+        Run run = new Run();
+        run.ledger(0).reserve(at(0, 0).requested("ground", MARKERS, HIGHEST));
+        assertEquals(6, content().getInteger("placementFormat"));
+        run.ledger(1).reserve(at(1, 50).sky(new SkySettings(50, 70, 32)).requested("isle", MARKERS, HIGHEST));
+        assertEquals(7, content().getInteger("placementFormat"));
+        run.save();
+        assertEquals(6, ledgers[1].getInteger("format"), "the ledger of the dimension holds no sky placement");
+        Placement kept = new Run().ledger(1).all().iterator().next();
+        assertEquals(StructureTypeSpec.PlacementMode.SKY, kept.mode());
+        assertEquals(32, kept.sky().freeDistance());
+        assertEquals("isle", kept.request().key());
     }
 
     @Test
