@@ -12,8 +12,8 @@ public final class RtgAdapter {
 
     public static final Adapter ADAPTER = new Adapter(ID, "Realistic Terrain Generation", "rtg",
             "mixins.structureabstractions.rtg.json", "Prevent", "Avoid",
-            "Springs only: a chunk of RTG land whose water and lava springs could reach a library placement built in parts gets none, "
-                    + "as the game's own springs", BUILD_9_0_4)
+            "Springs, and the ponds it digs on land of other world types: a chunk whose springs or ponds could reach a library placement "
+                    + "built in parts gets none, as the game's own lakes and springs", BUILD_9_0_4)
             .withHookClasses("com.mahghuuuls.structureabstractions.integration.rtg.RtgHooks");
 
     private RtgAdapter() {

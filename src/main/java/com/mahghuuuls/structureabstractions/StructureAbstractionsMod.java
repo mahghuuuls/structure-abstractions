@@ -158,7 +158,7 @@ public class StructureAbstractionsMod {
         PartBuilder parts = new PartBuilder(placed, stats, log, newTerrain, handoff, stamps, clash::completed, known);
         MinecraftForge.EVENT_BUS.register(parts);
         MinecraftForge.TERRAIN_GEN_BUS.register(new FeatureShield(stats));
-        AdapterHook.keepSpringsOutWhere(FeatureShield::shielded);
+        AdapterHook.keepLiquidOutWhere(FeatureShield::shielded);
         AdapterHook.keepGroundWhere(DecorationShield::holds);
         DecorationShield decoration = new DecorationShield(stats);
         MinecraftForge.TERRAIN_GEN_BUS.register(decoration);

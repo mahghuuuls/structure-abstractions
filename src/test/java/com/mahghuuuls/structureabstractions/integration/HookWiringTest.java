@@ -329,7 +329,29 @@ class HookWiringTest {
                 assertNull(unguarded(c, m, redirected));
             }
         }
-        assertEquals(28, handlers, "26 Mixin handlers and 2 event handlers");
+        assertEquals(30, handlers, "28 Mixin handlers and 2 event handlers");
+    }
+
+    @Test
+    void onlyTheLakesOfBiomesOPlentyAreAskedFor() {
+        String mixin = ROOT + "mixin/biomesoplenty/";
+        int asked = 0;
+        for (MethodNode m : node(resource(mixin + "BOPGeneratorBaseMixin.class")).methods) {
+            if (entryPoint(m) == null) {
+                continue;
+            }
+            boolean lakes = false;
+            for (AbstractInsnNode i : m.instructions.toArray()) {
+                if (i.getOpcode() == Opcodes.INSTANCEOF && ((TypeInsnNode) i).desc.equals(mixin + "LakeGeneratorAccessor")) {
+                    assertEquals(Opcodes.IFEQ, i.getNext().getOpcode(), "another generator skips the question");
+                    lakes = true;
+                } else if (i instanceof MethodInsnNode && ((MethodInsnNode) i).name.equals("cancelLakes")) {
+                    assertTrue(lakes, "the mod's trees, flowers and ores must stay near a placement");
+                    asked++;
+                }
+            }
+        }
+        assertEquals(1, asked);
     }
 
     /** A handler body made of the given instructions, for the checker's own test. */

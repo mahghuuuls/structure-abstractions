@@ -130,26 +130,28 @@ public final class AdapterHook {
 
     /** Whether the library keeps lakes and springs out of a chunk. */
     @FunctionalInterface
-    public interface SpringShield {
+    public interface LiquidShield {
         boolean shielded(World world, int chunkX, int chunkZ);
     }
 
-    private static volatile SpringShield springShield = (world, chunkX, chunkZ) -> {
-        throw new IllegalStateException("the library has not told its rule for springs");
+    private static volatile LiquidShield liquidShield = (world, chunkX, chunkZ) -> {
+        throw new IllegalStateException("the library has not told its rule for lakes and springs");
     };
 
-    /** Tells the adapters what the library asks for the game's own springs. */
-    public static void keepSpringsOutWhere(SpringShield shield) {
-        springShield = shield;
+    /** Tells the adapters what the library asks for the game's own lakes and springs. */
+    public static void keepLiquidOutWhere(LiquidShield shield) {
+        liquidShield = shield;
     }
 
     /**
-     * Whether a mod's own springs must stay away from a chunk: the question the library asks for
-     * the game's springs, inside the guard of {@link #cancel}. Nothing is recorded, counted or
-     * logged for each chunk; an error turns the adapter off and lets the springs generate.
+     * Whether a mod's own lakes or springs must stay away from a chunk: the question the library
+     * asks for the game's, inside the guard of {@link #cancel}. Nothing is recorded, counted or
+     * logged for each chunk; an error turns the adapter off and lets them generate.
+     *
+     * @param what what the mod is about to make, for the WARN line if the question fails
      */
-    public static boolean keepSpringsOut(World world, String adapter, int chunkX, int chunkZ) {
-        return keepOut(adapter, () -> "springs of chunk " + chunkX + " " + chunkZ, () -> springShield.shielded(world, chunkX, chunkZ));
+    public static boolean keepLiquidOut(World world, String adapter, String what, int chunkX, int chunkZ) {
+        return keepOut(adapter, () -> what + " of chunk " + chunkX + " " + chunkZ, () -> liquidShield.shielded(world, chunkX, chunkZ));
     }
 
     /** Whether one of these blocks is the ground of a placement, which later generation must leave alone. */

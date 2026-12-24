@@ -23,8 +23,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * with a roof, as the Nether, the lava springs and the lava pockets hidden in its rock are denied
  * near every placement, one built in one step too. The other
  * features kept out of underground placements are {@link DecorationShield}'s. The shield asks
- * the ledger only, loads nothing and holds no state. Generators that do not post the Forge events
- * are not covered; one that posts them and does not heed the answer needs an adapter that asks
+ * the ledger only, loads nothing and holds no state. A generator that posts no Forge event for its
+ * lakes or springs, or does not heed the answer, is covered only by an adapter that asks
  * {@link #shielded(World, int, int)}.
  */
 public final class FeatureShield {

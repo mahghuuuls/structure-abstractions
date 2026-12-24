@@ -303,7 +303,7 @@ class AdapterActivationTest {
 
     @Test
     void theShippedCatalogHasItsAdaptersWithTheirPinnedBuilds() {
-        assertEquals(14, AdapterCatalog.all().size());
+        assertEquals(15, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
@@ -412,6 +412,11 @@ class AdapterActivationTest {
         assertEquals("rtg", rtg.targetModId());
         assertTrue(rtg.verifiedSha256().contains("51d35d965c4031a9cf5ddab3c2a3ac849238e124e1b8d230309f1f1f0c6bfa59"));
         assertEquals(rtg, AdapterCatalog.byMixinConfig("mixins.structureabstractions.rtg.json"));
+        Adapter lakes = AdapterCatalog.all().get(14);
+        assertEquals("biomesoplenty", lakes.id());
+        assertEquals("biomesoplenty", lakes.targetModId());
+        assertTrue(lakes.verifiedSha256().contains("1c53d3ee39f557162591f618c58b79dc6861d24522ef785794ee4a815f8a3908"));
+        assertEquals(lakes, AdapterCatalog.byMixinConfig("mixins.structureabstractions.biomesoplenty.json"));
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
         assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json",
                 "mixins.structureabstractions.ancientwarfare.json", "mixins.structureabstractions.castle.json",
@@ -419,7 +424,7 @@ class AdapterActivationTest {
                 "mixins.structureabstractions.iceandfire.json", "mixins.structureabstractions.natura.json",
                 "mixins.structureabstractions.betternether.json", "mixins.structureabstractions.netherbackport.json",
                 "mixins.structureabstractions.endexpansion.json", "mixins.structureabstractions.dungeonadditions.json",
-                "mixins.structureabstractions.rtg.json"),
+                "mixins.structureabstractions.rtg.json", "mixins.structureabstractions.biomesoplenty.json"),
                 new LateMixinLoader().getMixinConfigs());
     }
 

@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.integration.ancientwarfare.AncientWarfareAdapter;
 import com.mahghuuuls.structureabstractions.integration.betternether.BetterNetherAdapter;
+import com.mahghuuuls.structureabstractions.integration.biomesoplenty.BiomesOPlentyAdapter;
 import com.mahghuuuls.structureabstractions.integration.castle.CastleAdapter;
 import com.mahghuuuls.structureabstractions.integration.chocolatequest.ChocolateQuestAdapter;
 import com.mahghuuuls.structureabstractions.integration.doomlike.DoomlikeAdapter;
@@ -38,7 +39,8 @@ public final class AdapterCatalog {
             NetherBackportAdapter.ADAPTER,
             EndExpansionAdapter.ADAPTER,
             DungeonAdditionsAdapter.ADAPTER,
-            RtgAdapter.ADAPTER));
+            RtgAdapter.ADAPTER,
+            BiomesOPlentyAdapter.ADAPTER));
 
     private AdapterCatalog() {
     }

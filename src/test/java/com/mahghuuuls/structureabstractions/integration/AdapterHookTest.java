@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.mahghuuuls.structureabstractions.integration.biomesoplenty.BiomesOPlentyHooks;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -202,19 +203,27 @@ class AdapterHookTest {
     }
 
     @Test
-    void theChunkOfASpringIsAskedAsItIs() {
-        assertFalse(AdapterHook.keepSpringsOut(null, "test", 3, 4));
+    void theChunkOfALakeOrSpringIsAskedAsItIs() {
+        assertFalse(AdapterHook.keepLiquidOut(null, "test", "springs", 3, 4));
         assertFalse(AdapterRegistry.active("test"), "without the library's rule the adapter protects nothing, so it is off");
         try {
             AdapterHookAccess.activate("test");
-            AdapterHook.keepSpringsOutWhere((world, x, z) -> x == 3 && z == 4);
-            assertTrue(AdapterHook.keepSpringsOut(null, "test", 3, 4));
-            assertFalse(AdapterHook.keepSpringsOut(null, "test", 4, 3));
+            AdapterHook.keepLiquidOutWhere((world, x, z) -> x == 3 && z == 4);
+            assertTrue(AdapterHook.keepLiquidOut(null, "test", "springs", 3, 4));
+            assertFalse(AdapterHook.keepLiquidOut(null, "test", "springs", 4, 3));
             AdapterHookAccess.activate("rtg");
             assertTrue(com.mahghuuuls.structureabstractions.integration.rtg.RtgHooks.cancelSprings(null, new net.minecraft.util.math.ChunkPos(3, 4)));
             assertFalse(com.mahghuuuls.structureabstractions.integration.rtg.RtgHooks.cancelSprings(null, new net.minecraft.util.math.ChunkPos(4, 3)));
+            assertTrue(com.mahghuuuls.structureabstractions.integration.rtg.RtgHooks.cancelPonds(null, 3, 4));
+            assertFalse(com.mahghuuuls.structureabstractions.integration.rtg.RtgHooks.cancelPonds(null, 4, 3));
+            AdapterHookAccess.activate("biomesoplenty");
+            assertTrue(BiomesOPlentyHooks.cancelLakes(null, new net.minecraft.util.math.BlockPos(48, 0, 64)));
+            assertFalse(BiomesOPlentyHooks.cancelLakes(null, new net.minecraft.util.math.BlockPos(64, 0, 48)));
+            assertFalse(BiomesOPlentyHooks.cancelLakes(null, new net.minecraft.util.math.BlockPos(47, 0, 64)));
+            AdapterHook.keepLiquidOutWhere((world, x, z) -> x == -4 && z == -1);
+            assertTrue(BiomesOPlentyHooks.cancelLakes(null, new net.minecraft.util.math.BlockPos(-64, 0, -16)));
         } finally {
-            AdapterHook.keepSpringsOutWhere(null);
+            AdapterHook.keepLiquidOutWhere(null);
         }
     }
 
