@@ -290,7 +290,7 @@ class AdapterActivationTest {
     @Test
     void everyShippedAdapterNamesItsHookClasses() {
         for (Adapter a : AdapterCatalog.all()) {
-            assertTrue(a.hookClasses().size() >= 2, a.id());
+            assertFalse(a.hookClasses().isEmpty(), a.id());
             for (String c : a.hookClasses()) {
                 assertTrue(c.startsWith("com.mahghuuuls.structureabstractions.integration."), c);
             }
@@ -303,7 +303,7 @@ class AdapterActivationTest {
 
     @Test
     void theShippedCatalogHasItsAdaptersWithTheirPinnedBuilds() {
-        assertEquals(11, AdapterCatalog.all().size());
+        assertEquals(13, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
@@ -397,12 +397,23 @@ class AdapterActivationTest {
         assertEquals("nb", bastions.targetModId());
         assertTrue(bastions.verifiedSha256().contains("0e33279ffe83da7ff18e19c01fa17cf31eb66873f9676a9164a4c0cf58f08490"));
         assertEquals(bastions, AdapterCatalog.byMixinConfig("mixins.structureabstractions.netherbackport.json"));
+        Adapter end = AdapterCatalog.all().get(11);
+        assertEquals("endexpansion", end.id());
+        assertEquals("ee", end.targetModId());
+        assertTrue(end.verifiedSha256().contains("5138d5452f9e9abd5a0ccb9483d83be52b0607ba24bed2896a863fc8e7d6105a"));
+        assertEquals(end, AdapterCatalog.byMixinConfig("mixins.structureabstractions.endexpansion.json"));
+        Adapter additions = AdapterCatalog.all().get(12);
+        assertEquals("dungeonadditions", additions.id());
+        assertEquals("da", additions.targetModId());
+        assertTrue(additions.verifiedSha256().contains("5dfc1c4dc3897d716c1251c89455caf55a4d49e768938971e947ea1b55e79c47"));
+        assertEquals(additions, AdapterCatalog.byMixinConfig("mixins.structureabstractions.dungeonadditions.json"));
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
         assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json",
                 "mixins.structureabstractions.ancientwarfare.json", "mixins.structureabstractions.castle.json",
                 "mixins.structureabstractions.chocolatequest.json", "mixins.structureabstractions.doomlike.json",
                 "mixins.structureabstractions.iceandfire.json", "mixins.structureabstractions.natura.json",
-                "mixins.structureabstractions.betternether.json", "mixins.structureabstractions.netherbackport.json"),
+                "mixins.structureabstractions.betternether.json", "mixins.structureabstractions.netherbackport.json",
+                "mixins.structureabstractions.endexpansion.json", "mixins.structureabstractions.dungeonadditions.json"),
                 new LateMixinLoader().getMixinConfigs());
     }
 

@@ -11,7 +11,9 @@ import com.mahghuuuls.structureabstractions.integration.betternether.BetterNethe
 import com.mahghuuuls.structureabstractions.integration.castle.CastleAdapter;
 import com.mahghuuuls.structureabstractions.integration.chocolatequest.ChocolateQuestAdapter;
 import com.mahghuuuls.structureabstractions.integration.doomlike.DoomlikeAdapter;
+import com.mahghuuuls.structureabstractions.integration.dungeonadditions.DungeonAdditionsAdapter;
 import com.mahghuuuls.structureabstractions.integration.dungeons2.DungeonsAdapter;
+import com.mahghuuuls.structureabstractions.integration.endexpansion.EndExpansionAdapter;
 import com.mahghuuuls.structureabstractions.integration.iceandfire.IceAndFireAdapter;
 import com.mahghuuuls.structureabstractions.integration.natura.NaturaAdapter;
 import com.mahghuuuls.structureabstractions.integration.netherbackport.NetherBackportAdapter;
@@ -32,7 +34,9 @@ public final class AdapterCatalog {
             IceAndFireAdapter.ADAPTER,
             NaturaAdapter.ADAPTER,
             BetterNetherAdapter.ADAPTER,
-            NetherBackportAdapter.ADAPTER));
+            NetherBackportAdapter.ADAPTER,
+            EndExpansionAdapter.ADAPTER,
+            DungeonAdditionsAdapter.ADAPTER));
 
     private AdapterCatalog() {
     }
