@@ -180,8 +180,13 @@ final class SurfaceMode extends SiteMode {
 
     /** The foundation a part needs on the land as it is, or why it cannot get one. */
     static PartBuilder.Check foundationCheck(Terrain terrain, Placement p, Template template, Box area) {
+        return foundationCheck(terrain, p, template, area, (x, z) -> true);
+    }
+
+    /** As {@link #foundationCheck(Terrain, Placement, Template, Box)}, for a structure that stands on the ground only in some columns. */
+    static PartBuilder.Check foundationCheck(Terrain terrain, Placement p, Template template, Box area, Columns standing) {
         Foundation foundation = foundation(terrain, template.view(p.libraryRotation()), p.anchorX(), p.anchorY(), p.anchorZ(), p.planFoundationDepth(),
-                (x, z) -> x >= area.minX() && x <= area.maxX() && z >= area.minZ() && z <= area.maxZ());
+                (x, z) -> x >= area.minX() && x <= area.maxX() && z >= area.minZ() && z <= area.maxZ() && standing.includes(x, z));
         if (foundation == null) {
             return PartBuilder.Check.fail("ground changed", "a floor column has no ground within the foundation depth of " + p.planFoundationDepth());
         }

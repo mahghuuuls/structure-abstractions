@@ -369,6 +369,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             checkSky(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkCaveFloor(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkCeiling(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
+            checkFront(files.name(id, TemplateFiles.STRUCTURE, TemplateFiles.SIDECAR), spec, check.template, reasons);
             checkInWater(type, files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons, report);
         }
     }
@@ -437,7 +438,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             if (spec.ceilingFreeDistance() < 1) {
                 reasons.add("ceiling free distance " + spec.ceilingFreeDistance() + " is less than 1");
             }
-        } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.SHIP) {
+        } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.SHIP || spec.placementMode() == StructureTypeSpec.PlacementMode.COAST) {
             if (spec.minWaterDepth() < 1) {
                 reasons.add("lowest water depth " + spec.minWaterDepth() + " is less than 1");
             }
@@ -600,6 +601,13 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
     }
 
+    /** A type that is turned to the water needs the side that faces it. */
+    private static void checkFront(String name, StructureTypeSpec spec, Template template, List<String> reasons) {
+        if (spec.placementMode() == StructureTypeSpec.PlacementMode.COAST && template.declarations().front() == Declarations.NO_FRONT) {
+            reasons.add(name + " has no marked front, so it cannot be turned to the water");
+        }
+    }
+
     /** True for a block that can fill the water under an island or line a tunnel: a full solid cube without data of its own, other than leaves, which decay. */
     @SuppressWarnings("deprecation")
     private static boolean fullBlock(IBlockState block) {
@@ -724,6 +732,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 : mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR ? "on a cave floor"
                 : mode == StructureTypeSpec.PlacementMode.CEILING ? "under a ceiling"
                 : mode == StructureTypeSpec.PlacementMode.SKY ? "in the sky"
+                : mode == StructureTypeSpec.PlacementMode.COAST ? "on a coast"
                 : mode == StructureTypeSpec.PlacementMode.SHIP ? "a ship" : "an island";
     }
 
@@ -747,7 +756,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (mode != StructureTypeSpec.PlacementMode.CEILING && spec.ceilingFreeDistance() != StructureTypeSpec.DEFAULT_CEILING_FREE_DISTANCE) {
             report.warn("Structure type " + id + " is " + where + ", so its ceiling free distance setting has no effect.");
         }
-        if (mode == StructureTypeSpec.PlacementMode.SHIP) {
+        if (mode == StructureTypeSpec.PlacementMode.SHIP || mode == StructureTypeSpec.PlacementMode.COAST) {
             if (spec.islandFillSet()) {
                 report.warn("Structure type " + id + " is " + where + ", so its island fill setting has no effect.");
             }
@@ -761,7 +770,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (spec.groundHeightsSet()) {
             unused.add("ground heights");
         }
-        boolean standsOnGround = mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR;
+        boolean standsOnGround = mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR || mode == StructureTypeSpec.PlacementMode.COAST;
         if (spec.maxGroundVariationSet() && !standsOnGround && mode != StructureTypeSpec.PlacementMode.CEILING) {
             unused.add("ground variation");
         }

@@ -66,4 +66,19 @@ final class SiteRules {
     static boolean evenEnough(int lowest, int highest, int maxVariation) {
         return highest - lowest <= maxVariation;
     }
+
+    /** The type's biome rules for these columns, or for the anchor column alone when the type checks only that. */
+    static boolean biomesAllowed(Terrain terrain, StructureTypeSpec spec, Box columns, int anchorX, int anchorZ) {
+        if (spec.biomeCheck() == StructureTypeSpec.BiomeCheck.ANCHOR) {
+            return biomeAllowed(spec, terrain.biome(anchorX, anchorZ), terrain.biomeTypes(anchorX, anchorZ));
+        }
+        for (int x = columns.minX(); x <= columns.maxX(); x++) {
+            for (int z = columns.minZ(); z <= columns.maxZ(); z++) {
+                if (!biomeAllowed(spec, terrain.biome(x, z), terrain.biomeTypes(x, z))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
 }

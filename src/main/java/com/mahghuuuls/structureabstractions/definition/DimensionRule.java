@@ -30,7 +30,7 @@ public final class DimensionRule {
         MODES.put("the_end", EnumSet.of(PlacementMode.SURFACE, PlacementMode.UNDERGROUND, PlacementMode.CAVE_FLOOR, PlacementMode.CEILING,
                 PlacementMode.SKY));
         // No sea.
-        MODES.put("AetherI", EnumSet.complementOf(EnumSet.of(PlacementMode.ISLAND, PlacementMode.SHIP)));
+        MODES.put("AetherI", EnumSet.complementOf(EnumSet.of(PlacementMode.ISLAND, PlacementMode.SHIP, PlacementMode.COAST)));
     }
 
     private DimensionRule() {

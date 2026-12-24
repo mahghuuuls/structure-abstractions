@@ -25,6 +25,11 @@ public final class Declarations {
     private final VolumeSet preserve;
     private final VolumeSet terrainChange;
     private final List<Door> doors;
+    /** The side that faces the water or the open air, as a horizontal facing index, or {@link #NO_FRONT}. */
+    private final int front;
+
+    /** The front of a template without a marked one. */
+    public static final int NO_FRONT = -1;
 
     /**
      * @param groundLevel    template layer placed at the ground surface block
@@ -32,11 +37,11 @@ public final class Declarations {
      */
     public Declarations(int groundLevel, VolumeSet structureSpace, List<Marker> markers, List<AccessVolume> access,
                         VolumeSet clear, VolumeSet preserve, VolumeSet terrainChange) {
-        this(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, Collections.<Door>emptyList());
+        this(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, Collections.<Door>emptyList(), NO_FRONT);
     }
 
     private Declarations(int groundLevel, VolumeSet structureSpace, List<Marker> markers, List<AccessVolume> access,
-                         VolumeSet clear, VolumeSet preserve, VolumeSet terrainChange, List<Door> doors) {
+                         VolumeSet clear, VolumeSet preserve, VolumeSet terrainChange, List<Door> doors, int front) {
         this.groundLevel = groundLevel;
         this.structureSpace = structureSpace;
         this.markers = Collections.unmodifiableList(markers);
@@ -45,6 +50,7 @@ public final class Declarations {
         this.preserve = preserve;
         this.terrainChange = terrainChange;
         this.doors = Collections.unmodifiableList(doors);
+        this.front = front;
     }
 
     /** Declarations of a template without a sidecar file. */
@@ -100,7 +106,7 @@ public final class Declarations {
 
     /** These declarations with exactly these doors. */
     public Declarations withDoors(List<Door> all) {
-        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, new ArrayList<>(all));
+        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, new ArrayList<>(all), front);
     }
 
     /** These declarations with the door added, or replacing the door of the same name in its place. */
@@ -165,7 +171,7 @@ public final class Declarations {
     /** These declarations with that kind of space replaced. */
     private Declarations withSpaceSet(Space kind, VolumeSet set) {
         return new Declarations(groundLevel, kind == Space.STRUCTURE_SPACE ? set : structureSpace, markers, access,
-                kind == Space.CLEAR ? set : clear, kind == Space.PRESERVE ? set : preserve, kind == Space.TERRAIN_CHANGE ? set : terrainChange, doors);
+                kind == Space.CLEAR ? set : clear, kind == Space.PRESERVE ? set : preserve, kind == Space.TERRAIN_CHANGE ? set : terrainChange, doors, front);
     }
 
     /** These declarations with one more box of that kind of space, listed last. */
@@ -196,7 +202,7 @@ public final class Declarations {
         } else {
             list.add(marker);
         }
-        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange, doors);
+        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange, doors, front);
     }
 
     /** These declarations without the marker of that name, or null when there is none. */
@@ -208,7 +214,7 @@ public final class Declarations {
         }
         List<Marker> list = new ArrayList<>(markers);
         list.remove(at);
-        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange, doors);
+        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange, doors, front);
     }
 
     /** Whether a marker of that name is declared. */
@@ -229,7 +235,7 @@ public final class Declarations {
     public Declarations withAccess(AccessVolume volume) {
         List<AccessVolume> list = new ArrayList<>(access);
         list.add(volume);
-        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange, doors);
+        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange, doors, front);
     }
 
     /** These declarations without the access volume at that position in the list (from 0), or null when there is none. */
@@ -240,10 +246,20 @@ public final class Declarations {
         }
         List<AccessVolume> list = new ArrayList<>(access);
         list.remove(index);
-        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange, doors);
+        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange, doors, front);
     }
 
     public Declarations withGroundLevel(int level) {
-        return new Declarations(level, structureSpace, markers, access, clear, preserve, terrainChange, doors);
+        return new Declarations(level, structureSpace, markers, access, clear, preserve, terrainChange, doors, front);
+    }
+
+    /** The side marked as the front, in Minecraft's order of facings (south 0, west 1, north 2, east 3), or {@link #NO_FRONT}. */
+    public int front() {
+        return front;
+    }
+
+    /** These declarations with that side as the front, or with none for {@link #NO_FRONT}. */
+    public Declarations withFront(int side) {
+        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, doors, side);
     }
 }

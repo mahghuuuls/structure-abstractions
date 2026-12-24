@@ -7,6 +7,7 @@ import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateView;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import java.util.List;
 import javax.annotation.Nullable;
 
 /** The one rule for which land must exist before a structure is placed outside world generation. */
@@ -67,6 +68,17 @@ final class NeededChunks {
     /** As {@link #of(StructureType, int, int, Rotation)} for land that is known, which may need less. */
     static RequiredChunks of(StructureType type, int anchorX, int anchorZ, Rotation rotation, SiteMode mode) {
         return read(type, anchorX, anchorZ, rotation, mode);
+    }
+
+    /** As {@link #of(StructureType, int, int, Rotation, SiteMode)}, for a turn that is found among several. */
+    static RequiredChunks of(StructureType type, int anchorX, int anchorZ, List<Rotation> rotations, SiteMode mode) {
+        RequiredChunks all = null;
+        for (Rotation rotation : rotations) {
+            RequiredChunks one = read(type, anchorX, anchorZ, rotation, mode);
+            all = all == null ? one : new RequiredChunks(Math.min(all.minChunkX(), one.minChunkX()), Math.min(all.minChunkZ(), one.minChunkZ()),
+                    Math.max(all.maxChunkX(), one.maxChunkX()), Math.max(all.maxChunkZ(), one.maxChunkZ()));
+        }
+        return all;
     }
 
     private static RequiredChunks read(StructureType type, int anchorX, int anchorZ, Rotation rotation, @Nullable SiteMode mode) {

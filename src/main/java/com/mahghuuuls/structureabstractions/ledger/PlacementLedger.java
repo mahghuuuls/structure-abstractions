@@ -413,10 +413,12 @@ public final class PlacementLedger {
                 return RejectionReason.SPACING;
             }
         }
-        if (!candidate.test && candidate.limit.limited() && slotsTaken(candidate.type, candidate.limit.saveWide()) >= candidate.limit.max()) {
-            return RejectionReason.LIMIT;
-        }
-        return null;
+        return limitReached(candidate) ? RejectionReason.LIMIT : null;
+    }
+
+    /** True when the occurrence limit of the candidate's type is reached, wherever the candidate would stand. */
+    public boolean limitReached(Candidate candidate) {
+        return !candidate.test && candidate.limit.limited() && slotsTaken(candidate.type, candidate.limit.saveWide()) >= candidate.limit.max();
     }
 
     /**

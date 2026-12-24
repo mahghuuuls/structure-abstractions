@@ -169,6 +169,9 @@ public final class Template {
         for (Door door : d.doors()) {
             text.append("door ").append(door).append(';');
         }
+        if (d.front() != Declarations.NO_FRONT) {
+            text.append("front ").append(d.front()).append(';');
+        }
         return text.number;
     }
 

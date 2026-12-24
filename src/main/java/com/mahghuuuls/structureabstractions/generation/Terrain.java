@@ -63,6 +63,11 @@ interface Terrain {
      */
     int waterDepth(int x, int z);
 
+    /** The same in the land as it will be, for a chunk that was made {@link #readable}: {@link #waterDepth} may know only the surface. */
+    default int waterDepthInFull(int x, int z) {
+        return waterDepth(x, z);
+    }
+
     /**
      * As {@link #readable}, for {@link #highestSurface} and {@link #waterDepth} only: cheaper for land that is not
      * generated yet. It does not make the vanilla structures near the chunk known.

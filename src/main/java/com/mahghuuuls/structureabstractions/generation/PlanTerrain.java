@@ -190,6 +190,11 @@ final class PlanTerrain implements Terrain {
                 highestSurface(x, z));
     }
 
+    @Override
+    public int waterDepthInFull(int x, int z) {
+        return seek(x, z) != null ? waterDepth(x, z) : preview(x, z).waterDepth(x & 15, z & 15);
+    }
+
     @Nullable
     private Loaded loadedChunk(int chunkX, int chunkZ) {
         long key = ChunkPos.asLong(chunkX, chunkZ);

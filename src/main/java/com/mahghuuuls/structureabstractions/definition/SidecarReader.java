@@ -31,23 +31,24 @@ import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
  *   "clear": [box, ...],
  *   "preserve": [box, ...],
  *   "terrain_change": [box, ...],
- *   "doors": [{"name": "gate", "cells": box, "kind": "way_in"}]
+ *   "doors": [{"name": "gate", "cells": box, "kind": "way_in"}],
+ *   "front": "north"
  * }
  * </pre>
  * Unknown keys and malformed values are reported, so a typing mistake cannot pass silently. When
  * a key appears twice in one object, the last one counts, as the JSON reader does.
- * {@code format} defaults to 1, which has no doors; a value above {@value #FORMAT} is reported as
+ * {@code format} defaults to 1, which has no doors and no front; a value above {@value #FORMAT} is reported as
  * written for a newer library.
  */
 final class SidecarReader {
 
     private static final Set<String> KEYS = new HashSet<>(Arrays.asList(
             "format", "ground_level", Declarations.Space.STRUCTURE_SPACE.key(), "markers", "access", Declarations.Space.CLEAR.key(),
-            Declarations.Space.PRESERVE.key(), Declarations.Space.TERRAIN_CHANGE.key(), "doors"));
+            Declarations.Space.PRESERVE.key(), Declarations.Space.TERRAIN_CHANGE.key(), "doors", "front"));
 
     /** The sidecar format this library reads. A higher number was written for a newer library. */
     static final int FORMAT = 2;
-    /** The format of a sidecar without doors, which every version of the library reads. */
+    /** The format of a sidecar without doors and a front, which every version of the library reads. */
     static final int FORMAT_WITHOUT_DOORS = 1;
 
     private SidecarReader() {
@@ -90,10 +91,26 @@ final class SidecarReader {
         VolumeSet clear = boxes(json, "clear", problems);
         VolumeSet preserve = boxes(json, "preserve", problems);
         VolumeSet terrainChange = boxes(json, "terrain_change", problems);
-        if (json.has("doors") && format != null && format == FORMAT_WITHOUT_DOORS) {
-            problems.add("\"doors\" needs \"format\": " + FORMAT);
+        for (String key : new String[] {"doors", "front"}) {
+            if (json.has(key) && format != null && format == FORMAT_WITHOUT_DOORS) {
+                problems.add("\"" + key + "\" needs \"format\": " + FORMAT);
+            }
         }
-        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange).withDoors(doors(json, problems));
+        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange).withDoors(doors(json, problems))
+                .withFront(front(json, problems));
+    }
+
+    private static int front(JsonObject json, List<String> problems) {
+        if (!json.has("front")) {
+            return Declarations.NO_FRONT;
+        }
+        JsonElement front = json.get("front");
+        int side = front.isJsonPrimitive() ? Marker.facingIndexOf(front.getAsString()) : -1;
+        if (side < 0) {
+            problems.add("\"front\" must be north, south, east or west");
+            return Declarations.NO_FRONT;
+        }
+        return side;
     }
 
     private static List<Door> doors(JsonObject json, List<String> problems) {

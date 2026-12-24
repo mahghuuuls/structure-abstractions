@@ -19,7 +19,7 @@ final class SidecarWriter {
 
     static String write(Declarations d) {
         JsonObject json = new JsonObject();
-        json.addProperty("format", d.doors().isEmpty() ? SidecarReader.FORMAT_WITHOUT_DOORS : SidecarReader.FORMAT);
+        json.addProperty("format", d.doors().isEmpty() && d.front() == Declarations.NO_FRONT ? SidecarReader.FORMAT_WITHOUT_DOORS : SidecarReader.FORMAT);
         if (d.groundLevel() != 0) {
             json.addProperty("ground_level", d.groundLevel());
         }
@@ -60,6 +60,9 @@ final class SidecarWriter {
                 doors.add(o);
             }
             json.add("doors", doors);
+        }
+        if (d.front() != Declarations.NO_FRONT) {
+            json.addProperty("front", Marker.FACING_NAMES.get(d.front()));
         }
         return new GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n";
     }

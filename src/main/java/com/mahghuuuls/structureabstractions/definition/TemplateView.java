@@ -28,6 +28,7 @@ public final class TemplateView {
     private final VolumeSet accessSupport;
     private final List<Marker> markers;
     private final List<Door> doors;
+    private final int front;
     private final List<FloorColumn> floorColumns;
     private final List<HighestColumn> highestLayer;
 
@@ -58,6 +59,7 @@ public final class TemplateView {
             turnedDoors.add(new Door(door.name(), t.toWorld(door.cells()), door.kind()));
         }
         this.doors = Collections.unmodifiableList(turnedDoors);
+        this.front = d.front() == Declarations.NO_FRONT ? Declarations.NO_FRONT : t.facing(d.front());
         List<FloorColumn> floor = new ArrayList<>();
         for (TemplateBlock b : template.lowestBlocks()) {
             if (b.y() <= d.groundLevel()) {
@@ -98,6 +100,31 @@ public final class TemplateView {
     /** Every column with a block in the highest layer that has one. */
     public List<HighestColumn> highestLayer() {
         return highestLayer;
+    }
+
+    /** The side the marked front faces after the turn, as a horizontal facing index, or {@link Declarations#NO_FRONT}. */
+    public int front() {
+        return front;
+    }
+
+    /** The third of the extent's columns that lies at the marked front, rounded down but at least one column deep, relative to the anchor. */
+    public Box frontThird() {
+        return third(front);
+    }
+
+    /** As {@link #frontThird}, on the opposite side. */
+    public Box backThird() {
+        return third((front + 2) % 4);
+    }
+
+    private Box third(int side) {
+        if (front == Declarations.NO_FRONT) {
+            throw new IllegalStateException("the template has no marked front");
+        }
+        boolean alongX = side == 1 || side == 3;
+        int deep = Math.max(1, (alongX ? extent.sizeX() : extent.sizeZ()) / 3);
+        return Box.between(side == 3 ? extent.maxX() - deep + 1 : extent.minX(), extent.minY(), side == 0 ? extent.maxZ() - deep + 1 : extent.minZ(),
+                side == 1 ? extent.minX() + deep - 1 : extent.maxX(), extent.maxY(), side == 2 ? extent.minZ() + deep - 1 : extent.maxZ());
     }
 
     /** The whole template turned, its empty space included, relative to the anchor. */

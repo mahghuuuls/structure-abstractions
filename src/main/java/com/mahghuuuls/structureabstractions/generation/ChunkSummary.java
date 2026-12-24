@@ -136,6 +136,12 @@ final class ChunkSummary {
         return ChunkOutline.of(this::kind, HEIGHT - 1, seaSurface, (x, z) -> sea.get((z << 4) | x));
     }
 
+    /** The depth of the open sea in a column ({@link GroundRule#waterDepth}). */
+    int waterDepth(int localX, int localZ) {
+        GroundRule.Kinds column = y -> kind(localX, y, localZ);
+        return GroundRule.waterDepth(column, sea.get((localZ << 4) | localX), seaSurface, ChunkOutline.highest(column, HEIGHT - 1));
+    }
+
     /** The ground height of a column, by {@link GroundRule#groundHeight} from its height map value, as {@link Terrain#groundHeight}. */
     int groundHeight(int localX, int localZ, boolean allowWater) {
         return GroundRule.groundHeight(y -> kind(localX, y, localZ), heights[(localZ << 4) | localX], allowWater);

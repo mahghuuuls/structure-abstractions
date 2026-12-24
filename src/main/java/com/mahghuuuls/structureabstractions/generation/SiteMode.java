@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -44,6 +45,8 @@ abstract class SiteMode {
                 return IslandMode.INSTANCE;
             case SHIP:
                 return ShipMode.INSTANCE;
+            case COAST:
+                return CoastMode.INSTANCE;
             case CAVE_FLOOR:
                 return FloorMode.CAVE;
             case CEILING:
@@ -72,8 +75,13 @@ abstract class SiteMode {
         final boolean ahead;
         /** The columns the template covers. */
         final Box extent;
-        /** The columns that must be new terrain, see {@link SiteMode#columns}. */
+        /** The columns that must be new terrain, see {@link SiteMode#columns}; for an open spot those of every turn. */
         final Box columns;
+        /**
+         * For an open spot, one whose turn the mode finds from the land, the spot in each turn it may take, in the
+         * order they are tried; empty for any other. {@link FoundSpot#used} is the one that was taken.
+         */
+        final List<Spot> turns;
 
         Spot(SiteMode mode, StructureType type, Template template, Rotation rotation, int anchorX, int anchorZ, int heightStart, boolean ahead) {
             this.mode = mode;
@@ -87,12 +95,56 @@ abstract class SiteMode {
             this.ahead = ahead;
             this.extent = view.extent().offset(anchorX, 0, anchorZ);
             this.columns = mode.columns(type.spec(), view, anchorX, anchorZ);
+            this.turns = Collections.emptyList();
+        }
+
+        private Spot(List<Spot> turns) {
+            Spot first = turns.get(0);
+            this.mode = first.mode;
+            this.type = first.type;
+            this.template = first.template;
+            this.rotation = first.rotation;
+            this.view = first.view;
+            this.anchorX = first.anchorX;
+            this.anchorZ = first.anchorZ;
+            this.heightStart = first.heightStart;
+            this.ahead = first.ahead;
+            Box extents = first.extent;
+            Box all = first.columns;
+            for (Spot turn : turns) {
+                extents = extents.union(turn.extent);
+                all = all.union(turn.columns);
+            }
+            this.extent = extents;
+            this.columns = all;
+            this.turns = Collections.unmodifiableList(turns);
+        }
+
+        /** This spot in each of the turns, with its anchor columns or, for {@code sameCorner}, with the lowest corner of its extent where it is. */
+        Spot open(List<Rotation> order, boolean sameCorner) {
+            List<Spot> all = new ArrayList<>();
+            for (Rotation turn : order) {
+                Box own = template.view(turn).extent();
+                all.add(new Spot(mode, type, template, turn, sameCorner ? extent.minX() - own.minX() : anchorX,
+                        sameCorner ? extent.minZ() - own.minZ() : anchorZ, heightStart, ahead));
+            }
+            return new Spot(all);
+        }
+
+        /** Whether the turn is found from the land: the columns that will be used are not known before the site rules. */
+        boolean isOpen() {
+            return !turns.isEmpty();
         }
 
         /** The boxes of the structure space with the anchor at height 0. */
         List<Box> spaceAtZero() {
             return view.structureSpace().offset(anchorX, 0, anchorZ).boxes();
         }
+    }
+
+    /** Whether the mode finds the turn from the land, so that its spots are open ({@link Spot#turns}). */
+    boolean findsTurn() {
+        return false;
     }
 
     /** The columns around the structure space whose land the type needs too. */

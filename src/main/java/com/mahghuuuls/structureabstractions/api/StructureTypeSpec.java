@@ -54,8 +54,13 @@ public final class StructureTypeSpec {
         /** Hanging from the rock ceiling of a cave, inside a range of heights, with free space below it. */
         CEILING,
         /** Floating in the sea, with its ground layer level with the surface and water below its whole hull. */
-        SHIP
+        SHIP,
+        /** Half in the sea and half on land, turned so that the front its templates mark faces the sea. */
+        COAST
     }
+
+    /** The depth of the sea at the front of a coast type unless it declares otherwise. */
+    public static final int DEFAULT_COAST_DEPTH = 2;
 
     /** An occurrence limit of 0 means unlimited. */
     public static final int UNLIMITED = 0;
@@ -307,7 +312,7 @@ public final class StructureTypeSpec {
      * sunk into the ground. A candidate that would need a deeper one is rejected with reason
      * "terrain". As the author set it. When the author did not ({@link #foundationDepthSet()}
      * false), this returns the default of a type up to 16 columns wide, and the library uses the
-     * default for the type's size instead, which is larger for wider types.
+     * default for the type's size instead, which is larger for wider types, or the default of its kind.
      */
     public int foundationDepth() {
         return foundationDepth;
@@ -427,6 +432,7 @@ public final class StructureTypeSpec {
      * of the sea down to the floor. When the author did not set the depths ({@link #waterDepthSet()}
      * false) this returns 1, and the library uses the number of template layers below the ground layer,
      * at least 1, for an island. A ship always has at least one block of water below its lowest layer.
+     * For a coast it is the depth of the sea in the front third, {@link #DEFAULT_COAST_DEPTH} unless set.
      */
     public int minWaterDepth() {
         return minWaterDepth;
@@ -673,7 +679,7 @@ public final class StructureTypeSpec {
             return this;
         }
 
-        /** Sets the foundation depth; without it the library uses the default for the type's size. */
+        /** Sets the foundation depth; without it the library uses the default for the type's size, or for a coast 20. */
         public Builder foundationDepth(int blocks) {
             foundationDepth = blocks;
             foundationDepthSet = true;
@@ -864,6 +870,28 @@ public final class StructureTypeSpec {
          */
         public Builder ship() {
             placementMode = PlacementMode.SHIP;
+            return this;
+        }
+
+        /**
+         * Lets the type stand on a coast: its front in the sea, its back on land, and its template's ground
+         * layer ({@code ground_level}) level with the top water block, y 62 in a normal world. Each template
+         * must mark its front ({@code declare <name> front <side>}). The library turns the structure among the
+         * allowed rotations until the front faces the sea; a request keeps the rotation it asks for.
+         * <p>
+         * Of the front third at least 70 percent must be sea, 2 deep or as deep as {@link #waterDepth} asks, of
+         * which only the lowest depth counts for a coast; one column of it must lie in a biome of the kind
+         * OCEAN, so rivers and lakes do not count. Of the back third at least 70 percent must be land. No
+         * ground may lie higher above the sea than {@link #maxGroundVariation}; ground above the ground layer
+         * stays unless a clear space removes it. A foundation ({@link #foundationDepth}, 20 deep unless
+         * set) fills below the floor, but never in the front third, where piles are the author's. The part
+         * between the front and the land often stands in the sea, so a shallow foundation finds few spots.
+         * The thirds are those of the whole structure with its entrance routes, so a route before the front moves
+         * them. The biome lists are checked in the back third only, with {@link BiomeCheck#ANCHOR} in its middle column. Hillside excavation and
+         * water settings do not apply to a coast. For rooms below the water, the note about redstone at {@link #ship} holds here too.
+         */
+        public Builder coast() {
+            placementMode = PlacementMode.COAST;
             return this;
         }
 

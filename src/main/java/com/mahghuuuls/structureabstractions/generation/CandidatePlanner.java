@@ -227,9 +227,10 @@ public final class CandidatePlanner {
             this.originZ = originZ;
             this.roll = roll;
             this.choice = choice;
-            this.spot = new SiteMode.Spot(mode, type, choice.template, choice.rotation, choice.anchorX, choice.anchorZ, choice.heightStart, true);
-            TemplateView view = spot.view;
-            this.space = view.structureSpace().offset(choice.anchorX, 0, choice.anchorZ);
+            SiteMode.Spot drawn = new SiteMode.Spot(mode, type, choice.template, choice.rotation, choice.anchorX, choice.anchorZ, choice.heightStart, true);
+            this.spot = choice.turns.isEmpty() ? drawn : drawn.open(choice.turns, true);
+            // The turn of an open spot is not known yet, so it could take up any of its columns.
+            this.space = spot.isOpen() ? VolumeSet.of(spot.columns) : spot.view.structureSpace().offset(choice.anchorX, 0, choice.anchorZ);
             // It is decided where these first meet a populating area, and they must all be new terrain.
             this.decidingColumns = spot.columns;
         }
@@ -426,8 +427,9 @@ public final class CandidatePlanner {
                 return Site.refused(fit, RejectionReason.VANILLA, unknown);
             }
         }
-        Candidate candidate = candidate(spot, terrain, fit, purpose);
-        VolumeSet kept = mode.keptFromVanilla(candidate, fit.anchorY, spot);
+        SiteMode.Spot used = fit.used(spot);
+        Candidate candidate = candidate(used, terrain, fit, purpose);
+        VolumeSet kept = mode.keptFromVanilla(candidate, fit.anchorY, used);
         VanillaStructureIndex.Piece near = PlacementLedger.nearVanilla(kept, terrain.vanillaPieces(PlacementLedger.vanillaArea(kept), mode::counted),
                 mode::counted);
         return near != null ? Site.refused(fit, RejectionReason.VANILLA, mode.describe(near)) : new Site(fit, null, null, candidate);
@@ -457,9 +459,9 @@ public final class CandidatePlanner {
             log.candidateRejected(d.originX, d.originZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
                     outcome.reason, outcome.detail);
         } else {
-            stats.approved(terrain.dimension(), outcome.placement.id());
-            log.candidateApproved(d.originX, d.originZ, type.id(), choice.template.id(), choice.rotation.label(), choice.anchorX, choice.anchorZ,
-                    outcome.placement.id());
+            Placement p = outcome.placement;
+            stats.approved(terrain.dimension(), p.id());
+            log.candidateApproved(d.originX, d.originZ, type.id(), choice.template.id(), p.libraryRotation().label(), p.anchorX(), p.anchorZ(), p.id());
         }
         countTime(type, outcome, System.nanoTime() - start);
         return outcome;
@@ -520,7 +522,9 @@ public final class CandidatePlanner {
      * generation and for a test placement alike: dimension, biome, the ledger's rules that do
      * not depend on height ("external", "spacing", "limit"), then the vanilla pieces that it
      * meets at every height its placement mode could give it; in generation also the world spawn
-     * point. Null when it passes them.
+     * point. Null when it passes them. An open spot has no columns of its own yet: of these rules only
+     * dimension, limit and spawn are asked for it, its mode asks the biomes for each turn, and the
+     * others are asked on the turn that was found, by {@link #site} and the ledger's reservation.
      */
     @Nullable
     private static Outcome rulesBeforeGround(Terrain terrain, PlacementLedger ledger, SiteMode.Spot spot, Purpose purpose) {
@@ -529,7 +533,11 @@ public final class CandidatePlanner {
             return wrongPlace;
         }
         // At height 0 for now: only rules that hold at any height are applied to it.
-        RejectionReason geometry = ledger.refusalAtAnyHeight(candidate(spot, terrain, FoundSpot.at(0), purpose));
+        Candidate anywhere = candidate(spot, terrain, FoundSpot.at(0), purpose);
+        if (spot.isOpen()) {
+            return ledger.limitReached(anywhere) ? Outcome.rejected(RejectionReason.LIMIT) : purpose == Purpose.GENERATION ? nearSpawn(terrain, spot) : null;
+        }
+        RejectionReason geometry = ledger.refusalAtAnyHeight(anywhere);
         if (geometry != null) {
             return Outcome.rejected(geometry);
         }
@@ -563,7 +571,8 @@ public final class CandidatePlanner {
             return Outcome.rejected(RejectionReason.SPAWN, "the game still searches for the world spawn point");
         }
         Box around = Box.between(spawn[0] - far, 0, spawn[1] - far, spawn[0] + far, 0, spawn[1] + far);
-        return spot.view.structureSpace().offset(spot.anchorX, 0, spot.anchorZ).sharesColumnsWith(VolumeSet.of(around))
+        VolumeSet space = spot.isOpen() ? VolumeSet.of(spot.columns) : spot.view.structureSpace().offset(spot.anchorX, 0, spot.anchorZ);
+        return space.sharesColumnsWith(VolumeSet.of(around))
                 ? Outcome.rejected(RejectionReason.SPAWN, "within " + far + " columns of the world spawn point at " + spawn[0] + " " + spawn[1]) : null;
     }
 
@@ -587,7 +596,8 @@ public final class CandidatePlanner {
         if (middle != null) {
             return Outcome.rejected(RejectionReason.VANILLA, middle);
         }
-        return biomesAllowed(terrain, spec, spot.extent, spot.anchorX, spot.anchorZ) ? null : Outcome.rejected(RejectionReason.BIOME);
+        return spot.isOpen() || SiteRules.biomesAllowed(terrain, spec, spot.extent, spot.anchorX, spot.anchorZ) ? null
+                : Outcome.rejected(RejectionReason.BIOME);
     }
 
     /**
@@ -721,8 +731,11 @@ public final class CandidatePlanner {
         final int anchorZ;
         /** Where in its type's range of heights the search starts; 0 for a type whose height follows from the ground. */
         final int heightStart;
+        /** For a mode that finds the turn from the land, every allowed turn in the order they are tried, {@link #rotation} first; otherwise empty. */
+        final List<Rotation> turns;
 
-        private Choice(Template template, Rotation rotation, int anchorX, int anchorZ, int heightStart) {
+        private Choice(Template template, Rotation rotation, int anchorX, int anchorZ, int heightStart, List<Rotation> turns) {
+            this.turns = turns;
             this.template = template;
             this.rotation = rotation;
             this.anchorX = anchorX;
@@ -738,7 +751,7 @@ public final class CandidatePlanner {
             int[] zs = SiteRules.anchorRange(chunkZ, extentAtOrigin.minZ(), extentAtOrigin.maxZ());
             int anchorX = xs[1] >= xs[0] ? xs[0] + random.nextInt(xs[1] - xs[0] + 1) : 0;
             int anchorZ = zs[1] >= zs[0] ? zs[0] + random.nextInt(zs[1] - zs[0] + 1) : 0;
-            return new Choice(template, rotation, anchorX, anchorZ, heightStart(mode, type, template, random));
+            return new Choice(template, rotation, anchorX, anchorZ, heightStart(mode, type, template, random), Collections.emptyList());
         }
 
         /**
@@ -753,8 +766,19 @@ public final class CandidatePlanner {
             Box extentAtOrigin = template.view(rotation).extent();
             int anchorX = Box.populationAreaMin(chunkX) - extentAtOrigin.minX() + random.nextInt(Box.POPULATION_AREA_SIZE);
             int anchorZ = Box.populationAreaMin(chunkZ) - extentAtOrigin.minZ() + random.nextInt(Box.POPULATION_AREA_SIZE);
-            return new Choice(template, rotation, anchorX, anchorZ, heightStart(mode, type, template, random));
+            return new Choice(template, rotation, anchorX, anchorZ, heightStart(mode, type, template, random),
+                    mode.findsTurn() ? turnOrder(type, rotation, random) : Collections.emptyList());
         }
+    }
+
+    /** The allowed turns in a seeded order that begins with the one already drawn. */
+    private static List<Rotation> turnOrder(StructureType type, Rotation first, Random random) {
+        List<Rotation> order = new ArrayList<>(type.rotations());
+        order.sort(null);
+        order.remove(first);
+        Collections.shuffle(order, random);
+        order.add(0, first);
+        return order;
     }
 
     /**
@@ -876,7 +900,9 @@ public final class CandidatePlanner {
         if (tooBig != null) {
             return tooBig;
         }
-        RequiredChunks needed = NeededChunks.of(type, anchorX, anchorZ, chosen, mode);
+        // Whoever asks for a rotation gets that one and no other.
+        List<Rotation> turns = rotation == null && mode.findsTurn() ? turnOrder(type, chosen, random) : Collections.singletonList(chosen);
+        RequiredChunks needed = NeededChunks.of(type, anchorX, anchorZ, turns, mode);
         if (terrain.decorationRunning()) {
             return Outcome.notReady(needed, "the game is generating land right now; ask again in a later tick");
         }
@@ -887,7 +913,8 @@ public final class CandidatePlanner {
                 }
             }
         }
-        return checkAndReserve(terrain, ledger, new SiteMode.Spot(mode, type, template, chosen, anchorX, anchorZ, heightStart, false), purpose);
+        SiteMode.Spot spot = new SiteMode.Spot(mode, type, template, chosen, anchorX, anchorZ, heightStart, false);
+        return checkAndReserve(terrain, ledger, mode.findsTurn() ? spot.open(turns, false) : spot, purpose);
     }
 
     /**
@@ -1008,20 +1035,6 @@ public final class CandidatePlanner {
     private static Outcome occupied(Candidate candidate, Purpose purpose) {
         String found = purpose.land == null ? null : purpose.land.blockWithData(candidate.occupied());
         return found == null ? null : Outcome.rejected(RejectionReason.OCCUPIED, found);
-    }
-
-    private static boolean biomesAllowed(Terrain terrain, StructureTypeSpec spec, Box columns, int anchorX, int anchorZ) {
-        if (spec.biomeCheck() == StructureTypeSpec.BiomeCheck.ANCHOR) {
-            return SiteRules.biomeAllowed(spec, terrain.biome(anchorX, anchorZ), terrain.biomeTypes(anchorX, anchorZ));
-        }
-        for (int x = columns.minX(); x <= columns.maxX(); x++) {
-            for (int z = columns.minZ(); z <= columns.maxZ(); z++) {
-                if (!SiteRules.biomeAllowed(spec, terrain.biome(x, z), terrain.biomeTypes(x, z))) {
-                    return false;
-                }
-            }
-        }
-        return true;
     }
 
     /** The planning seed of a chunk and structure type: the same for the same world seed, chunk and type. */

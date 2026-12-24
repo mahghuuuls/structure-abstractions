@@ -37,14 +37,19 @@ final class FoundSpot {
     final RejectionReason reason;
     @Nullable
     final String detail;
+    /** The turned spot that was taken, for a mode that finds the turn from the land; null for any other. */
+    @Nullable
+    final SiteMode.Spot turned;
 
     private FoundSpot(int anchorY, Foundation foundation, @Nullable IslandRecord island, SiteWork work, VolumeSet reserved, @Nullable Integer foundationNeeded,
                 @Nullable RejectionReason reason, @Nullable String detail) {
-        this(anchorY, foundation, island, work, reserved, foundationNeeded, reason, detail, null, null);
+        this(anchorY, foundation, island, work, reserved, foundationNeeded, reason, detail, null, null, null);
     }
 
     private FoundSpot(int anchorY, Foundation foundation, @Nullable IslandRecord island, SiteWork work, VolumeSet reserved, @Nullable Integer foundationNeeded,
-                @Nullable RejectionReason reason, @Nullable String detail, @Nullable WayIn way, @Nullable Template made) {
+                @Nullable RejectionReason reason, @Nullable String detail, @Nullable WayIn way, @Nullable Template made,
+                @Nullable SiteMode.Spot turned) {
+        this.turned = turned;
         this.way = way;
         this.made = made;
         this.anchorY = anchorY;
@@ -86,7 +91,17 @@ final class FoundSpot {
 
     /** @param made the template with the door of the way opened */
     static FoundSpot withWay(int anchorY, SiteWork work, VolumeSet reserved, WayIn way, Template made) {
-        return new FoundSpot(anchorY, Foundation.NONE, null, work, reserved, null, null, null, way, made);
+        return new FoundSpot(anchorY, Foundation.NONE, null, work, reserved, null, null, null, way, made, null);
+    }
+
+    /** This answer, found for one of the turns of an open spot. */
+    FoundSpot of(SiteMode.Spot turn) {
+        return new FoundSpot(anchorY, foundation, island, work, reserved, foundationNeeded, reason, detail, way, made, turn);
+    }
+
+    /** The columns, turn and anchor that are used: the spot asked for, or the turn of it that was found. */
+    SiteMode.Spot used(SiteMode.Spot asked) {
+        return turned == null ? asked : turned;
     }
 
     /** The template that is placed at the spot. */

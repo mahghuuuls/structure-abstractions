@@ -735,6 +735,41 @@ class DefinitionLoadingTest {
     }
 
     @Test
+    void aCoastTypeNeedsAMarkedFront() {
+        net.minecraft.init.Bootstrap.register();
+        FakeEnvironment env = new FakeEnvironment();
+        for (String name : new String[] {"marked", "plain", "wrong", "old"}) {
+            env.template("test:" + name, structure(4, 6, 4, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {3, 5, 3, 0}}));
+        }
+        env.sidecar("test:marked", "{\"format\": 2, \"ground_level\": 2, \"front\": \"east\"}");
+        env.sidecar("test:wrong", "{\"format\": 2, \"front\": \"up\"}");
+        env.sidecar("test:old", "{\"front\": \"east\"}");
+        RecordingReport report = new RecordingReport();
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        java.util.function.Function<String, ResourceLocation> id = name -> new ResourceLocation("test:" + name);
+        java.util.function.Function<String, StructureTypeSpec.Builder> coast = name -> StructureTypeSpec.builder().template(id.apply(name)).chance(0.1).coast();
+        for (String name : new String[] {"marked", "plain", "wrong", "old"}) {
+            registry.register(id.apply(name), coast.apply(name).build());
+        }
+        registry.register(id.apply("ground"), StructureTypeSpec.builder().template(id.apply("plain")).chance(0.1).build());
+        registry.register(id.apply("dry"), coast.apply("marked").waterDepth(0, 9).build());
+        registry.register(id.apply("set"), coast.apply("marked").waterDepth(3, 3).foundationDepth(3).maxGroundVariation(2).build());
+        registry.register(id.apply("unused"), coast.apply("marked").islandFill(net.minecraft.init.Blocks.DIRT.getDefaultState()).build());
+        registry.closeAndLoad(env, env, NO_PACK);
+        for (String good : new String[] {"marked", "ground", "set", "unused"}) {
+            assertTrue(registry.get(id.apply(good)).enabled(), good + registry.get(id.apply(good)).disabledReasons());
+        }
+        assertTrue(registry.get(id.apply("marked")).builtInParts());
+        assertEquals(3, registry.get(id.apply("marked")).templates().get(0).declarations().front());
+        assertTrue(registry.get(id.apply("plain")).disabledReasons().toString().contains("has no marked front"), registry.get(id.apply("plain")).disabledReasons().toString());
+        assertTrue(registry.get(id.apply("wrong")).disabledReasons().toString().contains("must be north, south, east or west"), registry.get(id.apply("wrong")).disabledReasons().toString());
+        assertTrue(registry.get(id.apply("old")).disabledReasons().toString().contains("needs \"format\": 2"), registry.get(id.apply("old")).disabledReasons().toString());
+        assertTrue(registry.get(id.apply("dry")).disabledReasons().toString().contains("lowest water depth 0"), registry.get(id.apply("dry")).disabledReasons().toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is on a coast, so its island fill")), report.warns.toString());
+        assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:set") || w.contains("test:marked")), report.warns.toString());
+    }
+
+    @Test
     void shipTypesAreCheckedAgainstTheirWater() {
         net.minecraft.init.Bootstrap.register();
         FakeEnvironment env = new FakeEnvironment();

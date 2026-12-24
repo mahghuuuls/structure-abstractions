@@ -32,7 +32,7 @@ final class LedgerCodec {
      * misread. A file is written in the lowest format that has room for its placements
      * ({@link #formatFor}), and the entry of a placement is the same in each of them, so an older
      * release can read every file without anything it does not know.
-     * Format 8 adds placements in a dimension without sky light, on a cave floor, under a ceiling and of a ship, and
+     * Format 8 adds placements in a dimension without sky light, on a cave floor, under a ceiling, of a ship and on a coast, and
      * what a build adds beside its template; format 7 adds sky and island
      * placements with their settings.
      * Format 6 adds each placement's mode, its parts and its queued marker handoffs, and the
@@ -76,7 +76,7 @@ final class LedgerCodec {
     /** The first format that has room for a placement of the mode in such a dimension. */
     private static int formatFor(StructureTypeSpec.PlacementMode mode, boolean noSkyLight) {
         if (noSkyLight || mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR || mode == StructureTypeSpec.PlacementMode.CEILING
-                || mode == StructureTypeSpec.PlacementMode.SHIP) {
+                || mode == StructureTypeSpec.PlacementMode.SHIP || mode == StructureTypeSpec.PlacementMode.COAST) {
             return FORMAT;
         }
         return mode == StructureTypeSpec.PlacementMode.SKY || mode == StructureTypeSpec.PlacementMode.ISLAND ? FORMAT_SKY_AND_ISLAND : FORMAT_GROUND_ONLY;

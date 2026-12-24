@@ -191,9 +191,11 @@ class PlannedPlacementTest {
             return new ResourceLocation("minecraft:plains");
         }
 
+        java.util.function.BiFunction<Integer, Integer, String> kind = (x, z) -> "PLAINS";
+
         @Override
         public Set<String> biomeTypes(int x, int z) {
-            return Collections.singleton("PLAINS");
+            return Collections.singleton(kind.apply(x, z));
         }
 
         boolean roofed;
@@ -1720,6 +1722,85 @@ class PlannedPlacementTest {
         }
         assertTrue(stats.rejections(RejectionReason.SPACING) > 0, "some candidates are outranked");
         assertEquals(anchors, backward);
+    }
+
+    /** A square harbor whose front is the north side. */
+    private static StructureType harbor(String name, int side, StructureTypeSpec.Builder spec) {
+        ResourceLocation id = new ResourceLocation("test:" + name);
+        Template floor = floor(side);
+        Template marked = new Template(id, side, 3, side, floor.blocks(), Declarations.none().withFront(2));
+        return new StructureType(id, spec.template(id).build(), Collections.singletonList(marked), EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
+    }
+
+    /** Wide bays with a shore on every side. */
+    private static boolean sea(int x, int z) {
+        return Math.sin(x / 21.0) + Math.sin(z / 23.0) > 0;
+    }
+
+    @Test
+    void coastsAreTheSameFromEitherDirectionAndTwoTypesNeverMeet() {
+        List<StructureType> types = Arrays.asList(harbor("small", 20, StructureTypeSpec.builder().chance(1).spacing(0).coast()),
+                harbor("wide", 28, StructureTypeSpec.builder().chance(1).spacing(0).coast()));
+        List<Set<String>> found = new ArrayList<>();
+        for (boolean reverse : new boolean[] {false, true}) {
+            World world = new World();
+            world.kind = (x, z) -> sea(x, z) ? "OCEAN" : "BEACH";
+            world.previewAll = (cx, cz) -> ChunkSummaryTest.chunk(cx, cz, 63, (x, y, z) -> !sea((cx << 4) + x, (cz << 4) + z) || y < 57 ? null
+                    : y <= 62 ? ChunkSummary.Kind.WATER : ChunkSummary.Kind.OPEN);
+            Set<String> anchors = new TreeSet<>();
+            Set<Integer> fronts = new TreeSet<>();
+            Set<String> ids = new TreeSet<>();
+            // A chunk that this test world marks populated turns into flat land, so none is.
+            List<Placement> all = exploreUnderground(types, world, ledger(), reverse, false);
+            for (Placement p : all) {
+                int front = harbor("small", 20, StructureTypeSpec.builder().coast()).templates().get(0).view(p.libraryRotation()).front();
+                Box space = p.structureSpace().bounds();
+                int third = space.sizeX() / 3;
+                int wet = 0;
+                for (int along = 0; along < space.sizeX(); along++) {
+                    for (int deep = 0; deep < third; deep++) {
+                        wet += sea(front == 1 ? space.minX() + deep : front == 3 ? space.maxX() - deep : space.minX() + along,
+                                front == 2 ? space.minZ() + deep : front == 0 ? space.maxZ() - deep : space.minZ() + along) ? 1 : 0;
+                    }
+                }
+                assertTrue(wet * 100 >= third * space.sizeX() * 70, p.structureType() + " " + space + " front " + front + ": " + wet);
+                fronts.add(front);
+                ids.add(p.structureType().toString());
+                anchors.add(p.structureType() + " " + p.anchorX() + " " + p.anchorZ() + " " + p.libraryRotation());
+                for (Placement q : all) {
+                    assertTrue(p == q || !p.structureSpace().sharesColumnsWith(q.structureSpace()), "two harbors over one column");
+                }
+            }
+            assertTrue(anchors.size() > 5 && fronts.size() > 1 && ids.size() == 2, anchors.toString());
+            found.add(anchors);
+        }
+        assertEquals(found.get(0), found.get(1));
+    }
+
+    @Test
+    void aCoastIsDecidedWhereAnyOfItsTurnsMayStand() {
+        List<TemplateBlock> corners = Arrays.asList(new TemplateBlock(0, 0, 0, Blocks.STONEBRICK.getDefaultState(), null, false),
+                new TemplateBlock(39, 0, 19, Blocks.STONEBRICK.getDefaultState(), null, false));
+        Declarations space = new Declarations(0, VolumeSet.of(Box.between(0, 0, 0, 39, 2, 19)), Collections.emptyList(), Collections.emptyList(), VolumeSet.empty(),
+                VolumeSet.empty(), VolumeSet.empty()).withFront(2);
+        Template file = new Template(HALL, 40, 3, 20, TemplateBlocks.of(corners), space);
+        StructureType type = new StructureType(HALL, StructureTypeSpec.builder().chance(1).coast().template(HALL).build(), Collections.singletonList(file),
+                EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
+        Set<String> orders = new TreeSet<>();
+        for (int chunk = 0; chunk < 40; chunk++) {
+            CandidatePlanner.Drawn d = CandidatePlanner.Drawn.of(new World(), type, chunk, 3);
+            assertEquals(40, d.decidingColumns.sizeX());
+            assertEquals(40, d.decidingColumns.sizeZ());
+            assertEquals(4, d.spot.turns.size());
+            StringBuilder order = new StringBuilder();
+            for (SiteMode.Spot turn : d.spot.turns) {
+                assertEquals(d.decidingColumns.minX(), turn.extent.minX());
+                assertEquals(d.decidingColumns.minZ(), turn.extent.minZ());
+                order.append(turn.rotation).append(' ');
+            }
+            orders.add(order.toString());
+        }
+        assertTrue(orders.size() > 8, orders.toString());
     }
 
     @Test

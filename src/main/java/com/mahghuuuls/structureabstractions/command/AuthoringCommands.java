@@ -40,8 +40,8 @@ final class AuthoringCommands {
     private static final String DECLARE_USAGE = "/structureabstractions declare <name> marker <marker> <x> <y> <z> [facing]"
             + " | access <x1> <y1> <z1> <x2> <y2> <z2> [<support x1> <y1> <z1> <x2> <y2> <z2>]"
             + " | door <door> <x1> <y1> <z1> <x2> <y2> <z2> [way_in|<kind>]"
-            + " | clear|preserve|terrain_change|structure_space <x1> <y1> <z1> <x2> <y2> <z2> | ground_level <y>"
-            + " | remove marker <marker> | remove door <door> | remove access <number> | remove clear|preserve|terrain_change|structure_space <number>";
+            + " | clear|preserve|terrain_change|structure_space <x1> <y1> <z1> <x2> <y2> <z2> | ground_level <y> | front <north|south|east|west>"
+            + " | remove marker <marker> | remove door <door> | remove access <number> | remove front <side> | remove clear|preserve|terrain_change|structure_space <number>";
     private static final String VALIDATE_USAGE = "/structureabstractions validate export <name> | template <id> | type <id>";
 
     private final DefinitionRegistry definitions;
@@ -118,6 +118,8 @@ final class AuthoringCommands {
                     changed = d.withoutMarker(args[4]);
                 } else if (args[3].equals("door")) {
                     changed = d.withoutDoor(args[4]);
+                } else if (args[3].equals("front")) {
+                    changed = d.front() != Declarations.NO_FRONT && d.front() == Marker.facingIndexOf(args[4]) ? d.withFront(Declarations.NO_FRONT) : null;
                 } else if (args[3].equals("access")) {
                     changed = d.withoutAccess(CommandBase.parseInt(args[4], 1) - 1);
                 } else if (space != null) {
@@ -160,6 +162,13 @@ final class AuthoringCommands {
                     Door door = new Door(args[3], info.toTemplate(box(sender, args, 4)), kind);
                     what = "Declared door " + door + (d.door(door.name()) != null ? " (it replaces the earlier door of that name)" : "");
                     d = d.withDoor(door);
+                } else if (args[2].equals("front")) {
+                    int side = args.length == 4 ? Marker.facingIndexOf(args[3]) : -1;
+                    if (side < 0) {
+                        throw new CommandException("The front is north, south, east or west.");
+                    }
+                    d = d.withFront(side);
+                    what = "Declared the " + Marker.FACING_NAMES.get(side) + " side as the front";
                 } else if (args[2].equals("access")) {
                     if (args.length != 9 && args.length != 15) {
                         throw new WrongUsageException(DECLARE_USAGE);
@@ -269,6 +278,9 @@ final class AuthoringCommands {
             }
             for (Door door : d.doors()) {
                 lines.add("door " + door);
+            }
+            if (d.front() != Declarations.NO_FRONT) {
+                lines.add("front " + Marker.FACING_NAMES.get(d.front()));
             }
             for (Declarations.Space space : Declarations.Space.values()) {
                 List<Box> boxes = d.space(space).boxes();

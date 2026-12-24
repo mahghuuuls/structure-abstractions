@@ -162,6 +162,35 @@ class DoorTest {
     }
 
     @Test
+    void theFrontIsWrittenReadKeptAndTurned() {
+        Declarations d = Declarations.none().withFront(3);
+        List<String> problems = new ArrayList<>();
+        String text = SidecarWriter.write(d);
+        assertTrue(text.contains("\"front\": \"east\"") && text.contains("\"format\": 2"), text);
+        assertEquals(3, SidecarReader.read(new StringReader(text), problems).front());
+        assertEquals(Collections.<String>emptyList(), problems);
+        assertTrue(SidecarWriter.write(d.withFront(Declarations.NO_FRONT)).contains("\"format\": 1"));
+        Declarations changed = d.withGroundLevel(1).withSpace(Declarations.Space.CLEAR, Box.between(1, 1, 1, 1, 1, 1)).withMarker(new Marker("m", 1, 1, 1, 0))
+                .withAccess(new AccessVolume(Box.between(1, 1, 1, 1, 1, 1), com.mahghuuuls.structureabstractions.geometry.VolumeSet.empty()))
+                .withDoor(new Door("a", Box.between(3, 1, 0, 3, 2, 0), "way_in"));
+        assertEquals(3, changed.front());
+        assertEquals(3, changed.withoutDoor("a").withoutAccess(0).withoutMarker("m").front());
+        // A front makes another template of it, and no front leaves the number of older versions.
+        Template plain = load(doors(NORTH)).template;
+        Template north = load(doors(NORTH).replace("{\"format\": 2", "{\"format\": 2, \"front\": \"north\"")).template;
+        Template south = load(doors(NORTH).replace("{\"format\": 2", "{\"format\": 2, \"front\": \"south\"")).template;
+        assertNotEquals(plain.identity(), north.identity());
+        assertNotEquals(south.identity(), north.identity());
+        // 7 by 7: a third is 2 deep. A quarter turn clockwise takes north to east.
+        assertEquals(Box.between(0, 0, 0, 6, 4, 1), north.view(Rotation.NONE).frontThird());
+        assertEquals(Box.between(0, 0, 5, 6, 4, 6), north.view(Rotation.NONE).backThird());
+        assertEquals(3, north.view(Rotation.CLOCKWISE_90).front());
+        assertEquals(Box.between(5, 0, 0, 6, 4, 6), north.view(Rotation.CLOCKWISE_90).frontThird());
+        assertEquals(Box.between(0, 0, 0, 1, 4, 6), north.view(Rotation.CLOCKWISE_90).backThird());
+        assertEquals(Declarations.NO_FRONT, plain.view(Rotation.CLOCKWISE_90).front());
+    }
+
+    @Test
     void anOpenedDoorIsAHoleAndEverythingElseStays() {
         Template file = load(doors(NORTH, door("west", "[[0,1,3],[0,2,3]]"))).template;
         StructureType type = new StructureType(new ResourceLocation("test:hall"), StructureTypeSpec.builder().template(file.id()).build(),

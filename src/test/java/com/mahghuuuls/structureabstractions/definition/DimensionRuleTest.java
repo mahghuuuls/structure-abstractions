@@ -78,6 +78,10 @@ class DimensionRuleTest {
         assertFalse(end(StructureTypeSpec.builder().ship()));
         assertFalse(DimensionRule.allows(StructureTypeSpec.builder().ship().build(), 4, "AetherI", true));
         assertTrue(DimensionRule.allows(StructureTypeSpec.builder().ship().build(), 4, "far", true));
+        assertFalse(nether(StructureTypeSpec.builder().coast().allowDimensions(-1)));
+        assertFalse(end(StructureTypeSpec.builder().coast()));
+        assertFalse(DimensionRule.allows(StructureTypeSpec.builder().coast().build(), 4, "AetherI", true));
+        assertTrue(DimensionRule.allows(StructureTypeSpec.builder().coast().build(), 4, "far", true));
     }
 
     @Test

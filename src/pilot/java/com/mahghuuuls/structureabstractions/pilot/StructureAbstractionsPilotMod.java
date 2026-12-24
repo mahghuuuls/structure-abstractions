@@ -300,7 +300,7 @@ public class StructureAbstractionsPilotMod {
 
     /**
      * Test only: a structure whose files a test run puts into the pack folder as {@code big/<name>},
-     * given as name, "surface", "underground", "sky", "island" or "ship" (with its lowest water depth), and chance. The name may have its
+     * given as name, "surface", "underground", "sky", "island", "ship" or "coast" (these two with their lowest water depth), and chance. The name may have its
      * dimensions after an @, as numbers and type names joined by +, or "any" for a type without a list;
      * without them it is for the overworld. After a ! come the biomes it allows, joined by +, as
      * namespace/name or as a kind of biome; after a = the file it lists when that is not its name. An
@@ -358,8 +358,12 @@ public class StructureAbstractionsPilotMod {
             if (big.length > 5) {
                 spec.skyFreeDistance(Integer.parseInt(big[5]));
             }
-        } else if (big[1].equals("ship")) {
-            spec.ship();
+        } else if (big[1].equals("ship") || big[1].equals("coast")) {
+            if (big[1].equals("ship")) {
+                spec.ship();
+            } else {
+                spec.coast();
+            }
             if (big.length > 3) {
                 spec.waterDepth(Integer.parseInt(big[3]), StructureTypeSpec.ANY_WATER_DEPTH);
             }
