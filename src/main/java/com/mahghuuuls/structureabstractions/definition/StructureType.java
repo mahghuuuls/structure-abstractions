@@ -43,6 +43,7 @@ public final class StructureType {
     private final Set<Rotation> rotations;
     private final List<String> disabledReasons;
     private final int largestSide;
+    private final int emptyEdge;
     /** The side that the size defaults follow: the largest, or for a bridge that of its ends. */
     private final int defaultsSide;
     @Nullable
@@ -78,6 +79,14 @@ public final class StructureType {
         this.rotations = Collections.unmodifiableSet(rotations.isEmpty() ? EnumSet.noneOf(Rotation.class) : EnumSet.copyOf(rotations));
         this.disabledReasons = Collections.unmodifiableList(disabledReasons);
         this.largestSide = rooms == null ? side(this.templates) : rooms.width();
+        int empty = 0;
+        for (Template t : rooms == null ? this.templates : rooms.files().values()) {
+            Box file = t.bounds();
+            Box extent = t.extent();
+            empty = Math.max(empty, Math.max(Math.max(extent.minX() - file.minX(), file.maxX() - extent.maxX()),
+                    Math.max(extent.minZ() - file.minZ(), file.maxZ() - extent.maxZ())));
+        }
+        this.emptyEdge = empty;
         this.defaultsSide = bridge == null ? largestSide : side(Arrays.asList(bridge.first(), bridge.second()));
     }
 
@@ -163,6 +172,11 @@ public final class StructureType {
      */
     public int largestSide() {
         return largestSide;
+    }
+
+    /** How many columns a file of the type can have beside its extent: a way out of a door begins at the edge of the file. */
+    public int emptyEdge() {
+        return emptyEdge;
     }
 
     /**

@@ -13,6 +13,7 @@ import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.RequiredChunks;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.definition.DimensionRule;
+import com.mahghuuuls.structureabstractions.definition.LoadedRooms;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateView;
@@ -38,7 +39,7 @@ import net.minecraft.world.World;
  * populating chunk during world generation, at an operator's chosen spot for a test
  * placement, or at the spot another mod requests ({@link RequestService}). All use one rule path. A large or underground type (see {@link #planIn}) is decided
  * once per candidate with its own fixed order and built in parts by the {@link PartBuilder}. The checks run in a fixed order and the first one that
- * fails is the candidate's only rejection reason: chance (generation only), dimension, size,
+ * fails is the candidate's only rejection reason: chance (generation only), the arrangement of random rooms, dimension, size,
  * biome, new terrain, liquid, ground variation and height, foundation depth and own entrances,
  * vanilla structure pieces (with the ledger's margin rule), then the ledger's
  * reservation rules.
@@ -237,6 +238,10 @@ public final class CandidatePlanner {
 
         /** True when this candidate ranks above the other: the lower roll, then the type id, then the chunk. */
         boolean outranks(Drawn other) {
+            return outranks(roll, type, originX, originZ, other);
+        }
+
+        private static boolean outranks(double roll, StructureType type, int originX, int originZ, Drawn other) {
             if (roll != other.roll) {
                 return roll < other.roll;
             }
@@ -247,17 +252,34 @@ public final class CandidatePlanner {
             return originX != other.originX ? originX < other.originX : originZ < other.originZ;
         }
 
-        /** The candidate of the type and chunk, or null when the chance roll gives none. */
+        /** The candidate of the type and chunk, or null when the chance roll gives none or its rooms have no arrangement. */
         @Nullable
         static Drawn of(Terrain terrain, StructureType type, int chunkX, int chunkZ) {
+            return of(terrain, type, chunkX, chunkZ, null, null);
+        }
+
+        /**
+         * {@link #of(Terrain, StructureType, int, int)} for a caller that needs only some of them, so that the others cost little.
+         *
+         * @param below  null for one that does not outrank this candidate
+         * @param within null for random rooms that cannot have one of these columns; the other types are not asked
+         */
+        @Nullable
+        static Drawn of(Terrain terrain, StructureType type, int chunkX, int chunkZ, @Nullable Drawn below, @Nullable Box within) {
             Random random = new Random(seed(terrain.seed(), chunkX, chunkZ, type.id()));
             double roll = random.nextDouble();
-            // World generation does not place random rooms yet.
-            if (roll >= type.spec().chance() || type.rooms() != null) {
+            if (roll >= type.spec().chance() || (below != null && !outranks(roll, type, chunkX, chunkZ, below))) {
                 return null;
             }
             SiteMode mode = SiteMode.of(type, terrain);
-            return new Drawn(mode, type, chunkX, chunkZ, roll, Choice.drawPlanned(mode, type, chunkX, chunkZ, random));
+            Choice choice = Choice.drawPlanned(mode, type, chunkX, chunkZ, random, within);
+            return choice == null ? null : new Drawn(mode, type, chunkX, chunkZ, roll, choice);
+        }
+
+        /** Whether the chance roll of the type and chunk gives a candidate, but its rooms have no arrangement. */
+        static boolean withoutLayout(Terrain terrain, StructureType type, int chunkX, int chunkZ) {
+            Random random = new Random(seed(terrain.seed(), chunkX, chunkZ, type.id()));
+            return type.rooms() != null && random.nextDouble() < type.spec().chance() && type.rooms().bounds(random.nextLong()) == null;
         }
     }
 
@@ -282,15 +304,30 @@ public final class CandidatePlanner {
         for (StructureType type : large) {
             // A type is decided where the columns it needs first meet a populating area; those can
             // reach past its extent on every side.
-            int around = Math.max(SiteMode.of(type, terrain).reach(type.spec()), type.slopeWidth());
+            int around = around(terrain, type);
             int reach = (type.largestSide() + around + Box.POPULATION_AREA_SIZE - 2) / Box.POPULATION_AREA_SIZE;
             int beyond = (around + Box.POPULATION_AREA_SIZE - 1) / Box.POPULATION_AREA_SIZE;
+            Box within = columnsAround(area, around);
             for (int ox = areaX - reach; ox <= areaX + beyond; ox++) {
                 for (int oz = areaZ - reach; oz <= areaZ + beyond; oz++) {
                     if (ledger.decided().decided(type.id(), ox, oz)) {
                         continue;
                     }
-                    Drawn d = Drawn.of(terrain, type, ox, oz);
+                    Drawn d;
+                    try {
+                        d = Drawn.of(terrain, type, ox, oz, null, within);
+                    } catch (RuntimeException e) {
+                        // It has no place, and would fail again in every area around.
+                        ledger.markDecided(type.id(), ox, oz);
+                        stats.candidate();
+                        stats.rejected(RejectionReason.INVALID);
+                        log.candidateRejected(ox, oz, type.id(), null, null, 0, 0, RejectionReason.INVALID);
+                        log.generationFailure(type.id(), e);
+                        continue;
+                    }
+                    if (d == null && ox == areaX && oz == areaZ && Drawn.withoutLayout(terrain, type, ox, oz)) {
+                        outcomes.add(refuseLayout(ledger, type, ox, oz));
+                    }
                     // A candidate that does not reach this area is decided when one it reaches populates.
                     if (d == null || d.decidingColumns.withinColumns(area) == null) {
                         continue;
@@ -325,20 +362,21 @@ public final class CandidatePlanner {
             // The chunks whose candidates could come that close: within the larger clearance of
             // the columns this one needs, or over what the other type needs around it.
             int reach = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1
-                    + Math.max(SiteMode.of(other, terrain).reach(other.spec()), other.slopeWidth());
+                    + around(terrain, other);
             Box near = d.decidingColumns;
             int lowest = Box.populationAreaChunk(near.minX() - reach - other.largestSide() + 1);
             int highest = Box.populationAreaChunk(near.maxX() + reach);
             int lowestZ = Box.populationAreaChunk(near.minZ() - reach - other.largestSide() + 1);
             int highestZ = Box.populationAreaChunk(near.maxZ() + reach);
+            Box within = columnsAround(near, reach);
             for (int ox = lowest; ox <= highest; ox++) {
                 for (int oz = lowestZ; oz <= highestZ; oz++) {
                     if (other == d.type && ox == d.originX && oz == d.originZ) {
                         continue;
                     }
-                    Drawn rival = Drawn.of(terrain, other, ox, oz);
-                    if (rival == null || !rival.outranks(d) || (best != null && !rival.outranks(best))
-                            || !mayConflict(d, rival, mine, theirs)
+                    // The best one so far outranks this candidate, so one that outranks it outranks both.
+                    Drawn rival = rival(terrain, other, ox, oz, best == null ? d : best, within);
+                    if (rival == null || !mayConflict(d, rival, mine, theirs)
                             || dimensionAndBiome(terrain, rival.spot, Purpose.GENERATION) != null || nearSpawn(terrain, rival.spot) != null) {
                         continue;
                     }
@@ -352,6 +390,26 @@ public final class CandidatePlanner {
             }
         }
         return best == null ? null : new Rival(best, bestReason);
+    }
+
+    /** The candidate of a chunk as a rival; one that cannot be made is none, and tells of it when it is decided itself. */
+    @Nullable
+    private static Drawn rival(Terrain terrain, StructureType type, int chunkX, int chunkZ, Drawn below, Box within) {
+        try {
+            return Drawn.of(terrain, type, chunkX, chunkZ, below, within);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** How far beside the extent of a candidate of the type the columns can lie that it needs. */
+    private static int around(Terrain terrain, StructureType type) {
+        int beforeWay = WaySearch.wanted(type.spec()) ? type.emptyEdge() : 0;
+        return Math.max(SiteMode.of(type, terrain).reach(type.spec()) + beforeWay, type.slopeWidth());
+    }
+
+    private static Box columnsAround(Box columns, int blocks) {
+        return Box.between(columns.minX() - blocks, columns.minY(), columns.minZ() - blocks, columns.maxX() + blocks, columns.maxY(), columns.maxZ() + blocks);
     }
 
     /** The key of a candidate's site answer in the map of one planning call. */
@@ -438,6 +496,15 @@ public final class CandidatePlanner {
         VanillaStructureIndex.Piece near = PlacementLedger.nearVanilla(kept, terrain.vanillaPieces(PlacementLedger.vanillaArea(kept), mode::counted),
                 mode::counted);
         return near != null ? Site.refused(fit, RejectionReason.VANILLA, mode.describe(near)) : new Site(fit, null, null, candidate);
+    }
+
+    /** Counts and logs a candidate whose rooms have no arrangement; it has no place, so its own chunk decides it. */
+    private Outcome refuseLayout(PlacementLedger ledger, StructureType type, int chunkX, int chunkZ) {
+        ledger.markDecided(type.id(), chunkX, chunkZ);
+        stats.candidate();
+        stats.rejected(RejectionReason.NO_LAYOUT);
+        log.candidateRejected(chunkX, chunkZ, type.id(), null, null, 0, 0, RejectionReason.NO_LAYOUT);
+        return Outcome.rejected(RejectionReason.NO_LAYOUT);
     }
 
     /** Decides one candidate, records it decided and counts and logs its outcome. */
@@ -764,13 +831,35 @@ public final class CandidatePlanner {
          * draws them, then anchor columns that put the rotated extent's lowest corner in the
          * chunk's population area, from where the extent reaches east and south; for a type
          * with a range of heights then the height its search starts at.
+         *
+         * @param within columns that the extent of random rooms must have one of, or null
+         * @return null when random rooms have no arrangement or lie outside {@code within}
          */
-        static Choice drawPlanned(SiteMode mode, StructureType type, int chunkX, int chunkZ, Random random) {
-            Template template = chooseTemplate(type, random, null);
+        @Nullable
+        static Choice drawPlanned(SiteMode mode, StructureType type, int chunkX, int chunkZ, Random random, @Nullable Box within) {
+            LoadedRooms rooms = type.rooms();
+            long layoutSeed = rooms == null ? 0 : random.nextLong();
+            Template template = rooms == null ? chooseTemplate(type, random, null) : null;
+            Box bounds = rooms == null ? null : rooms.bounds(layoutSeed);
+            if (rooms != null && bounds == null) {
+                return null;
+            }
             Rotation rotation = chooseRotation(type, random);
+            int cornerX = Box.populationAreaMin(chunkX) + random.nextInt(Box.POPULATION_AREA_SIZE);
+            int cornerZ = Box.populationAreaMin(chunkZ) + random.nextInt(Box.POPULATION_AREA_SIZE);
+            if (rooms != null) {
+                boolean swapped = rotation == Rotation.CLOCKWISE_90 || rotation == Rotation.CLOCKWISE_270;
+                // The extent begins at the corner; the files can begin before it.
+                Box most = Box.between(cornerX - type.emptyEdge(), 0, cornerZ - type.emptyEdge(),
+                        cornerX + (swapped ? bounds.sizeZ() : bounds.sizeX()) - 1, 0, cornerZ + (swapped ? bounds.sizeX() : bounds.sizeZ()) - 1);
+                if (within != null && !most.sharesColumnsWith(within)) {
+                    return null;
+                }
+                template = rooms.template(layoutSeed);
+            }
             Box extentAtOrigin = template.view(rotation).extent();
-            int anchorX = Box.populationAreaMin(chunkX) - extentAtOrigin.minX() + random.nextInt(Box.POPULATION_AREA_SIZE);
-            int anchorZ = Box.populationAreaMin(chunkZ) - extentAtOrigin.minZ() + random.nextInt(Box.POPULATION_AREA_SIZE);
+            int anchorX = cornerX - extentAtOrigin.minX();
+            int anchorZ = cornerZ - extentAtOrigin.minZ();
             return new Choice(template, rotation, anchorX, anchorZ, heightStart(mode, type, template, random),
                     openTurns(mode, type, rotation, random));
         }
@@ -909,9 +998,6 @@ public final class CandidatePlanner {
         // anchor's chunk and the type, so the same spot gives the same result. This is not
         // the choice generation would make for that spot.
         Random random = new Random(seed(terrain.seed(), anchorX >> 4, anchorZ >> 4, type.id()));
-        if (purpose.requestKey != null && type.rooms() != null) {
-            return Outcome.rejected(RejectionReason.INVALID, "random rooms cannot be requested yet");
-        }
         Template template = chooseTemplate(type, random, purpose.layoutSeed);
         if (template == null) {
             return Outcome.rejected(RejectionReason.NO_LAYOUT, "the rooms could not be arranged for this seed");

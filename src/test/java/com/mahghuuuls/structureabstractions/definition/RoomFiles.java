@@ -20,6 +20,8 @@ public final class RoomFiles {
     /** What the rooms are made of instead of stone bricks, or null. */
     @Nullable
     public IBlockState walls;
+    /** Whether {@link #room} leaves the whole west side of a room open. */
+    public boolean openWest;
 
     /** A block of some mod that fails when it is turned. */
     public static final class Brittle extends net.minecraft.block.Block {
@@ -82,6 +84,11 @@ public final class RoomFiles {
                 for (int k = 1; k < z - 1; k++) {
                     open.add(i + "," + j + "," + k + " air");
                 }
+            }
+        }
+        for (int j = 0; openWest && j < y; j++) {
+            for (int k = 0; k < z; k++) {
+                open.add("0," + j + "," + k + " air");
             }
         }
         files.put("test:" + name, x, y, z, "{\"format\": 2, \"markers\": [{\"name\": \"loot\", \"pos\": [" + x / 2 + ",1," + z / 2 + "], \"facing\": \"north\"}]"

@@ -197,6 +197,17 @@ class RandomRoomsTest {
         assertNotSame(last, one.template(1));
     }
 
+    /** Planning asks for the size of hundreds of structures again and again, so a size must not cost a join. */
+    @Test
+    void theSizeOfASeedIsKnownWithoutJoiningItsRooms() {
+        LoadedRooms all = loaded(spec(set().rooms(60, 60).size(128, 0)).underground(10, 80));
+        LoadedRooms one = new LoadedRooms(all.set(), all.files(), all.height(), 0, 1);
+        for (long seed = 1; seed <= 5; seed++) {
+            assertEquals(all.template(seed).bounds(), one.bounds(seed));
+        }
+        assertEquals(0, one.keptMemory(), "none of them was joined");
+    }
+
     /** It is found when the set is loaded, not in the middle of world generation. */
     @Test
     void aRoomThatCannotBeTurnedDisablesTheType() {

@@ -42,10 +42,14 @@ public final class LoadedRooms {
     private static final class Made {
         @Nullable
         final Assembly assembly;
+        /** The files of all rooms together, from 0 0 0 on. */
+        @Nullable
+        final Box bounds;
         SoftReference<Template> template = new SoftReference<>(null);
 
-        Made(@Nullable Assembly assembly) {
+        Made(@Nullable Assembly assembly, @Nullable Box bounds) {
             this.assembly = assembly;
+            this.bounds = bounds;
         }
     }
 
@@ -118,12 +122,7 @@ public final class LoadedRooms {
     /** The rooms a seed gives, joined; null when it gives no arrangement. The same seed gives the same rooms as long as the set and the files stay. */
     @Nullable
     public Template template(long seed) {
-        Made known = made.get(seed);
-        if (known == null) {
-            RoomLayout.Result found = layout.of(seed);
-            known = new Made(found == null ? null : assembly(found));
-            made.put(seed, known);
-        }
+        Made known = made(seed);
         if (known.assembly == null) {
             return null;
         }
@@ -134,6 +133,31 @@ public final class LoadedRooms {
             forgetOldest(known);
         }
         return template;
+    }
+
+    /**
+     * The {@link Template#bounds} of {@link #template} for the seed, null when it gives no arrangement. Nothing is
+     * joined for it: planning asks for the size of far more structures than it looks at.
+     */
+    @Nullable
+    public Box bounds(long seed) {
+        return made(seed).bounds;
+    }
+
+    private Made made(long seed) {
+        Made known = made.get(seed);
+        if (known == null) {
+            RoomLayout.Result found = layout.of(seed);
+            Box all = null;
+            if (found != null) {
+                for (RoomLayout.Placed room : found.rooms) {
+                    all = all == null ? room.box : all.union(room.box);
+                }
+            }
+            known = new Made(found == null ? null : assembly(found), all);
+            made.put(seed, known);
+        }
+        return known;
     }
 
     private void forgetOldest(Made last) {

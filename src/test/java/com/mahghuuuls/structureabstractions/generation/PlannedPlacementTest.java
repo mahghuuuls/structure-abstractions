@@ -449,7 +449,7 @@ class PlannedPlacementTest {
     private static boolean reaches(StructureType type, int ox, int oz, int ax, int az) {
         java.util.Random r = new java.util.Random(CandidatePlanner.seed(99, ox, oz, type.id()));
         r.nextDouble();
-        CandidatePlanner.Choice c = CandidatePlanner.Choice.drawPlanned(SiteMode.of(type, SiteModeTest.OPEN), type, ox, oz, r);
+        CandidatePlanner.Choice c = CandidatePlanner.Choice.drawPlanned(SiteMode.of(type, SiteModeTest.OPEN), type, ox, oz, r, null);
         Box cols = c.template.view(c.rotation).extent().offset(c.anchorX, 0, c.anchorZ);
         int min = Box.populationAreaMin(ax);
         int minZ = Box.populationAreaMin(az);
