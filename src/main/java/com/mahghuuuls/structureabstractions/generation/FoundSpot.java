@@ -37,7 +37,7 @@ final class FoundSpot {
     final RejectionReason reason;
     @Nullable
     final String detail;
-    /** The turned spot that was taken, for a mode that finds the turn from the land; null for any other. */
+    /** The spot that was taken, for a mode that finds the turn or the length from the land; null for any other. */
     @Nullable
     final SiteMode.Spot turned;
 
@@ -80,6 +80,11 @@ final class FoundSpot {
         return new FoundSpot(anchorY, foundation, null, new SiteWork(), foundation.volume(), foundation.deepest(), null, null);
     }
 
+    /** @param free space beside the foundation that nothing may fill later */
+    static FoundSpot at(int anchorY, Foundation foundation, VolumeSet free) {
+        return new FoundSpot(anchorY, foundation, null, new SiteWork(), foundation.volume().union(free), foundation.deepest(), null, null);
+    }
+
     static FoundSpot at(int anchorY, IslandRecord island, VolumeSet fill) {
         return new FoundSpot(anchorY, Foundation.NONE, island, new SiteWork(), fill, null, null, null);
     }
@@ -103,19 +108,19 @@ final class FoundSpot {
         return new FoundSpot(anchorY, foundation, island, slope, reserved.union(most), foundationNeeded, reason, detail, way, made, turned);
     }
 
-    /** This answer, found for one of the turns of an open spot. */
+    /** This answer, found for one of the turns of an open spot, or for another length of it. */
     FoundSpot of(SiteMode.Spot turn) {
         return new FoundSpot(anchorY, foundation, island, work, reserved, foundationNeeded, reason, detail, way, made, turn);
     }
 
-    /** The columns, turn and anchor that are used: the spot asked for, or the turn of it that was found. */
+    /** The columns, turn and anchor that are used: the spot asked for, or the form of it that was found. */
     SiteMode.Spot used(SiteMode.Spot asked) {
         return turned == null ? asked : turned;
     }
 
     /** The template that is placed at the spot. */
     Template template(SiteMode.Spot spot) {
-        return made == null ? spot.template : made;
+        return made == null ? used(spot).template : made;
     }
 
     static FoundSpot refused(RejectionReason reason, @Nullable String detail) {

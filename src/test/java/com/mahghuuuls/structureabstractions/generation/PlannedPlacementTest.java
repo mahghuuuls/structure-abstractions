@@ -81,8 +81,12 @@ class PlannedPlacementTest {
     private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null, null, null, null, null);
     private long nextId = 1;
 
+    interface BlockAt {
+        IBlockState at(int x, int y, int z);
+    }
+
     /** A world stand-in: flat ground at 64 unless a chunk says otherwise; which chunks are loaded, saved, populated. */
-    private static final class World implements PlanTerrain.Chunks, Terrain {
+    static final class World implements PlanTerrain.Chunks, Terrain {
         final Map<Long, Integer> loadedGround = new HashMap<>();
         final Set<Long> oldLoaded = new HashSet<>();
         final Set<Long> populated = new HashSet<>();
@@ -98,6 +102,9 @@ class PlannedPlacementTest {
         @Nullable
         Integer allLoaded;
         boolean allPopulated;
+        /** When set, the block of every place, for loaded and previewed chunks alike. */
+        @Nullable
+        BlockAt blocks;
         int previews;
         final List<VanillaStructureIndex.Piece> pieces = new ArrayList<>();
         /** The world spawn point, far away unless a test moves it; null while the game searches for it. */
@@ -125,6 +132,9 @@ class PlannedPlacementTest {
 
                 @Override
                 public IBlockState state(int localX, int y, int localZ) {
+                    if (blocks != null) {
+                        return blocks.at((chunkX << 4) + localX, y, (chunkZ << 4) + localZ);
+                    }
                     return y <= ground ? Blocks.STONE.getDefaultState() : Blocks.AIR.getDefaultState();
                 }
 
@@ -156,6 +166,10 @@ class PlannedPlacementTest {
                 return new TerrainPreview.Result(TerrainPreview.Kind.FAILED, null);
             }
             previews++;
+            if (blocks != null) {
+                return new TerrainPreview.Result(TerrainPreview.Kind.PREVIEW, ChunkSummaryTest.chunk(chunkX, chunkZ, 64,
+                        (x, y, z) -> BlockKinds.of(blocks.at((chunkX << 4) + x, y, (chunkZ << 4) + z))));
+            }
             ChunkSummary s = previewAll != null ? previewAll.apply(chunkX, chunkZ) : previewOverride.get(key);
             return new TerrainPreview.Result(TerrainPreview.Kind.PREVIEW, s != null ? s : ChunkSummaryTest.flat(chunkX, chunkZ, 64));
         }

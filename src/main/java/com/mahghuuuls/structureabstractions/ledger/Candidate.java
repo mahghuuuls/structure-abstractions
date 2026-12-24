@@ -306,6 +306,12 @@ public final class Candidate {
                 requestMarkers, requestHighestCorner);
     }
 
+    /** The same candidate as a bridge over a gap. It is always built in parts. */
+    public Candidate bridge() {
+        return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.BRIDGE, builtInParts, plan, null, null, requestKey,
+                requestMarkers, requestHighestCorner);
+    }
+
     /** The settings a placement made from this candidate keeps. */
     int[] plan() {
         return plan.clone();

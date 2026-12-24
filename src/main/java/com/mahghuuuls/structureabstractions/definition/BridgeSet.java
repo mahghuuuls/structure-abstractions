@@ -1,8 +1,11 @@
 package com.mahghuuuls.structureabstractions.definition;
 
+import java.lang.ref.SoftReference;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.mahghuuuls.structureabstractions.api.PieceFile;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -10,7 +13,8 @@ import com.mahghuuuls.structureabstractions.geometry.Rotation;
 /**
  * The three pieces of a bridge type and how many middles it can have. The pieces lie in one line
  * from north to south: the first end, the middles, the second end, each south of the one before.
- * They have the same width and ground layer. Immutable.
+ * They have the same width and ground layer. Nothing about it changes; bridges it made are kept as
+ * long as memory allows, because one spot is often asked more than once.
  */
 public final class BridgeSet {
 
@@ -19,6 +23,8 @@ public final class BridgeSet {
     private final List<Template> pieces;
     private final int mostMiddles;
     private final Template longest;
+    /** The shorter bridges that were made, by their middles. */
+    private final Map<Integer, SoftReference<Template>> made = new HashMap<>();
 
     /**
      * @param files       the files of the first end, the middle and the second end
@@ -68,12 +74,21 @@ public final class BridgeSet {
         return longest;
     }
 
-    /** The bridge with so many middles, made anew unless it is the longest. */
+    /** The bridge with so many middles. */
     public Template template(int middles) {
         if (middles < 1 || middles > mostMiddles) {
             throw new IllegalArgumentException(middles + " middles; this bridge has 1 to " + mostMiddles);
         }
-        return middles == mostMiddles ? longest : make(middles);
+        if (middles == mostMiddles) {
+            return longest;
+        }
+        SoftReference<Template> before = made.get(middles);
+        Template template = before == null ? null : before.get();
+        if (template == null) {
+            template = make(middles);
+            made.put(middles, new SoftReference<>(template));
+        }
+        return template;
     }
 
     private Template make(int middles) {

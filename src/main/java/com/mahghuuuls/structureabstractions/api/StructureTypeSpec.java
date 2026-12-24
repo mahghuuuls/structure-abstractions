@@ -58,7 +58,9 @@ public final class StructureTypeSpec {
         /** Half in the sea and half on land, turned so that the front its templates mark faces the sea. */
         COAST,
         /** In the side of a mountain, turned so that the front its templates mark is open and its back lies in the rock. */
-        MOUNTAIN_SIDE
+        MOUNTAIN_SIDE,
+        /** Over a gap in the ground, made of pieces, with both ends on the ground: {@link Builder#bridge}. */
+        BRIDGE
     }
 
     /** The depth of the sea at the front of a coast type unless it declares otherwise. */
@@ -605,12 +607,26 @@ public final class StructureTypeSpec {
          * the first end is the northern one, and the south side of each piece meets the north side
          * of the next. All three need the same width from west to east and the same ground level,
          * which is the deck. A type has either templates or pieces, never both.
+         * <p>
+         * The first end stands on the ground where the structure is tried. The gap must begin before the
+         * end of the first middle and be at least 5 wide; its ground lies 4 or more below the deck, or it
+         * holds water, lava or nothing. The library then takes the fewest middles with which the second
+         * end stands on the ground of the far side. The deck lies on the highest ground of both ends,
+         * which may differ by {@link #maxGroundVariation}, but no row of columns below an end may lie 4 or more
+         * below the deck; a foundation ({@link #foundationDepth}) fills
+         * below the ends and never below a middle. The deck and 3 blocks above it must be free or in a clear
+         * space, and are kept free; what lies below the middles is not. The biome lists are checked in the
+         * two ends only. Hillside excavation and water settings do not apply to a bridge.
+         * <p>
+         * An anchor that is asked for is that of the longest bridge the type can make: a shorter one keeps
+         * its first end where that of the longest would be.
          *
          * @param most the most middles; {@link #bridgeLength} can allow fewer
          */
         public Builder bridge(PieceFile first, PieceFile middle, PieceFile second, int most) {
             bridgePieces = Collections.unmodifiableList(Arrays.asList(first, middle, second));
             mostMiddles = most;
+            placementMode = PlacementMode.BRIDGE;
             return this;
         }
 

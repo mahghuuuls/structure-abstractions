@@ -262,6 +262,9 @@ public final class RootCommand extends CommandBase {
         if (s.placementMode() == StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE) {
             return size + ", mountain side, foundation depth " + type.foundationDepth();
         }
+        if (s.placementMode() == StructureTypeSpec.PlacementMode.BRIDGE) {
+            return size + ", bridge, ground variation " + type.maxGroundVariation() + ", foundation depth " + type.foundationDepth();
+        }
         if (s.placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
             return size + ", underground y " + s.undergroundMinY() + " to " + s.undergroundMaxY() + ", shell " + s.undergroundShell()
                     + ", cover " + s.undergroundCover() + (s.longestCavePath() == 0 ? "" : ", cave path up to " + s.longestCavePath() + " long")
@@ -746,12 +749,6 @@ public final class RootCommand extends CommandBase {
      * {@code big} at the end builds a structure that is too big for a request, while the server waits.
      */
     private List<String> testPlace(ICommandSender sender, String[] args) throws CommandException {
-        // For developers, until bridges find their own length.
-        int middles = 0;
-        if (args.length > 4 && args[args.length - 1].startsWith("middles=")) {
-            middles = parseInt(args[args.length - 1].substring("middles=".length()), 1);
-            args = java.util.Arrays.copyOf(args, args.length - 1);
-        }
         boolean anySize = args.length > 4 && args[args.length - 1].equals("big");
         int given = anySize ? args.length - 1 : args.length;
         if (given < 4 || given > 5) {
@@ -769,12 +766,6 @@ public final class RootCommand extends CommandBase {
             rotation = parseRotation(args[4]);
         }
         World world = sender.getEntityWorld();
-        if (middles > 0) {
-            if (type.bridge() == null || middles > type.bridge().mostMiddles()) {
-                return Collections.singletonList("Not attempted: " + id + (type.bridge() == null ? " is no bridge." : " has at most " + type.bridge().mostMiddles() + " middles."));
-            }
-            type = type.withMiddles(middles);
-        }
         return testPlaced(type, planner.testPlace(world, ledger(world), type, x, z, rotation, anySize));
     }
 

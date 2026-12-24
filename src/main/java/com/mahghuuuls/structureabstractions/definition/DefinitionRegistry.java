@@ -390,6 +390,9 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (!spec.templates().isEmpty() || !spec.packTemplates().isEmpty()) {
             reasons.add("it has both templates and the pieces of a bridge; a type has either templates or pieces");
         }
+        if (spec.placementMode() != StructureTypeSpec.PlacementMode.BRIDGE) {
+            reasons.add("it has the pieces of a bridge, but its placement mode is " + spec.placementMode() + "; a bridge has a placement mode of its own");
+        }
         if (spec.mostMiddles() < 1) {
             reasons.add("a bridge of at most " + spec.mostMiddles() + " middles is not possible; it needs 1 or more");
         }
@@ -834,6 +837,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 : mode == StructureTypeSpec.PlacementMode.SKY ? "in the sky"
                 : mode == StructureTypeSpec.PlacementMode.COAST ? "on a coast"
                 : mode == StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE ? "in a mountain side"
+                : mode == StructureTypeSpec.PlacementMode.BRIDGE ? "a bridge"
                 : mode == StructureTypeSpec.PlacementMode.SHIP ? "a ship" : "an island";
     }
 
@@ -877,7 +881,8 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (spec.groundHeightsSet()) {
             unused.add("ground heights");
         }
-        boolean standsOnGround = mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR || mode == StructureTypeSpec.PlacementMode.COAST;
+        boolean standsOnGround = mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR || mode == StructureTypeSpec.PlacementMode.COAST
+                || mode == StructureTypeSpec.PlacementMode.BRIDGE;
         if (spec.maxGroundVariationSet() && !standsOnGround && mode != StructureTypeSpec.PlacementMode.CEILING) {
             unused.add("ground variation");
         }

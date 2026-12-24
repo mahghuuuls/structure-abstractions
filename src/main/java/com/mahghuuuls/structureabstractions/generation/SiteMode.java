@@ -49,6 +49,8 @@ abstract class SiteMode {
                 return CoastMode.INSTANCE;
             case MOUNTAIN_SIDE:
                 return MountainSideMode.INSTANCE;
+            case BRIDGE:
+                return BridgeMode.INSTANCE;
             case CAVE_FLOOR:
                 return FloorMode.CAVE;
             case CEILING:
@@ -82,8 +84,8 @@ abstract class SiteMode {
         /** The {@link #columns} and those that a slope beside the structure can lie in: all that must be new terrain. */
         final Box land;
         /**
-         * For an open spot, one whose turn the mode finds from the land, the spot in each turn it may take, in the
-         * order they are tried; empty for any other. {@link FoundSpot#used} is the one that was taken.
+         * For an open spot, one whose turn or length the mode finds from the land, the spot in each turn it may take,
+         * in the order they are tried, in its longest form; empty for any other. {@link FoundSpot#used} is the one that was taken.
          */
         final List<Spot> turns;
 
@@ -137,7 +139,7 @@ abstract class SiteMode {
             return new Spot(all);
         }
 
-        /** Whether the turn is found from the land: the columns that will be used are not known before the site rules. */
+        /** Whether the turn or the length is found from the land: the columns that will be used are not known before the site rules. */
         boolean isOpen() {
             return !turns.isEmpty();
         }
@@ -150,6 +152,11 @@ abstract class SiteMode {
 
     /** Whether the mode finds the turn from the land, so that its spots are open ({@link Spot#turns}). */
     boolean findsTurn() {
+        return false;
+    }
+
+    /** Whether the mode finds the length from the land; its spots are open then too, in the one turn that was drawn. */
+    boolean findsLength() {
         return false;
     }
 

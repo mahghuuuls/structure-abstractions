@@ -80,7 +80,7 @@ final class LedgerCodec {
     private static int formatFor(StructureTypeSpec.PlacementMode mode, boolean noSkyLight) {
         if (noSkyLight || mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR || mode == StructureTypeSpec.PlacementMode.CEILING
                 || mode == StructureTypeSpec.PlacementMode.SHIP || mode == StructureTypeSpec.PlacementMode.COAST
-                || mode == StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE) {
+                || mode == StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE || mode == StructureTypeSpec.PlacementMode.BRIDGE) {
             return FORMAT;
         }
         return mode == StructureTypeSpec.PlacementMode.SKY || mode == StructureTypeSpec.PlacementMode.ISLAND ? FORMAT_SKY_AND_ISLAND : FORMAT_GROUND_ONLY;

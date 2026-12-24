@@ -516,6 +516,14 @@ class LedgerFormatTest {
         LedgerCodec.read(saved, later);
         assertEquals(StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE, later.get(gate.id()).mode());
         assertEquals(6, later.get(gate.id()).planFoundationDepth());
+        PlacementLedger gaps = ledger();
+        Placement bridge = gaps.reserve(body(ISLE, 200, 300, 20, 9, OccurrenceLimit.UNLIMITED).withPlanSettings(3, 5, false, false).bridge()).placement();
+        saved = LedgerCodec.write(gaps);
+        assertEquals(8, saved.getInteger("format"));
+        later = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, later);
+        assertEquals(StructureTypeSpec.PlacementMode.BRIDGE, later.get(bridge.id()).mode());
+        assertTrue(later.get(bridge.id()).builtInParts());
     }
 
     @Test

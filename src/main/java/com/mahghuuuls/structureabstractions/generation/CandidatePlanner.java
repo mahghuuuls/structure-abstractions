@@ -270,7 +270,7 @@ public final class CandidatePlanner {
         List<Outcome> outcomes = new ArrayList<>();
         List<StructureType> large = new ArrayList<>();
         for (StructureType type : types) {
-            if (type.enabled() && type.builtInParts() && type.bridge() == null) {
+            if (type.enabled() && type.builtInParts()) {
                 large.add(type);
             }
         }
@@ -735,7 +735,7 @@ public final class CandidatePlanner {
         final int anchorZ;
         /** Where in its type's range of heights the search starts; 0 for a type whose height follows from the ground. */
         final int heightStart;
-        /** For a mode that finds the turn from the land, every allowed turn in the order they are tried, {@link #rotation} first; otherwise empty. */
+        /** The turns an open spot is tried in, {@link #rotation} first; empty for a spot that is not open. */
         final List<Rotation> turns;
 
         private Choice(Template template, Rotation rotation, int anchorX, int anchorZ, int heightStart, List<Rotation> turns) {
@@ -771,8 +771,13 @@ public final class CandidatePlanner {
             int anchorX = Box.populationAreaMin(chunkX) - extentAtOrigin.minX() + random.nextInt(Box.POPULATION_AREA_SIZE);
             int anchorZ = Box.populationAreaMin(chunkZ) - extentAtOrigin.minZ() + random.nextInt(Box.POPULATION_AREA_SIZE);
             return new Choice(template, rotation, anchorX, anchorZ, heightStart(mode, type, template, random),
-                    mode.findsTurn() ? turnOrder(type, rotation, random) : Collections.emptyList());
+                    openTurns(mode, type, rotation, random));
         }
+    }
+
+    /** The turns an open spot of the mode is tried in, {@link SiteMode.Spot#turns}; empty when its spots are not open. */
+    private static List<Rotation> openTurns(SiteMode mode, StructureType type, Rotation drawn, Random random) {
+        return mode.findsTurn() ? turnOrder(type, drawn, random) : mode.findsLength() ? Collections.singletonList(drawn) : Collections.emptyList();
     }
 
     /** The allowed turns in a seeded order that begins with the one already drawn. */
@@ -837,9 +842,6 @@ public final class CandidatePlanner {
         if (!type.enabled()) {
             return "structure type " + type.id() + " is disabled: " + String.join("; ", type.disabledReasons());
         }
-        if (type.bridge() != null) {
-            return "structure type " + type.id() + " is a bridge, which only a test placement with middles=<number> builds";
-        }
         if (rotation != null && !type.rotations().contains(rotation)) {
             return "rotation " + rotation.label() + " is not allowed for " + type.id() + "; allowed: " + allowedRotations(type);
         }
@@ -903,12 +905,14 @@ public final class CandidatePlanner {
         }
         SiteMode mode = SiteMode.of(type, terrain);
         int heightStart = heightStart(mode, type, template, random);
-        Outcome tooBig = tooBig(template, 0, purpose);
+        // The length of a bridge is not known yet; it is asked again once the site is found.
+        Outcome tooBig = mode.findsLength() ? null : tooBig(template, 0, purpose);
         if (tooBig != null) {
             return tooBig;
         }
         // Whoever asks for a rotation gets that one and no other.
-        List<Rotation> turns = rotation == null && mode.findsTurn() ? turnOrder(type, chosen, random) : Collections.singletonList(chosen);
+        boolean open = mode.findsTurn() || mode.findsLength();
+        List<Rotation> turns = rotation == null && open ? openTurns(mode, type, chosen, random) : Collections.singletonList(chosen);
         RequiredChunks needed = NeededChunks.of(type, anchorX, anchorZ, turns, mode);
         if (terrain.decorationRunning()) {
             return Outcome.notReady(needed, "the game is generating land right now; ask again in a later tick");
@@ -921,7 +925,7 @@ public final class CandidatePlanner {
             }
         }
         SiteMode.Spot spot = new SiteMode.Spot(mode, type, template, chosen, anchorX, anchorZ, heightStart, false);
-        return checkAndReserve(terrain, ledger, mode.findsTurn() ? spot.open(turns, false) : spot, purpose);
+        return checkAndReserve(terrain, ledger, open ? spot.open(turns, false) : spot, purpose);
     }
 
     /**
@@ -960,7 +964,7 @@ public final class CandidatePlanner {
         if (seen != null) {
             return seen;
         }
-        Outcome tooBig = tooBig(spot.template, purpose.limited ? site.fit.blocksBeside(spot) : 0, purpose);
+        Outcome tooBig = tooBig(site.fit.used(spot).template, purpose.limited ? site.fit.blocksBeside(spot) : 0, purpose);
         if (tooBig != null) {
             return tooBig;
         }

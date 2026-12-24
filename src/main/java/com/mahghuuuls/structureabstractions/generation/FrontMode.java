@@ -1,19 +1,14 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
-import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
-import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.geometry.Box;
-import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
-import com.mahghuuuls.structureabstractions.ledger.Candidate;
-import com.mahghuuuls.structureabstractions.ledger.Placement;
 
 /**
  * A template with a marked front, which must face a certain land: the first allowed turn that fits is
  * taken. What is decided before the land is read uses the columns of every turn ({@link Spot#columns}),
  * so it does not depend on the turn that is found.
  */
-abstract class FrontMode extends SiteMode {
+abstract class FrontMode extends OpenMode {
 
     /** The columns of a turned spot whose biomes the type's rules are asked for. */
     abstract Box biomeColumns(Spot turned);
@@ -66,45 +61,5 @@ abstract class FrontMode extends SiteMode {
     @Override
     final boolean findsTurn() {
         return true;
-    }
-
-    @Override
-    int around(StructureTypeSpec spec) {
-        return 0;
-    }
-
-    @Override
-    int around(Placement placement) {
-        return 0;
-    }
-
-    @Override
-    int heights(StructureTypeSpec spec, Template template) {
-        return 0;
-    }
-
-    @Override
-    int lowestAnchor(StructureTypeSpec spec, Template template) {
-        return 0;
-    }
-
-    @Override
-    Box counted(VanillaStructureIndex.Piece piece) {
-        return SurfaceMode.INSTANCE.counted(piece);
-    }
-
-    @Override
-    boolean countsUpward(VanillaStructureIndex.Piece piece, int top) {
-        return SurfaceMode.INSTANCE.countsUpward(piece, top);
-    }
-
-    @Override
-    String describe(VanillaStructureIndex.Piece piece) {
-        return SurfaceMode.INSTANCE.describe(piece);
-    }
-
-    @Override
-    VolumeSet keptFromVanilla(Candidate candidate, int anchorY, Spot spot) {
-        return SurfaceMode.INSTANCE.keptFromVanilla(candidate, anchorY, spot);
     }
 }

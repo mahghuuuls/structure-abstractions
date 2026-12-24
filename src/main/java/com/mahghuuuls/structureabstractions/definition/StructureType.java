@@ -106,11 +106,6 @@ public final class StructureType {
         return bridge == null ? templates : new ArrayList<>(new LinkedHashSet<>(bridge.pieces()));
     }
 
-    /** This bridge type with only the bridge of so many middles, as a type of one template. */
-    public StructureType withMiddles(int middles) {
-        return new StructureType(id, spec, Collections.singletonList(bridge.template(middles)), rotations, disabledReasons);
-    }
-
     /** What the type is built from, as text for people. */
     public String contents() {
         return bridge != null ? bridge.toString() : templates.size() + " template" + (templates.size() == 1 ? "" : "s");
@@ -167,7 +162,7 @@ public final class StructureType {
      * type that does not stand on the ground surface. Other types are planned and built in one step.
      */
     public boolean builtInParts() {
-        return large() || slopeWidth() > 0 || bridge != null || spec.placementMode() != StructureTypeSpec.PlacementMode.SURFACE;
+        return large() || slopeWidth() > 0 || spec.placementMode() != StructureTypeSpec.PlacementMode.SURFACE;
     }
 
     /** How many columns wide the soft slope around a placement can be; 0 for a type without one. */

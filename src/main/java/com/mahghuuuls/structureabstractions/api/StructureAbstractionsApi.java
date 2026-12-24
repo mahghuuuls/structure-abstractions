@@ -95,7 +95,8 @@ public final class StructureAbstractionsApi {
      * before this method returns, its markers handed to their handlers included. No chunk is loaded or
      * generated: make the chunks of {@link #requiredChunks} exist first. Ask from a server tick, a
      * command or an event outside world generation; while the game decorates land, also for another
-     * spot, the answer for a free key is {@link PlacementAnswer.Status#NOT_READY}.
+     * spot, the answer for a free key is {@link PlacementAnswer.Status#NOT_READY}. A bridge can be shorter than
+     * the longest one the anchor is meant for, and then begins elsewhere; the answer names its real anchor.
      *
      * @param world    the server world to build in
      * @param anchorX  x of the lowest corner of the turned template
