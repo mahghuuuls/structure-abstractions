@@ -179,7 +179,7 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
     /**
      * Where the world no longer holds what a build did, as a short text, or null when it does:
      * every block it placed, also beside the template, is still that block, and every other cell of its
-     * clear spaces is still air. Entrance route cells are left out, as they have their own recheck.
+     * clear spaces and of what it dug is still air. Entrance route cells are left out, as they have their own recheck.
      * It does not guess who changed a cell: the work of a marker's handler counts as a change too.
      *
      * @param written how many of the template's blocks, in order, the build wrote; more than none
@@ -190,6 +190,9 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
         BuiltBlocks all = new BuiltBlocks(template, p, written, true);
         VolumeSet routes = VolumeSet.of(p.accessRoutes());
         VolumeSet clear = template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ());
+        if (!p.work().dug().isEmpty()) {
+            clear = clear.union(VolumeSet.of(p.work().dug()));
+        }
         Box columns = clear.isEmpty() ? all.columns() : all.columns().union(clear.bounds());
         for (int cx = columns.minX() >> 4; cx <= columns.maxX() >> 4; cx++) {
             for (int cz = columns.minZ() >> 4; cz <= columns.maxZ() >> 4; cz++) {

@@ -411,7 +411,7 @@ class LedgerFormatTest {
         work.add(-3, -203, 255, 255, Blocks.PLANKS.getStateFromMeta(4));
         PlacementLedger ledger = ledger();
         // On the ground, so that only the added blocks ask for the newest format.
-        Placement hall = ledger.reserve(body(HALL, 0, 0, 48, 48, OccurrenceLimit.UNLIMITED).withWork(work).inParts()).placement();
+        Placement hall = ledger.reserve(body(HALL, 0, 0, 48, 48, OccurrenceLimit.UNLIMITED).withWork(work, null).inParts()).placement();
         work.add(0, 0, 1, 1, Blocks.STONE.getDefaultState());
         assertEquals(6, hall.work().size(), "the placement has a record of its own");
         NBTTagCompound saved = LedgerCodec.write(ledger);
@@ -431,6 +431,16 @@ class LedgerFormatTest {
             wrong.getTagList("placements", 10).getCompoundTagAt(0).getCompoundTag("work").setIntArray("added", broken);
             assertRefused(wrong);
         }
+        for (int[] broken : new int[][] {{1, 2, 3, 1, 2}, {1, -1, 3, 1, 2, 3}, {1, 2, 3, 1, 256, 3}}) {
+            NBTTagCompound wrong = saved.copy();
+            wrong.getTagList("placements", 10).getCompoundTagAt(0).getCompoundTag("work").setIntArray("dug", broken);
+            assertRefused(wrong);
+        }
+        NBTTagCompound unknown = saved.copy();
+        NBTTagCompound way = new NBTTagCompound();
+        way.setString("kind", "SEWER");
+        unknown.getTagList("placements", 10).getCompoundTagAt(0).setTag("way", way);
+        assertRefused(unknown);
     }
 
     @Test

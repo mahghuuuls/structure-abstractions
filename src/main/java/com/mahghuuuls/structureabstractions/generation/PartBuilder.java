@@ -528,11 +528,9 @@ public final class PartBuilder {
         if (external != null) {
             return Check.fail("world changed", external + " was recorded in its space while the part was pending");
         }
-        TemplateView view = template.view(p.libraryRotation());
-        Box extent = view.extent().offset(p.anchorX(), 0, p.anchorZ());
         // Where only what the mode reads around the extent meets the area, that is checked too.
         SiteMode mode = SiteMode.of(p.mode(), terrain);
-        Box columns = SiteMode.columns(extent, p.structureSpace().boxes(), mode.around(p)).withinColumns(area);
+        Box columns = mode.columns(p, template.view(p.libraryRotation())).withinColumns(area);
         if (columns == null) {
             return Check.pass();
         }
@@ -587,6 +585,12 @@ public final class PartBuilder {
     static void writePart(Placement p, Template template, Foundation foundation, Box area, Writes out) {
         List<Box> clear = new ArrayList<>();
         for (Box box : template.view(p.libraryRotation()).clear().offset(p.anchorX(), p.anchorY(), p.anchorZ()).boxes()) {
+            Box b = box.withinColumns(area);
+            if (b != null) {
+                clear.add(b);
+            }
+        }
+        for (Box box : p.work().dug()) {
             Box b = box.withinColumns(area);
             if (b != null) {
                 clear.add(b);

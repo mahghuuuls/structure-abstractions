@@ -11,10 +11,13 @@ import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
+import net.minecraft.block.Block;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagIntArray;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.nbt.NBTTagString;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.util.Constants;
 
@@ -193,7 +196,22 @@ final class LedgerCodec {
             work.setTag("blocks", blocks);
             work.setIntArray("metadata", p.work().blockMetadata());
             work.setIntArray("added", p.work().packed());
+            if (!p.work().dug().isEmpty()) {
+                work.setIntArray("dug", p.work().packedDug());
+            }
             t.setTag("work", work);
+        }
+        if (p.way() != null) {
+            NBTTagCompound way = new NBTTagCompound();
+            way.setString("kind", p.way().kind().name());
+            way.setString("door", p.way().door());
+            way.setInteger("direction", p.way().direction().getHorizontalIndex());
+            IBlockState lining = p.way().lining();
+            if (lining != null) {
+                way.setString("lining", lining.getBlock().getRegistryName().toString());
+                way.setInteger("metadata", lining.getBlock().getMetaFromState(lining));
+            }
+            t.setTag("way", way);
         }
         if (!p.assembly().isPlain()) {
             NBTTagList pieces = new NBTTagList();
@@ -390,6 +408,9 @@ final class LedgerCodec {
                 throw new UnreadableLedgerException("placement " + t.getLong("id") + " has blocks added beside its template, which format " + format + " does not know");
             }
             placement.setWork(work(t.getCompoundTag("work"), t.getLong("id")));
+            if (t.hasKey("way")) {
+                placement.setWay(way(t.getCompoundTag("way"), t.getLong("id")));
+            }
         }
         if (t.hasKey("pieces")) {
             placement.setAssembly(assembly(t.getTagList("pieces", Constants.NBT.TAG_COMPOUND), t.getLong("id")));
@@ -419,13 +440,27 @@ final class LedgerCodec {
         return Assembly.opened(new Assembly.Piece(new ResourceLocation(t.getString("template")), source, t.getLong("identity"), open));
     }
 
+    /** A lining whose block is not registered now is left out: the rest of the way is built without it. */
+    @SuppressWarnings("deprecation")
+    private static WayIn way(NBTTagCompound t, long id) throws UnreadableLedgerException {
+        WayIn.Kind kind;
+        try {
+            kind = WayIn.Kind.valueOf(t.getString("kind"));
+        } catch (IllegalArgumentException e) {
+            throw new UnreadableLedgerException("placement " + id + " has a way in of unknown kind " + t.getString("kind"));
+        }
+        ResourceLocation lining = t.hasKey("lining") ? new ResourceLocation(t.getString("lining")) : null;
+        return new WayIn(kind, t.getString("door"), EnumFacing.byHorizontalIndex(t.getInteger("direction")),
+                lining == null || !Block.REGISTRY.containsKey(lining) ? null : Block.REGISTRY.getObject(lining).getStateFromMeta(t.getInteger("metadata")));
+    }
+
     private static SiteWork work(NBTTagCompound t, long id) throws UnreadableLedgerException {
         NBTTagList blocks = t.getTagList("blocks", Constants.NBT.TAG_STRING);
         List<String> names = new ArrayList<>();
         for (int i = 0; i < blocks.tagCount(); i++) {
             names.add(blocks.getStringTagAt(i));
         }
-        SiteWork work = SiteWork.unpack(names, t.getIntArray("metadata"), t.getIntArray("added"));
+        SiteWork work = SiteWork.unpack(names, t.getIntArray("metadata"), t.getIntArray("added"), t.getIntArray("dug"));
         if (work == null) {
             throw new UnreadableLedgerException("placement " + id + " has a broken record of the blocks added beside its template");
         }

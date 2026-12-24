@@ -20,6 +20,11 @@ public enum RejectionReason {
      * ground: a cave, a ravine, air or a block that can fall is in the way.
      */
     CAVE,
+    /**
+     * An underground type that asks for a way in fits the rock at some height, but no way from one
+     * of its doors reaches a cave there without water, lava or something built in its course.
+     */
+    NO_WAY_IN,
     /** Part of the placement would lie in terrain generated before the library was active. */
     OLD_TERRAIN,
     /** Only for a request: part of the placement would lie in land that a player has seen. */

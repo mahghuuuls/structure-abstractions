@@ -253,7 +253,8 @@ public final class RootCommand extends CommandBase {
         }
         if (s.placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
             return size + ", underground y " + s.undergroundMinY() + " to " + s.undergroundMaxY() + ", shell " + s.undergroundShell()
-                    + ", cover " + s.undergroundCover();
+                    + ", cover " + s.undergroundCover() + (s.longestCavePath() == 0 ? "" : ", cave path up to " + s.longestCavePath() + " long, "
+                    + s.wayWidth() + " wide, " + s.wayHeight() + " high" + (s.wayLining() == null ? "" : ", lined with " + s.wayLining()));
         }
         if (s.placementMode() == StructureTypeSpec.PlacementMode.CAVE_FLOOR) {
             return size + ", cave floor y " + s.caveFloorMinY() + " to " + s.caveFloorMaxY() + ", ground variation " + type.maxGroundVariation()
@@ -334,6 +335,11 @@ public final class RootCommand extends CommandBase {
                 + (p.island() == null ? "" : ", " + p.island()) + (p.work().isEmpty() ? "" : ", " + p.work()));
         if (!p.assembly().isPlain()) {
             lines.add("made of " + p.assembly());
+        }
+        if (p.way() != null) {
+            List<Box> dug = p.work().dug();
+            lines.add(p.way() + ", " + dug.size() + " long, floor y " + dug.get(0).minY() + " at the door and " + dug.get(dug.size() - 1).minY() + " at its end"
+                    + (p.way().lining() == null ? "" : ", lined with " + p.way().lining()));
         }
         lines.add("structure space " + p.structureSpace().boxes());
         lines.add("terrain-change space " + p.terrainChangeSpace().boxes());
@@ -589,30 +595,12 @@ public final class RootCommand extends CommandBase {
             }
             return Collections.singletonList("Resuming at the end of this tick: " + queued + ". The log says where each one stops.");
         }
-        if (args.length == 7 && args[1].equals("opendoor")) {
-            return openDoor(sender, args);
-        }
         if (args.length != 3 || !args[1].equals("detailed") || !(args[2].equals("on") || args[2].equals("off"))) {
             throw new WrongUsageException("/" + getName() + " debug detailed <on|off> | debug resume <id|all> | debug vanilla [radius]"
-                    + " | debug preview <chunkX> <chunkZ> [radius] | debug preview report | debug verify <id|all> | debug opendoor <type> <x> <z> <rotation> <door>");
+                    + " | debug preview <chunkX> <chunkZ> [radius] | debug preview report | debug verify <id|all>");
         }
         log.setDetailed(args[2].equals("on"));
         return Collections.singletonList("Detailed logging is " + (log.detailed() ? "on" : "off") + " until the next change or restart.");
-    }
-
-    /** {@code debug opendoor <type> <x> <z> <rotation> <door>}: a test placement with one marked door opened, while detailed logging is on. */
-    private List<String> openDoor(ICommandSender sender, String[] args) throws CommandException {
-        if (!log.detailed()) {
-            throw new CommandException("Turn detailed logging on first: /" + getName() + " debug detailed on");
-        }
-        StructureType type = definitions.get(new ResourceLocation(args[2]));
-        if (type == null) {
-            return Collections.singletonList("Unknown structure type " + args[2] + "; see /" + getName() + " types.");
-        }
-        int x = MathHelper.floor(parseCoordinate(sender.getPositionVector().x, args[3], false).getResult());
-        int z = MathHelper.floor(parseCoordinate(sender.getPositionVector().z, args[4], false).getResult());
-        World world = sender.getEntityWorld();
-        return testPlaced(type, planner.testPlaceOpened(world, ledger(world), type, x, z, parseRotation(args[5]), args[6]));
     }
 
     /**

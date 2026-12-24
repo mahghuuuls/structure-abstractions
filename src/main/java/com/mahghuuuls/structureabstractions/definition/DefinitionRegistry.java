@@ -23,6 +23,7 @@ import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
+import net.minecraft.block.BlockFalling;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.ResourceLocation;
@@ -129,6 +130,12 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     /** The lowest y an underground range may start at, above the bedrock layers. */
     static final int LOWEST_UNDERGROUND_Y = 5;
+    /** What an author may set for a way in. */
+    private static final int SHORTEST_WAY = 4;
+    private static final int LONGEST_WAY = 64;
+    private static final int WIDEST_WAY = 5;
+    private static final int LOWEST_WAY = 2;
+    private static final int HIGHEST_WAY = 5;
     /** The highest block of the world. */
     static final int HIGHEST_Y = 255;
 
@@ -148,11 +155,14 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         return Collections.unmodifiableCollection(types.values());
     }
 
-    /** The larger side of the widest enabled type, in columns; 0 when none is enabled. */
-    public int largestSide() {
+    /**
+     * The side of the widest land that one placement of an enabled type is decided on, in columns: its
+     * structure and the longest way in out of any side; 0 when none is enabled.
+     */
+    public int widestLand() {
         int side = 0;
         for (StructureType type : types()) {
-            side = type.enabled() ? Math.max(side, type.largestSide()) : side;
+            side = type.enabled() ? Math.max(side, type.largestSide() + 2 * type.spec().longestCavePath()) : side;
         }
         return side;
     }
@@ -355,6 +365,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (check.template != null) {
             templates.add(check.template);
             checkUnderground(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
+            checkWays(files.name(id, TemplateFiles.STRUCTURE, TemplateFiles.SIDECAR), spec, check.template, reasons);
             checkSky(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkCaveFloor(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkCeiling(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
@@ -404,6 +415,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             if (spec.undergroundCover() < 0) {
                 reasons.add("underground cover " + spec.undergroundCover() + " is negative");
             }
+            checkWaySettings(spec, reasons);
         } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.SURFACE || spec.placementMode() == StructureTypeSpec.PlacementMode.CAVE_FLOOR) {
             String range = floorRange(spec);
             if (range != null) {
@@ -433,7 +445,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
             if (spec.islandFill() == null) {
                 reasons.add("island fill block is missing");
-            } else if (!fillsWater(spec.islandFill())) {
+            } else if (!fullBlock(spec.islandFill())) {
                 reasons.add("island fill block " + spec.islandFill() + " is not a full solid block without saved data");
             }
         }
@@ -508,9 +520,78 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
     }
 
-    /** True for a block that can fill the water under an island: a full solid cube without data of its own, other than leaves, which decay. */
+    private static void checkWaySettings(StructureTypeSpec spec, List<String> reasons) {
+        if (!asksForWay(spec)) {
+            return;
+        }
+        if (!soundLength(spec)) {
+            reasons.add("longest cave path " + spec.longestCavePath() + " is outside " + SHORTEST_WAY + " to " + LONGEST_WAY);
+        }
+        if (spec.wayWidth() < 1 || spec.wayWidth() > WIDEST_WAY || spec.wayHeight() < LOWEST_WAY || spec.wayHeight() > HIGHEST_WAY) {
+            reasons.add("a way in of " + spec.wayWidth() + " wide and " + spec.wayHeight() + " high is outside 1 to " + WIDEST_WAY + " wide and "
+                    + LOWEST_WAY + " to " + HIGHEST_WAY + " high");
+        }
+        if (spec.wayLining() != null && !fullBlock(spec.wayLining())) {
+            reasons.add("way lining block " + spec.wayLining() + " is not a full solid block without saved data");
+        } else if (spec.wayLining() != null && spec.wayLining().getBlock() instanceof BlockFalling) {
+            reasons.add("way lining block " + spec.wayLining() + " falls down, so it cannot be a roof");
+        }
+    }
+
+    private static boolean asksForWay(StructureTypeSpec spec) {
+        return spec.longestCavePath() != 0;
+    }
+
+    private static boolean soundLength(StructureTypeSpec spec) {
+        return spec.longestCavePath() >= SHORTEST_WAY && spec.longestCavePath() <= LONGEST_WAY;
+    }
+
+    /** The template's own water or lava beside the door would run into the way. */
+    private static void checkDry(String name, StructureTypeSpec spec, Template template, Door door, Box whole, List<String> reasons) {
+        Box step = door.lane(whole, Math.max(1, spec.wayWidth()), 1);
+        // A way that cannot lie in the middle of its door lies one block further on in some turns; asked for every type, also one that is never turned.
+        boolean alongX = door.side(whole) % 2 == 1;
+        int further = Math.floorMod((alongX ? door.cells().sizeZ() : door.cells().sizeX()) - spec.wayWidth(), 2);
+        Box beside = Box.between(step.minX() - 1, step.minY() - 1, step.minZ() - 1, step.maxX() + 1 + (alongX ? 0 : further), step.minY() + spec.wayHeight() + 1,
+                step.maxZ() + 1 + (alongX ? further : 0));
+        for (TemplateBlock b : template.blocks()) {
+            if (b.state().getMaterial().isLiquid() && beside.contains(b.x(), b.y(), b.z())) {
+                reasons.add(name + " has water or lava at " + b.x() + " " + b.y() + " " + b.z() + ", beside its door " + door.name() + " for a way in");
+                return;
+            }
+        }
+    }
+
+    /**
+     * A type that asks for a way in needs a door for it in each template, and the template with the
+     * longest way outside every such door must keep the size limit. Settings out of their range are
+     * refused by the spec check, so they are not checked again here.
+     */
+    private static void checkWays(String name, StructureTypeSpec spec, Template template, List<String> reasons) {
+        if (spec.placementMode() != StructureTypeSpec.PlacementMode.UNDERGROUND || !asksForWay(spec) || !soundLength(spec)) {
+            return;
+        }
+        Box whole = Box.ofSize(0, 0, 0, template.sizeX(), template.sizeY(), template.sizeZ());
+        Box all = template.extent();
+        boolean any = false;
+        for (Door door : template.declarations().doors()) {
+            if (door.kind().equals(Door.WAY_IN)) {
+                any = true;
+                checkDry(name, spec, template, door, whole, reasons);
+                all = all.union(door.lane(whole, Math.max(1, spec.wayWidth()), spec.longestCavePath()));
+            }
+        }
+        if (!any) {
+            reasons.add(name + " has no door of kind " + Door.WAY_IN + ", so no way can lead in");
+        } else if (all.sizeX() > StructureType.MAX_SIZE || all.sizeZ() > StructureType.MAX_SIZE) {
+            reasons.add(name + " with a way in of " + spec.longestCavePath() + " blocks outside its doors takes " + all.sizeX() + " by " + all.sizeZ()
+                    + " columns; the limit is " + StructureType.MAX_SIZE + " by " + StructureType.MAX_SIZE);
+        }
+    }
+
+    /** True for a block that can fill the water under an island or line a tunnel: a full solid cube without data of its own, other than leaves, which decay. */
     @SuppressWarnings("deprecation")
-    private static boolean fillsWater(IBlockState block) {
+    private static boolean fullBlock(IBlockState block) {
         return block.isFullCube() && block.isOpaqueCube() && block.getMaterial().isSolid() && block.getMaterial() != Material.LEAVES
                 && !block.getBlock().hasTileEntity(block);
     }
@@ -640,6 +721,12 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (mode != StructureTypeSpec.PlacementMode.UNDERGROUND
                 && (spec.undergroundShell() != StructureTypeSpec.DEFAULT_SHELL || spec.undergroundCover() != StructureTypeSpec.DEFAULT_COVER)) {
             report.warn("Structure type " + id + " is " + where + ", so its underground shell and cover settings have no effect.");
+        }
+        if (mode != StructureTypeSpec.PlacementMode.UNDERGROUND && asksForWay(spec)) {
+            report.warn("Structure type " + id + " is " + where + ", so its cave path setting has no effect.");
+        } else if (!asksForWay(spec) && (spec.wayLining() != null || spec.wayWidth() != StructureTypeSpec.DEFAULT_WAY_SIZE
+                || spec.wayHeight() != StructureTypeSpec.DEFAULT_WAY_SIZE)) {
+            report.warn("Structure type " + id + " asks for no way in, so its way size and lining settings have no effect.");
         }
         if (mode != StructureTypeSpec.PlacementMode.SKY && spec.skyFreeDistance() != StructureTypeSpec.DEFAULT_SKY_FREE_DISTANCE) {
             report.warn("Structure type " + id + " is " + where + ", so its sky free distance setting has no effect.");

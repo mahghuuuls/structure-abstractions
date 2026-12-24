@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.ledger;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import javax.annotation.Nullable;
@@ -13,10 +14,11 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.ResourceLocation;
 
 /**
- * What a placement adds beside its template because of the land it got, as stretches of one column
+ * What a placement does beside its template because of the land it got: the cells it digs, as boxes
+ * in the order they were planned, and the blocks it adds, as stretches of one column
  * and one block each. A plan holds the stretches as planned; those of a part become the real ones
- * before the part is written, so what was added is still known after a restart. It does not say
- * why a block was added. A foundation and the fill of an island have records of their own.
+ * before the part is written, so what was added is still known after a restart. What is dug never
+ * changes. It does not say why a cell was dug or a block added. A foundation and the fill of an island have records of their own.
  */
 public final class SiteWork {
 
@@ -70,9 +72,22 @@ public final class SiteWork {
 
     /** The values of one stretch in {@link #packed}. */
     private static final int PACKED = 5;
+    /** The values of one box in {@link #packedDug}. */
+    private static final int CORNERS = 6;
 
     private final List<Saved> blocks = new ArrayList<>();
     private final List<Run> runs = new ArrayList<>();
+    private final List<Box> dug = new ArrayList<>();
+
+    /** Adds cells that are dug, and stay empty but for what is added there. */
+    public void dig(Box cells) {
+        dug.add(cells);
+    }
+
+    /** The cells that are dug, in the order they were given. */
+    public List<Box> dug() {
+        return Collections.unmodifiableList(dug);
+    }
 
     /** Adds a stretch of one column, from its lowest to its highest height. */
     public void add(int x, int z, int from, int to, IBlockState state) {
@@ -91,12 +106,15 @@ public final class SiteWork {
     }
 
     public boolean isEmpty() {
-        return runs.isEmpty();
+        return runs.isEmpty() && dug.isEmpty();
     }
 
-    /** How many blocks it adds. */
+    /** How many blocks it digs and adds. */
     public long size() {
         long cells = 0;
+        for (Box b : dug) {
+            cells += (long) b.sizeX() * b.sizeY() * b.sizeZ();
+        }
         for (Run r : runs) {
             cells += r.to - r.from + 1;
         }
@@ -116,10 +134,13 @@ public final class SiteWork {
         }
     }
 
-    /** The box around every stretch, or null when there is none. */
+    /** The box around everything it digs and adds, or null when there is nothing. */
     @Nullable
     public Box bounds() {
         Box all = null;
+        for (Box b : dug) {
+            all = all == null ? b : all.union(b);
+        }
         for (Run r : runs) {
             all = all == null ? r.box() : all.union(r.box());
         }
@@ -144,6 +165,7 @@ public final class SiteWork {
         SiteWork same = new SiteWork();
         same.blocks.addAll(blocks);
         same.runs.addAll(runs);
+        same.dug.addAll(dug);
         return same;
     }
 
@@ -189,13 +211,35 @@ public final class SiteWork {
         return out;
     }
 
+    /** The dug cells as they are saved: the lowest and the highest corner of each box. */
+    int[] packedDug() {
+        int[] out = new int[dug.size() * CORNERS];
+        int i = 0;
+        for (Box b : dug) {
+            out[i++] = b.minX();
+            out[i++] = b.minY();
+            out[i++] = b.minZ();
+            out[i++] = b.maxX();
+            out[i++] = b.maxY();
+            out[i++] = b.maxZ();
+        }
+        return out;
+    }
+
     /** The record as it was saved, or null when its values do not agree. */
     @Nullable
-    static SiteWork unpack(List<String> names, int[] metadata, int[] packed) {
-        if (names.size() != metadata.length || packed.length % PACKED != 0) {
+    static SiteWork unpack(List<String> names, int[] metadata, int[] packed, int[] packedDug) {
+        if (names.size() != metadata.length || packed.length % PACKED != 0 || packedDug.length % CORNERS != 0) {
             return null;
         }
         SiteWork work = new SiteWork();
+        for (int i = 0; i < packedDug.length; i += CORNERS) {
+            Box b = Box.between(packedDug[i], packedDug[i + 1], packedDug[i + 2], packedDug[i + 3], packedDug[i + 4], packedDug[i + 5]);
+            if (b.minY() < 0 || b.maxY() > 255) {
+                return null;
+            }
+            work.dug.add(b);
+        }
         for (int i = 0; i < metadata.length; i++) {
             if (names.get(i).isEmpty() || metadata[i] < 0 || metadata[i] > 15) {
                 return null;
@@ -214,6 +258,10 @@ public final class SiteWork {
 
     @Override
     public String toString() {
-        return size() + " block(s) added beside the template in " + runs.size() + " stretch(es)";
+        long added = 0;
+        for (Run r : runs) {
+            added += r.to - r.from + 1;
+        }
+        return (dug.isEmpty() ? "" : (size() - added) + " block(s) dug, ") + added + " block(s) added beside the template in " + runs.size() + " stretch(es)";
     }
 }

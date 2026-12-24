@@ -253,6 +253,7 @@ public final class PlacementLedger {
         placement.setAir(candidate.air);
         placement.setIsland(candidate.island == null ? null : candidate.island.copy());
         placement.setWork(candidate.work().copy());
+        placement.setWay(candidate.way());
         placement.setAssembly(candidate.assembly());
         if (candidate.requestKey != null) {
             placement.setRequest(new RequestRecord(candidate.requestKey, candidate.requestMarkers, candidate.requestHighestCorner));
@@ -921,6 +922,43 @@ public final class PlacementLedger {
             }
         }
         return externalIn(extra);
+    }
+
+    /**
+     * The spaces near an area that something new may not touch, whatever it is: what every placement
+     * that holds space occupies, changes, protects, keeps solid or keeps free, every column a sky structure is
+     * over, and every external structure that was allowed to generate, with its margin and entrances.
+     * A placement of the type at the anchor is left out: it is the one that is looked at, which may stand there already.
+     */
+    public List<Box> takenNear(Box area, ResourceLocation type, int anchorX, int anchorZ) {
+        List<Box> taken = new ArrayList<>();
+        for (Placement p : placementIndex.near(RegionIndex.widen(area, widestShell))) {
+            if (!p.holdsSpace() || p.anchorX() == anchorX && p.anchorZ() == anchorZ && p.structureType().equals(type)) {
+                continue;
+            }
+            taken.addAll(p.occupied().boxes());
+            taken.addAll(p.accessProtection().boxes());
+            taken.addAll(p.keptSolid().boxes());
+            taken.addAll(p.keptFree().boxes());
+            if (p.mode() == StructureTypeSpec.PlacementMode.SKY) {
+                for (Box b : p.occupied().boxes()) {
+                    taken.add(Box.between(b.minX(), 0, b.minZ(), b.maxX(), b.maxY(), b.maxZ()));
+                }
+            }
+        }
+        for (ExternalRecord e : externalIndex.near(RegionIndex.widen(area, EXTERNAL_MARGIN))) {
+            if (e.holdsSpace()) {
+                Box wide = RegionIndex.widen(e.envelope(), EXTERNAL_MARGIN);
+                taken.add(Box.between(wide.minX(), 0, wide.minZ(), wide.maxX(), 255, wide.maxZ()));
+                taken.addAll(e.entrances());
+            }
+        }
+        return taken;
+    }
+
+    /** The box of a vanilla structure piece with the margin that is kept from it. */
+    public static Box withMargin(Box piece) {
+        return RegionIndex.widen(piece, EXTERNAL_MARGIN);
     }
 
     /**

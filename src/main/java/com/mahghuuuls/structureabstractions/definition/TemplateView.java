@@ -27,6 +27,7 @@ public final class TemplateView {
     private final List<Box> accessRoutes;
     private final VolumeSet accessSupport;
     private final List<Marker> markers;
+    private final List<Door> doors;
     private final List<FloorColumn> floorColumns;
     private final List<HighestColumn> highestLayer;
 
@@ -52,6 +53,11 @@ public final class TemplateView {
             turned.add(new Marker(m.name(), t.worldX(m.x(), m.z()), t.worldY(m.y()), t.worldZ(m.x(), m.z()), t.facing(m.facingIndex())));
         }
         this.markers = Collections.unmodifiableList(turned);
+        List<Door> turnedDoors = new ArrayList<>();
+        for (Door door : d.doors()) {
+            turnedDoors.add(new Door(door.name(), t.toWorld(door.cells()), door.kind()));
+        }
+        this.doors = Collections.unmodifiableList(turnedDoors);
         List<FloorColumn> floor = new ArrayList<>();
         for (TemplateBlock b : template.lowestBlocks()) {
             if (b.y() <= d.groundLevel()) {
@@ -132,6 +138,11 @@ public final class TemplateView {
     /** Markers with turned positions (relative to the anchor) and turned facings. */
     public List<Marker> markers() {
         return markers;
+    }
+
+    /** The doors turned, relative to the anchor, in the order of the file. */
+    public List<Door> doors() {
+        return doors;
     }
 
     /** The markers moved to an anchor. */

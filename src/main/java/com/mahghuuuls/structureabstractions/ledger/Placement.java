@@ -53,6 +53,8 @@ public final class Placement {
     @Nullable
     private IslandRecord island;
     private SiteWork work = new SiteWork();
+    @Nullable
+    private WayIn way;
     private Assembly assembly = Assembly.PLAIN;
     private PlacementState state;
     private String stateReason;
@@ -256,13 +258,23 @@ public final class Placement {
         island = record;
     }
 
-    /** What its build adds beside the template; empty for most placements. */
+    /** What its build digs and adds beside the template; empty for most placements. */
     public SiteWork work() {
         return work;
     }
 
     void setWork(SiteWork record) {
         work = record;
+    }
+
+    /** The way that leads into it, or null. */
+    @Nullable
+    public WayIn way() {
+        return way;
+    }
+
+    void setWay(@Nullable WayIn record) {
+        way = record;
     }
 
     /** What its template was made of; plain when it is the template of a file as it is. */

@@ -3,6 +3,7 @@ package com.mahghuuuls.structureabstractions.generation;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.IntPredicate;
 
 import javax.annotation.Nullable;
 
@@ -75,17 +76,32 @@ final class UndergroundFit {
      * there that does not hold.
      */
     static Result find(BlockSource blocks, List<Box> spaceAtZero, int lowest, int highest, int start, int shell, int cover) {
+        return find(blocks, spaceAtZero, lowest, highest, start, shell, cover, y -> true);
+    }
+
+    /**
+     * As {@link #find(BlockSource, List, int, int, int, int, int)}, for the first height that holds and that is
+     * also accepted. When some height holds and none is accepted: reason "no way in".
+     */
+    static Result find(BlockSource blocks, List<Box> spaceAtZero, int lowest, int highest, int start, int shell, int cover, IntPredicate accepted) {
         if (spaceAtZero.isEmpty() || highest < lowest) {
             return new Result(0, RejectionReason.INVALID, "no structure space or no height in the range");
         }
         int span = highest - lowest + 1;
         int first = lowest + Math.floorMod(start, span);
         Columns columns = new Columns(blocks, lowestRead(spaceAtZero, lowest, shell), shellColumns(spaceAtZero, shell));
+        int held = 0;
         for (int i = 0; i < span; i++) {
             int y = lowest + (first - lowest + i) % span;
             if (columns.allHold(guarded(spaceAtZero, y, shell, cover))) {
-                return new Result(y, null, null);
+                if (accepted.test(y)) {
+                    return new Result(y, null, null);
+                }
+                held++;
             }
+        }
+        if (held > 0) {
+            return new Result(0, RejectionReason.NO_WAY_IN, "the rock holds at " + held + " height(s), and no way from a door leads to a cave at any of them");
         }
         String what = null;
         String wetWhat = null;

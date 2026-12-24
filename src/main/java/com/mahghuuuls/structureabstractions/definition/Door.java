@@ -77,6 +77,32 @@ public final class Door {
         return sides == 1 ? side : -1;
     }
 
+    /**
+     * The columns of a way of this inner width that runs straight out of the door, from the first
+     * block outside the template on, at the height of the door's lowest cell. A sound door only.
+     */
+    public Box lane(Box template, int width, int length) {
+        int side = side(template);
+        boolean alongX = side == 1 || side == 3;
+        int first = alongX ? cells.minZ() : cells.minX();
+        int size = alongX ? cells.sizeZ() : cells.sizeX();
+        int from = first + Math.floorDiv(size - width, 2);
+        int to = from + width - 1;
+        int y = cells.minY();
+        switch (side) {
+            case 0:
+                return Box.between(from, y, template.maxZ() + 1, to, y, template.maxZ() + length);
+            case 1:
+                return Box.between(template.minX() - length, y, from, template.minX() - 1, y, to);
+            case 2:
+                return Box.between(from, y, template.minZ() - length, to, y, template.minZ() - 1);
+            case 3:
+                return Box.between(template.maxX() + 1, y, from, template.maxX() + length, y, to);
+            default:
+                throw new IllegalArgumentException("door " + this + " lies in no side of " + template);
+        }
+    }
+
     /** What is wrong with where it lies in a template, or null. */
     @Nullable
     String placeProblem(Box template) {

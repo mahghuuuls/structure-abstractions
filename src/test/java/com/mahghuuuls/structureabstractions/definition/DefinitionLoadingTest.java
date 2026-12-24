@@ -375,7 +375,7 @@ class DefinitionLoadingTest {
         assertTrue(registry.get(new ResourceLocation("test:toolong")).disabledReasons().get(0).contains("9 by 129"));
         assertTrue(type.large() && type.builtInParts());
         assertEquals(128, type.largestSide());
-        assertEquals(128, registry.largestSide(), "a type that is disabled does not count");
+        assertEquals(128, registry.widestLand(), "a type that is disabled does not count");
     }
 
     @Test
@@ -664,6 +664,57 @@ class DefinitionLoadingTest {
         assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is an island, so its foundation depth")), report.warns.toString());
         assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:ground is on the ground surface, so its")), report.warns.toString());
         assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:ok") || w.contains("test:deep")), report.warns.toString());
+    }
+
+    @Test
+    void aTypeWithAWayInNeedsADoorForItSoundSizesAndRoom() {
+        net.minecraft.init.Bootstrap.register();
+        String door = "{\"format\": 2, \"doors\": [{\"name\": \"a\", \"kind\": \"KIND\", \"cells\": [[3,1,0],[3,2,0]]}]}";
+        String both = "{\"format\": 2, \"doors\": [{\"name\": \"a\", \"kind\": \"way_in\", \"cells\": [[3,1,0],[3,2,0]]}, "
+                + "{\"name\": \"b\", \"kind\": \"way_in\", \"cells\": [[3,1,6],[3,2,6]]}]}";
+        BlockFiles files = new BlockFiles().put("test:crypt", 7, 5, 7, door.replace("KIND", "way_in")).put("test:rooms", 7, 5, 7, door.replace("KIND", "room"))
+                .put("test:both", 7, 5, 7, both)
+                .put("test:pool", 7, 5, 7, door.replace("KIND", "way_in"), "1,4,0 water").put("test:far_pool", 7, 5, 7, door.replace("KIND", "way_in"), "1,3,1 lava").put("test:long", 7, 5, 100, door.replace("KIND", "way_in"));
+        String two = "{\"format\": 2, \"doors\": [{\"name\": \"a\", \"kind\": \"way_in\", \"cells\": [[3,1,0],[4,2,0]]}]}";
+        files.put("test:side", 8, 5, 7, two, "6,1,0 water").put("test:far_side", 8, 5, 7, two, "0,1,0 water", "7,1,0 water");
+        RecordingReport report = new RecordingReport();
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        java.util.function.Function<String, ResourceLocation> id = name -> new ResourceLocation("test:" + name);
+        java.util.function.Function<String, StructureTypeSpec.Builder> spec = name -> StructureTypeSpec.builder().template(id.apply(name)).chance(0.1).underground(10, 40);
+        registry.register(id.apply("ok"), spec.apply("crypt").cavePath().build());
+        registry.register(id.apply("full"), spec.apply("both").cavePath(60).waySize(5, 5).wayLining(net.minecraft.init.Blocks.STONEBRICK.getDefaultState()).build());
+        registry.register(id.apply("edge"), spec.apply("long").cavePath(28).build());
+        String[][] bad = {{"rooms", "has no door of kind way_in"}, {"short", "outside 4 to 64"}, {"far", "outside 4 to 64"}, {"wide", "outside 1 to 5 wide"},
+                {"low", "outside 1 to 5 wide"}, {"torch", "torch"}, {"gravel", "falls down"}, {"pool", "has water or lava at 1 4 0, beside its door a"}, {"side", "has water or lava at 6 1 0, beside its door a"},
+                {"big", "takes 7 by 129 columns"}, {"twice", "takes 7 by 129 columns"}};
+        registry.register(id.apply("rooms"), spec.apply("rooms").cavePath().build());
+        registry.register(id.apply("short"), spec.apply("crypt").cavePath(3).build());
+        registry.register(id.apply("far"), spec.apply("crypt").cavePath(65).build());
+        registry.register(id.apply("wide"), spec.apply("crypt").cavePath().waySize(6, 3).build());
+        registry.register(id.apply("low"), spec.apply("crypt").cavePath().waySize(3, 1).build());
+        registry.register(id.apply("torch"), spec.apply("crypt").cavePath().wayLining(net.minecraft.init.Blocks.TORCH.getDefaultState()).build());
+        registry.register(id.apply("gravel"), spec.apply("crypt").cavePath().wayLining(net.minecraft.init.Blocks.GRAVEL.getDefaultState()).build());
+        registry.register(id.apply("pool"), spec.apply("pool").cavePath().build());
+        registry.register(id.apply("far_pool"), spec.apply("far_pool").cavePath().build());
+        registry.register(id.apply("side"), spec.apply("side").cavePath().build());
+        registry.register(id.apply("far_side"), spec.apply("far_side").cavePath().build());
+        registry.register(id.apply("big"), spec.apply("long").cavePath(29).build());
+        registry.register(id.apply("twice"), spec.apply("both").cavePath(61).build());
+        registry.register(id.apply("ground"), StructureTypeSpec.builder().template(id.apply("rooms")).chance(0.1).cavePath().build());
+        registry.register(id.apply("unused"), spec.apply("crypt").waySize(2, 2).build());
+        registry.closeAndLoad(files, files, NO_PACK);
+        for (String good : new String[] {"ok", "far_pool", "far_side", "full", "edge", "ground", "unused"}) {
+            assertTrue(registry.get(id.apply(good)).enabled(), good + registry.get(id.apply(good)).disabledReasons());
+        }
+        for (String[] b : bad) {
+            java.util.List<String> reasons = registry.get(id.apply(b[0])).disabledReasons();
+            assertTrue(reasons.size() == 1 && reasons.get(0).contains(b[1]), b[0] + reasons);
+            assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:" + b[0])), b[0] + report.warns);
+        }
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:ground is on the ground surface, so its cave path")), report.warns.toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused asks for no way in")), report.warns.toString());
+        assertFalse(report.warns.stream().anyMatch(w -> w.contains("no effect") && (w.contains("test:ok") || w.contains("test:full"))), report.warns.toString());
+        assertEquals(100 + 2 * 28, registry.widestLand(), "the longest way in on either side of the longest crypt");
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateView;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import javax.annotation.Nullable;
 
 /** The one rule for which land must exist before a structure is placed outside world generation. */
 final class NeededChunks {
@@ -20,27 +21,28 @@ final class NeededChunks {
      * overworld gets what it would read below a roof.
      */
     static Box columns(StructureType type, TemplateView view, int anchorX, int anchorZ) {
-        return columns(view, anchorX, anchorZ, around(type));
+        return columns(type, view, anchorX, anchorZ, mode(type));
     }
 
-    private static Box columns(TemplateView view, int anchorX, int anchorZ, int around) {
-        return SiteMode.columns(view.extent().offset(anchorX, 0, anchorZ), view.structureSpace().offset(anchorX, 0, anchorZ).boxes(),
-                around);
+    private static Box columns(StructureType type, TemplateView view, int anchorX, int anchorZ, @Nullable SiteMode mode) {
+        return mode == null ? view.extent().offset(anchorX, 0, anchorZ) : mode.columns(type.spec(), view, anchorX, anchorZ);
     }
 
-    private static int around(StructureType type) {
+    /** The mode whose reading is counted, or null when only the extent is. */
+    @Nullable
+    private static SiteMode mode(StructureType type) {
         StructureTypeSpec spec = type.spec();
         switch (spec.placementMode()) {
             case UNDERGROUND:
-                return UndergroundMode.INSTANCE.around(spec);
+                return UndergroundMode.INSTANCE;
             case CAVE_FLOOR:
-                return FloorMode.CAVE.around(spec);
+                return FloorMode.CAVE;
             case CEILING:
-                return CeilingMode.INSTANCE.around(spec);
+                return CeilingMode.INSTANCE;
             case SURFACE:
-                return namesMoreThanTheOverworld(spec) ? FloorMode.GROUND.around(spec) : 0;
+                return namesMoreThanTheOverworld(spec) ? FloorMode.GROUND : null;
             default:
-                return 0;
+                return null;
         }
     }
 
@@ -59,18 +61,18 @@ final class NeededChunks {
      * must be loaded, so blocks such as chests that look at their neighbours load nothing.
      */
     static RequiredChunks of(StructureType type, int anchorX, int anchorZ, Rotation rotation) {
-        return of(type, anchorX, anchorZ, rotation, around(type));
+        return read(type, anchorX, anchorZ, rotation, mode(type));
     }
 
     /** As {@link #of(StructureType, int, int, Rotation)} for land that is known, which may need less. */
     static RequiredChunks of(StructureType type, int anchorX, int anchorZ, Rotation rotation, SiteMode mode) {
-        return of(type, anchorX, anchorZ, rotation, mode.around(type.spec()));
+        return read(type, anchorX, anchorZ, rotation, mode);
     }
 
-    private static RequiredChunks of(StructureType type, int anchorX, int anchorZ, Rotation rotation, int around) {
+    private static RequiredChunks read(StructureType type, int anchorX, int anchorZ, Rotation rotation, @Nullable SiteMode mode) {
         Box read = null;
         for (Template template : type.templates()) {
-            Box columns = columns(template.view(rotation), anchorX, anchorZ, around);
+            Box columns = columns(type, template.view(rotation), anchorX, anchorZ, mode);
             read = read == null ? columns : read.union(columns);
         }
         if (read == null) {

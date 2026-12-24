@@ -54,6 +54,9 @@ public final class Candidate {
     final IslandRecord island;
     /** What its build adds beside the template; not to be changed once it is set, by {@link #withWork}. */
     private SiteWork work = new SiteWork();
+    /** The way that leads into it, or null; set once, by {@link #withWork}. */
+    @Nullable
+    private WayIn way;
     /** What its template was made of; set once, by {@link #withAssembly}. */
     private Assembly assembly = Assembly.PLAIN;
     /** See {@link Placement#noSkyLight()}; set once, by {@link #withoutSkyLight}. */
@@ -143,6 +146,7 @@ public final class Candidate {
         this.plan = plan.clone();
         this.noSkyLight = c.noSkyLight;
         this.work = c.work;
+        this.way = c.way;
         this.assembly = c.assembly;
         this.air = air;
         this.island = island;
@@ -158,10 +162,15 @@ public final class Candidate {
         return same;
     }
 
-    /** The same candidate with what its build adds beside the template, as planned. */
-    public Candidate withWork(SiteWork planned) {
+    /**
+     * The same candidate with what its build digs and adds beside the template, as planned.
+     *
+     * @param in the way that is dug, or null
+     */
+    public Candidate withWork(SiteWork planned, @Nullable WayIn in) {
         Candidate same = new Candidate(this, foundation, templateIdentity, mode, builtInParts);
         same.work = planned;
+        same.way = in;
         return same;
     }
 
@@ -174,6 +183,11 @@ public final class Candidate {
 
     Assembly assembly() {
         return assembly;
+    }
+
+    @Nullable
+    WayIn way() {
+        return way;
     }
 
     SiteWork work() {

@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
@@ -154,6 +155,11 @@ final class WorldTerrain implements Terrain {
     @Override
     public boolean isAir(int x, int y, int z) {
         return world.isAirBlock(new BlockPos(x, y, z));
+    }
+
+    @Override
+    public IBlockState block(int x, int y, int z) {
+        return world.getBlockState(new BlockPos(x, y, z));
     }
 
     @Override

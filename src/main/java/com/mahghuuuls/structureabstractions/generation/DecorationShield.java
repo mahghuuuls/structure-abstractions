@@ -136,7 +136,7 @@ public final class DecorationShield {
 
     /**
      * True when the box meets what decoration is kept out of: for an underground placement its
-     * structure space, shell and cover, as approved, otherwise everything it holds, with the blocks
+     * structure space, shell and cover, as approved, and the way that leads in, otherwise everything it holds, with the blocks
      * beside it for a structure in a cave or below a roof.
      */
     static boolean guards(Placement p, Box box) {
@@ -157,6 +157,6 @@ public final class DecorationShield {
                 return true;
             }
         }
-        return false;
+        return p.way() != null && p.terrainChangeSpace().intersects(box);
     }
 }

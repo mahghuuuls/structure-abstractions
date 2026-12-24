@@ -244,6 +244,13 @@ final class PlanTerrain implements Terrain {
         return preview(x, z).groundHeight(x & 15, z & 15, allowWater);
     }
 
+    @Nullable
+    @Override
+    public IBlockState block(int x, int y, int z) {
+        Loaded l = seek(x, z);
+        return l == null || y < 0 || y >= ChunkSummary.HEIGHT ? null : l.state(x & 15, y, z & 15);
+    }
+
     /** A preview has no fossils: scratch chunks are never decorated. */
     @Override
     public ChunkSummary.Kind undergroundKind(int x, int y, int z) {

@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.ChunkPos;
 
@@ -85,6 +86,12 @@ interface Terrain {
 
     /** True when the position holds air. */
     boolean isAir(int x, int y, int z);
+
+    /** The block at a position, or null where the land is only a preview, which knows kinds but no blocks. */
+    @Nullable
+    default IBlockState block(int x, int y, int z) {
+        return null;
+    }
 
     /** The kind of the block at a position to the underground rule ({@link BlockKinds#underground}); heights outside the world are open. */
     ChunkSummary.Kind undergroundKind(int x, int y, int z);

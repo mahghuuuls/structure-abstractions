@@ -97,9 +97,9 @@ public final class TerrainPreview {
     private final Map<Object, Map<Long, ChunkSummary>> cache = new WeakHashMap<>();
     private final Map<Object, Map<Long, ChunkOutline>> outlines = new WeakHashMap<>();
 
-    /** @param largestSide the larger side of the widest structure type that can be placed, in columns */
-    public TerrainPreview(GenerationStats stats, DiagnosticLog log, int largestSide) {
-        this.cacheSize = largestSide > WIDE ? WIDE_CACHE_SIZE : CACHE_SIZE;
+    /** @param widestLand the side of the widest land that one placement is decided on, in columns */
+    public TerrainPreview(GenerationStats stats, DiagnosticLog log, int widestLand) {
+        this.cacheSize = widestLand > WIDE ? WIDE_CACHE_SIZE : CACHE_SIZE;
         this.stats = stats;
         this.log = log;
     }

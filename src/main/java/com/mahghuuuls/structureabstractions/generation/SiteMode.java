@@ -84,7 +84,7 @@ abstract class SiteMode {
             this.heightStart = heightStart;
             this.ahead = ahead;
             this.extent = view.extent().offset(anchorX, 0, anchorZ);
-            this.columns = columns(extent, spaceAtZero(), mode.around(type.spec()));
+            this.columns = mode.columns(type.spec(), view, anchorX, anchorZ);
         }
 
         /** The boxes of the structure space with the anchor at height 0. */
@@ -95,6 +95,21 @@ abstract class SiteMode {
 
     /** The columns around the structure space whose land the type needs too. */
     abstract int around(StructureTypeSpec spec);
+
+    /** How far the columns of {@link #columns(StructureTypeSpec, TemplateView, int, int)} can reach past the extent. */
+    int reach(StructureTypeSpec spec) {
+        return around(spec);
+    }
+
+    /** The columns whose land a turned template at an anchor needs: its extent and what the mode reads outside it. */
+    Box columns(StructureTypeSpec spec, TemplateView view, int anchorX, int anchorZ) {
+        return columns(view.extent().offset(anchorX, 0, anchorZ), view.structureSpace().offset(anchorX, 0, anchorZ).boxes(), around(spec));
+    }
+
+    /** The columns a placement needs, with the settings it was approved with. */
+    Box columns(Placement p, TemplateView view) {
+        return columns(view.extent().offset(p.anchorX(), 0, p.anchorZ()), p.structureSpace().boxes(), around(p));
+    }
 
     /** {@link #around(StructureTypeSpec)} with the settings the placement was approved with. */
     abstract int around(Placement placement);
@@ -116,6 +131,11 @@ abstract class SiteMode {
 
     /** The site rules: the anchor height and what is filled beside the template at the spot, or why it does not fit. */
     abstract FoundSpot fit(Terrain terrain, Spot spot);
+
+    /** As {@link #fit(Terrain, Spot)}, for a mode that also picks a course through the land and must know what others hold there. */
+    FoundSpot fit(Terrain terrain, Spot spot, WaySearch.Taken taken) {
+        return fit(terrain, spot);
+    }
 
     /** The box a vanilla structure piece counts with, or null when it does not count. */
     @Nullable

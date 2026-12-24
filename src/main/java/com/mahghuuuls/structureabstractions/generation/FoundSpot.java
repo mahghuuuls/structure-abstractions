@@ -3,9 +3,11 @@ package com.mahghuuuls.structureabstractions.generation;
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
+import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.IslandRecord;
 import com.mahghuuuls.structureabstractions.ledger.SiteWork;
+import com.mahghuuuls.structureabstractions.ledger.WayIn;
 
 /**
  * What the rules of a mode answer for a spot: where the structure goes there and what is filled
@@ -20,6 +22,12 @@ final class FoundSpot {
     final IslandRecord island;
     /** What is added beside the template; empty for a spot that needs only a foundation or an island's fill. */
     final SiteWork work;
+    /** The way that leads in, part of {@link #work}; null for a spot without one. */
+    @Nullable
+    final WayIn way;
+    /** The template that is placed when the spot changes it, such as one with its door opened; null for the spot's own. */
+    @Nullable
+    final Template made;
     /** The space reserved for all of that: exactly a foundation's, boxes around an island's, and the most that other work can need. */
     final VolumeSet reserved;
     /** The deepest foundation the ground needs, -1 when a column has no ground within reach, null when no foundation was looked for. */
@@ -32,6 +40,13 @@ final class FoundSpot {
 
     private FoundSpot(int anchorY, Foundation foundation, @Nullable IslandRecord island, SiteWork work, VolumeSet reserved, @Nullable Integer foundationNeeded,
                 @Nullable RejectionReason reason, @Nullable String detail) {
+        this(anchorY, foundation, island, work, reserved, foundationNeeded, reason, detail, null, null);
+    }
+
+    private FoundSpot(int anchorY, Foundation foundation, @Nullable IslandRecord island, SiteWork work, VolumeSet reserved, @Nullable Integer foundationNeeded,
+                @Nullable RejectionReason reason, @Nullable String detail, @Nullable WayIn way, @Nullable Template made) {
+        this.way = way;
+        this.made = made;
         this.anchorY = anchorY;
         this.foundation = foundation;
         this.island = island;
@@ -67,6 +82,16 @@ final class FoundSpot {
     /** @param reserved the most that the work can need, once the real land is known */
     static FoundSpot at(int anchorY, SiteWork work, VolumeSet reserved) {
         return new FoundSpot(anchorY, Foundation.NONE, null, work, reserved, null, null, null);
+    }
+
+    /** @param made the template with the door of the way opened */
+    static FoundSpot withWay(int anchorY, SiteWork work, VolumeSet reserved, WayIn way, Template made) {
+        return new FoundSpot(anchorY, Foundation.NONE, null, work, reserved, null, null, null, way, made);
+    }
+
+    /** The template that is placed at the spot. */
+    Template template(SiteMode.Spot spot) {
+        return made == null ? spot.template : made;
     }
 
     static FoundSpot refused(RejectionReason reason, @Nullable String detail) {

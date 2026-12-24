@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import javax.annotation.Nullable;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
@@ -71,6 +72,10 @@ public final class StructureTypeSpec {
 
     /** Free blocks kept between a ceiling structure and the ground or liquid below it unless a type declares otherwise. */
     public static final int DEFAULT_CEILING_FREE_DISTANCE = 4;
+    /** The longest path to a cave without {@link Builder#cavePath(int)}'s own length, in blocks forward. */
+    public static final int DEFAULT_CAVE_PATH = 32;
+    /** The inner width and height of a way in without {@link Builder#waySize}. */
+    public static final int DEFAULT_WAY_SIZE = 3;
 
     /** The highest water depth of an island type that sets none: every depth the world can have. */
     public static final int ANY_WATER_DEPTH = 255;
@@ -121,6 +126,10 @@ public final class StructureTypeSpec {
     private final boolean waterDepthSet;
     private final IBlockState islandFill;
     private final boolean islandFillSet;
+    private final int longestCavePath;
+    private final int wayWidth;
+    private final int wayHeight;
+    private final IBlockState wayLining;
     private final boolean hillsideExcavation;
     private final boolean allowWater;
     private final Map<String, MarkerHandler> markerHandlers;
@@ -169,6 +178,10 @@ public final class StructureTypeSpec {
         waterDepthSet = b.waterDepthSet;
         islandFill = b.islandFill;
         islandFillSet = b.islandFillSet;
+        longestCavePath = b.longestCavePath;
+        wayWidth = b.wayWidth;
+        wayHeight = b.wayHeight;
+        wayLining = b.wayLining;
         hillsideExcavation = b.hillsideExcavation;
         allowWater = b.allowWater;
         markerHandlers = Collections.unmodifiableMap(new LinkedHashMap<>(b.markerHandlers));
@@ -364,6 +377,25 @@ public final class StructureTypeSpec {
         return ceilingFreeDistance;
     }
 
+    /** The longest path to a cave in blocks forward, 0 when the type asks for none. */
+    public int longestCavePath() {
+        return longestCavePath;
+    }
+
+    public int wayWidth() {
+        return wayWidth;
+    }
+
+    public int wayHeight() {
+        return wayHeight;
+    }
+
+    /** The block of a way's floor, walls and roof, or null when the rock stays as it is. */
+    @Nullable
+    public IBlockState wayLining() {
+        return wayLining;
+    }
+
     /** For a sky type, the lowest y the lowest layer of its template may get; 0 for any other type. */
     public int skyMinY() {
         return skyMinY;
@@ -474,6 +506,10 @@ public final class StructureTypeSpec {
         private int minWaterDepth = 1;
         private int maxWaterDepth = ANY_WATER_DEPTH;
         private boolean waterDepthSet;
+        private int longestCavePath;
+        private int wayWidth = DEFAULT_WAY_SIZE;
+        private int wayHeight = DEFAULT_WAY_SIZE;
+        private IBlockState wayLining;
         private IBlockState islandFill;
         private boolean islandFillSet;
         private boolean hillsideExcavation;
@@ -656,6 +692,42 @@ public final class StructureTypeSpec {
         /** Solid blocks kept above every column of an underground structure space; the default is 4. */
         public Builder undergroundCover(int blocks) {
             undergroundCover = blocks;
+            return this;
+        }
+
+        /** As {@link #cavePath(int)}, at most {@value StructureTypeSpec#DEFAULT_CAVE_PATH} blocks long. */
+        public Builder cavePath() {
+            return cavePath(DEFAULT_CAVE_PATH);
+        }
+
+        /**
+         * Gives an underground type a way in from a cave: a tunnel from a door of kind {@code way_in} of its
+         * template ({@code doors} in the template's file of declarations) straight out through the rock to a
+         * cave of at least 64 blocks of air, at most {@code longest} blocks long, 4 to 64. It is level or goes
+         * one block up or down for each block forward, so a player walks it without placing or breaking a
+         * block. It keeps away from water, lava and every known structure. The library takes the shortest one
+         * of all doors and heights where the type fits first, and opens that door only. A place without such
+         * a way is refused, so every structure of the type has one. The type needs at least one such door in
+         * each template, and its largest side with the longest way outside every door may be 128 blocks.
+         */
+        public Builder cavePath(int longest) {
+            longestCavePath = longest;
+            return this;
+        }
+
+        /** The inner size of a way in: 1 to 5 blocks wide and 2 to 5 high; 3 by 3 without it. */
+        public Builder waySize(int width, int height) {
+            wayWidth = width;
+            wayHeight = height;
+            return this;
+        }
+
+        /**
+         * The block that a way in gets as its floor, walls and roof; without it the rock stays as it is. A
+         * full solid block without saved data that does not fall.
+         */
+        public Builder wayLining(IBlockState block) {
+            wayLining = block;
             return this;
         }
 

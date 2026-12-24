@@ -149,7 +149,7 @@ public class StructureAbstractionsMod {
         BuildStamps stamps = new BuildStamps();
         MinecraftForge.EVENT_BUS.register(stamps);
         PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, stamps, clash::completed);
-        TerrainPreview preview = new TerrainPreview(stats, log, definitions.largestSide());
+        TerrainPreview preview = new TerrainPreview(stats, log, definitions.widestLand());
         handoff = new MarkerHandoff(placed, stats, log);
         MinecraftForge.EVENT_BUS.register(handoff);
         avoided = new AvoidedNames(config.avoidStructures(), LibraryConfig.DEFAULT_AVOID_STRUCTURES, log::failure);

@@ -108,6 +108,14 @@ class PlacedTemplatesTest {
         return registry;
     }
 
+    /** A server start with one type of these settings. */
+    private DefinitionRegistry start(ResourceLocation id, StructureTypeSpec.Builder spec) {
+        DefinitionRegistry registry = new DefinitionRegistry(new Quiet(warnings));
+        registry.register(id, spec.build());
+        registry.closeAndLoad(files, files, new PackTemplates(new File("no-such-folder")));
+        return registry;
+    }
+
     private Placement place(Template template) {
         Candidate c = new Candidate(HALL, template.id(), 0, 100 * (int) nextId, 60, 0, Rotation.NONE,
                 VolumeSet.of(Box.ofSize(100 * (int) nextId, 60, 0, 7, 5, 7)), VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(),
@@ -311,12 +319,24 @@ class PlacedTemplatesTest {
 
     @Test
     void aPlacementWithAnOpenDoorIsPlannedInEveryTurnAndRemembersTheDoor() {
-        StructureType type = start(HALL).get(HALL);
+        files.put("test:hall", 7, 5, 7, DOORS.replace("\"name\": \"front\"", "\"name\": \"front\", \"kind\": \"way_in\""));
+        StructureTypeSpec.Builder spec = StructureTypeSpec.builder().template(HALL).underground(20, 24);
+        StructureType plain = start(HALL, spec).get(HALL);
+        StructureType type = start(HALL, spec.cavePath()).get(HALL);
         CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), null, null, null, null, null, null, null);
         for (Rotation r : Rotation.values()) {
-            CandidatePlanner.Outcome closed = planner.evaluateTest(new CandidatePlannerTest.FakeTerrain(), ledger, type, 500 * (int) nextId, 8, r);
-            CandidatePlanner.Outcome open = planner.evaluateTest(new CandidatePlannerTest.FakeTerrain(), ledger, type, 500 * (int) nextId, 8, r,
-                    Purpose.testWithOpenDoor("front"));
+            CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
+            CandidatePlanner.Outcome closed = planner.evaluateTest(land, ledger, plain, 500 * (int) nextId, 8, r);
+            int x = 500 * (int) nextId;
+            // Air all around the hall, five blocks away.
+            for (int dx = -9; dx <= 16; dx++) {
+                for (int dz = -9; dz <= 16; dz++) {
+                    for (int y = 21; y < 25 && (dx < -4 || dx > 11 || dz < -4 || dz > 11); y++) {
+                        land.voids.add((x + dx) + "," + y + "," + (8 + dz));
+                    }
+                }
+            }
+            CandidatePlanner.Outcome open = planner.evaluateTest(land, ledger, type, x, 8, r);
             assertNull(open.reason, "turned by " + r);
             assertEquals("[test:hall open front]", open.placement.assembly().toString());
             assertEquals(open.template.identity(), open.placement.templateIdentity());
@@ -324,7 +344,5 @@ class PlacedTemplatesTest {
             assertEquals(closed.placement.structureSpace().offset(open.placement.anchorX() - closed.placement.anchorX(), 0, 0), open.placement.structureSpace());
             assertEquals(open.template.identity(), new PlacedTemplates(start(HALL)).same(open.placement).identity(), "made again after a restart");
         }
-        assertNotNull(planner.evaluateTest(new CandidatePlannerTest.FakeTerrain(), ledger, type, 9000, 8, Rotation.NONE,
-                Purpose.testWithOpenDoor("cellar")).notAttempted);
     }
 }

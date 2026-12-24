@@ -280,7 +280,7 @@ public final class CandidatePlanner {
         for (StructureType type : large) {
             // A type is decided where the columns it needs first meet a populating area; those can
             // reach past its extent on every side.
-            int around = SiteMode.of(type, terrain).around(type.spec());
+            int around = SiteMode.of(type, terrain).reach(type.spec());
             int reach = (type.largestSide() + around + Box.POPULATION_AREA_SIZE - 2) / Box.POPULATION_AREA_SIZE;
             int beyond = (around + Box.POPULATION_AREA_SIZE - 1) / Box.POPULATION_AREA_SIZE;
             for (int ox = areaX - reach; ox <= areaX + beyond; ox++) {
@@ -314,7 +314,7 @@ public final class CandidatePlanner {
      * only. Site answers are kept for the call in {@code sites}, by {@link #siteKey}.
      */
     @Nullable
-    private Rival outranking(PlanTerrain terrain, List<StructureType> large, Drawn d, Candidate found, Map<String, Site> sites) {
+    private Rival outranking(PlanTerrain terrain, PlacementLedger ledger, List<StructureType> large, Drawn d, Candidate found, Map<String, Site> sites) {
         Drawn best = null;
         RejectionReason bestReason = null;
         for (StructureType other : large) {
@@ -322,7 +322,7 @@ public final class CandidatePlanner {
             SpacingRule theirs = spacingRule(other.spec());
             // The chunks whose candidates could come that close: within the larger clearance of
             // the columns this one needs, or over what the other type needs around it.
-            int reach = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1 + SiteMode.of(other, terrain).around(other.spec());
+            int reach = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1 + SiteMode.of(other, terrain).reach(other.spec());
             Box near = d.decidingColumns;
             int lowest = Box.populationAreaChunk(near.minX() - reach - other.largestSide() + 1);
             int highest = Box.populationAreaChunk(near.maxX() + reach);
@@ -339,7 +339,7 @@ public final class CandidatePlanner {
                             || dimensionAndBiome(terrain, rival.spot, Purpose.GENERATION) != null || nearSpawn(terrain, rival.spot) != null) {
                         continue;
                     }
-                    Site site = sites.computeIfAbsent(siteKey(other, ox, oz), k -> site(terrain, rival.spot, Purpose.GENERATION));
+                    Site site = sites.computeIfAbsent(siteKey(other, ox, oz), k -> site(terrain, ledger, rival.spot, Purpose.GENERATION));
                     RejectionReason pair = site.reason == null ? PlacementLedger.between(found, site.candidate) : null;
                     if (pair != null) {
                         best = rival;
@@ -404,11 +404,18 @@ public final class CandidatePlanner {
 
     /**
      * The site checks of a candidate at a spot, the ones that read ground: the rules of its
-     * placement mode, which give the height, then every vanilla piece at that height.
+     * placement mode, which give the height, then every vanilla piece at that height. A mode that picks
+     * a course through the land is told what the ledger and the vanilla pieces hold there.
      */
-    private static Site site(Terrain terrain, SiteMode.Spot spot, Purpose purpose) {
+    private static Site site(Terrain terrain, PlacementLedger ledger, SiteMode.Spot spot, Purpose purpose) {
         SiteMode mode = spot.mode;
-        FoundSpot fit = mode.fit(terrain, spot);
+        FoundSpot fit = mode.fit(terrain, spot, area -> {
+            List<Box> taken = ledger.takenNear(area, spot.type.id(), spot.anchorX, spot.anchorZ);
+            for (VanillaStructureIndex.Piece piece : terrain.vanillaPieces(PlacementLedger.vanillaArea(VolumeSet.of(area)), mode::counted)) {
+                taken.add(PlacementLedger.withMargin(mode.counted(piece)));
+            }
+            return taken;
+        });
         if (fit.reason != null) {
             return Site.refused(fit);
         }
@@ -491,7 +498,7 @@ public final class CandidatePlanner {
     /** The checks of {@link #decide} from the site checks on. */
     private Outcome decideSite(PlanTerrain terrain, PlacementLedger ledger, List<StructureType> large, Drawn d, Map<String, Site> sites) {
         SiteMode.Spot spot = d.spot;
-        Site site = site(terrain, spot, Purpose.GENERATION);
+        Site site = site(terrain, ledger, spot, Purpose.GENERATION);
         if (site.fit.foundationNeeded != null) {
             stats.foundationNeeded(site.fit.foundationNeeded);
         }
@@ -499,13 +506,13 @@ public final class CandidatePlanner {
         if (site.reason != null) {
             return Outcome.rejected(site.reason, site.detail);
         }
-        Rival rival = outranking(terrain, large, d, site.candidate, sites);
+        Rival rival = outranking(terrain, ledger, large, d, site.candidate, sites);
         if (rival != null) {
             Drawn r = rival.drawn;
             return Outcome.rejected(RejectionReason.SPACING, "the candidate of " + r.type.id() + " made by chunk " + r.originX + " "
                     + r.originZ + " ranks higher, could stand there and the two cannot both be reserved (" + rival.reason.displayName() + ")");
         }
-        return Outcome.of(ledger.reserve(site.candidate), spot.template, site.fit.foundation);
+        return Outcome.of(ledger.reserve(site.candidate), site.fit.template(spot), site.fit.foundation);
     }
 
     /**
@@ -575,7 +582,7 @@ public final class CandidatePlanner {
             return Outcome.rejected(RejectionReason.DIMENSION);
         }
         TemplateView view = spot.view;
-        Box own = view.structureSpace().union(view.terrainChangeSpace()).bounds().offset(spot.anchorX, 0, spot.anchorZ).union(spot.extent);
+        Box own = view.structureSpace().union(view.terrainChangeSpace()).bounds().offset(spot.anchorX, 0, spot.anchorZ).union(spot.columns);
         String middle = TheEnd.tooNear(terrain, own, purpose == Purpose.GENERATION);
         if (middle != null) {
             return Outcome.rejected(RejectionReason.VANILLA, middle);
@@ -635,8 +642,8 @@ public final class CandidatePlanner {
     /** The candidate a template at an anchor makes, with its type's rules; built in parts when its type is. */
     private static Candidate candidate(SiteMode.Spot spot, Terrain terrain, FoundSpot fit, Purpose purpose) {
         StructureTypeSpec spec = spot.type.spec();
-        Template template = spot.template;
-        TemplateView view = spot.view;
+        Template template = fit.template(spot);
+        TemplateView view = template.view(spot.rotation);
         int anchorX = spot.anchorX;
         int anchorY = fit.anchorY;
         int anchorZ = spot.anchorZ;
@@ -655,7 +662,7 @@ public final class CandidatePlanner {
         if (!terrain.hasSkyLight()) {
             candidate = candidate.withoutSkyLight();
         }
-        return spot.mode.withSettings(candidate.withWork(fit.work).withAssembly(template.assembly()), spot.type, fit);
+        return spot.mode.withSettings(candidate.withWork(fit.work, fit.way).withAssembly(template.assembly()), spot.type, fit);
     }
 
     Outcome evaluate(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
@@ -763,11 +770,6 @@ public final class CandidatePlanner {
         return testPlace(world, ledger, type, anchorX, anchorZ, rotation, anySize ? Purpose.TEST_OF_ANY_SIZE : Purpose.TEST);
     }
 
-    /** As {@link #testPlace}, of any size, with one door of the template opened. */
-    public TestPlacement testPlaceOpened(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, Rotation rotation, String door) {
-        return testPlace(world, ledger, type, anchorX, anchorZ, rotation, Purpose.testWithOpenDoor(door));
-    }
-
     private TestPlacement testPlace(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, @Nullable Rotation rotation,
                                     Purpose purpose) {
         Outcome outcome = evaluateTest(new WorldTerrain(world, newTerrain, vanilla, preview), ledger, type, anchorX, anchorZ, rotation, purpose);
@@ -868,12 +870,6 @@ public final class CandidatePlanner {
         if (rotation != null) {
             chosen = rotation;
         }
-        if (purpose.openDoor != null) {
-            template = type.opened(template, Collections.singletonList(purpose.openDoor));
-            if (template == null) {
-                return Outcome.notAttempted("the template drawn for the spot has no door " + purpose.openDoor);
-            }
-        }
         SiteMode mode = SiteMode.of(type, terrain);
         int heightStart = heightStart(mode, type, template, random);
         Outcome tooBig = tooBig(template, 0, purpose);
@@ -920,16 +916,22 @@ public final class CandidatePlanner {
 
     /** The checks of {@link #checkAndReserve} from the site checks on. */
     private static Outcome checkSiteAndReserve(Terrain terrain, PlacementLedger ledger, SiteMode.Spot spot, Purpose purpose) {
-        Site site = site(terrain, spot, purpose);
+        Site site = site(terrain, ledger, spot, purpose);
         if (site.reason != null) {
             return Outcome.rejected(site.reason, site.detail);
+        }
+        // What is dug and added beside the template is known only now.
+        Box beside = site.fit.work.bounds();
+        Outcome seen = beside == null ? null : seenByPlayers(beside, purpose);
+        if (seen != null) {
+            return seen;
         }
         Outcome tooBig = tooBig(spot.template, purpose.limited ? site.fit.blocksBeside(spot) : 0, purpose);
         if (tooBig != null) {
             return tooBig;
         }
         Outcome occupied = occupied(site.candidate, purpose);
-        return occupied != null ? occupied : Outcome.of(ledger.reserve(site.candidate), spot.template, site.fit.foundation);
+        return occupied != null ? occupied : Outcome.of(ledger.reserve(site.candidate), site.fit.template(spot), site.fit.foundation);
     }
 
     /** For a placement built in one step, the refusal when it writes too many blocks, those beside the template included; otherwise null. */
