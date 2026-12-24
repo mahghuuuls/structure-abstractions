@@ -412,7 +412,7 @@ public final class Placement {
      * The rock an underground placement keeps solid around its structure space: its shell and
      * cover. Empty on the surface.
      */
-    VolumeSet keptSolid() {
+    public VolumeSet keptSolid() {
         return keptSolid(mode, structureSpace, plan[PLAN_SHELL], plan[PLAN_COVER]);
     }
 

@@ -970,6 +970,15 @@ class PlannedPlacementTest {
         cave.cave = new int[] {inArea.minX(), p.anchorY() + 8, inArea.minZ()};
         PartBuilder.Check open = PartBuilder.check(cave, ledger, p, part, type, template, area);
         assertEquals("ground changed", open.reason, "a hole in the cover");
+        cave.wood = true;
+        assertNull(PartBuilder.check(cave, ledger, p, part, type, template, area).reason, "a trunk in the cover");
+        for (int y = inArea.minY(); y <= inArea.maxY(); y++) {
+            cave.cave[1] = y;
+            assertNull(PartBuilder.check(cave, ledger, p, part, type, template, area).reason, "a trunk in its space at " + y);
+        }
+        cave.cave[1] = inArea.maxY() + 1;
+        assertNull(PartBuilder.check(cave, ledger, p, part, type, template, area).reason, "a trunk right above its space");
+        cave.wood = false;
         assertTrue(open.detail.contains("not solid ground"), open.detail);
         Ground elsewhere = new Ground(64);
         elsewhere.cave = new int[] {area.maxX() + 5, p.anchorY() + 2, area.minZ()};
@@ -1002,12 +1011,19 @@ class PlannedPlacementTest {
         /** When set, this block is open (a cave) for the underground rule. */
         @Nullable
         int[] cave;
+        /** The block at {@link #cave} is a log. */
+        boolean wood;
         /** When set, the column of this block reaches up to it. */
         @Nullable
         int[] hill;
 
         Ground(int height) {
             this.height = height;
+        }
+
+        @Override
+        public net.minecraft.block.state.IBlockState block(int x, int y, int z) {
+            return wood && x == cave[0] && y == cave[1] && z == cave[2] ? net.minecraft.init.Blocks.LOG.getDefaultState() : null;
         }
 
         @Override

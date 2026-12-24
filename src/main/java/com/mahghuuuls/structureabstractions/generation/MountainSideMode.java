@@ -124,6 +124,33 @@ final class MountainSideMode extends FrontMode {
         return highest;
     }
 
+    /**
+     * The ground of a front column, without a boulder that was set on it after the plan was made: it
+     * may stand before the gate, any other rise may not. A boulder in a cell of an entrance route
+     * that the placement does not clear counts as a rise: it would stay there, and the last step
+     * would find the entrance blocked.
+     */
+    private static int underBoulder(Terrain terrain, VolumeSet routes, VolumeSet clear, int x, int z, int floor) {
+        int ground = terrain.groundHeight(x, z, false);
+        if (ground <= floor) {
+            return ground;
+        }
+        for (int y = floor + 1; y <= ground; y++) {
+            boolean boulder = WayDigging.boulder(terrain.block(x, y, z));
+            if (boulder ? routes.contains(x, y, z) && !clear.contains(x, y, z) : terrain.cell(x, y, z) != OpenSpace.Cell.OPEN) {
+                return ground;
+            }
+        }
+        int under = terrain.groundBelow(x, floor, z, DROP + SurfaceMode.TRUNK);
+        for (int y = Math.max(under + 1, floor - DROP - SurfaceMode.TRUNK); y <= floor; y++) {
+            OpenSpace.Cell cell = terrain.cell(x, y, z);
+            if (cell == OpenSpace.Cell.WATER || cell == OpenSpace.Cell.LAVA) {
+                return Terrain.LIQUID;
+            }
+        }
+        return under;
+    }
+
     /** The first front column whose ground does not lie at the floor or a little below it, or null when there is none. */
     @Nullable
     private static String tooDeep(Box front, Heights ground, int floor) {
@@ -142,7 +169,7 @@ final class MountainSideMode extends FrontMode {
                     return "its front at " + x + " " + z + " is blocked up to y " + g + ", above its floor at y " + floor;
                 }
                 if (g < floor - drop) {
-                    return "the ground before it at " + x + " " + z + " is at y " + g + ", more than " + DROP + " below its floor at y " + floor;
+                    return "the ground before it at " + x + " " + z + " is " + (g < 0 ? "missing" : "at y " + g) + ", more than " + DROP + " below its floor at y " + floor;
                 }
             }
         }
@@ -208,7 +235,10 @@ final class MountainSideMode extends FrontMode {
         TemplateView view = template.view(p.libraryRotation());
         Box front = view.frontColumns(FRONT).offset(p.anchorX(), 0, p.anchorZ()).withinColumns(columns);
         int floor = p.anchorY() + template.declarations().groundLevel();
-        String wrong = front == null ? null : tooDeep(front, (x, z) -> SurfaceMode.groundUnderTree(terrain, x, z, terrain.groundHeight(x, z, false), floor - DROP), floor);
+        VolumeSet routes = VolumeSet.of(p.accessRoutes());
+        VolumeSet clear = view.clear().offset(p.anchorX(), p.anchorY(), p.anchorZ());
+        String wrong = front == null ? null
+                : tooDeep(front, (x, z) -> SurfaceMode.groundUnderTree(terrain, x, z, underBoulder(terrain, routes, clear, x, z, floor), floor - DROP), floor);
         if (wrong == null) {
             wrong = liquid(terrain, p.structureSpace(), columns);
         }

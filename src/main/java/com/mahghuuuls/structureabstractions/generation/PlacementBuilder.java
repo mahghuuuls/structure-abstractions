@@ -450,7 +450,7 @@ public final class PlacementBuilder {
         for (Box box : boxes) {
             clear(writer, box, cut);
         }
-        CutTrees.Result r = CutTrees.remove(access(writer, new CutTrees.Region(columns, preserve)), cut);
+        CutTrees.Result r = CutTrees.remove(access(writer, new CutTrees.Region(columns, preserve, p.keptSolid())), cut);
         log.treesCut(p.id(), p.structureType(), r.wood, r.leaves, r.leavesMarked, r.attached, r.groupsStanding, r.groupsAtEdge, r.stopped);
     }
 
@@ -483,6 +483,11 @@ public final class PlacementBuilder {
                     return null;
                 }
                 return LoadedChunks.state(writer.world, pos.setPos(x, y, z));
+            }
+
+            @Override
+            public boolean inRock(int x, int y, int z) {
+                return region.inRock(x, y, z);
             }
 
             @Override

@@ -173,7 +173,8 @@ final class WayDigging {
         return null;
     }
 
-    private static boolean boulder(@Nullable IBlockState state) {
+    /** A block of the boulders that the game and some mods set on the land. */
+    static boolean boulder(@Nullable IBlockState state) {
         return state != null && (state.getBlock() == Blocks.MOSSY_COBBLESTONE || state.getBlock() == Blocks.COBBLESTONE);
     }
 

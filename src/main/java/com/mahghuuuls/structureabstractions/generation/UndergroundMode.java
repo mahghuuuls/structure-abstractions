@@ -190,7 +190,9 @@ final class UndergroundMode extends SiteMode {
             for (int x = in.minX(); x <= in.maxX(); x++) {
                 for (int z = in.minZ(); z <= in.maxZ(); z++) {
                     for (int y = in.minY(); y <= in.maxY(); y++) {
-                        if (!UndergroundFit.holds(terrain::undergroundKind, x, y, z)) {
+                        // Some mods set a trunk in place of the soil after the plan was made. Wood closes the rock as well as soil does;
+                        // what a clear space or a tunnel cuts off from a tree stays in this rock (CutTrees).
+                        if (!UndergroundFit.holds(terrain::undergroundKind, x, y, z) && !BlockKinds.treeWood(terrain.block(x, y, z))) {
                             return "the block at " + x + " " + y + " " + z + " is " + terrain.undergroundKind(x, y, z).name().toLowerCase(Locale.ROOT)
                                     + ", not solid ground";
                         }

@@ -467,6 +467,27 @@ class WaySearchTest {
     }
 
     @Test
+    void theRockAroundThePartMayHoldLogsAndNothingElseThatIsNotSolid() {
+        StructureType type = type(spec().cavePath());
+        PlacementLedger ledger = ledger();
+        Placement p = place(cave(21, 86), type, ledger).placement;
+        Part near = p.part(5, 5);
+        Template template = type.opened(type.templates().get(0), Collections.singletonList("north"));
+        Box space = p.structureSpace().bounds();
+        // In its cover, its shell, below it, inside it, and where the way in is dug through the shell.
+        int[][] spots = {{101, space.maxY() + 2, 101}, {101, space.minY() + 1, 99}, {101, space.minY() - 1, 101}, {101, space.minY() + 2, 101}, {103, 22, 99}};
+        for (int[] at : spots) {
+            assertTrue(p.keptSolid().contains(at[0], at[1], at[2]), "the tree cutting leaves the logs there alone");
+            for (Block block : new Block[] {Blocks.LOG, Blocks.LOG2, Blocks.STONE, Blocks.AIR, Blocks.WATER, Blocks.LAVA, Blocks.LEAVES}) {
+                Rock land = cave(21, 86).fill(at[0], at[1], at[2], at[0], at[1], at[2], block);
+                PartBuilder.Check check = PartBuilder.check(land, ledger, p, near, type, template, near.area());
+                boolean holds = block == Blocks.LOG || block == Blocks.LOG2 || block == Blocks.STONE;
+                assertEquals(holds ? null : "ground changed", check.reason, block + " at " + at[0] + " " + at[1] + " " + at[2] + ": " + check.detail);
+            }
+        }
+    }
+
+    @Test
     void aBoulderInTheMouthOfASurfacePathIsDugAway() {
         for (boolean surface : new boolean[] {true, false}) {
             StructureType type = type(surface ? spec().surfacePath() : spec().cavePath());

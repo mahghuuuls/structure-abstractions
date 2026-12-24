@@ -56,11 +56,11 @@ class CutTreesTest {
 
         World(int maxX) {
             this.maxX = maxX;
-            this.region = new CutTrees.Region(Box.between(-1000, 0, -1000, maxX, 255, 1000), VolumeSet.empty());
+            this.region = new CutTrees.Region(Box.between(-1000, 0, -1000, maxX, 255, 1000), VolumeSet.empty(), VolumeSet.empty());
         }
 
         void preserve(Box box) {
-            region = new CutTrees.Region(Box.between(-1000, 0, -1000, maxX, 255, 1000), VolumeSet.of(box));
+            region = new CutTrees.Region(Box.between(-1000, 0, -1000, maxX, 255, 1000), VolumeSet.of(box), VolumeSet.empty());
         }
 
         void put(int x, int y, int z, IBlockState state) {
@@ -76,6 +76,11 @@ class CutTreesTest {
         @Nullable
         public IBlockState get(int x, int y, int z) {
             return region.contains(x, y, z) ? at(x, y, z) : null;
+        }
+
+        @Override
+        public boolean inRock(int x, int y, int z) {
+            return region.inRock(x, y, z);
         }
 
         @Override
@@ -160,6 +165,36 @@ class CutTreesTest {
         assertEquals(4 * 25 - 3, r.leaves);
         assertEquals(0, r.groupsAtEdge);
         assertFalse(r.stopped);
+    }
+
+    @Test
+    void aTrunkInTheClosedRockOfACryptStaysWhereverItIsCut() {
+        VolumeSet rock = VolumeSet.of(Box.between(-3, 1, -3, 3, 8, 3));
+        for (boolean closed : new boolean[] {true, false}) {
+            // Cut inside the rock, right below it and right above it: at its lowest, a middle and its highest block in turn.
+            for (int cut : new int[] {1, 2, 5, 8, 9}) {
+                World w = new World(1000);
+                w.region = new CutTrees.Region(Box.between(-1000, 0, -1000, 1000, 255, 1000), VolumeSet.empty(), closed ? rock : VolumeSet.empty());
+                for (int y = 1; y <= 12; y++) {
+                    w.put(0, y, 0, LOG);
+                }
+                CutTrees.remove(w, w.clear(0, 0, cut, cut));
+                for (int y = 1; y <= 8; y++) {
+                    boolean stays = y != cut && closed;
+                    assertEquals(stays ? LOG : AIR, w.at(0, y, 0), "log at " + y + ", cut at " + cut + ", closed " + closed);
+                }
+                assertEquals(closed && cut < 8 ? LOG : AIR, w.at(0, 12, 0), "the top hangs on the logs in the rock, cut at " + cut);
+            }
+            // A thick tree beside the rock, cut outside it.
+            World w = new World(1000);
+            w.region = new CutTrees.Region(Box.between(-1000, 0, -1000, 1000, 255, 1000), VolumeSet.empty(), closed ? rock : VolumeSet.empty());
+            for (int y = 4; y <= 8; y++) {
+                w.put(3, y, 0, LOG);
+                w.put(4, y, 0, LOG);
+            }
+            CutTrees.remove(w, w.clear(4, 0, 4, 6));
+            assertEquals(closed ? 7 : 0, w.count(LOG), "closed " + closed);
+        }
     }
 
     @Test
@@ -565,7 +600,7 @@ class CutTreesTest {
 
     @Test
     void theRegionEndsAtTheWorldsHeight() {
-        CutTrees.Region region = new CutTrees.Region(Box.between(0, 10, 0, 4, 20, 4), VolumeSet.empty());
+        CutTrees.Region region = new CutTrees.Region(Box.between(0, 10, 0, 4, 20, 4), VolumeSet.empty(), VolumeSet.empty());
         assertTrue(region.contains(2, 0, 2), "the columns run the world's whole height");
         assertTrue(region.contains(2, 255, 2));
         assertFalse(region.contains(2, -1, 2));

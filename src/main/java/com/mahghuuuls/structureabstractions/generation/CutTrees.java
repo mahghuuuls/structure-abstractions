@@ -27,7 +27,8 @@ import net.minecraft.world.IBlockAccess;
  * Takes away what a clear space cut loose from a tree or a huge mushroom. When a build clears its
  * clear spaces it records each tree block it removed: logs, huge mushroom blocks and leaves. From
  * the removed logs and huge mushroom blocks this finds every group of them connected, also on a
- * diagonal; a group with no block standing on ground is removed. Then each leaf block the game
+ * diagonal; a group with no block standing on ground is removed, unless a block of it lies in the
+ * rock that an underground structure keeps closed, where wood stands for rock. Then each leaf block the game
  * generated within {@value #LEAF_REACH} blocks of a tree block the clear spaces removed or of a block of a removed group is judged as the game's leaf
  * decay judges it: with no log {@value #LEAF_REACH} or fewer steps away through leaves, it is
  * removed; when only a block that cannot be read may hold it, it gets the game's decay check
@@ -69,6 +70,9 @@ final class CutTrees {
         @Nullable
         IBlockState get(int x, int y, int z);
 
+        /** Whether the block lies in the rock that the structure keeps closed around itself. */
+        boolean inRock(int x, int y, int z);
+
         /** Sets the block; only asked for a block that {@link #get} answered. */
         void set(int x, int y, int z, IBlockState state);
 
@@ -80,15 +84,21 @@ final class CutTrees {
     /**
      * The blocks one build may read and change for its cut trees: the columns it writes, within the
      * world's height, without its preserve spaces, whose world blocks stay as they are. A block
-     * outside the region is one that cannot be read.
+     * outside the region is one that cannot be read. The rock is the structure's own shell and cover, empty for a structure that is not underground.
      */
     static final class Region {
         private final Box columns;
         private final VolumeSet preserve;
+        private final VolumeSet rock;
 
-        Region(Box columns, VolumeSet preserve) {
+        Region(Box columns, VolumeSet preserve, VolumeSet rock) {
             this.columns = columns;
             this.preserve = preserve;
+            this.rock = rock;
+        }
+
+        boolean inRock(int x, int y, int z) {
+            return rock.contains(x, y, z);
         }
 
         boolean contains(int x, int y, int z) {
@@ -177,7 +187,7 @@ final class CutTrees {
                     group.add(at);
                     IBlockState below = world.get(at.getX(), at.getY() - 1, at.getZ());
                     // Under it, a block that cannot be read is taken as ground, so the group stays.
-                    if (below == null || BlockKinds.ground(below)) {
+                    if (below == null || BlockKinds.ground(below) || world.inRock(at.getX(), at.getY(), at.getZ())) {
                         standing = true;
                     }
                     for (BlockPos next : around(at)) {

@@ -13,6 +13,7 @@ import java.util.function.IntBinaryOperator;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.AccessVolume;
 import com.mahghuuuls.structureabstractions.definition.Declarations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
@@ -61,9 +62,14 @@ class MountainSideTest {
 
         @Override
         public net.minecraft.block.state.IBlockState block(int x, int y, int z) {
+            if (stone.at(x, y, z) != null) {
+                return net.minecraft.init.Blocks.COBBLESTONE.getDefaultState();
+            }
             return x == wood[0] && z == wood[1] && y <= wood[2] && y > ground.applyAsInt(x, z) ? net.minecraft.init.Blocks.LOG.getDefaultState() : super.block(x, y, z);
         }
 
+        /** Where a boulder stands: rock to every rule, cobblestone by its block. */
+        Cells stone = (x, y, z) -> null;
         IntBinaryOperator ground;
         Cells changed = (x, y, z) -> null;
 
@@ -73,7 +79,7 @@ class MountainSideTest {
 
         @Override
         public OpenSpace.Cell cell(int x, int y, int z) {
-            OpenSpace.Cell cell = changed.at(x, y, z);
+            OpenSpace.Cell cell = stone.at(x, y, z) != null ? OpenSpace.Cell.ROCK : changed.at(x, y, z);
             return cell != null ? cell : y >= 0 && y <= ground.applyAsInt(x, z) ? OpenSpace.Cell.ROCK : OpenSpace.Cell.OPEN;
         }
 
@@ -121,6 +127,10 @@ class MountainSideTest {
 
     /** A floor in layer 0 and a roof in the highest layer over the whole template, front north, cleared between them. */
     private static Template gate(int height) {
+        return gate(height, VolumeSet.of(Box.between(0, 1, 0, WIDE - 1, height - 2, DEEP - 1)), Collections.<AccessVolume>emptyList());
+    }
+
+    private static Template gate(int height, VolumeSet clear, List<AccessVolume> access) {
         List<TemplateBlock> blocks = new ArrayList<>();
         for (int x = 0; x < WIDE; x++) {
             for (int z = 0; z < DEEP; z++) {
@@ -128,8 +138,7 @@ class MountainSideTest {
                 blocks.add(new TemplateBlock(x, height - 1, z, Blocks.STONEBRICK.getDefaultState(), null, false));
             }
         }
-        Declarations declared = new Declarations(0, VolumeSet.empty(), Collections.emptyList(), Collections.emptyList(),
-                VolumeSet.of(Box.between(0, 1, 0, WIDE - 1, height - 2, DEEP - 1)), VolumeSet.empty(), VolumeSet.empty()).withFront(2);
+        Declarations declared = new Declarations(0, VolumeSet.empty(), Collections.emptyList(), access, clear, VolumeSet.empty(), VolumeSet.empty()).withFront(2);
         return new Template(GATE, WIDE, height, DEEP, TemplateBlocks.of(blocks), declared);
     }
 
@@ -138,7 +147,11 @@ class MountainSideTest {
     }
 
     private static StructureType type(StructureTypeSpec.Builder spec, int height) {
-        return new StructureType(GATE, spec.template(GATE).build(), Collections.singletonList(gate(height)), EnumSet.allOf(Rotation.class),
+        return type(spec, gate(height));
+    }
+
+    private static StructureType type(StructureTypeSpec.Builder spec, Template template) {
+        return new StructureType(GATE, spec.template(GATE).build(), Collections.singletonList(template), EnumSet.allOf(Rotation.class),
                 Collections.<String>emptyList());
     }
 
@@ -328,15 +341,63 @@ class MountainSideTest {
         }
         land.wood = new int[] {0, 0, -1};
         land.ground = MountainSideTest::cliff;
+        Cells boulder = (x, y, z) -> x >= 4 && x <= 6 && z >= 1 && z <= 3 && y >= LOW - 1 && y <= LOW + 4 && y != LOW + 2 ? OpenSpace.Cell.ROCK : null;
+        land.stone = boulder;
+        assertNull(check(land, ledger, p, type), "a boulder before the gate, one of its layers open");
+        land.ground = (x, z) -> x == 5 && z == 2 ? LOW + 1 : cliff(x, z);
+        land.stone = (x, y, z) -> y > LOW + 1 ? boulder.at(x, y, z) : null;
+        assertEquals("ground changed", check(land, ledger, p, type), "soil under the boulder lies above the floor");
+        land.ground = (x, z) -> x == 5 && z == 2 ? LOW - 7 : cliff(x, z);
+        land.stone = (x, y, z) -> y > LOW ? boulder.at(x, y, z) : null;
+        assertEquals("ground changed", check(land, ledger, p, type), "a boulder over a hole");
+        // Floor and ground are apart here, with a liquid between them that the boulder covers.
+        land.stone = (x, y, z) -> y > LOW ? boulder.at(x, y, z) : null;
+        land.ground = (x, z) -> x == 5 && z == 2 ? LOW - 3 : cliff(x, z);
+        assertNull(check(land, ledger, p, type), "a boulder over ground 3 below the floor");
+        for (OpenSpace.Cell liquid : new OpenSpace.Cell[] {OpenSpace.Cell.WATER, OpenSpace.Cell.LAVA}) {
+            for (int at = LOW - 2; at <= LOW; at++) {
+                int y0 = at;
+                land.changed = (x, y, z) -> x == 5 && z == 2 && y == y0 ? liquid : null;
+                assertEquals("ground changed", check(land, ledger, p, type), liquid + " at " + at + " under a boulder");
+            }
+        }
+        land.changed = (x, y, z) -> null;
+        land.wood = new int[] {5, 2, LOW - 6};
+        land.ground = (x, z) -> x == 5 && z == 2 ? LOW - 9 : cliff(x, z);
+        assertNull(check(land, ledger, p, type), "a boulder over a trunk in the ground");
+        land.wood = new int[] {0, 0, -1};
+        land.stone = (x, y, z) -> null;
+        land.ground = MountainSideTest::cliff;
         land.changed = (x, y, z) -> x == 7 && y == LOW + 5 && z == 12 ? OpenSpace.Cell.WATER : null;
         assertEquals("ground changed", check(land, ledger, p, type));
         land.changed = (x, y, z) -> x == 4 && z == 12 && y >= LOW - 7 && y < LOW ? OpenSpace.Cell.OPEN : null;
         assertEquals("ground changed", check(land, ledger, p, type));
     }
 
+    @Test
+    void aBoulderInAnEntranceRouteThatIsNotClearedStopsTheGateBeforeItIsBuilt() {
+        VolumeSet inside = VolumeSet.of(Box.between(0, 1, 3, WIDE - 1, 9, DEEP - 1));
+        VolumeSet route = VolumeSet.of(Box.between(4, 1, 0, 6, 3, 2));
+        List<AccessVolume> access = Collections.singletonList(new AccessVolume(route.boxes().get(0), VolumeSet.empty()));
+        for (boolean cleared : new boolean[] {false, true}) {
+            PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+            StructureType type = type(spec(), gate(11, cleared ? inside.union(route) : inside, access));
+            Mountain land = new Mountain(MountainSideTest::cliff);
+            Placement p = PLANNER.evaluateTest(land, ledger, type, 0, 0, Rotation.NONE).placement;
+            assertNotNull(p);
+            assertNull(check(land, ledger, p, type));
+            land.stone = (x, y, z) -> x == 5 && z == 1 && y >= LOW + 1 && y <= LOW + 2 ? OpenSpace.Cell.ROCK : null;
+            assertEquals(cleared ? null : "ground changed", check(land, ledger, p, type), "in the route, cleared " + cleared);
+            land.stone = (x, y, z) -> x == 5 && z == 1 && y >= LOW + 4 && y <= LOW + 5 ? OpenSpace.Cell.ROCK : null;
+            assertNull(check(land, ledger, p, type), "above the route");
+            land.stone = (x, y, z) -> x == 12 && z == 1 && y >= LOW + 1 && y <= LOW + 2 ? OpenSpace.Cell.ROCK : null;
+            assertNull(check(land, ledger, p, type), "beside the route");
+        }
+    }
+
     private static String check(Mountain now, PlacementLedger ledger, Placement p, StructureType type) {
         for (Part part : p.parts()) {
-            PartBuilder.Check check = PartBuilder.check(now, ledger, p, part, type, gate(11), part.area());
+            PartBuilder.Check check = PartBuilder.check(now, ledger, p, part, type, type.templates().get(0), part.area());
             if (check.reason != null) {
                 return check.reason;
             }
