@@ -640,7 +640,7 @@ public final class CandidatePlanner {
         int anchorZ = spot.anchorZ;
         Candidate candidate = new Candidate(spot.type.id(), template.id(), terrain.dimension(), anchorX, anchorY, anchorZ, spot.rotation,
                 view.structureSpace().offset(anchorX, anchorY, anchorZ),
-                view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ).union(fit.below),
+                view.terrainChangeSpace().offset(anchorX, anchorY, anchorZ).union(fit.reserved),
                 view.accessRoutesAt(anchorX, anchorY, anchorZ), view.accessSupport().offset(anchorX, anchorY, anchorZ),
                 spacingRule(spec), purpose.test,
                 OccurrenceLimit.of(spec.occurrenceLimit(), spec.limitScope() == StructureTypeSpec.LimitScope.SAVE))
@@ -653,7 +653,7 @@ public final class CandidatePlanner {
         if (!terrain.hasSkyLight()) {
             candidate = candidate.withoutSkyLight();
         }
-        return spot.mode.withSettings(candidate, spot.type, fit);
+        return spot.mode.withSettings(candidate.withWork(fit.work), spot.type, fit);
     }
 
     Outcome evaluate(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
@@ -907,7 +907,7 @@ public final class CandidatePlanner {
         if (site.reason != null) {
             return Outcome.rejected(site.reason, site.detail);
         }
-        Outcome tooBig = tooBig(spot.template, purpose.limited ? site.fit.blocksBelow(spot) : 0, purpose);
+        Outcome tooBig = tooBig(spot.template, purpose.limited ? site.fit.blocksBeside(spot) : 0, purpose);
         if (tooBig != null) {
             return tooBig;
         }
@@ -915,10 +915,10 @@ public final class CandidatePlanner {
         return occupied != null ? occupied : Outcome.of(ledger.reserve(site.candidate), spot.template, site.fit.foundation);
     }
 
-    /** For a placement built in one step, the refusal when it writes too many blocks, those below the template included; otherwise null. */
+    /** For a placement built in one step, the refusal when it writes too many blocks, those beside the template included; otherwise null. */
     @Nullable
-    private static Outcome tooBig(Template template, long below, Purpose purpose) {
-        String why = purpose.limited ? StructureType.tooBigForRequest(template, below) : null;
+    private static Outcome tooBig(Template template, long beside, Purpose purpose) {
+        String why = purpose.limited ? StructureType.tooBigForRequest(template, beside) : null;
         return why == null ? null : Outcome.rejected(RejectionReason.TOO_BIG, why);
     }
 

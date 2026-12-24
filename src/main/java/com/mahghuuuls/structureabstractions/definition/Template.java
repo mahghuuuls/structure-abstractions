@@ -83,7 +83,7 @@ public final class Template {
 
     /**
      * How many blocks a build of this template writes at every spot: its blocks that are not air
-     * and the cells of its clear spaces. What the spot needs below it comes on top.
+     * and the cells of its clear spaces. What the spot needs beside it comes on top.
      */
     public long blocksToWrite() {
         return blocks.solid() + declarations.clear().size();

@@ -22,6 +22,8 @@ import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
+import net.minecraft.init.Blocks;
+import net.minecraft.init.Bootstrap;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -391,6 +393,37 @@ class LedgerFormatTest {
         NBTTagCompound unset = saved.copy();
         unset.getTagList("placements", 10).getCompoundTagAt(1).removeTag("sky");
         assertRefused(unset);
+    }
+
+    @Test
+    void whatABuildAddsBesideItsTemplateIsReadBack() throws Exception {
+        Bootstrap.register();
+        SiteWork work = new SiteWork();
+        work.add(201, 203, 70, 73, Blocks.PLANKS.getStateFromMeta(4));
+        work.add(202, 203, 70, 70, Blocks.STONEBRICK.getDefaultState());
+        work.add(-3, -203, 255, 255, Blocks.PLANKS.getStateFromMeta(4));
+        PlacementLedger ledger = ledger();
+        // On the ground, so that only the added blocks ask for the newest format.
+        Placement hall = ledger.reserve(body(HALL, 0, 0, 48, 48, OccurrenceLimit.UNLIMITED).withWork(work).inParts()).placement();
+        work.add(0, 0, 1, 1, Blocks.STONE.getDefaultState());
+        assertEquals(6, hall.work().size(), "the placement has a record of its own");
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        assertEquals(8, saved.getInteger("format"));
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        List<String> read = new ArrayList<>();
+        loaded.get(hall.id()).work().in(Box.between(0, 0, 0, 999, 0, 999), (box, state) -> read.add(box.minX() + " " + box.minY() + "-" + box.maxY() + " "
+                + box.minZ() + " " + state.getBlock().getMetaFromState(state)));
+        assertEquals("[201 70-73 203 4, 202 70-70 203 0]", read.toString());
+        assertEquals(saved, LedgerCodec.write(loaded), "what is read is written back unchanged");
+        NBTTagCompound older = saved.copy();
+        older.setInteger("format", 7);
+        assertRefused(older);
+        for (int[] broken : new int[][] {{1, 1, 70, 73}, {1, 1, 73, 70, 0}, {1, 1, 70, 256, 0}, {1, 1, 70, 73, 2}, {1, 1, 70, 73, -1}}) {
+            NBTTagCompound wrong = saved.copy();
+            wrong.getTagList("placements", 10).getCompoundTagAt(0).getCompoundTag("work").setIntArray("added", broken);
+            assertRefused(wrong);
+        }
     }
 
     @Test

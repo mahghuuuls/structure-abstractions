@@ -268,7 +268,7 @@ public final class StructureTypeSpec {
 
     /**
      * Largest allowed difference in ground height across the footprint, in blocks, as the author
-     * set it. When the author did not ({@link #maxGroundVariationSet()} false), this returns the
+     * set it; for a ceiling type, the largest gap that is filled between its highest layer and the rock. When the author did not ({@link #maxGroundVariationSet()} false), this returns the
      * default of a type up to 16 columns wide, and the library uses the default for the type's
      * size instead, which is larger for wider types.
      */
@@ -691,11 +691,13 @@ public final class StructureTypeSpec {
 
         /**
          * Hangs the type from the rock ceiling of a cave, the whole structure from y {@code minY} to y
-         * {@code maxY}. Every column with a block in the highest layer of the template touches natural
-         * rock there; bedrock, glowstone, sand and gravel are none. The structure space is free, with
+         * {@code maxY}. Every column with a block in the highest layer of the template has natural
+         * rock above it, at most the ground-height variation away; the library fills that gap with the
+         * column's highest block, or cobblestone when that is no plain full block. Bedrock, glowstone,
+         * sand and gravel are no rock. The structure space is free, with
          * at least {@link #ceilingFreeDistance} free blocks below it and no water or lava in it or
          * beside it. Each candidate tries every height in the range and is never moved sideways.
-         * Ground-height variation, foundation, hillside excavation and water do not apply.
+         * Foundation, hillside excavation and water do not apply.
          */
         public Builder ceiling(int minY, int maxY) {
             placementMode = PlacementMode.CEILING;

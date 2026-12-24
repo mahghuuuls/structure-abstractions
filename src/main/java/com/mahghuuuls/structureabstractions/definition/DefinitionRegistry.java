@@ -599,7 +599,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             unused.add("ground heights");
         }
         boolean standsOnGround = mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR;
-        if (spec.maxGroundVariationSet() && !standsOnGround) {
+        if (spec.maxGroundVariationSet() && !standsOnGround && mode != StructureTypeSpec.PlacementMode.CEILING) {
             unused.add("ground variation");
         }
         if (spec.foundationDepthSet() && !standsOnGround) {

@@ -251,6 +251,7 @@ public final class PlacementLedger {
         placement.setNoSkyLight(candidate.noSkyLight());
         placement.setAir(candidate.air);
         placement.setIsland(candidate.island == null ? null : candidate.island.copy());
+        placement.setWork(candidate.work().copy());
         if (candidate.requestKey != null) {
             placement.setRequest(new RequestRecord(candidate.requestKey, candidate.requestMarkers, candidate.requestHighestCorner));
             try {
@@ -848,6 +849,24 @@ public final class PlacementLedger {
         placement.island().take(real);
         recordChanged(placement);
         return null;
+    }
+
+    /**
+     * Records what one part really adds beside the template, before the part is written, in place of
+     * what was planned for its columns. Refused, changing nothing, when a cell of it lies outside the
+     * space the placement reserved for changes: such a cell is never written.
+     *
+     * @param columns the part's columns
+     * @return the first stretch outside, or null
+     */
+    @Nullable
+    public Box recordWork(Placement placement, Box columns, SiteWork real) {
+        Box outside = real.outside(placement.terrainChangeSpace());
+        if (outside == null) {
+            placement.work().take(columns, real);
+            recordChanged(placement);
+        }
+        return outside;
     }
 
     /**

@@ -103,7 +103,7 @@ class RequestSizeTest {
         assertNotNull(StructureType.tooBigForRequest(most, 1));
         Template over = template("over", 1, 2, Box.ofSize(0, 1, 0, 100, 59, 100), Box.ofSize(0, 60, 0, 99, 1, 100), Box.ofSize(0, 61, 0, 99, 1, 1));
         assertEquals("template test:over writes 600,001 blocks; the most for a request is 600,000", island(most, over).tooBigForRequest());
-        assertEquals("template test:most writes 600,250 blocks here, 250 of them below it; the most for a request is 600,000",
+        assertEquals("template test:most writes 600,250 blocks here, 250 of them below or above it; the most for a request is 600,000",
                 StructureType.tooBigForRequest(most, 250));
     }
 
@@ -142,7 +142,7 @@ class RequestSizeTest {
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
         CandidatePlanner.Outcome deep = request(sea(lowest - 8), ledger, type);
         assertEquals(RejectionReason.TOO_BIG, deep.reason);
-        assertTrue(deep.detail.contains("606,208 blocks here, 114,688 of them below it"), deep.detail);
+        assertTrue(deep.detail.contains("606,208 blocks here, 114,688 of them below or above it"), deep.detail);
         assertTrue(ledger.all().isEmpty());
         assertNotNull(request(sea(lowest - 7), ledger, type).placement);
     }

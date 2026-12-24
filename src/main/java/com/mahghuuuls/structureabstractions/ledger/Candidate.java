@@ -51,6 +51,8 @@ public final class Candidate {
     /** What an island placement made from this keeps; null for any other. */
     @Nullable
     final IslandRecord island;
+    /** What its build adds beside the template; not to be changed once it is set, by {@link #withWork}. */
+    private SiteWork work = new SiteWork();
     /** See {@link Placement#noSkyLight()}; set once, by {@link #withoutSkyLight}. */
     private boolean noSkyLight;
     /** The key of the mod's request this candidate answers, or null. */
@@ -137,6 +139,7 @@ public final class Candidate {
         this.builtInParts = builtInParts || mode != StructureTypeSpec.PlacementMode.SURFACE;
         this.plan = plan.clone();
         this.noSkyLight = c.noSkyLight;
+        this.work = c.work;
         this.air = air;
         this.island = island;
         this.requestKey = requestKey;
@@ -149,6 +152,17 @@ public final class Candidate {
         Candidate same = new Candidate(this, foundation, templateIdentity, mode, builtInParts);
         same.noSkyLight = true;
         return same;
+    }
+
+    /** The same candidate with what its build adds beside the template, as planned. */
+    public Candidate withWork(SiteWork planned) {
+        Candidate same = new Candidate(this, foundation, templateIdentity, mode, builtInParts);
+        same.work = planned;
+        return same;
+    }
+
+    SiteWork work() {
+        return work;
     }
 
     boolean noSkyLight() {

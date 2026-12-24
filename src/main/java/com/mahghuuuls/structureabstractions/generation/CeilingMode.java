@@ -1,5 +1,6 @@
 package com.mahghuuuls.structureabstractions.generation;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -9,20 +10,24 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.definition.TemplateView;
 import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.AirSettings;
 import com.mahghuuuls.structureabstractions.ledger.Candidate;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
+import com.mahghuuuls.structureabstractions.ledger.SiteWork;
 
 /**
- * Hanging from the ceiling of a cave. Every column with a block in the highest layer touches
- * natural rock; every column of the structure space is free, down to the free distance below the
- * structure; and no liquid lies in the structure or beside it.
+ * Hanging from the ceiling of a cave. Every column with a block in the highest layer has natural
+ * rock at most the ground variation above it, and the gap is filled as a foundation fills one
+ * below; every column of the structure space is free, down to the free distance below the
+ * structure; and no liquid lies in the structure or beside it, or in the gap.
  */
 final class CeilingMode extends SiteMode {
 
@@ -66,8 +71,16 @@ final class CeilingMode extends SiteMode {
         final int highest;
         final int lowest;
         final int free;
+        /** The largest gap between the highest layer and the ceiling. */
+        final int variation;
+        /** The highest y at which the land can hold the ceiling. */
+        private final int highestRoof;
+        private final TemplateView view;
 
-        Shape(TemplateView view, int free) {
+        Shape(TemplateView view, int free, int variation, Terrain terrain) {
+            this.view = view;
+            this.highestRoof = terrain.usableHeight() - 1;
+            this.variation = variation;
             this.extent = view.extent();
             this.free = free;
             this.highest = view.structureSpace().bounds().maxY();
@@ -82,8 +95,8 @@ final class CeilingMode extends SiteMode {
                     }
                 }
             }
-            for (int[] column : view.highestLayer()) {
-                touches[index(column[0], column[1])] = true;
+            for (TemplateView.HighestColumn column : view.highestLayer()) {
+                touches[index(column.x, column.z)] = true;
             }
         }
 
@@ -100,18 +113,54 @@ final class CeilingMode extends SiteMode {
         @Nullable
         String wrong(OpenSpace.Column column, int x, int z, int anchorY) {
             int above = anchorY + top[index(x, z)];
-            if (touches[index(x, z)] && !column.rock(above + 1)) {
-                return "has no natural rock at y " + (above + 1) + " to hang from";
+            if (touches[index(x, z)] && !column.rock(roof(column, x, z, anchorY))) {
+                return "has no natural rock within " + variation + " blocks above y " + (above + 1) + " to hang from";
             }
             if (!column.open(lowestFree(anchorY) - 1, above)) {
-                return "is not free from the ceiling to " + free + " blocks below the structure";
+                return free == 0 ? "is not free where the structure hangs" : "is not free from the ceiling to " + free + " blocks below the structure";
             }
             return column.looseAbove(above, above) ? "has loose ground above it that falls into the structure" : null;
         }
 
+        /** The lowest solid block above the structure in a column, or the first height past the largest gap. */
+        private int roof(OpenSpace.Column column, int x, int z, int anchorY) {
+            return column.firstSolid(anchorY + top[index(x, z)] + 1, Math.min(anchorY + top[index(x, z)] + variation + 1, highestRoof));
+        }
+
+        /** Fills every gap in the columns of the box, with the blocks a foundation would take there. */
+        SiteWork fill(OpenSpace land, Rotation rotation, int anchorX, int anchorY, int anchorZ, Box columns) {
+            SiteWork work = new SiteWork();
+            for (TemplateView.HighestColumn c : view.highestLayer()) {
+                int x = anchorX + c.x;
+                int z = anchorZ + c.z;
+                if (x < columns.minX() || x > columns.maxX() || z < columns.minZ() || z > columns.maxZ()) {
+                    continue;
+                }
+                int from = anchorY + top[index(c.x, c.z)] + 1;
+                int roof = roof(land.column(x, z), c.x, c.z, anchorY);
+                if (roof > from) {
+                    work.add(x, z, from, roof - 1, PlacementBuilder.foundationBlock(c.block, Rotations.toMinecraft(rotation)));
+                }
+            }
+            return work;
+        }
+
+        /** The most that {@link #fill} can need, whatever the real ceiling is. */
+        VolumeSet mostFilled(int anchorX, int anchorY, int anchorZ) {
+            List<Box> boxes = new ArrayList<>();
+            for (TemplateView.HighestColumn c : view.highestLayer()) {
+                int from = anchorY + top[index(c.x, c.z)] + 1;
+                int to = Math.min(from + variation, highestRoof) - 1;
+                if (to >= from) {
+                    boxes.add(Box.between(anchorX + c.x, from, anchorZ + c.z, anchorX + c.x, to, anchorZ + c.z));
+                }
+            }
+            return Foundation.merged(boxes);
+        }
+
         /** The first liquid of a column between the free distance and the ceiling, or {@link OpenSpace#NONE}. */
         int liquid(OpenSpace.Column column, int x, int z, int anchorY) {
-            return column.liquid(lowestFree(anchorY), anchorY + top[index(x, z)]);
+            return column.liquid(lowestFree(anchorY), roof(column, x, z, anchorY) - 1);
         }
 
         private int lowestFree(int anchorY) {
@@ -120,7 +169,7 @@ final class CeilingMode extends SiteMode {
     }
 
     private static OpenSpace space(Terrain terrain, Shape shape, int lowestAnchor, int highestAnchor) {
-        return new OpenSpace(terrain::cell, false, shape.lowestFree(lowestAnchor) - 1, highestAnchor + shape.highest + MARGIN, terrain.usableHeight() - 1);
+        return new OpenSpace(terrain::cell, false, shape.lowestFree(lowestAnchor) - 1, highestAnchor + shape.highest + shape.variation + MARGIN, terrain.usableHeight() - 1);
     }
 
     /** Every anchor height is tried from the seeded start upward and then from the lowest; all columns are asked first, for all heights that are left. */
@@ -134,7 +183,7 @@ final class CeilingMode extends SiteMode {
             return FoundSpot.refused(RejectionReason.INVALID, "between y " + lowest + " and " + spec.ceilingMaxY()
                     + " the structure does not fit under a ceiling in this dimension, which ends at y " + terrain.usableHeight());
         }
-        Shape shape = new Shape(spot.view, spec.ceilingFreeDistance());
+        Shape shape = new Shape(spot.view, spec.ceilingFreeDistance(), spot.type.maxGroundVariation(), terrain);
         OpenSpace land = space(terrain, shape, lowest, highest);
         HeightSearch search = new HeightSearch(lowest, highest, spot.heightStart);
         Map<Integer, String> wet = new HashMap<>();
@@ -177,21 +226,38 @@ final class CeilingMode extends SiteMode {
         }
         String liquid = null;
         for (int y = search.first(); y != HeightSearch.NONE; y = search.after(y)) {
-            String here = wet.get(y);
-            if (here == null) {
-                String beside = land.liquidIn(spot.view.structureSpace().offset(spot.anchorX, y, spot.anchorZ).boxes(), MARGIN, MARGIN, spot.columns);
-                here = beside == null ? null : "y " + y + ": " + beside;
-            }
+            String here = liquid(land, spot, y, wet);
             if (here != null) {
                 liquid = liquid == null ? here : liquid;
                 continue;
             }
-            if (SurfaceMode.ownEntrancesOpen(terrain, spot.template, spot.view, spot.rotation, spot.anchorX, y, spot.anchorZ)) {
-                return FoundSpot.at(y);
+            if (!entrancesOpen(terrain, spot, y)) {
+                search.drop(y, "an entrance route of the structure is blocked");
+                continue;
             }
-            search.drop(y, "an entrance route of the structure is blocked");
+            // The next heights fit too while no column touches the ceiling; it hangs as high as it can.
+            while (search.leftFrom(y + 1) == y + 1 && liquid(land, spot, y + 1, wet) == null && entrancesOpen(terrain, spot, y + 1)) {
+                y++;
+            }
+            return FoundSpot.at(y, shape.fill(land, spot.rotation, spot.anchorX, y, spot.anchorZ, spot.extent),
+                    shape.mostFilled(spot.anchorX, y, spot.anchorZ));
         }
         return liquid != null ? FoundSpot.refused(RejectionReason.LIQUID, liquid) : FoundSpot.refused(RejectionReason.TERRAIN, search.whyNotAtStart());
+    }
+
+    /** Names a liquid in or beside the structure at an anchor height, or null. */
+    @Nullable
+    private static String liquid(OpenSpace land, Spot spot, int anchorY, Map<Integer, String> wet) {
+        String here = wet.get(anchorY);
+        if (here != null) {
+            return here;
+        }
+        String beside = land.liquidIn(spot.view.structureSpace().offset(spot.anchorX, anchorY, spot.anchorZ).boxes(), MARGIN, MARGIN, spot.columns);
+        return beside == null ? null : "y " + anchorY + ": " + beside;
+    }
+
+    private static boolean entrancesOpen(Terrain terrain, Spot spot, int anchorY) {
+        return SurfaceMode.ownEntrancesOpen(terrain, spot.template, spot.view, spot.rotation, spot.anchorX, anchorY, spot.anchorZ);
     }
 
     /** It meets a vanilla piece as any structure in a cave does. */
@@ -210,22 +276,29 @@ final class CeilingMode extends SiteMode {
         return FloorMode.CAVE.describe(piece);
     }
 
+    /** The free distance below too: a fortress the game builds later would fill it. */
     @Override
     VolumeSet keptFromVanilla(Candidate candidate, int anchorY, Spot spot) {
-        return PlacementLedger.vanillaSpace(candidate);
+        Box e = spot.extent;
+        return PlacementLedger.vanillaSpace(candidate).union(VolumeSet.of(
+                Box.between(e.minX(), anchorY - spot.type.spec().ceilingFreeDistance(), e.minZ(), e.maxX(), anchorY - 1, e.maxZ())));
     }
 
     @Override
     Candidate withSettings(Candidate candidate, StructureType type, FoundSpot found) {
         StructureTypeSpec spec = type.spec();
-        return candidate.ceiling(new AirSettings(spec.ceilingMinY(), spec.ceilingMaxY(), spec.ceilingFreeDistance()));
+        return candidate.ceiling(new AirSettings(spec.ceilingMinY(), spec.ceilingMaxY(), spec.ceilingFreeDistance()))
+                .withPlanSettings(type.maxGroundVariation(), 0, false, false);
     }
 
-    /** Each column by itself, at the height the placement got. */
+    /**
+     * Each column by itself, at the height the placement got. The free distance was asked for when
+     * the spot was chosen; what came below since then is no reason to leave the structure half built.
+     */
     @Override
     PartBuilder.Check check(Terrain terrain, Placement p, Template template, Box columns, Box area) {
         TemplateView view = template.view(p.libraryRotation());
-        Shape shape = new Shape(view, p.air().freeDistance());
+        Shape shape = new Shape(view, 0, p.planGroundVariation(), terrain);
         OpenSpace land = space(terrain, shape, p.anchorY(), p.anchorY());
         Box own = view.extent().offset(p.anchorX(), 0, p.anchorZ()).withinColumns(columns);
         if (own != null) {
@@ -250,6 +323,9 @@ final class CeilingMode extends SiteMode {
         }
         List<Box> space = p.structureSpace().boxes();
         String liquid = land.liquidIn(space, MARGIN, MARGIN, columns);
-        return liquid == null ? PartBuilder.Check.pass() : PartBuilder.Check.fail("ground changed", liquid + " is in or beside the structure");
+        if (liquid != null) {
+            return PartBuilder.Check.fail("ground changed", liquid + " is in or beside the structure");
+        }
+        return PartBuilder.Check.work(shape.fill(land, p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ(), columns));
     }
 }

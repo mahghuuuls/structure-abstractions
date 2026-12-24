@@ -268,8 +268,8 @@ class IslandTest {
             FoundSpot fit = SiteMode.of(type, SiteModeTest.OPEN).fit(sea, spot);
             Placement p = placed(sea, LedgerTestAccess.ledgerForRequests(0), type, rotation);
             int filled = expectedFill(p, sea).size();
-            assertEquals(filled, fit.blocksBelow(spot), rotation.toString());
-            assertTrue(fit.below.size() > filled, "the reserved boxes hold open columns, cleared cells and sea floor too");
+            assertEquals(filled, fit.blocksBeside(spot), rotation.toString());
+            assertTrue(fit.reserved.size() > filled, "the reserved boxes hold open columns, cleared cells and sea floor too");
         }
     }
 
@@ -294,9 +294,9 @@ class IslandTest {
                 }
 
                 @Override
-                public void fillSea(Box column) {
+                public void add(Box column, IBlockState state) {
                     for (int y = column.minY(); y <= column.maxY(); y++) {
-                        assertNull(world.put(column.minX() + " " + y + " " + column.minZ(), fill));
+                        assertNull(world.put(column.minX() + " " + y + " " + column.minZ(), state));
                     }
                 }
 

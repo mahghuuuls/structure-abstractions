@@ -28,7 +28,7 @@ public final class TemplateView {
     private final VolumeSet accessSupport;
     private final List<Marker> markers;
     private final List<FloorColumn> floorColumns;
-    private final List<int[]> highestLayer;
+    private final List<HighestColumn> highestLayer;
 
     TemplateView(Template template, Rotation rotation) {
         TemplateTransform t = TemplateTransform.atOrigin(template.sizeX(), template.sizeY(), template.sizeZ(), rotation);
@@ -59,9 +59,9 @@ public final class TemplateView {
             }
         }
         this.floorColumns = Collections.unmodifiableList(floor);
-        List<int[]> highest = new ArrayList<>();
+        List<HighestColumn> highest = new ArrayList<>();
         for (TemplateBlock b : template.highestLayer()) {
-            highest.add(new int[] {t.worldX(b.x(), b.z()), t.worldZ(b.x(), b.z())});
+            highest.add(new HighestColumn(t.worldX(b.x(), b.z()), t.worldZ(b.x(), b.z()), b));
         }
         this.highestLayer = Collections.unmodifiableList(highest);
     }
@@ -75,8 +75,22 @@ public final class TemplateView {
         return floorColumns;
     }
 
-    /** The x and z of every column with a block other than air in the highest layer that has one, turned, relative to the anchor. */
-    public List<int[]> highestLayer() {
+    /** A column with a block other than air in the highest layer that has one, turned, relative to the anchor. */
+    public static final class HighestColumn {
+        public final int x;
+        public final int z;
+        /** That block, not turned. */
+        public final TemplateBlock block;
+
+        private HighestColumn(int x, int z, TemplateBlock block) {
+            this.x = x;
+            this.z = z;
+            this.block = block;
+        }
+    }
+
+    /** Every column with a block in the highest layer that has one. */
+    public List<HighestColumn> highestLayer() {
         return highestLayer;
     }
 

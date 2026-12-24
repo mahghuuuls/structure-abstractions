@@ -165,6 +165,12 @@ final class OpenSpace {
             return i >= 0 && ground.get(i) && !loose.get(i);
         }
 
+        /** The lowest solid block from {@code from} up, or {@code none} when there is none below that height. */
+        int firstSolid(int from, int none) {
+            int i = solid.nextSetBit(Math.max(0, from - lowest));
+            return i < 0 ? none : Math.min(none, i + lowest);
+        }
+
         /** True when no solid block lies above {@code above} up to {@code upTo}. */
         boolean open(int above, int upTo) {
             return none(solid, above + 1, upTo);

@@ -184,7 +184,7 @@ class FloorModeTest {
         Made step = new Made(true, (x, y, z) -> hall(y, x < 4 ? 40 : 43, 70));
         FoundSpot fit = fit(ground(8), step, 0);
         assertEquals(43, fit.anchorY);
-        assertEquals(2 * 4 * 8, fit.blocksBelow(new SiteMode.Spot(FloorMode.GROUND, ground(8), ground(8).templates().get(0), Rotation.NONE, 0, 0, 0, false)),
+        assertEquals(2 * 4 * 8, fit.blocksBeside(new SiteMode.Spot(FloorMode.GROUND, ground(8), ground(8).templates().get(0), Rotation.NONE, 0, 0, 0, false)),
                 "the stonebrick floor at y 43 has 2 blocks of foundation below it over half its columns");
         assertEquals(RejectionReason.TERRAIN, fit(ground(8), new Made(true, (x, y, z) -> hall(y, x < 4 ? 39 : 43, 70)), 0).reason);
     }

@@ -123,6 +123,11 @@ final class Foundation {
         for (Fill f : fills) {
             sorted.add(f.box);
         }
+        return merged(sorted);
+    }
+
+    /** Boxes of one column each as a volume; neighbours along Z with the same heights share one box. */
+    static VolumeSet merged(List<Box> sorted) {
         sorted.sort(Comparator.comparingInt(Box::minX).thenComparingInt(Box::minY).thenComparingInt(Box::maxY).thenComparingInt(Box::minZ));
         List<Box> merged = new ArrayList<>();
         for (Box b : sorted) {

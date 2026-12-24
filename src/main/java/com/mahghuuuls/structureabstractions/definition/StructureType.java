@@ -127,13 +127,13 @@ public final class StructureType {
     /**
      * Why a template is too big for a request, or null.
      *
-     * @param below how many blocks the spot needs below the template: its foundation, or the fill of an island
+     * @param beside how many blocks the spot needs beside the template: its foundation, the fill of an island or what joins it to a ceiling
      */
     @Nullable
-    public static String tooBigForRequest(Template template, long below) {
-        long blocks = template.blocksToWrite() + below;
+    public static String tooBigForRequest(Template template, long beside) {
+        long blocks = template.blocksToWrite() + beside;
         return blocks <= MAX_REQUEST_BLOCKS ? null : String.format(Locale.ROOT, "template %s writes %,d blocks%s; the most for a request is %,d",
-                template.id(), blocks, below == 0 ? "" : String.format(Locale.ROOT, " here, %,d of them below it", below), MAX_REQUEST_BLOCKS);
+                template.id(), blocks, beside == 0 ? "" : String.format(Locale.ROOT, " here, %,d of them below or above it", beside), MAX_REQUEST_BLOCKS);
     }
 
     /** The ground-height variation in use: the author's value, or the default for the type's size. */

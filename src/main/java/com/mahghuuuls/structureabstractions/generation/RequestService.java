@@ -45,7 +45,7 @@ import net.minecraft.world.World;
  * <li>the type is enabled, the rotation is allowed and the dimension's records can be read;</li>
  * <li>the template is not too big for a request at every spot;</li>
  * <li>every needed chunk is loaded and decorated, and the game decorates no chunk now;</li>
- * <li>the placement rules, the size with what this spot needs below it, then the ledger, which saves the record before it reserves
+ * <li>the placement rules, the size with what this spot needs beside it, then the ledger, which saves the record before it reserves
  * ({@link CandidatePlanner});</li>
  * <li>the build.</li>
  * </ol>

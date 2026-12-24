@@ -114,7 +114,7 @@ abstract class SiteMode {
     /** The lowest height the anchor could get. */
     abstract int lowestAnchor(StructureTypeSpec spec, Template template);
 
-    /** The site rules: the anchor height and what is filled below the template at the spot, or why it does not fit. */
+    /** The site rules: the anchor height and what is filled beside the template at the spot, or why it does not fit. */
     abstract FoundSpot fit(Terrain terrain, Spot spot);
 
     /** The box a vanilla structure piece counts with, or null when it does not count. */

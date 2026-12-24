@@ -51,6 +51,7 @@ public final class Placement {
     private AirSettings air;
     @Nullable
     private IslandRecord island;
+    private SiteWork work = new SiteWork();
     private PlacementState state;
     private String stateReason;
     private final Set<String> markersHandedOff = new LinkedHashSet<>();
@@ -251,6 +252,15 @@ public final class Placement {
 
     void setIsland(@Nullable IslandRecord record) {
         island = record;
+    }
+
+    /** What its build adds beside the template; empty for most placements. */
+    public SiteWork work() {
+        return work;
+    }
+
+    void setWork(SiteWork record) {
+        work = record;
     }
 
     /**

@@ -1999,7 +1999,7 @@ class PlannedPlacementTest {
                 }
 
                 @Override
-                public void fillSea(Box column) {
+                public void add(Box column, net.minecraft.block.state.IBlockState state) {
                     throw new AssertionError("no island");
                 }
 

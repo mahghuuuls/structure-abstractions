@@ -176,9 +176,12 @@ class SiteModeTest {
             return null;
         }
 
+        /** What the game or another mod recorded here. */
+        final List<VanillaStructureIndex.Piece> pieces = new ArrayList<>();
+
         @Override
         public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, java.util.function.Function<VanillaStructureIndex.Piece, Box> form) {
-            return Collections.emptyList();
+            return pieces;
         }
     }
 

@@ -28,7 +28,8 @@ final class LedgerCodec {
      * misread. A file is written in the lowest format that has room for its placements
      * ({@link #formatFor}), and the entry of a placement is the same in each of them, so an older
      * release can read every file without anything it does not know.
-     * Format 8 adds placements in a dimension without sky light; format 7 adds sky and island
+     * Format 8 adds placements in a dimension without sky light, on a cave floor and under a ceiling, and
+     * what a build adds beside its template; format 7 adds sky and island
      * placements with their settings.
      * Format 6 adds each placement's mode, its parts and its queued marker handoffs, and the
      * decided candidates; format 5 adds the clash monitor's record of a completed placement;
@@ -63,7 +64,7 @@ final class LedgerCodec {
     static int formatFor(Iterable<Placement> placements) {
         int format = FORMAT_GROUND_ONLY;
         for (Placement p : placements) {
-            format = Math.max(format, formatFor(p.mode(), p.noSkyLight()));
+            format = Math.max(format, p.work().isEmpty() ? formatFor(p.mode(), p.noSkyLight()) : FORMAT);
         }
         return format;
     }
@@ -181,6 +182,17 @@ final class LedgerCodec {
             island.setIntArray("columns", new int[] {c.minX(), c.minZ(), c.sizeX(), c.sizeZ()});
             island.setByteArray("lowest", i.packed());
             t.setTag("island", island);
+        }
+        if (!p.work().isEmpty()) {
+            NBTTagCompound work = new NBTTagCompound();
+            NBTTagList blocks = new NBTTagList();
+            for (String name : p.work().blockNames()) {
+                blocks.appendTag(new NBTTagString(name));
+            }
+            work.setTag("blocks", blocks);
+            work.setIntArray("metadata", p.work().blockMetadata());
+            work.setIntArray("added", p.work().packed());
+            t.setTag("work", work);
         }
         NBTTagList parts = new NBTTagList();
         for (Part part : p.parts()) {
@@ -352,7 +364,26 @@ final class LedgerCodec {
         if (mode == StructureTypeSpec.PlacementMode.ISLAND) {
             placement.setIsland(island(t.getCompoundTag("island"), t.getLong("id")));
         }
+        if (t.hasKey("work")) {
+            if (format < FORMAT) {
+                throw new UnreadableLedgerException("placement " + t.getLong("id") + " has blocks added beside its template, which format " + format + " does not know");
+            }
+            placement.setWork(work(t.getCompoundTag("work"), t.getLong("id")));
+        }
         return placement;
+    }
+
+    private static SiteWork work(NBTTagCompound t, long id) throws UnreadableLedgerException {
+        NBTTagList blocks = t.getTagList("blocks", Constants.NBT.TAG_STRING);
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < blocks.tagCount(); i++) {
+            names.add(blocks.getStringTagAt(i));
+        }
+        SiteWork work = SiteWork.unpack(names, t.getIntArray("metadata"), t.getIntArray("added"));
+        if (work == null) {
+            throw new UnreadableLedgerException("placement " + id + " has a broken record of the blocks added beside its template");
+        }
+        return work;
     }
 
     private static IslandRecord island(NBTTagCompound t, long id) throws UnreadableLedgerException {

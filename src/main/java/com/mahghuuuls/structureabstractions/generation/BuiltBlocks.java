@@ -18,6 +18,7 @@ import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.IslandRecord;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
+import com.mahghuuuls.structureabstractions.ledger.SiteWork;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
@@ -27,7 +28,7 @@ import net.minecraft.world.World;
 
 /**
  * The blocks a build placed, by world position: the template's non-air blocks, turned, and the
- * fill below them, a foundation's or an island's, as the builder writes them. Clear-space air is not a placed block. Rebuilt
+ * fill beside them, a foundation's, an island's or other site work, as the builder writes them. Clear-space air is not a placed block. Rebuilt
  * from the placement's record, so it can be asked after a restart. Also the one rule for whether
  * what a build did is still in the world ({@link #changed}).
  */
@@ -57,7 +58,7 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
         return new BuiltBlocks(template, placement, template.blocks().size(), true);
     }
 
-    /** As {@link #of}, without the foundation. */
+    /** As {@link #of}, without anything beside the template. */
     public static BuiltBlocks ofTemplateOnly(Template template, Placement placement) {
         return new BuiltBlocks(template, placement, template.blocks().size(), false);
     }
@@ -72,7 +73,9 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
 
     @Override
     public Box columns() {
-        return template.view(placement.libraryRotation()).whole().offset(placement.anchorX(), placement.anchorY(), placement.anchorZ());
+        Box own = template.view(placement.libraryRotation()).whole().offset(placement.anchorX(), placement.anchorY(), placement.anchorZ());
+        Box work = withFoundation ? placement.work().bounds() : null;
+        return work == null ? own : own.union(work);
     }
 
     @Override
@@ -89,8 +92,7 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
             }
         }
         if (withFoundation) {
-            IBlockState state = fillBlock(placement);
-            fill(placement, template, chunk, column -> {
+            added(placement, template, chunk, (column, state) -> {
                 for (int y = column.minY(); y <= column.maxY() && state != null; y++) {
                     out.put(column.minX(), y, column.minZ(), state);
                 }
@@ -103,6 +105,13 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
             }
         }
         return out;
+    }
+
+    /** Hands out what a build adds beside the template apart from a foundation, in the columns given: an island's fill and the other site work. */
+    static void added(Placement placement, Template template, Box columns, SiteWork.Visitor out) {
+        IBlockState state = fillBlock(placement);
+        fill(placement, template, columns, column -> out.added(column, state));
+        placement.work().in(columns, out);
     }
 
     /** The block an island is filled with below its template, or null when the placement is no island or the block is not registered now. */
@@ -177,7 +186,7 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
 
     /**
      * Where the world no longer holds what a build did, as a short text, or null when it does:
-     * every block it placed, its foundation too, is still that block, and every other cell of its
+     * every block it placed, also beside the template, is still that block, and every other cell of its
      * clear spaces is still air. Entrance route cells are left out, as they have their own recheck.
      * It does not guess who changed a cell: the work of a marker's handler counts as a change too.
      *

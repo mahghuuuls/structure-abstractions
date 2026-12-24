@@ -257,7 +257,8 @@ public final class RootCommand extends CommandBase {
                     + ", foundation depth " + type.foundationDepth();
         }
         if (s.placementMode() == StructureTypeSpec.PlacementMode.CEILING) {
-            return size + ", ceiling y " + s.ceilingMinY() + " to " + s.ceilingMaxY() + ", free distance " + s.ceilingFreeDistance();
+            return size + ", ceiling y " + s.ceilingMinY() + " to " + s.ceilingMaxY() + ", free distance " + s.ceilingFreeDistance()
+                    + ", ceiling variation " + type.maxGroundVariation();
         }
         return size + ", ground surface, ground variation " + type.maxGroundVariation() + ", foundation depth " + type.foundationDepth()
                 + ", hillside excavation " + (s.hillsideExcavation() ? "on" : "off") + ", water " + (s.allowWater() ? "allowed" : "refused")
@@ -327,7 +328,7 @@ public final class RootCommand extends CommandBase {
         lines.add("anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label() + " dimension " + p.dimension()
                 + " (" + world.provider.getDimensionType().getName() + ")");
         lines.add("placement mode " + p.mode().name().toLowerCase(java.util.Locale.ROOT) + (p.air() == null ? "" : ", " + p.airText())
-                + (p.island() == null ? "" : ", " + p.island()));
+                + (p.island() == null ? "" : ", " + p.island()) + (p.work().isEmpty() ? "" : ", " + p.work()));
         lines.add("structure space " + p.structureSpace().boxes());
         lines.add("terrain-change space " + p.terrainChangeSpace().boxes());
         for (int i = 0; i < p.accessRoutes().size(); i++) {
