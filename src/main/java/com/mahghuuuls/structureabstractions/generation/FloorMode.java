@@ -1,10 +1,11 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import javax.annotation.Nullable;
 
@@ -120,36 +121,36 @@ final class FloorMode extends SiteMode {
      * columns only. Then each height that is left is asked for liquids, foundation and entrances.
      */
     @Override
-    Fit fit(Terrain terrain, Spot spot) {
+    FoundSpot fit(Terrain terrain, Spot spot) {
         StructureTypeSpec spec = spot.type.spec();
         Template template = spot.template;
         int groundLevel = template.declarations().groundLevel();
         int lowest = lowestFloor(spec, template);
         int highest = Math.min(maxY(spec), terrain.usableHeight() - template.sizeY() + groundLevel);
         if (highest < lowest) {
-            return Fit.refused(RejectionReason.INVALID, "between floor y " + minY(spec) + " and " + maxY(spec)
+            return FoundSpot.refused(RejectionReason.INVALID, "between floor y " + minY(spec) + " and " + maxY(spec)
                     + " the structure does not fit into this dimension, which ends at y " + terrain.usableHeight());
         }
         Rule rule = new Rule(!cave && spec.hillsideExcavation(), spot.type.maxGroundVariation(), template, spot.view);
         int depth = spot.type.foundationDepth();
         OpenSpace land = space(terrain, spec.allowWater(), lowest - groundLevel - depth - MARGIN - 1, highest + rule.top + MARGIN);
-        Search search = new Search(lowest, highest, lowest + Math.floorMod(spot.heightStart, highest - lowest + 1), rule, spot.extent);
+        Search search = new Search(lowest, highest, spot.heightStart, rule, spot.extent);
         for (int[] chunk : cornersFirst(spot.extent)) {
-            Fit unreadable = unreadable(terrain, chunk[0], chunk[1]);
+            FoundSpot unreadable = unreadable(terrain, chunk[0], chunk[1]);
             if (unreadable != null) {
                 return unreadable;
             }
             for (int x = Math.max(spot.extent.minX(), chunk[0] << 4); x <= Math.min(spot.extent.maxX(), (chunk[0] << 4) + 15); x++) {
                 for (int z = Math.max(spot.extent.minZ(), chunk[1] << 4); z <= Math.min(spot.extent.maxZ(), (chunk[1] << 4) + 15); z++) {
                     if (!search.take(x, z, land.column(x, z))) {
-                        return Fit.refused(RejectionReason.TERRAIN, search.whyNotAtStart);
+                        return FoundSpot.refused(RejectionReason.TERRAIN, search.whyNotAtStart());
                     }
                 }
             }
         }
         // The columns around the structure are asked for liquids only.
         for (int[] chunk : cornersFirst(spot.columns)) {
-            Fit unreadable = unreadable(terrain, chunk[0], chunk[1]);
+            FoundSpot unreadable = unreadable(terrain, chunk[0], chunk[1]);
             if (unreadable != null) {
                 return unreadable;
             }
@@ -158,6 +159,10 @@ final class FloorMode extends SiteMode {
         Integer noFoundation = null;
         for (int floor = search.first(); floor != OpenSpace.NONE; floor = search.after(floor)) {
             int anchorY = floor - groundLevel;
+            if (!search.touched.contains(floor)) {
+                search.drop(floor, "no free column has its ground at the floor");
+                continue;
+            }
             if (search.wet.containsKey(floor)) {
                 wet = wet == null ? search.wet.get(floor) : wet;
                 continue;
@@ -165,63 +170,49 @@ final class FloorMode extends SiteMode {
             Foundation foundation = SurfaceMode.foundation(terrain, spot.view, spot.anchorX, anchorY, spot.anchorZ, depth);
             if (foundation == null) {
                 noFoundation = -1;
-                search.failed(floor, "a floor column has no ground within the foundation depth of " + depth);
+                search.drop(floor, "a floor column has no ground within the foundation depth of " + depth);
                 continue;
             }
-            String liquid = liquidBeside(land, search.columns, spot.view.structureSpace().offset(spot.anchorX, anchorY, spot.anchorZ), boxes(foundation), spot.columns);
+            String liquid = liquidBeside(land, spot.view.structureSpace().offset(spot.anchorX, anchorY, spot.anchorZ), boxes(foundation), spot.columns);
             if (liquid != null) {
                 wet = wet == null ? "y " + floor + ": " + liquid : wet;
                 continue;
             }
             if (!SurfaceMode.ownEntrancesOpen(terrain, template, spot.view, spot.rotation, spot.anchorX, anchorY, spot.anchorZ)) {
-                search.failed(floor, "an entrance route of the structure is blocked");
+                search.drop(floor, "an entrance route of the structure is blocked");
                 continue;
             }
-            return Fit.at(anchorY, foundation);
+            return FoundSpot.at(anchorY, foundation);
         }
         if (wet != null) {
-            return Fit.refused(RejectionReason.LIQUID, wet);
+            return FoundSpot.refused(RejectionReason.LIQUID, wet);
         }
-        return Fit.refused(RejectionReason.TERRAIN, search.whyNotAtStart, noFoundation);
+        return FoundSpot.refused(RejectionReason.TERRAIN, search.whyNotAtStart(), noFoundation);
     }
 
     /** The floor heights of a spot that every column taken so far allows. */
-    private final class Search {
-        private final int lowest;
-        private final int span;
-        private final int start;
+    private final class Search extends HeightSearch {
         private final Rule rule;
         private final int all;
-        /** Heights by their index above the lowest. */
-        private final BitSet left = new BitSet();
         /** Heights at which some free column has its ground at the floor itself, so the structure stands on it. */
-        private final BitSet touched = new BitSet();
-        private final int[] blocked;
+        final Set<Integer> touched = new HashSet<>();
+        /** How many columns are not free, by height. */
+        private final Map<Integer, Integer> blocked = new HashMap<>();
         /** The first liquid found in a column, by height. */
         final Map<Integer, String> wet = new HashMap<>();
-        final Map<Long, OpenSpace.Column> columns = new HashMap<>();
-        /** What failed first at the start height. */
-        @Nullable
-        String whyNotAtStart;
 
         Search(int lowest, int highest, int start, Rule rule, Box extent) {
-            this.lowest = lowest;
-            this.span = highest - lowest + 1;
-            this.start = start;
+            super(lowest, highest, start);
             this.rule = rule;
             this.all = extent.sizeX() * extent.sizeZ();
-            this.blocked = new int[span];
-            left.set(0, span);
         }
 
         /** Asks one more column; false when no height is left. */
         boolean take(int x, int z, OpenSpace.Column column) {
-            columns.put(key(x, z), column);
-            for (int i = left.nextSetBit(0); i >= 0; i = left.nextSetBit(i + 1)) {
-                int floor = lowest + i;
+            for (int floor = lowestLeft(); floor != NONE; floor = leftFrom(floor + 1)) {
                 String wrong = wrong(column, floor, rule);
                 if (wrong != null) {
-                    drop(i, "the column at " + x + " " + z + " " + wrong);
+                    drop(floor, "the column at " + x + " " + z + " " + wrong);
                     continue;
                 }
                 int ground = column.floor(floor + rule.up, floor - rule.down);
@@ -231,73 +222,22 @@ final class FloorMode extends SiteMode {
                 }
                 if (column.open(ground, floor + rule.top)) {
                     if (ground == floor) {
-                        touched.set(i);
+                        touched.add(floor);
                     }
-                } else if (++blocked[i] > all / 2) {
-                    drop(i, "less than half of the columns are free");
+                } else if (blocked.merge(floor, 1, Integer::sum) > all / 2) {
+                    drop(floor, "less than half of the columns are free");
                 }
             }
-            return !left.isEmpty();
+            return lowestLeft() != NONE;
         }
-
-        private void drop(int i, String why) {
-            left.clear(i);
-            failed(lowest + i, why);
-        }
-
-        void failed(int floor, String why) {
-            if (floor == start && whyNotAtStart == null) {
-                whyNotAtStart = "y " + floor + ": " + why;
-            }
-        }
-
-        int first() {
-            return next(start - lowest, 0);
-        }
-
-        /** The height after this one, or {@link OpenSpace#NONE} when each was tried. */
-        int after(int floor) {
-            int done = Math.floorMod(floor - start, span) + 1;
-            return next(Math.floorMod(floor + 1 - lowest, span), done);
-        }
-
-        private int next(int from, int done) {
-            for (int tried = done; tried < span; tried++) {
-                int i = (from + tried - done) % span;
-                if (!left.get(i)) {
-                    continue;
-                }
-                if (touched.get(i)) {
-                    return lowest + i;
-                }
-                failed(lowest + i, "no free column has its ground at the floor");
-            }
-            return OpenSpace.NONE;
-        }
-    }
-
-    private static long key(int x, int z) {
-        return (long) x << 32 ^ (z & 0xFFFFFFFFL);
     }
 
     /** The first liquid in the structure space, the foundation or within {@link #MARGIN} beside or below them, inside the columns; in a cave above them too. */
     @Nullable
-    private String liquidBeside(OpenSpace land, Map<Long, OpenSpace.Column> columns, VolumeSet space, List<Box> foundation, Box within) {
+    private String liquidBeside(OpenSpace land, VolumeSet space, List<Box> foundation, Box within) {
         List<Box> boxes = new ArrayList<>(space.boxes());
         boxes.addAll(foundation);
-        for (Box b : boxes) {
-            for (int x = Math.max(within.minX(), b.minX() - MARGIN); x <= Math.min(within.maxX(), b.maxX() + MARGIN); x++) {
-                for (int z = Math.max(within.minZ(), b.minZ() - MARGIN); z <= Math.min(within.maxZ(), b.maxZ() + MARGIN); z++) {
-                    int columnX = x;
-                    int columnZ = z;
-                    int y = columns.computeIfAbsent(key(x, z), k -> land.column(columnX, columnZ)).liquid(b.minY() - MARGIN, b.maxY() + (cave ? MARGIN : 0));
-                    if (y != OpenSpace.NONE) {
-                        return "a liquid at " + x + " " + y + " " + z;
-                    }
-                }
-            }
-        }
-        return null;
+        return land.liquidIn(boxes, MARGIN, cave ? MARGIN : 0, within);
     }
 
     private static List<Box> boxes(Foundation foundation) {
@@ -330,7 +270,7 @@ final class FloorMode extends SiteMode {
     }
 
     @Override
-    Candidate withSettings(Candidate candidate, StructureType type, Fit fit) {
+    Candidate withSettings(Candidate candidate, StructureType type, FoundSpot fit) {
         return cave ? candidate.caveFloor().withPlanSettings(type.maxGroundVariation(), type.foundationDepth(), false, false)
                 : SurfaceMode.INSTANCE.withSettings(candidate, type, fit);
     }
@@ -348,13 +288,10 @@ final class FloorMode extends SiteMode {
         Rule rule = new Rule(p.planHillsideExcavation(), p.planGroundVariation(), template, view);
         OpenSpace land = space(terrain, p.planAllowWater(), p.anchorY() - p.planFoundationDepth() - MARGIN - 1, floor + rule.top + MARGIN);
         Box own = view.extent().offset(p.anchorX(), 0, p.anchorZ()).withinColumns(columns);
-        Map<Long, OpenSpace.Column> read = new HashMap<>();
         if (own != null) {
             for (int x = own.minX(); x <= own.maxX(); x++) {
                 for (int z = own.minZ(); z <= own.maxZ(); z++) {
-                    OpenSpace.Column column = land.column(x, z);
-                    read.put(key(x, z), column);
-                    String wrong = wrong(column, floor, rule);
+                    String wrong = wrong(land.column(x, z), floor, rule);
                     if (wrong != null) {
                         return PartBuilder.Check.fail("ground changed", "the column at " + x + " " + z + " " + wrong + " at floor y " + floor);
                     }
@@ -367,7 +304,7 @@ final class FloorMode extends SiteMode {
         }
         List<Box> below = boxes(foundation.foundation);
         below.addAll(p.foundation().boxes());
-        String liquid = liquidBeside(land, read, p.structureSpace(), below, columns);
+        String liquid = liquidBeside(land, p.structureSpace(), below, columns);
         return liquid == null ? foundation : PartBuilder.Check.fail("ground changed", liquid + " is in or beside the structure");
     }
 }

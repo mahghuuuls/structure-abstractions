@@ -249,7 +249,7 @@ public final class PlacementLedger {
         placement.setBuildRecord(candidate.foundation, candidate.templateIdentity);
         placement.setPlan(candidate.plan());
         placement.setNoSkyLight(candidate.noSkyLight());
-        placement.setSky(candidate.sky);
+        placement.setAir(candidate.air);
         placement.setIsland(candidate.island == null ? null : candidate.island.copy());
         if (candidate.requestKey != null) {
             placement.setRequest(new RequestRecord(candidate.requestKey, candidate.requestMarkers, candidate.requestHighestCorner));
@@ -284,8 +284,9 @@ public final class PlacementLedger {
      * The rules between two placements or candidates at their heights, strongest first:
      * "reserved" when what one occupies or changes meets what the other occupies or changes or
      * keeps solid underground; "access" when what one occupies or changes meets the other's
-     * entrance protection; "spacing" when they are too close by {@link SpacingRule#tooClose} or
-     * one stands in the sky over the other ({@link #skyOver}). Null when none applies.
+     * entrance protection; "spacing" when they are too close by {@link SpacingRule#tooClose},
+     * one stands in the sky over the other ({@link #skyOver}), or one fills space that the other,
+     * which hangs from a ceiling, keeps free below it. Null when none applies.
      */
     @Nullable
     private static RejectionReason between(Claim one, Claim other) {
@@ -293,7 +294,8 @@ public final class PlacementLedger {
         if (meeting != null) {
             return meeting;
         }
-        return one.spacing.tooClose(one.space, other.spacing, other.space) || skyOver(one, other) ? RejectionReason.SPACING : null;
+        boolean below = one.free.intersects(other.occupied) || other.free.intersects(one.occupied);
+        return below || one.spacing.tooClose(one.space, other.spacing, other.space) || skyOver(one, other) ? RejectionReason.SPACING : null;
     }
 
     /**
@@ -311,7 +313,8 @@ public final class PlacementLedger {
 
     /** True for a mode whose placements always have rock above them. */
     private static boolean belowTheLand(StructureTypeSpec.PlacementMode mode) {
-        return mode == StructureTypeSpec.PlacementMode.UNDERGROUND || mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR;
+        return mode == StructureTypeSpec.PlacementMode.UNDERGROUND || mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR
+                || mode == StructureTypeSpec.PlacementMode.CEILING;
     }
 
     /**
@@ -334,6 +337,8 @@ public final class PlacementLedger {
         final VolumeSet occupied;
         final VolumeSet protection;
         final VolumeSet solid;
+        /** What it keeps free of other placements below it. */
+        final VolumeSet free;
         /** Null for {@link #cells}, which only {@link #meeting} compares. */
         @Nullable
         final SpacingRule spacing;
@@ -342,27 +347,28 @@ public final class PlacementLedger {
         @Nullable
         final StructureTypeSpec.PlacementMode mode;
 
-        private Claim(VolumeSet occupied, VolumeSet protection, VolumeSet solid, @Nullable SpacingRule spacing, VolumeSet space,
+        private Claim(VolumeSet occupied, VolumeSet protection, VolumeSet solid, VolumeSet free, @Nullable SpacingRule spacing, VolumeSet space,
                       @Nullable StructureTypeSpec.PlacementMode mode) {
             this.occupied = occupied;
             this.protection = protection;
             this.solid = solid;
+            this.free = free;
             this.spacing = spacing;
             this.space = space;
             this.mode = mode;
         }
 
         static Claim of(Candidate c) {
-            return new Claim(c.occupied(), c.accessProtection(), c.keptSolid(), c.spacing, c.structureSpace, c.mode);
+            return new Claim(c.occupied(), c.accessProtection(), c.keptSolid(), c.keptFree(), c.spacing, c.structureSpace, c.mode);
         }
 
         static Claim of(Placement p) {
-            return new Claim(p.occupied(), p.accessProtection(), p.keptSolid(), p.spacing(), p.structureSpace(), p.mode());
+            return new Claim(p.occupied(), p.accessProtection(), p.keptSolid(), p.keptFree(), p.spacing(), p.structureSpace(), p.mode());
         }
 
         /** Cells a placement would change, with no space, protection or spacing of their own. */
         static Claim cells(VolumeSet changed) {
-            return new Claim(changed, VolumeSet.empty(), VolumeSet.empty(), null, VolumeSet.empty(), null);
+            return new Claim(changed, VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty(), null, VolumeSet.empty(), null);
         }
     }
 

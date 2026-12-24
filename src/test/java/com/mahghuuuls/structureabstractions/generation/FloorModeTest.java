@@ -48,12 +48,12 @@ class FloorModeTest {
     }
 
     /** What a test puts into the rock. */
-    private interface Cells {
+    interface Cells {
         OpenSpace.Cell at(int x, int y, int z);
     }
 
     /** Rock from bedrock to bedrock with what a test puts into it; with a roof at y 123 to 127, or land that ends at y 64 under the open sky. */
-    private static final class Made extends SiteModeTest.Land {
+    static final class Made extends SiteModeTest.Land {
         final boolean roof;
         final Cells cells;
 
@@ -127,7 +127,7 @@ class FloorModeTest {
         return type(StructureTypeSpec.builder().caveFloor(minY, maxY).maxGroundVariation(3).foundationDepth(4), 8);
     }
 
-    private static SiteMode.Fit fit(StructureType type, Made land, int start) {
+    private static FoundSpot fit(StructureType type, Made land, int start) {
         SiteMode mode = SiteMode.of(type, land);
         return mode.fit(land, new SiteMode.Spot(mode, type, type.templates().get(0), Rotation.NONE, 0, 0, start, false));
     }
@@ -136,7 +136,7 @@ class FloorModeTest {
     private static Set<Integer> heights(StructureType type, Made land) {
         Set<Integer> found = new TreeSet<>();
         for (int start = 0; start < 256; start++) {
-            SiteMode.Fit fit = fit(type, land, start);
+            FoundSpot fit = fit(type, land, start);
             assertNull(fit.reason, fit.detail);
             found.add(fit.anchorY);
         }
@@ -156,7 +156,7 @@ class FloorModeTest {
         Made two = new Made(true, (x, y, z) -> hall(y, 40, 60) != null ? OpenSpace.Cell.OPEN : hall(y, 80, 100));
         Set<Integer> found = heights(ground(8), two);
         assertEquals("[40, 80]", found.toString());
-        SiteMode.Fit none = fit(ground(8), new Made(true, (x, y, z) -> null), 0);
+        FoundSpot none = fit(ground(8), new Made(true, (x, y, z) -> null), 0);
         assertEquals(RejectionReason.TERRAIN, none.reason, "no floor below the roof, and the roof is none");
         assertTrue(none.detail.contains("column at"), none.detail);
         // An author's heights leave one of the two.
@@ -182,7 +182,7 @@ class FloorModeTest {
     @Test
     void theFloorIsAsUnevenAsAllowedAndTheStructureStandsOnItsHighestGround() {
         Made step = new Made(true, (x, y, z) -> hall(y, x < 4 ? 40 : 43, 70));
-        SiteMode.Fit fit = fit(ground(8), step, 0);
+        FoundSpot fit = fit(ground(8), step, 0);
         assertEquals(43, fit.anchorY);
         assertEquals(2 * 4 * 8, fit.blocksBelow(new SiteMode.Spot(FloorMode.GROUND, ground(8), ground(8).templates().get(0), Rotation.NONE, 0, 0, 0, false)),
                 "the stonebrick floor at y 43 has 2 blocks of foundation below it over half its columns");
@@ -230,7 +230,7 @@ class FloorModeTest {
         Cells step = (x, y, z) -> hall(y, x < 4 ? 40 : 37, 60);
         for (int depth : new int[] {3, 1}) {
             StructureType type = type(StructureTypeSpec.builder().maxGroundVariation(3).foundationDepth(depth), 8);
-            SiteMode.Fit fit = fit(type, new Made(true, step), 0);
+            FoundSpot fit = fit(type, new Made(true, step), 0);
             assertEquals(depth == 3 ? null : RejectionReason.TERRAIN, fit.reason, "foundation of " + depth + ": " + fit.detail);
         }
     }
@@ -240,7 +240,7 @@ class FloorModeTest {
         // The vein lies above every height the type reads for itself, with open space or water between.
         for (OpenSpace.Cell between : new OpenSpace.Cell[] {OpenSpace.Cell.OPEN, OpenSpace.Cell.LAVA}) {
             Cells vein = (x, y, z) -> x == 6 && z == 6 && y == 58 ? OpenSpace.Cell.LOOSE : x == 6 && z == 6 && y == 57 ? between : hall(y, 40, 57);
-            SiteMode.Fit fit = fit(cave(40, 40), new Made(false, vein), 0);
+            FoundSpot fit = fit(cave(40, 40), new Made(false, vein), 0);
             assertEquals(RejectionReason.TERRAIN, fit.reason);
             assertTrue(fit.detail.contains("column at 6 6 has loose ground above"), fit.detail);
         }
@@ -256,7 +256,7 @@ class FloorModeTest {
     void lavaKeepsOneBlockAwayBesideAndBelow() {
         for (int[] at : new int[][] {{8, 41, 3}, {-1, 45, -1}, {4, 39, 4}, {8, 39, 8}}) {
             Cells lava = (x, y, z) -> x == at[0] && y == at[1] && z == at[2] ? OpenSpace.Cell.LAVA : hall(y, 40, 60);
-            SiteMode.Fit fit = fit(ground(8), new Made(true, lava), 0);
+            FoundSpot fit = fit(ground(8), new Made(true, lava), 0);
             assertEquals(RejectionReason.LIQUID, fit.reason, java.util.Arrays.toString(at) + " " + fit.detail);
             assertTrue(fit.detail.contains(at[0] + " " + at[1] + " " + at[2]), fit.detail);
         }
@@ -264,7 +264,7 @@ class FloorModeTest {
             assertNull(fit(ground(8), new Made(true, (x, y, z) -> x == at[0] && y == at[1] && z == at[2] ? OpenSpace.Cell.LAVA : hall(y, 40, 60)), 0).reason,
                     "2 blocks away");
         }
-        SiteMode.Fit sea = fit(ground(8), new Made(true, (x, y, z) -> y > 24 && y <= 31 ? OpenSpace.Cell.LAVA : hall(y, 31, 60)), 0);
+        FoundSpot sea = fit(ground(8), new Made(true, (x, y, z) -> y > 24 && y <= 31 ? OpenSpace.Cell.LAVA : hall(y, 31, 60)), 0);
         assertEquals(RejectionReason.LIQUID, sea.reason, "the floor of a lava sea: only the lava is in the way");
     }
 
@@ -299,7 +299,7 @@ class FloorModeTest {
     @Test
     void aCaveFloorNeedsHalfOfItsColumnsFreeAndNaturalRockInTheOthers() {
         assertNull(fit(cave(6, 60), new Made(false, (x, y, z) -> x < 4 ? hall(y, 30, 50) : null), 0).reason, "half of the columns are rock");
-        SiteMode.Fit narrow = fit(cave(30, 30), new Made(false, (x, y, z) -> x < 4 && !(x == 0 && z == 0) ? hall(y, 30, 50) : null), 0);
+        FoundSpot narrow = fit(cave(30, 30), new Made(false, (x, y, z) -> x < 4 && !(x == 0 && z == 0) ? hall(y, 30, 50) : null), 0);
         assertEquals(RejectionReason.TERRAIN, narrow.reason);
         assertTrue(narrow.detail.contains("less than half"), narrow.detail);
         Cells bricks = (x, y, z) -> x < 4 ? hall(y, 30, 50) : x == 6 && z == 6 && y == 33 ? OpenSpace.Cell.OTHER : null;
@@ -395,7 +395,7 @@ class FloorModeTest {
     @Test
     void aCaveFloorNeverStandsInTheOpen() {
         Made meadow = new Made(false, (x, y, z) -> null);
-        SiteMode.Fit fit = fit(cave(60, 70), meadow, 4);
+        FoundSpot fit = fit(cave(60, 70), meadow, 4);
         assertEquals(RejectionReason.TERRAIN, fit.reason);
         assertTrue(fit.detail.contains("no rock above"), fit.detail);
         // A hole in the roof of the cave over one column is enough.

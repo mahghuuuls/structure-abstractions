@@ -584,6 +584,54 @@ class DefinitionLoadingTest {
     }
 
     @Test
+    void ceilingTypesAreCheckedAgainstTheirRangeAndTheirHighestLayer() {
+        FakeEnvironment env = new FakeEnvironment();
+        env.template("test:nest", structure(16, 8, 16, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {15, 7, 15, 0}}));
+        env.template("test:loose", structure(16, 8, 16, new String[] {"minecraft:stonebrick", "minecraft:air"}, new int[][] {{0, 0, 0, 0}, {15, 7, 15, 1}}));
+        env.sidecar("test:loose", "{\"structure_space\": [[[0,0,0],[15,7,15]]]}");
+        for (String more : new String[] {"beside", "cleared", "inside"}) {
+            env.template("test:" + more, structure(16, 9, 16, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {15, 7, 15, 0}, {3, 7, 3, 0}}));
+        }
+        env.sidecar("test:beside", "{\"structure_space\": [[[0,0,0],[15,7,14]]]}");
+        env.sidecar("test:cleared", "{\"clear\": [[[3,8,3],[3,8,3]]]}");
+        env.sidecar("test:inside", "{\"clear\": [[[4,1,4],[6,7,6]]]}");
+        RecordingReport report = new RecordingReport();
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        java.util.function.Function<String, ResourceLocation> id = name -> new ResourceLocation("test:" + name);
+        java.util.function.BiConsumer<String, StructureTypeSpec.Builder> add = (name, spec) -> registry.register(id.apply(name),
+                spec.template(id.apply(java.util.Arrays.asList("loose", "beside", "cleared", "inside").contains(name) ? name : "nest")).chance(0.1).build());
+        add.accept("ok", StructureTypeSpec.builder().ceiling(32, 120));
+        add.accept("exact", StructureTypeSpec.builder().ceiling(32, 39));
+        add.accept("low", StructureTypeSpec.builder().ceiling(32, 38));
+        add.accept("empty", StructureTypeSpec.builder().ceiling(50, 40));
+        add.accept("negative", StructureTypeSpec.builder().ceiling(-1, 40));
+        add.accept("above", StructureTypeSpec.builder().ceiling(32, 256));
+        add.accept("touching", StructureTypeSpec.builder().ceiling(32, 120).ceilingFreeDistance(0));
+        for (String more : new String[] {"loose", "beside", "cleared", "inside"}) {
+            add.accept(more, StructureTypeSpec.builder().ceiling(32, 120));
+        }
+        add.accept("ground", StructureTypeSpec.builder().ceilingFreeDistance(9));
+        registry.closeAndLoad(env, env, NO_PACK);
+        StructureType ok = registry.get(id.apply("ok"));
+        assertTrue(ok.enabled(), ok.disabledReasons().toString());
+        assertTrue(ok.builtInParts(), "built in parts at any size");
+        assertEquals(4, ok.spec().ceilingFreeDistance());
+        assertTrue(registry.get(id.apply("exact")).enabled(), "8 high from y 32 to y 39: one height fits");
+        assertTrue(registry.get(id.apply("inside")).enabled(), "a clear space up to the highest layer");
+        String[][] refused = {{"low", "is 8 blocks high and does not fit ceiling range y 32 to 38"}, {"empty", "ceiling range y 50 to 40 is empty"},
+                {"negative", "ceiling range y -1 to 40 is not inside the world"}, {"above", "ceiling range y 32 to 256 is not inside the world"},
+                {"touching", "ceiling free distance 0 is less than 1"}, {"loose", "nothing would hold it to the ceiling"},
+                {"beside", "has a block at 15 7 15 in its highest layer, outside its structure space"}, {"cleared", "has a clear space above its highest block"}};
+        for (String[] e : refused) {
+            java.util.List<String> reasons = registry.get(id.apply(e[0])).disabledReasons();
+            assertTrue(reasons.size() == 1 && reasons.get(0).contains(e[1]), e[0] + " " + reasons);
+        }
+        assertTrue(registry.get(id.apply("ground")).enabled());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:ground is on the ground surface, so its ceiling free distance")), report.warns.toString());
+        assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:ok")), "nothing to say about a plain ceiling type");
+    }
+
+    @Test
     void islandTypesAreCheckedAgainstTheirWaterAndFill() {
         net.minecraft.init.Bootstrap.register();
         FakeEnvironment env = new FakeEnvironment();

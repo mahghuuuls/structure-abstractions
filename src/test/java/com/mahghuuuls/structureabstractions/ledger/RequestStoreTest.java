@@ -237,13 +237,13 @@ class RequestStoreTest {
         Run run = new Run();
         run.ledger(0).reserve(at(0, 0).requested("ground", MARKERS, HIGHEST));
         assertEquals(6, content().getInteger("placementFormat"));
-        run.ledger(1).reserve(at(1, 50).sky(new SkySettings(50, 70, 32)).requested("isle", MARKERS, HIGHEST));
+        run.ledger(1).reserve(at(1, 50).sky(new AirSettings(50, 70, 32)).requested("isle", MARKERS, HIGHEST));
         assertEquals(7, content().getInteger("placementFormat"));
         run.save();
         assertEquals(6, ledgers[1].getInteger("format"), "the ledger of the dimension holds no sky placement");
         Placement kept = new Run().ledger(1).all().iterator().next();
         assertEquals(StructureTypeSpec.PlacementMode.SKY, kept.mode());
-        assertEquals(32, kept.sky().freeDistance());
+        assertEquals(32, kept.air().freeDistance());
         assertEquals("isle", kept.request().key());
         run.ledger(0).reserve(at(0, 200).withoutSkyLight().requested("deep", MARKERS, HIGHEST));
         assertEquals(8, content().getInteger("placementFormat"), "and one without sky light");

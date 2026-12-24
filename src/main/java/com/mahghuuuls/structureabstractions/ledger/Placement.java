@@ -48,7 +48,7 @@ public final class Placement {
     private int[] plan = new int[PLAN_SIZE];
     private boolean noSkyLight;
     @Nullable
-    private SkySettings sky;
+    private AirSettings air;
     @Nullable
     private IslandRecord island;
     private PlacementState state;
@@ -227,14 +227,20 @@ public final class Placement {
         plan = values.clone();
     }
 
-    /** The settings a sky placement was approved with; null for any other placement. */
+    /** The settings a placement in the sky or under a ceiling was approved with; null for any other placement. */
     @Nullable
-    public SkySettings sky() {
-        return sky;
+    public AirSettings air() {
+        return air;
     }
 
-    void setSky(@Nullable SkySettings settings) {
-        sky = settings;
+    /** The settings of {@link #air()} for an operator: a range under a ceiling holds the whole structure, one in the sky its lowest layer. */
+    public String airText() {
+        return mode == StructureTypeSpec.PlacementMode.CEILING ? "y " + air.minY() + " to " + air.maxY() + ", free distance " + air.freeDistance()
+                : String.valueOf(air);
+    }
+
+    void setAir(@Nullable AirSettings settings) {
+        air = settings;
     }
 
     /** What an island placement keeps of its type and of the sea floor; null for any other placement. */
@@ -355,6 +361,24 @@ public final class Placement {
      */
     VolumeSet keptSolid() {
         return keptSolid(mode, structureSpace, plan[PLAN_SHELL], plan[PLAN_COVER]);
+    }
+
+    /** The space below a structure that hangs from a ceiling, down to its free distance. Empty for any other. */
+    VolumeSet keptFree() {
+        return keptFree(mode, structureSpace, air);
+    }
+
+    /** The space kept free below a structure space in world positions, for its mode and settings. */
+    static VolumeSet keptFree(StructureTypeSpec.PlacementMode mode, VolumeSet structureSpace, @Nullable AirSettings air) {
+        if (mode != StructureTypeSpec.PlacementMode.CEILING || air == null) {
+            return VolumeSet.empty();
+        }
+        int lowest = structureSpace.bounds().minY();
+        List<Box> out = new ArrayList<>();
+        for (Box b : structureSpace.boxes()) {
+            out.add(Box.between(b.minX(), lowest - air.freeDistance(), b.minZ(), b.maxX(), b.maxY(), b.maxZ()));
+        }
+        return VolumeSet.of(out);
     }
 
     /** The rock kept solid around a structure space in world positions, for its mode, shell and cover. */

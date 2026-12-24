@@ -1707,7 +1707,7 @@ class PlannedPlacementTest {
         Set<Integer> heights = new TreeSet<>();
         for (Placement p : exploreUnderground(types, world, ledger(), false, true)) {
             assertEquals(StructureTypeSpec.PlacementMode.SKY, p.mode());
-            assertEquals("lowest layer y 110 to 200, free distance 32", p.sky().toString());
+            assertEquals("lowest layer y 110 to 200, free distance 32", p.airText());
             assertTrue(p.foundation().isEmpty(), "no foundation");
             assertTrue(p.anchorY() >= 110 && p.anchorY() <= 200);
             anchors.add(p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());

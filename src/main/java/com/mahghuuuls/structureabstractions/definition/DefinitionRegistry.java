@@ -17,6 +17,7 @@ import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -297,6 +298,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             checkUnderground(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkSky(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkCaveFloor(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
+            checkCeiling(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkIsland(type, files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons, report);
         }
     }
@@ -355,6 +357,14 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
             if (spec.skyFreeDistance() < 1) {
                 reasons.add("sky free distance " + spec.skyFreeDistance() + " is less than 1");
+            }
+        } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.CEILING) {
+            String range = ceilingRange(spec);
+            if (range != null) {
+                reasons.add(range);
+            }
+            if (spec.ceilingFreeDistance() < 1) {
+                reasons.add("ceiling free distance " + spec.ceilingFreeDistance() + " is less than 1");
             }
         } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.ISLAND) {
             if (spec.minWaterDepth() < 1) {
@@ -512,6 +522,39 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
     }
 
+    /** What is wrong with a ceiling type's range of heights, or null. */
+    @Nullable
+    private static String ceilingRange(StructureTypeSpec spec) {
+        String range = "ceiling range y " + spec.ceilingMinY() + " to " + spec.ceilingMaxY();
+        if (spec.ceilingMinY() < 0 || spec.ceilingMaxY() >= HIGHEST_Y) {
+            return range + " is not inside the world with rock above it, y 0 to " + (HIGHEST_Y - 1);
+        }
+        return spec.ceilingMinY() > spec.ceilingMaxY() ? range + " is empty" : null;
+    }
+
+    /** A ceiling template must fit its type's range at some height, and touch the rock with its highest layer. */
+    private static void checkCeiling(String name, StructureTypeSpec spec, Template template, List<String> reasons) {
+        if (spec.placementMode() != StructureTypeSpec.PlacementMode.CEILING || ceilingRange(spec) != null) {
+            return;
+        }
+        if (spec.ceilingMinY() + template.sizeY() - 1 > spec.ceilingMaxY()) {
+            reasons.add(name + " is " + template.sizeY() + " blocks high and does not fit ceiling range y " + spec.ceilingMinY() + " to " + spec.ceilingMaxY());
+        }
+        if (template.structureSpace().bounds().maxY() > template.blockBounds().maxY()) {
+            reasons.add(name + " has no block in the highest layer of its structure space, so nothing would hold it to the ceiling");
+        }
+        for (TemplateBlock b : template.highestLayer()) {
+            if (!template.structureSpace().contains(b.x(), b.y(), b.z())) {
+                reasons.add(name + " has a block at " + b.x() + " " + b.y() + " " + b.z() + " in its highest layer, outside its structure space, so nothing would hold it to the ceiling");
+                break;
+            }
+        }
+        VolumeSet clear = template.declarations().clear();
+        if (!clear.isEmpty() && clear.bounds().maxY() > template.blockBounds().maxY()) {
+            reasons.add(name + " has a clear space above its highest block, which would take away the ceiling it hangs from");
+        }
+    }
+
     /** What is wrong with a sky type's range of heights, or null. */
     @Nullable
     private static String skyRange(StructureTypeSpec spec) {
@@ -527,6 +570,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         return mode == StructureTypeSpec.PlacementMode.SURFACE ? "on the ground surface"
                 : mode == StructureTypeSpec.PlacementMode.UNDERGROUND ? "underground"
                 : mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR ? "on a cave floor"
+                : mode == StructureTypeSpec.PlacementMode.CEILING ? "under a ceiling"
                 : mode == StructureTypeSpec.PlacementMode.SKY ? "in the sky" : "an island";
     }
 
@@ -540,6 +584,9 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
         if (mode != StructureTypeSpec.PlacementMode.SKY && spec.skyFreeDistance() != StructureTypeSpec.DEFAULT_SKY_FREE_DISTANCE) {
             report.warn("Structure type " + id + " is " + where + ", so its sky free distance setting has no effect.");
+        }
+        if (mode != StructureTypeSpec.PlacementMode.CEILING && spec.ceilingFreeDistance() != StructureTypeSpec.DEFAULT_CEILING_FREE_DISTANCE) {
+            report.warn("Structure type " + id + " is " + where + ", so its ceiling free distance setting has no effect.");
         }
         if (mode != StructureTypeSpec.PlacementMode.ISLAND && (spec.waterDepthSet() || spec.islandFillSet())) {
             report.warn("Structure type " + id + " is " + where + ", so its water depth and island fill settings have no effect.");

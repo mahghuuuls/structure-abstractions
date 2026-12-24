@@ -58,13 +58,13 @@ final class SurfaceMode extends SiteMode {
 
     /** Ground, height, foundation, then the template's own entrances. */
     @Override
-    Fit fit(Terrain terrain, Spot spot) {
+    FoundSpot fit(Terrain terrain, Spot spot) {
         StructureTypeSpec spec = spot.type.spec();
         Box columns = spot.columns;
         int lowest = Integer.MAX_VALUE;
         int highest = Integer.MIN_VALUE;
         for (int[] chunk : cornersFirst(columns)) {
-            Fit unreadable = unreadable(terrain, chunk[0], chunk[1]);
+            FoundSpot unreadable = unreadable(terrain, chunk[0], chunk[1]);
             if (unreadable != null) {
                 return unreadable;
             }
@@ -72,33 +72,33 @@ final class SurfaceMode extends SiteMode {
                 for (int z = Math.max(columns.minZ(), chunk[1] << 4); z <= Math.min(columns.maxZ(), (chunk[1] << 4) + 15); z++) {
                     int g = terrain.groundHeight(x, z, spec.allowWater());
                     if (g == Terrain.LIQUID) {
-                        return Fit.refused(RejectionReason.LIQUID, null);
+                        return FoundSpot.refused(RejectionReason.LIQUID, null);
                     }
                     lowest = Math.min(lowest, g);
                     highest = Math.max(highest, g);
                     if (spot.ahead && !SiteRules.evenEnough(lowest, highest, spot.type.maxGroundVariation())) {
-                        return Fit.refused(RejectionReason.TERRAIN, null);
+                        return FoundSpot.refused(RejectionReason.TERRAIN, null);
                     }
                 }
             }
         }
         if (!SiteRules.evenEnough(lowest, highest, spot.type.maxGroundVariation())) {
-            return Fit.refused(RejectionReason.TERRAIN, null);
+            return FoundSpot.refused(RejectionReason.TERRAIN, null);
         }
         int anchorY = anchorY(spec.hillsideExcavation(), lowest, highest, spot.template.declarations().groundLevel());
         if (anchorY < 1 || anchorY + spot.template.sizeY() > terrain.buildHeight()) {
-            return Fit.refused(RejectionReason.TERRAIN, null);
+            return FoundSpot.refused(RejectionReason.TERRAIN, null);
         }
         Foundation foundation = foundation(terrain, spot.view, spot.anchorX, anchorY, spot.anchorZ, spot.type.foundationDepth());
         if (foundation == null) {
-            return Fit.refused(RejectionReason.TERRAIN, -1);
+            return FoundSpot.refused(RejectionReason.TERRAIN, -1);
         }
         String thin = thinLand(terrain, spot, anchorY);
         if (thin != null) {
-            return Fit.refused(RejectionReason.TERRAIN, thin);
+            return FoundSpot.refused(RejectionReason.TERRAIN, thin);
         }
-        return ownEntrancesOpen(terrain, spot.template, spot.view, spot.rotation, spot.anchorX, anchorY, spot.anchorZ) ? Fit.at(anchorY, foundation)
-                : Fit.refused(RejectionReason.TERRAIN, foundation.deepest());
+        return ownEntrancesOpen(terrain, spot.template, spot.view, spot.rotation, spot.anchorX, anchorY, spot.anchorZ) ? FoundSpot.at(anchorY, foundation)
+                : FoundSpot.refused(RejectionReason.TERRAIN, foundation.deepest());
     }
 
     /** The solid natural blocks that must hold a floor column where the land floats. */
@@ -148,7 +148,7 @@ final class SurfaceMode extends SiteMode {
     }
 
     @Override
-    Candidate withSettings(Candidate candidate, StructureType type, Fit fit) {
+    Candidate withSettings(Candidate candidate, StructureType type, FoundSpot fit) {
         return type.builtInParts() ? candidate.inParts().withPlanSettings(type.maxGroundVariation(), type.foundationDepth(),
                 type.spec().hillsideExcavation(), type.spec().allowWater()) : candidate;
     }

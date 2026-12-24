@@ -26,8 +26,9 @@ public final class DimensionRule {
     private static final Map<String, Set<PlacementMode>> MODES = new HashMap<>();
 
     static {
-        MODES.put("the_nether", EnumSet.of(PlacementMode.SURFACE, PlacementMode.UNDERGROUND, PlacementMode.CAVE_FLOOR));
-        MODES.put("the_end", EnumSet.of(PlacementMode.SURFACE, PlacementMode.UNDERGROUND, PlacementMode.CAVE_FLOOR, PlacementMode.SKY));
+        MODES.put("the_nether", EnumSet.of(PlacementMode.SURFACE, PlacementMode.UNDERGROUND, PlacementMode.CAVE_FLOOR, PlacementMode.CEILING));
+        MODES.put("the_end", EnumSet.of(PlacementMode.SURFACE, PlacementMode.UNDERGROUND, PlacementMode.CAVE_FLOOR, PlacementMode.CEILING,
+                PlacementMode.SKY));
         // No sea.
         MODES.put("AetherI", EnumSet.complementOf(EnumSet.of(PlacementMode.ISLAND)));
     }

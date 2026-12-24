@@ -49,7 +49,9 @@ public final class StructureTypeSpec {
         /** In water, with its ground layer level with the surface of the sea, filled down to the sea floor. */
         ISLAND,
         /** On the floor of a cave, with rock above it, inside a range of heights. */
-        CAVE_FLOOR
+        CAVE_FLOOR,
+        /** Hanging from the rock ceiling of a cave, inside a range of heights, with free space below it. */
+        CEILING
     }
 
     /** An occurrence limit of 0 means unlimited. */
@@ -66,6 +68,9 @@ public final class StructureTypeSpec {
 
     /** Free blocks a sky placement keeps between its lowest layer and what is below unless it declares otherwise. */
     public static final int DEFAULT_SKY_FREE_DISTANCE = 32;
+
+    /** Free blocks kept between a ceiling structure and the ground or liquid below it unless a type declares otherwise. */
+    public static final int DEFAULT_CEILING_FREE_DISTANCE = 4;
 
     /** The highest water depth of an island type that sets none: every depth the world can have. */
     public static final int ANY_WATER_DEPTH = 255;
@@ -105,6 +110,9 @@ public final class StructureTypeSpec {
     private final int groundMaxY;
     private final int caveFloorMinY;
     private final int caveFloorMaxY;
+    private final int ceilingMinY;
+    private final int ceilingMaxY;
+    private final int ceilingFreeDistance;
     private final int skyMinY;
     private final int skyMaxY;
     private final int skyFreeDistance;
@@ -150,6 +158,9 @@ public final class StructureTypeSpec {
         groundMaxY = b.groundMaxY;
         caveFloorMinY = b.caveFloorMinY;
         caveFloorMaxY = b.caveFloorMaxY;
+        ceilingMinY = b.ceilingMinY;
+        ceilingMaxY = b.ceilingMaxY;
+        ceilingFreeDistance = b.ceilingFreeDistance;
         skyMinY = b.skyMinY;
         skyMaxY = b.skyMaxY;
         skyFreeDistance = b.skyFreeDistance;
@@ -338,6 +349,21 @@ public final class StructureTypeSpec {
         return caveFloorMaxY;
     }
 
+    /** For a ceiling type, the lowest y its structure may reach; 0 for any other type. */
+    public int ceilingMinY() {
+        return ceilingMinY;
+    }
+
+    /** For a ceiling type, the highest y its structure may reach; 0 for any other type. */
+    public int ceilingMaxY() {
+        return ceilingMaxY;
+    }
+
+    /** For a ceiling type, the free blocks between its lowest layer and the ground or liquid below. */
+    public int ceilingFreeDistance() {
+        return ceilingFreeDistance;
+    }
+
     /** For a sky type, the lowest y the lowest layer of its template may get; 0 for any other type. */
     public int skyMinY() {
         return skyMinY;
@@ -439,6 +465,9 @@ public final class StructureTypeSpec {
         private int groundMaxY = HIGHEST_GROUND;
         private int caveFloorMinY;
         private int caveFloorMaxY;
+        private int ceilingMinY;
+        private int ceilingMaxY;
+        private int ceilingFreeDistance = DEFAULT_CEILING_FREE_DISTANCE;
         private int skyMinY;
         private int skyMaxY;
         private int skyFreeDistance = DEFAULT_SKY_FREE_DISTANCE;
@@ -657,6 +686,27 @@ public final class StructureTypeSpec {
             placementMode = PlacementMode.CAVE_FLOOR;
             caveFloorMinY = minY;
             caveFloorMaxY = maxY;
+            return this;
+        }
+
+        /**
+         * Hangs the type from the rock ceiling of a cave, the whole structure from y {@code minY} to y
+         * {@code maxY}. Every column with a block in the highest layer of the template touches natural
+         * rock there; bedrock, glowstone, sand and gravel are none. The structure space is free, with
+         * at least {@link #ceilingFreeDistance} free blocks below it and no water or lava in it or
+         * beside it. Each candidate tries every height in the range and is never moved sideways.
+         * Ground-height variation, foundation, hillside excavation and water do not apply.
+         */
+        public Builder ceiling(int minY, int maxY) {
+            placementMode = PlacementMode.CEILING;
+            ceilingMinY = minY;
+            ceilingMaxY = maxY;
+            return this;
+        }
+
+        /** Free blocks kept between a ceiling structure and the ground or liquid below it, at least 1; the default is 4. */
+        public Builder ceilingFreeDistance(int blocks) {
+            ceilingFreeDistance = blocks;
             return this;
         }
 

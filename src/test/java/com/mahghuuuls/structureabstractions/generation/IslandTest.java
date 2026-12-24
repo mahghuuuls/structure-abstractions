@@ -172,14 +172,14 @@ class IslandTest {
     @Test
     void theGroundLayerIsLevelWithTheSeaAndTheDepthDecides() {
         StructureType type = type(island(), Rotation.NONE);
-        SiteMode.Fit fit = SiteMode.of(type, SiteModeTest.OPEN).fit(new Sea(), SiteModeTest.spot(type, true));
+        FoundSpot fit = SiteMode.of(type, SiteModeTest.OPEN).fit(new Sea(), SiteModeTest.spot(type, true));
         assertNull(fit.reason, fit.detail);
         assertEquals(SURFACE - GROUND, fit.anchorY);
         Sea shallow = new Sea();
         shallow.floor = (x, z) -> x == 30 && z == 2 ? SURFACE - 5 : 40;
         assertNull(SiteMode.of(type, SiteModeTest.OPEN).fit(shallow, SiteModeTest.spot(type, true)).reason, "5 deep for 5 layers below the surface");
         shallow.floor = (x, z) -> x == 30 && z == 2 ? SURFACE - 4 : 40;
-        SiteMode.Fit refused = SiteMode.of(type, SiteModeTest.OPEN).fit(shallow, SiteModeTest.spot(type, true));
+        FoundSpot refused = SiteMode.of(type, SiteModeTest.OPEN).fit(shallow, SiteModeTest.spot(type, true));
         assertEquals(RejectionReason.TERRAIN, refused.reason);
         assertTrue(refused.detail.contains("30 2 is 4 deep"), refused.detail);
         Sea coast = new Sea();
@@ -265,7 +265,7 @@ class IslandTest {
         for (Rotation rotation : Rotation.values()) {
             StructureType type = type(island(), rotation);
             SiteMode.Spot spot = new SiteMode.Spot(SiteMode.of(type, SiteModeTest.OPEN), type, isle(), rotation, -7, 13, 0, false);
-            SiteMode.Fit fit = SiteMode.of(type, SiteModeTest.OPEN).fit(sea, spot);
+            FoundSpot fit = SiteMode.of(type, SiteModeTest.OPEN).fit(sea, spot);
             Placement p = placed(sea, LedgerTestAccess.ledgerForRequests(0), type, rotation);
             int filled = expectedFill(p, sea).size();
             assertEquals(filled, fit.blocksBelow(spot), rotation.toString());

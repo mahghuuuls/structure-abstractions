@@ -53,12 +53,12 @@ final class UndergroundMode extends SiteMode {
 
     /** Every height of the range is tried from the seeded start until the space, shell and cover hold. */
     @Override
-    Fit fit(Terrain terrain, Spot spot) {
+    FoundSpot fit(Terrain terrain, Spot spot) {
         StructureTypeSpec spec = spot.type.spec();
         // The rock under the space and shell only: a clear space or an entrance route further out is never read, so land that
         // cannot be read there refuses nothing.
         for (int[] chunk : cornersFirst(UndergroundFit.shellColumns(spot.spaceAtZero(), spec.undergroundShell()))) {
-            Fit unreadable = unreadable(terrain, chunk[0], chunk[1]);
+            FoundSpot unreadable = unreadable(terrain, chunk[0], chunk[1]);
             if (unreadable != null) {
                 return unreadable;
             }
@@ -69,13 +69,13 @@ final class UndergroundMode extends SiteMode {
             // Bedrock is solid too: the cover must end below the roof, or the roof would count as rock around the structure.
             highest = Math.min(highest, terrain.usableHeight() - spec.undergroundCover() - spot.template.sizeY());
             if (highest < range[0]) {
-                return Fit.refused(RejectionReason.INVALID, "in the range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY()
+                return FoundSpot.refused(RejectionReason.INVALID, "in the range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY()
                         + " the structure and its cover do not fit below the roof of this dimension at y " + terrain.usableHeight());
             }
         }
         UndergroundFit.Result found = UndergroundFit.find(terrain::undergroundKind, spot.spaceAtZero(), range[0], highest, spot.heightStart,
                 spec.undergroundShell(), spec.undergroundCover());
-        return found.fits() ? Fit.at(found.anchorY) : Fit.refused(found.reason, found.detail);
+        return found.fits() ? FoundSpot.at(found.anchorY) : FoundSpot.refused(found.reason, found.detail);
     }
 
     @Override
@@ -103,7 +103,7 @@ final class UndergroundMode extends SiteMode {
     }
 
     @Override
-    Candidate withSettings(Candidate candidate, StructureType type, Fit fit) {
+    Candidate withSettings(Candidate candidate, StructureType type, FoundSpot fit) {
         // Built in parts; the ground settings of the surface do not apply underground.
         return candidate.underground(type.spec().undergroundShell(), type.spec().undergroundCover());
     }

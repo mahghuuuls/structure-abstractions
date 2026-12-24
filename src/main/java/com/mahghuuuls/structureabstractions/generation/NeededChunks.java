@@ -35,6 +35,8 @@ final class NeededChunks {
                 return UndergroundMode.INSTANCE.around(spec);
             case CAVE_FLOOR:
                 return FloorMode.CAVE.around(spec);
+            case CEILING:
+                return CeilingMode.INSTANCE.around(spec);
             case SURFACE:
                 return namesMoreThanTheOverworld(spec) ? FloorMode.GROUND.around(spec) : 0;
             default:

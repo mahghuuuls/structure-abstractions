@@ -70,7 +70,7 @@ final class LedgerCodec {
 
     /** The first format that has room for a placement of the mode in such a dimension. */
     private static int formatFor(StructureTypeSpec.PlacementMode mode, boolean noSkyLight) {
-        if (noSkyLight || mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR) {
+        if (noSkyLight || mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR || mode == StructureTypeSpec.PlacementMode.CEILING) {
             return FORMAT;
         }
         return mode == StructureTypeSpec.PlacementMode.SKY || mode == StructureTypeSpec.PlacementMode.ISLAND ? FORMAT_SKY_AND_ISLAND : FORMAT_GROUND_ONLY;
@@ -168,8 +168,8 @@ final class LedgerCodec {
         if (p.noSkyLight()) {
             t.setBoolean("noSkyLight", true);
         }
-        if (p.sky() != null) {
-            t.setIntArray("sky", new int[] {p.sky().minY(), p.sky().maxY(), p.sky().freeDistance()});
+        if (p.air() != null) {
+            t.setIntArray("sky", new int[] {p.air().minY(), p.air().maxY(), p.air().freeDistance()});
         }
         if (p.island() != null) {
             IslandRecord i = p.island();
@@ -341,12 +341,13 @@ final class LedgerCodec {
             throw new UnreadableLedgerException("placement " + t.getLong("id") + " is in a dimension without sky light, which format " + format
                     + " does not have");
         }
-        if (mode == StructureTypeSpec.PlacementMode.SKY) {
-            int[] sky = t.getIntArray("sky");
-            if (sky.length != 3) {
-                throw new UnreadableLedgerException("placement " + t.getLong("id") + " is in the sky but its range and free distance are missing");
+        if (mode == StructureTypeSpec.PlacementMode.SKY || mode == StructureTypeSpec.PlacementMode.CEILING) {
+            // The name is that of format 7, which has no ceilings.
+            int[] air = t.getIntArray("sky");
+            if (air.length != 3) {
+                throw new UnreadableLedgerException("placement " + t.getLong("id") + " has mode " + mode + " but its range and free distance are missing");
             }
-            placement.setSky(new SkySettings(sky[0], sky[1], sky[2]));
+            placement.setAir(new AirSettings(air[0], air[1], air[2]));
         }
         if (mode == StructureTypeSpec.PlacementMode.ISLAND) {
             placement.setIsland(island(t.getCompoundTag("island"), t.getLong("id")));

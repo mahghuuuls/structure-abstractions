@@ -9,7 +9,7 @@ import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.Candidate;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
-import com.mahghuuuls.structureabstractions.ledger.SkySettings;
+import com.mahghuuuls.structureabstractions.ledger.AirSettings;
 
 import net.minecraft.util.ResourceLocation;
 
@@ -62,14 +62,14 @@ final class SkyMode extends SiteMode {
 
     /** The highest block below decides; then every height of the range is tried from the seeded start. */
     @Override
-    Fit fit(Terrain terrain, Spot spot) {
+    FoundSpot fit(Terrain terrain, Spot spot) {
         StructureTypeSpec spec = spot.type.spec();
         int heights = heights(spec, spot.template);
         int highestAnchor = spec.skyMinY() + heights - 1;
         int needed = spec.skyFreeDistance() + (spot.ahead ? decoration(terrain, spot.columns) : 0);
         int highest = spot.ahead && TheEnd.is(terrain) ? TheEnd.SMALL_ISLANDS_TOP - TheEnd.GATEWAY : ChunkOutline.EMPTY;
         for (int[] chunk : cornersFirst(spot.columns)) {
-            Fit unreadable = unreadable(terrain.surfaceReadable(chunk[0], chunk[1]), chunk[0], chunk[1]);
+            FoundSpot unreadable = unreadable(terrain.surfaceReadable(chunk[0], chunk[1]), chunk[0], chunk[1]);
             if (unreadable != null) {
                 return unreadable;
             }
@@ -77,13 +77,13 @@ final class SkyMode extends SiteMode {
                 for (int z = Math.max(spot.columns.minZ(), chunk[1] << 4); z <= Math.min(spot.columns.maxZ(), (chunk[1] << 4) + 15); z++) {
                     highest = Math.max(highest, terrain.highestSurface(x, z));
                     if (free(highestAnchor, highest) < needed) {
-                        return Fit.refused(RejectionReason.TERRAIN, "the land at " + x + " " + z + " reaches y " + highest + "; at y " + highestAnchor
+                        return FoundSpot.refused(RejectionReason.TERRAIN, "the land at " + x + " " + z + " reaches y " + highest + "; at y " + highestAnchor
                                 + ", the highest height for this template, less than " + needed + " blocks are free above it");
                     }
                 }
             }
         }
-        Fit corners = cornersInFull(terrain, spot.columns);
+        FoundSpot corners = cornersInFull(terrain, spot.columns);
         if (corners != null) {
             return corners;
         }
@@ -91,7 +91,7 @@ final class SkyMode extends SiteMode {
             // The highest height has the free distance, so this ends.
             int anchorY = spec.skyMinY() + (spot.heightStart + i) % heights;
             if (free(anchorY, highest) >= needed) {
-                return Fit.at(anchorY);
+                return FoundSpot.at(anchorY);
             }
         }
     }
@@ -143,15 +143,15 @@ final class SkyMode extends SiteMode {
     }
 
     @Override
-    Candidate withSettings(Candidate candidate, StructureType type, Fit fit) {
+    Candidate withSettings(Candidate candidate, StructureType type, FoundSpot fit) {
         StructureTypeSpec spec = type.spec();
-        return candidate.sky(new SkySettings(spec.skyMinY(), spec.skyMaxY(), spec.skyFreeDistance()));
+        return candidate.sky(new AirSettings(spec.skyMinY(), spec.skyMaxY(), spec.skyFreeDistance()));
     }
 
     /** Every column still has the free distance the placement was approved with. */
     @Override
     PartBuilder.Check check(Terrain terrain, Placement placement, Template template, Box columns, Box area) {
-        int needed = placement.sky().freeDistance();
+        int needed = placement.air().freeDistance();
         for (int x = columns.minX(); x <= columns.maxX(); x++) {
             for (int z = columns.minZ(); z <= columns.maxZ(); z++) {
                 int highest = terrain.highestSurface(x, z);

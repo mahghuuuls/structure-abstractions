@@ -58,25 +58,25 @@ final class IslandMode extends SiteMode {
 
     /** Height from the sea, then the water of every column. */
     @Override
-    Fit fit(Terrain terrain, Spot spot) {
+    FoundSpot fit(Terrain terrain, Spot spot) {
         StructureTypeSpec spec = spot.type.spec();
         int anchorY = terrain.seaSurface() - spot.template.declarations().groundLevel();
         if (anchorY < 1 || anchorY + spot.template.sizeY() > terrain.buildHeight()) {
-            return Fit.refused(RejectionReason.TERRAIN, "with its ground layer at the surface of the sea, y " + terrain.seaSurface()
+            return FoundSpot.refused(RejectionReason.TERRAIN, "with its ground layer at the surface of the sea, y " + terrain.seaSurface()
                     + ", the template does not fit between the floor and the top of the world");
         }
         for (int[] chunk : cornersFirst(spot.columns)) {
-            Fit unreadable = unreadable(terrain.surfaceReadable(chunk[0], chunk[1]), chunk[0], chunk[1]);
+            FoundSpot unreadable = unreadable(terrain.surfaceReadable(chunk[0], chunk[1]), chunk[0], chunk[1]);
             if (unreadable != null) {
                 return unreadable;
             }
             Box here = spot.columns.withinColumns(Box.ofSize(chunk[0] << 4, 0, chunk[1] << 4, 16, 1, 16));
             String wrong = wrongWater(terrain, here, spot.type.minWaterDepth(spot.template), spec.maxWaterDepth());
             if (wrong != null) {
-                return Fit.refused(RejectionReason.TERRAIN, wrong);
+                return FoundSpot.refused(RejectionReason.TERRAIN, wrong);
             }
         }
-        Fit unreadable = cornersInFull(terrain, spot.columns);
+        FoundSpot unreadable = cornersInFull(terrain, spot.columns);
         if (unreadable != null) {
             return unreadable;
         }
@@ -84,7 +84,7 @@ final class IslandMode extends SiteMode {
         IslandRecord record = new IslandRecord(spot.type.minWaterDepth(spot.template), spec.maxWaterDepth(), fill.getBlock().getRegistryName(),
                 fill.getBlock().getMetaFromState(fill), spot.columns);
         readFloor(terrain, spot.view, spot.anchorX, anchorY, spot.anchorZ, record);
-        return Fit.at(anchorY, record, VolumeSet.of(boxes(record, spot.view, spot.anchorX, anchorY, spot.anchorZ)));
+        return FoundSpot.at(anchorY, record, VolumeSet.of(boxes(record, spot.view, spot.anchorX, anchorY, spot.anchorZ)));
     }
 
     /** The first column without open sea of a depth in the range, or null when there is none. */
@@ -156,7 +156,7 @@ final class IslandMode extends SiteMode {
     }
 
     @Override
-    Candidate withSettings(Candidate candidate, StructureType type, Fit fit) {
+    Candidate withSettings(Candidate candidate, StructureType type, FoundSpot fit) {
         return candidate.island(fit.island);
     }
 

@@ -376,7 +376,7 @@ public final class CandidatePlanner {
 
     /** What the site checks of a candidate found: a reason with its detail, or the candidate; with what its mode's rules answered. */
     private static final class Site {
-        final SiteMode.Fit fit;
+        final FoundSpot fit;
         @Nullable
         final RejectionReason reason;
         @Nullable
@@ -384,18 +384,18 @@ public final class CandidatePlanner {
         @Nullable
         final Candidate candidate;
 
-        Site(SiteMode.Fit fit, @Nullable RejectionReason reason, @Nullable String detail, @Nullable Candidate candidate) {
+        Site(FoundSpot fit, @Nullable RejectionReason reason, @Nullable String detail, @Nullable Candidate candidate) {
             this.fit = fit;
             this.reason = reason;
             this.detail = detail;
             this.candidate = candidate;
         }
 
-        static Site refused(SiteMode.Fit fit) {
+        static Site refused(FoundSpot fit) {
             return refused(fit, fit.reason, fit.detail);
         }
 
-        static Site refused(SiteMode.Fit fit, RejectionReason reason, @Nullable String detail) {
+        static Site refused(FoundSpot fit, RejectionReason reason, @Nullable String detail) {
             return new Site(fit, reason, detail, null);
         }
     }
@@ -406,7 +406,7 @@ public final class CandidatePlanner {
      */
     private static Site site(Terrain terrain, SiteMode.Spot spot, Purpose purpose) {
         SiteMode mode = spot.mode;
-        SiteMode.Fit fit = mode.fit(terrain, spot);
+        FoundSpot fit = mode.fit(terrain, spot);
         if (fit.reason != null) {
             return Site.refused(fit);
         }
@@ -520,14 +520,14 @@ public final class CandidatePlanner {
             return wrongPlace;
         }
         // At height 0 for now: only rules that hold at any height are applied to it.
-        RejectionReason geometry = ledger.refusalAtAnyHeight(candidate(spot, terrain, SiteMode.Fit.at(0), purpose));
+        RejectionReason geometry = ledger.refusalAtAnyHeight(candidate(spot, terrain, FoundSpot.at(0), purpose));
         if (geometry != null) {
             return Outcome.rejected(geometry);
         }
         SiteMode mode = spot.mode;
         // What a piece that counts from the lowest height up refuses there, it refuses at every height.
         int lowest = mode.lowestAnchor(spot.type.spec(), spot.template);
-        VolumeSet kept = mode.keptFromVanilla(candidate(spot, terrain, SiteMode.Fit.at(lowest), purpose), lowest, spot);
+        VolumeSet kept = mode.keptFromVanilla(candidate(spot, terrain, FoundSpot.at(lowest), purpose), lowest, spot);
         int top = terrain.buildHeight() - 1;
         List<VanillaStructureIndex.Piece> everyHeight = new ArrayList<>();
         for (VanillaStructureIndex.Piece p : terrain.vanillaPieces(PlacementLedger.vanillaArea(kept), mode::counted)) {
@@ -631,7 +631,7 @@ public final class CandidatePlanner {
     }
 
     /** The candidate a template at an anchor makes, with its type's rules; built in parts when its type is. */
-    private static Candidate candidate(SiteMode.Spot spot, Terrain terrain, SiteMode.Fit fit, Purpose purpose) {
+    private static Candidate candidate(SiteMode.Spot spot, Terrain terrain, FoundSpot fit, Purpose purpose) {
         StructureTypeSpec spec = spot.type.spec();
         Template template = spot.template;
         TemplateView view = spot.view;

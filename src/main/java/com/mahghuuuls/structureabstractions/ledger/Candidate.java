@@ -45,9 +45,9 @@ public final class Candidate {
      * underground.
      */
     private final int[] plan;
-    /** The settings of a sky candidate; null for any other. */
+    /** The settings of a candidate in the sky or under a ceiling; null for any other. */
     @Nullable
-    final SkySettings sky;
+    final AirSettings air;
     /** What an island placement made from this keeps; null for any other. */
     @Nullable
     final IslandRecord island;
@@ -102,7 +102,7 @@ public final class Candidate {
         this.mode = StructureTypeSpec.PlacementMode.SURFACE;
         this.builtInParts = false;
         this.plan = new int[Placement.PLAN_SIZE];
-        this.sky = null;
+        this.air = null;
         this.island = null;
         this.requestKey = null;
         this.requestMarkers = Collections.emptyList();
@@ -110,11 +110,11 @@ public final class Candidate {
     }
 
     private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts) {
-        this(c, foundation, templateIdentity, mode, builtInParts, c.plan, c.sky, c.island, c.requestKey, c.requestMarkers, c.requestHighestCorner);
+        this(c, foundation, templateIdentity, mode, builtInParts, c.plan, c.air, c.island, c.requestKey, c.requestMarkers, c.requestHighestCorner);
     }
 
     private Candidate(Candidate c, VolumeSet foundation, long templateIdentity, StructureTypeSpec.PlacementMode mode, boolean builtInParts,
-                      int[] plan, @Nullable SkySettings sky, @Nullable IslandRecord island, @Nullable String requestKey, List<Marker> requestMarkers,
+                      int[] plan, @Nullable AirSettings air, @Nullable IslandRecord island, @Nullable String requestKey, List<Marker> requestMarkers,
                       @Nullable BlockPos requestHighestCorner) {
         this.type = c.type;
         this.template = c.template;
@@ -137,7 +137,7 @@ public final class Candidate {
         this.builtInParts = builtInParts || mode != StructureTypeSpec.PlacementMode.SURFACE;
         this.plan = plan.clone();
         this.noSkyLight = c.noSkyLight;
-        this.sky = sky;
+        this.air = air;
         this.island = island;
         this.requestKey = requestKey;
         this.requestMarkers = requestMarkers;
@@ -163,7 +163,7 @@ public final class Candidate {
      * @param highestCorner the maximum corner of the turned template in the world
      */
     public Candidate requested(String key, List<Marker> markers, BlockPos highestCorner) {
-        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, plan, sky, island, key, markers, highestCorner);
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, plan, air, island, key, markers, highestCorner);
     }
 
     /**
@@ -176,7 +176,7 @@ public final class Candidate {
         values[Placement.PLAN_DEPTH] = foundationDepth;
         values[Placement.PLAN_HILLSIDE] = hillsideExcavation ? 1 : 0;
         values[Placement.PLAN_WATER] = allowWater ? 1 : 0;
-        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, values, sky, island, requestKey, requestMarkers, requestHighestCorner);
+        return new Candidate(this, foundation, templateIdentity, mode, builtInParts, values, air, island, requestKey, requestMarkers, requestHighestCorner);
     }
 
     /**
@@ -208,8 +208,14 @@ public final class Candidate {
     }
 
     /** The same candidate placed in the sky, with the settings its type has now, which the placement keeps. It is always built in parts. */
-    public Candidate sky(SkySettings settings) {
+    public Candidate sky(AirSettings settings) {
         return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.SKY, builtInParts, plan, settings, null, requestKey,
+                requestMarkers, requestHighestCorner);
+    }
+
+    /** The same candidate hung from the ceiling of a cave, with the settings its type has now, which the placement keeps. It is always built in parts. */
+    public Candidate ceiling(AirSettings settings) {
+        return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.CEILING, builtInParts, plan, settings, null, requestKey,
                 requestMarkers, requestHighestCorner);
     }
 
@@ -267,5 +273,10 @@ public final class Candidate {
     /** The rock an underground candidate keeps solid around its structure space: its shell and cover. Empty on the surface. */
     VolumeSet keptSolid() {
         return Placement.keptSolid(mode, structureSpace, plan[Placement.PLAN_SHELL], plan[Placement.PLAN_COVER]);
+    }
+
+    /** The space a candidate under a ceiling keeps free below it. Empty for any other. */
+    VolumeSet keptFree() {
+        return Placement.keptFree(mode, structureSpace, air);
     }
 }

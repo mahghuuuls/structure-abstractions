@@ -320,7 +320,7 @@ class LedgerFormatTest {
         NBTTagCompound before = LedgerCodec.write(ledger);
         assertEquals(6, before.getInteger("format"));
         assertFalse(before.getTagList("placements", 10).getCompoundTagAt(0).hasKey("sky"));
-        Placement isle = ledger.reserve(body(ISLE, 200, 200, 16, 16, OccurrenceLimit.UNLIMITED).sky(new SkySettings(120, 200, 40))).placement();
+        Placement isle = ledger.reserve(body(ISLE, 200, 200, 16, 16, OccurrenceLimit.UNLIMITED).sky(new AirSettings(120, 200, 40))).placement();
         assertTrue(isle.builtInParts());
         NBTTagCompound mixed = LedgerCodec.write(ledger);
         assertEquals(7, mixed.getInteger("format"));
@@ -331,9 +331,9 @@ class LedgerFormatTest {
         LedgerCodec.read(mixed, loaded);
         Placement p = loaded.get(isle.id());
         assertEquals(StructureTypeSpec.PlacementMode.SKY, p.mode());
-        assertEquals(120, p.sky().minY());
-        assertEquals(200, p.sky().maxY());
-        assertEquals(40, p.sky().freeDistance());
+        assertEquals(120, p.air().minY());
+        assertEquals(200, p.air().maxY());
+        assertEquals(40, p.air().freeDistance());
         assertEquals(mixed, LedgerCodec.write(loaded), "what is read is written back unchanged");
         ledger.setState(isle, PlacementState.SUSPENDED, "test");
         ledger.release(isle);
@@ -354,7 +354,7 @@ class LedgerFormatTest {
     void aFileWithAPlacementWithoutSkyLightIsInTheNewestFormat() throws Exception {
         PlacementLedger ledger = ledger();
         ledger.reserve(body(HALL, 0, 0, 48, 48, OccurrenceLimit.UNLIMITED).inParts());
-        ledger.reserve(body(ISLE, 200, 200, 16, 16, OccurrenceLimit.UNLIMITED).sky(new SkySettings(120, 200, 40)));
+        ledger.reserve(body(ISLE, 200, 200, 16, 16, OccurrenceLimit.UNLIMITED).sky(new AirSettings(120, 200, 40)));
         NBTTagCompound before = LedgerCodec.write(ledger);
         assertEquals(7, before.getInteger("format"));
         Placement deep = ledger.reserve(body(HALL, 400, 400, 16, 16, OccurrenceLimit.UNLIMITED).withoutSkyLight().underground(1, 4)).placement();
@@ -372,6 +372,25 @@ class LedgerFormatTest {
         NBTTagCompound old = newest.copy();
         old.setInteger("format", 7);
         assertRefused(old);
+    }
+
+    @Test
+    void aCeilingIsReadBackWithItsRangeInTheNewestFormat() throws Exception {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(HALL, 0, 0, 48, 48, OccurrenceLimit.UNLIMITED).inParts());
+        Placement nest = ledger.reserve(body(ISLE, 200, 200, 16, 16, OccurrenceLimit.UNLIMITED).ceiling(new AirSettings(32, 120, 4))).placement();
+        assertTrue(nest.builtInParts());
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        assertEquals(8, saved.getInteger("format"));
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        Placement p = loaded.get(nest.id());
+        assertEquals(StructureTypeSpec.PlacementMode.CEILING, p.mode());
+        assertEquals("[32, 120, 4]", java.util.Arrays.asList(p.air().minY(), p.air().maxY(), p.air().freeDistance()).toString());
+        assertEquals(saved, LedgerCodec.write(loaded), "what is read is written back unchanged");
+        NBTTagCompound unset = saved.copy();
+        unset.getTagList("placements", 10).getCompoundTagAt(1).removeTag("sky");
+        assertRefused(unset);
     }
 
     @Test

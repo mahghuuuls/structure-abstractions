@@ -1,16 +1,22 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.BitSet;
+import java.util.HashMap;
+import java.util.Map;
+
+import javax.annotation.Nullable;
+
+import com.mahghuuuls.structureabstractions.geometry.Box;
 
 /**
  * What the columns of a spot hold between two heights: natural ground, other solid blocks, open
  * space and liquids. The height map tells nothing below a roof or in a cave, so the modes that
- * stand on a floor there read the columns themselves. Each column is read once, apart from world
+ * look for a floor or a ceiling there read the columns themselves. Each column is read once, apart from world
  * access, so it can be tested without a game.
  */
 final class OpenSpace {
 
-    /** What one block is to a structure that stands on a floor. */
+    /** What one block is to a structure that stands on a floor or hangs from a ceiling. */
     enum Cell {
         /** Air, plants, leaves, logs and other blocks the ground search passes over. */
         OPEN,
@@ -53,6 +59,7 @@ final class OpenSpace {
     private final int lowest;
     private final int highest;
     private final int top;
+    private final Map<Long, Column> columns = new HashMap<>();
 
     /**
      * @param lowest  the lowest height read of every column
@@ -68,7 +75,23 @@ final class OpenSpace {
     }
 
     Column column(int x, int z) {
-        return new Column(x, z);
+        return columns.computeIfAbsent((long) x << 32 ^ (z & 0xFFFFFFFFL), key -> new Column(x, z));
+    }
+
+    /** Names the first liquid in one of the boxes, within the margin beside or below them or within {@code above} over them, inside the columns; null when there is none. */
+    @Nullable
+    String liquidIn(Iterable<Box> boxes, int margin, int above, Box within) {
+        for (Box b : boxes) {
+            for (int x = Math.max(within.minX(), b.minX() - margin); x <= Math.min(within.maxX(), b.maxX() + margin); x++) {
+                for (int z = Math.max(within.minZ(), b.minZ() - margin); z <= Math.min(within.maxZ(), b.maxZ() + margin); z++) {
+                    int y = column(x, z).liquid(b.minY() - margin, b.maxY() + above);
+                    if (y != NONE) {
+                        return "a liquid at " + x + " " + y + " " + z;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /** One column. A set bit stands for the block at {@link #lowest} plus its index. */
@@ -134,6 +157,12 @@ final class OpenSpace {
         int floor(int from, int to) {
             int i = solid.previousSetBit(from - lowest);
             return i >= 0 && i + lowest >= to && ground.get(i) ? i + lowest : NONE;
+        }
+
+        /** True when the block at the height is natural rock; sand and gravel are none. */
+        boolean rock(int y) {
+            int i = y - lowest;
+            return i >= 0 && ground.get(i) && !loose.get(i);
         }
 
         /** True when no solid block lies above {@code above} up to {@code upTo}. */

@@ -295,7 +295,7 @@ class PlacementLedgerTest {
 
     @Test
     void nothingStandsUnderASkyStructure() {
-        SkySettings settings = new SkySettings(100, 200, 32);
+        AirSettings settings = new AirSettings(100, 200, 32);
         SpacingRule open = SpacingRule.of(0, "g", Collections.singleton("g"));
         for (SpacingRule rule : new SpacingRule[] {clearance(0), clearance(10), open}) {
             Candidate sky = body(0, 150, 0, rule).sky(settings);
@@ -317,7 +317,7 @@ class PlacementLedgerTest {
     void anIslandAndASkyStructureNeverShareColumns() {
         SpacingRule open = SpacingRule.of(0, "g", Collections.singleton("g"));
         for (SpacingRule rule : new SpacingRule[] {clearance(0), clearance(10), open}) {
-            Candidate sky = body(0, 150, 0, rule).sky(new SkySettings(100, 200, 32));
+            Candidate sky = body(0, 150, 0, rule).sky(new AirSettings(100, 200, 32));
             Candidate isle = body(4, 58, 4, rule);
             isle = isle.island(new IslandRecord(1, 255, new ResourceLocation("minecraft:stone"), 0, Box.ofSize(4, 0, 4, 8, 1, 8)));
             assertPair(RejectionReason.SPACING, sky, isle, "an island under a sky structure, " + rule);
@@ -325,8 +325,30 @@ class PlacementLedgerTest {
     }
 
     @Test
+    void nothingStandsInTheFreeDistanceBelowAStructureThatHangs() {
+        SpacingRule open = SpacingRule.of(0, "g", Collections.singleton("g"));
+        Candidate nest = body(0, 60, 0, open).ceiling(new AirSettings(6, 120, 5));
+        // Bodies are 4 high: from y 51 they end at y 54, right below the free blocks y 55 to 59.
+        assertPair(null, nest, body(0, 51, 0, open).caveFloor(), "it ends below the free distance");
+        assertAtItsHeight(nest, body(0, 52, 0, open).caveFloor(), "one block in the free distance");
+        assertAtItsHeight(nest, body(8, 52, 8, open).caveFloor(), "in one column");
+        assertPair(null, nest, body(9, 52, 0, open).caveFloor(), "beside it");
+        assertAtItsHeight(body(0, 60, 0, open).ceiling(new AirSettings(6, 120, 6)), body(0, 51, 0, open).caveFloor(), "its own distance counts");
+    }
+
+    /** Refused for its spacing at this height, in both orders; another height could do. */
+    private void assertAtItsHeight(Candidate a, Candidate b, String why) {
+        assertEquals(RejectionReason.SPACING, second(a, b, false), why);
+        assertEquals(RejectionReason.SPACING, second(b, a, false), why);
+        assertNull(second(a, b, true), why);
+        assertNull(second(b, a, true), why);
+        assertEquals(RejectionReason.SPACING, PlacementLedger.between(a, b), why);
+        assertEquals(RejectionReason.SPACING, PlacementLedger.between(b, a), why);
+    }
+
+    @Test
     void anExternalStructureAndASkyStructureNeverShareColumns() {
-        Candidate sky = body(0, 150, 0, clearance(0)).sky(new SkySettings(100, 200, 32));
+        Candidate sky = body(0, 150, 0, clearance(0)).sky(new AirSettings(100, 200, 32));
         Box town = Box.between(5, 60, 5, 30, 80, 30);
         PlacementLedger skyFirst = ledger();
         skyFirst.reserve(sky);

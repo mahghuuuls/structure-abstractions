@@ -254,14 +254,14 @@ class SiteModeTest {
         StructureType type = type(StructureTypeSpec.builder().underground(100, 123).undergroundCover(4), 16, Declarations.none());
         Set<Integer> chosen = new TreeSet<>();
         for (int start = 0; start < SiteMode.of(type, OPEN).heights(type.spec(), type.templates().get(0)); start++) {
-            SiteMode.Fit fit = SiteMode.of(type, OPEN).fit(new Roofed(), new SiteMode.Spot(SiteMode.of(type, OPEN), type, type.templates().get(0), Rotation.NONE, 0, 0, start, false));
+            FoundSpot fit = SiteMode.of(type, OPEN).fit(new Roofed(), new SiteMode.Spot(SiteMode.of(type, OPEN), type, type.templates().get(0), Rotation.NONE, 0, 0, start, false));
             assertNull(fit.reason, fit.detail);
             chosen.add(fit.anchorY);
         }
         assertEquals(100, chosen.iterator().next());
         assertEquals(12, chosen.size(), "y 100 to 111: " + chosen);
         StructureType high = type(StructureTypeSpec.builder().underground(112, 125), 16, Declarations.none());
-        SiteMode.Fit none = SiteMode.of(high, OPEN).fit(new Roofed(), spot(high, false));
+        FoundSpot none = SiteMode.of(high, OPEN).fit(new Roofed(), spot(high, false));
         assertEquals(RejectionReason.INVALID, none.reason);
         assertTrue(none.detail.contains("below the roof of this dimension at y 123"), none.detail);
     }
@@ -305,7 +305,7 @@ class SiteModeTest {
         Land land = new OneHill(40, 5, 9, 64);
         Set<Integer> chosen = new TreeSet<>();
         for (int start = 0; start < 11; start++) {
-            SiteMode.Fit fit = SiteMode.of(type, OPEN).fit(land, new SiteMode.Spot(SiteMode.of(type, OPEN), type, type.templates().get(0), Rotation.NONE, 0, 0, start, false));
+            FoundSpot fit = SiteMode.of(type, OPEN).fit(land, new SiteMode.Spot(SiteMode.of(type, OPEN), type, type.templates().get(0), Rotation.NONE, 0, 0, start, false));
             assertNull(fit.reason, fit.detail);
             assertEquals(90 + start >= 97 ? 90 + start : 97, fit.anchorY, "start " + start);
             assertTrue(fit.foundation.fills().isEmpty(), "nothing is written below a sky structure");
@@ -313,7 +313,7 @@ class SiteModeTest {
         }
         assertEquals(4, chosen.size(), "every height that fits can be chosen: " + chosen);
         assertNull(SiteMode.of(type, OPEN).fit(new OneHill(40, 5, 9, 67), spot(type, false)).reason, "one height is left, y 100");
-        SiteMode.Fit none = SiteMode.of(type, OPEN).fit(new OneHill(40, 5, 9, 68), spot(type, false));
+        FoundSpot none = SiteMode.of(type, OPEN).fit(new OneHill(40, 5, 9, 68), spot(type, false));
         assertEquals(RejectionReason.TERRAIN, none.reason);
         assertTrue(none.detail.contains("5 9 reaches y 68"), none.detail);
         assertNull(SiteMode.of(type, OPEN).fit(new OneHill(NO_LAND, 0, 0, NO_LAND), spot(type, false)).reason, "over nothing at all");
@@ -410,7 +410,7 @@ class SiteModeTest {
     void floatingLandMustBeThickEnoughUnderTheFloor() {
         StructureType type = type(StructureTypeSpec.builder(), 16, Declarations.none());
         assertNull(SiteMode.of(type, OPEN).fit(new Floating(40, 60), spot(type, false)).reason, "4 blocks hold it");
-        SiteMode.Fit thin = SiteMode.of(type, OPEN).fit(new Floating(40, 61), spot(type, false));
+        FoundSpot thin = SiteMode.of(type, OPEN).fit(new Floating(40, 61), spot(type, false));
         assertEquals(RejectionReason.TERRAIN, thin.reason);
         assertTrue(thin.detail.contains("3 4 is less than 4 blocks thick"), thin.detail);
         Land hollow = new Land() {

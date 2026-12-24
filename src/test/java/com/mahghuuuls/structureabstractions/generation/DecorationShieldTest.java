@@ -17,7 +17,7 @@ import com.mahghuuuls.structureabstractions.ledger.Candidate;
 import com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
-import com.mahghuuuls.structureabstractions.ledger.SkySettings;
+import com.mahghuuuls.structureabstractions.ledger.AirSettings;
 import com.mahghuuuls.structureabstractions.ledger.SpacingRule;
 
 import net.minecraft.util.ResourceLocation;
@@ -99,6 +99,17 @@ class DecorationShieldTest {
     }
 
     @Test
+    void aNestUnderACeilingGuardsTheBlocksBesideItToo() {
+        PlacementLedger ledger = ledger();
+        Placement p = ledger.reserve(body(CRYPT, 100, 100).ceiling(new AirSettings(6, 120, 4))).placement();
+        assertTrue(DecorationShield.guards(p, block(99, 23, 107)), "beside it");
+        assertTrue(DecorationShield.guards(p, block(107, 28, 107)), "the rock it hangs from");
+        assertFalse(DecorationShield.guards(p, block(98, 23, 107)));
+        assertFalse(DecorationShield.guards(p, block(107, 29, 107)));
+        assertEquals(1, DecorationShield.near(ledger, block(99, 23, 107)).size());
+    }
+
+    @Test
     void aPlacementOnACaveFloorGuardsOneBlockAroundWhatItHolds() {
         Placement p = ledger().reserve(body(CRYPT, 100, 100).caveFloor()).placement();
         Box held = p.everything().bounds();
@@ -122,7 +133,7 @@ class DecorationShieldTest {
     @Test
     void aSkyPlacementIsKeptFromEveryFeature() {
         PlacementLedger ledger = ledger();
-        ledger.reserve(body(CRYPT, 100, 100).sky(new SkySettings(20, 30, 1)));
+        ledger.reserve(body(CRYPT, 100, 100).sky(new AirSettings(20, 30, 1)));
         assertTrue(DecorationShield.shielded(ledger, block(100, 27, 115), false), "dungeons, fossils and gravel");
         assertTrue(FeatureShield.shielded(ledger, block(100, 27, 115), false), "lakes and springs");
         assertFalse(DecorationShield.shielded(ledger, block(99, 23, 107), false), "it has no shell");

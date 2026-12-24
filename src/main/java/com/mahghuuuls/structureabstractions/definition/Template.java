@@ -30,6 +30,7 @@ public final class Template {
     private final int sizeZ;
     private final TemplateBlocks blocks;
     private final List<TemplateBlock> lowestBlocks;
+    private final List<TemplateBlock> highestLayer = new ArrayList<>();
     private final Declarations declarations;
     private final Box blockBounds;
     private final VolumeSet structureSpace;
@@ -69,6 +70,11 @@ public final class Template {
         this.extent = all.bounds();
         this.identity = identityOf(sizeX, sizeY, sizeZ, blocks, declarations);
         this.lowestBlocks = lowestBlocks(blocks);
+        for (TemplateBlock b : blocks) {
+            if (!b.air() && b.y() == bounds.maxY()) {
+                highestLayer.add(b);
+            }
+        }
         // Last, because each view reads the sizes, spaces, extent and lowest blocks assigned above.
         for (Rotation r : Rotation.values()) {
             views.put(r, new TemplateView(this, r));
@@ -214,6 +220,11 @@ public final class Template {
     /** The lowest block other than air of each column, in template positions. */
     List<TemplateBlock> lowestBlocks() {
         return lowestBlocks;
+    }
+
+    /** The blocks other than air of the highest layer that has any, in template positions. */
+    List<TemplateBlock> highestLayer() {
+        return highestLayer;
     }
 
     public Declarations declarations() {

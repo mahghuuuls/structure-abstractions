@@ -321,6 +321,11 @@ public class StructureAbstractionsPilotMod {
             spec.underground(big.length > 4 ? Integer.parseInt(big[3]) : 6, big.length > 4 ? Integer.parseInt(big[4]) : 60);
         } else if (big[1].equals("cave")) {
             spec.caveFloor(big.length > 4 ? Integer.parseInt(big[3]) : 6, big.length > 4 ? Integer.parseInt(big[4]) : 60);
+        } else if (big[1].equals("ceiling")) {
+            spec.ceiling(Integer.parseInt(big[3]), Integer.parseInt(big[4]));
+            if (big.length > 5) {
+                spec.ceilingFreeDistance(Integer.parseInt(big[5]));
+            }
         } else if (big[1].equals("ground") && big.length > 4) {
             spec.groundHeights(Integer.parseInt(big[3]), Integer.parseInt(big[4]));
         } else if (big[1].equals("sky")) {
