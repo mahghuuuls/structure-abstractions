@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.Assembly;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
@@ -64,7 +65,7 @@ final class LedgerCodec {
     static int formatFor(Iterable<Placement> placements) {
         int format = FORMAT_GROUND_ONLY;
         for (Placement p : placements) {
-            format = Math.max(format, p.work().isEmpty() ? formatFor(p.mode(), p.noSkyLight()) : FORMAT);
+            format = Math.max(format, p.work().isEmpty() && p.assembly().isPlain() ? formatFor(p.mode(), p.noSkyLight()) : FORMAT);
         }
         return format;
     }
@@ -194,6 +195,22 @@ final class LedgerCodec {
             work.setIntArray("added", p.work().packed());
             t.setTag("work", work);
         }
+        if (!p.assembly().isPlain()) {
+            NBTTagList pieces = new NBTTagList();
+            for (Assembly.Piece piece : p.assembly().pieces()) {
+                NBTTagCompound one = new NBTTagCompound();
+                one.setString("template", piece.template().toString());
+                one.setString("source", piece.source().name());
+                one.setLong("identity", piece.identity());
+                NBTTagList open = new NBTTagList();
+                for (String door : piece.openDoors()) {
+                    open.appendTag(new NBTTagString(door));
+                }
+                one.setTag("open", open);
+                pieces.appendTag(one);
+            }
+            t.setTag("pieces", pieces);
+        }
         NBTTagList parts = new NBTTagList();
         for (Part part : p.parts()) {
             NBTTagCompound pt = new NBTTagCompound();
@@ -210,6 +227,9 @@ final class LedgerCodec {
             NBTTagCompound ht = new NBTTagCompound();
             ht.setString("marker", h.marker());
             ht.setIntArray("chunk", new int[] {h.chunkX(), h.chunkZ()});
+            if (h.at() != null) {
+                ht.setIntArray("at", h.at());
+            }
             handoffs.appendTag(ht);
         }
         t.setTag("handoffs", handoffs);
@@ -335,10 +355,11 @@ final class LedgerCodec {
         for (int h = 0; h < handoffs.tagCount(); h++) {
             NBTTagCompound ht = handoffs.getCompoundTagAt(h);
             int[] chunk = ht.getIntArray("chunk");
-            if (ht.getString("marker").isEmpty() || chunk.length != 2) {
+            int[] at = ht.hasKey("at") ? ht.getIntArray("at") : null;
+            if (ht.getString("marker").isEmpty() || chunk.length != 2 || (at != null && (at.length != 4 || at[3] < 0 || at[3] > 3))) {
                 throw new UnreadableLedgerException("placement " + t.getLong("id") + " has an incomplete queued handoff");
             }
-            placement.queueHandoff(new PendingHandoff(ht.getString("marker"), chunk[0], chunk[1]));
+            placement.queueHandoff(new PendingHandoff(ht.getString("marker"), chunk[0], chunk[1], at));
         }
         if (inParts) {
             int[] plan = t.getIntArray("plan");
@@ -370,7 +391,32 @@ final class LedgerCodec {
             }
             placement.setWork(work(t.getCompoundTag("work"), t.getLong("id")));
         }
+        if (t.hasKey("pieces")) {
+            placement.setAssembly(assembly(t.getTagList("pieces", Constants.NBT.TAG_COMPOUND), t.getLong("id")));
+        }
         return placement;
+    }
+
+    private static Assembly assembly(NBTTagList list, long id) throws UnreadableLedgerException {
+        if (list.tagCount() != 1) {
+            throw new UnreadableLedgerException("placement " + id + " has " + list.tagCount() + " pieces; this version reads one");
+        }
+        NBTTagCompound t = list.getCompoundTagAt(0);
+        Assembly.Source source;
+        try {
+            source = Assembly.Source.valueOf(t.getString("source"));
+        } catch (IllegalArgumentException e) {
+            throw new UnreadableLedgerException("placement " + id + " has a piece from unknown source " + t.getString("source"));
+        }
+        if (t.getString("template").isEmpty()) {
+            throw new UnreadableLedgerException("placement " + id + " has a piece without its template");
+        }
+        List<String> open = new ArrayList<>();
+        NBTTagList doors = t.getTagList("open", Constants.NBT.TAG_STRING);
+        for (int i = 0; i < doors.tagCount(); i++) {
+            open.add(doors.getStringTagAt(i));
+        }
+        return Assembly.opened(new Assembly.Piece(new ResourceLocation(t.getString("template")), source, t.getLong("identity"), open));
     }
 
     private static SiteWork work(NBTTagCompound t, long id) throws UnreadableLedgerException {

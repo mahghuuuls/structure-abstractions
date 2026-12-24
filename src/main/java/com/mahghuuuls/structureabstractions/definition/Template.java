@@ -38,11 +38,17 @@ public final class Template {
     private final Box extent;
     private final Map<Rotation, TemplateView> views = new EnumMap<>(Rotation.class);
     private final long identity;
+    private final Assembly assembly;
 
     /**
      * @param blocks the template's blocks; at least one must be something other than air
      */
     public Template(ResourceLocation id, int sizeX, int sizeY, int sizeZ, TemplateBlocks blocks, Declarations declarations) {
+        this(id, sizeX, sizeY, sizeZ, blocks, declarations, Assembly.PLAIN);
+    }
+
+    private Template(ResourceLocation id, int sizeX, int sizeY, int sizeZ, TemplateBlocks blocks, Declarations declarations, Assembly assembly) {
+        this.assembly = assembly;
         this.id = id;
         this.sizeX = sizeX;
         this.sizeY = sizeY;
@@ -68,7 +74,7 @@ public final class Template {
             all = all.union(VolumeSet.of(Box.between(m.x(), m.y(), m.z(), m.x(), m.y(), m.z())));
         }
         this.extent = all.bounds();
-        this.identity = identityOf(sizeX, sizeY, sizeZ, blocks, declarations);
+        this.identity = assembly.isPlain() ? identityOf(sizeX, sizeY, sizeZ, blocks, declarations) : assembly.identity();
         this.lowestBlocks = lowestBlocks(blocks);
         for (TemplateBlock b : blocks) {
             if (!b.air() && b.y() == bounds.maxY()) {
@@ -113,10 +119,32 @@ public final class Template {
         return problems;
     }
 
+    /** This template with these doors of it opened: their blocks left out and their cells cleared. The structure space stays. */
+    Template opened(List<Door> open, Assembly assembly) {
+        List<Box> cells = new ArrayList<>();
+        List<Door> closed = new ArrayList<>(declarations.doors());
+        Declarations d = declarations;
+        if (d.structureSpace().isEmpty()) {
+            d = d.withSpace(Declarations.Space.STRUCTURE_SPACE, blockBounds);
+        }
+        for (Door door : open) {
+            cells.add(door.cells());
+            closed.remove(door);
+            d = d.withSpace(Declarations.Space.CLEAR, door.cells());
+        }
+        return new Template(id, sizeX, sizeY, sizeZ, blocks.without(cells), d.withDoors(closed), assembly);
+    }
+
+    /** What this template was made of. */
+    public Assembly assembly() {
+        return assembly;
+    }
+
     /**
      * A number that changes when the template's size, blocks, block data or declarations change,
      * and stays the same when the same files are loaded again. Recorded with each placement, so an
-     * unfinished build is never finished with a different template under the same name.
+     * unfinished build is never finished with a different template under the same name. For a
+     * template made from others it is {@link Assembly#identity()}.
      */
     public long identity() {
         return identity;
@@ -137,12 +165,16 @@ public final class Template {
         for (AccessVolume a : d.access()) {
             text.append(a.route()).append(a.support()).append(';');
         }
+        // Nothing for a template without doors: its number is the one of earlier versions.
+        for (Door door : d.doors()) {
+            text.append("door ").append(door).append(';');
+        }
         return text.number;
     }
 
     /** A number worked out from a text that is never kept: the text of a big template would need more memory than the template. */
-    private static final class TextNumber {
-        private long number = 0xcbf29ce484222325L;
+    static final class TextNumber {
+        long number = 0xcbf29ce484222325L;
 
         TextNumber append(Object part) {
             String text = String.valueOf(part);

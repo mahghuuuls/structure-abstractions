@@ -8,8 +8,8 @@ import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
 /**
- * Writes {@link Declarations} as a sidecar file in the format {@link SidecarReader} reads
- * (format {@value SidecarReader#FORMAT}). Empty declarations are left out, so a fresh sidecar is
+ * Writes {@link Declarations} as a sidecar file as {@link SidecarReader} reads it, in the lowest
+ * format that has room for them. Empty declarations are left out, so a fresh sidecar is
  * {@code {"format": 1}}. Reading what this writes gives the same declarations.
  */
 final class SidecarWriter {
@@ -19,7 +19,7 @@ final class SidecarWriter {
 
     static String write(Declarations d) {
         JsonObject json = new JsonObject();
-        json.addProperty("format", SidecarReader.FORMAT);
+        json.addProperty("format", d.doors().isEmpty() ? SidecarReader.FORMAT_WITHOUT_DOORS : SidecarReader.FORMAT);
         if (d.groundLevel() != 0) {
             json.addProperty("ground_level", d.groundLevel());
         }
@@ -48,6 +48,19 @@ final class SidecarWriter {
         boxes(json, Declarations.Space.CLEAR.key(), d.clear());
         boxes(json, Declarations.Space.PRESERVE.key(), d.preserve());
         boxes(json, Declarations.Space.TERRAIN_CHANGE.key(), d.terrainChange());
+        if (!d.doors().isEmpty()) {
+            JsonArray doors = new JsonArray();
+            for (Door door : d.doors()) {
+                JsonObject o = new JsonObject();
+                o.addProperty("name", door.name());
+                o.add("cells", box(door.cells()));
+                if (!door.kind().equals(Door.ROOM)) {
+                    o.addProperty("kind", door.kind());
+                }
+                doors.add(o);
+            }
+            json.add("doors", doors);
+        }
         return new GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n";
     }
 

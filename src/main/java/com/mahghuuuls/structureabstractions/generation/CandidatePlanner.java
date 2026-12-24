@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -654,7 +655,7 @@ public final class CandidatePlanner {
         if (!terrain.hasSkyLight()) {
             candidate = candidate.withoutSkyLight();
         }
-        return spot.mode.withSettings(candidate.withWork(fit.work), spot.type, fit);
+        return spot.mode.withSettings(candidate.withWork(fit.work).withAssembly(template.assembly()), spot.type, fit);
     }
 
     Outcome evaluate(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
@@ -759,8 +760,17 @@ public final class CandidatePlanner {
      */
     public TestPlacement testPlace(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ,
                                    @Nullable Rotation rotation, boolean anySize) {
-        Outcome outcome = evaluateTest(new WorldTerrain(world, newTerrain, vanilla, preview), ledger, type, anchorX, anchorZ, rotation,
-                anySize ? Purpose.TEST_OF_ANY_SIZE : Purpose.TEST);
+        return testPlace(world, ledger, type, anchorX, anchorZ, rotation, anySize ? Purpose.TEST_OF_ANY_SIZE : Purpose.TEST);
+    }
+
+    /** As {@link #testPlace}, of any size, with one door of the template opened. */
+    public TestPlacement testPlaceOpened(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, Rotation rotation, String door) {
+        return testPlace(world, ledger, type, anchorX, anchorZ, rotation, Purpose.testWithOpenDoor(door));
+    }
+
+    private TestPlacement testPlace(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, @Nullable Rotation rotation,
+                                    Purpose purpose) {
+        Outcome outcome = evaluateTest(new WorldTerrain(world, newTerrain, vanilla, preview), ledger, type, anchorX, anchorZ, rotation, purpose);
         if (outcome.notAttempted != null) {
             return TestPlacement.notAttempted(outcome.notAttempted + (outcome.needed == null ? "" : "; run the command near the spot"));
         }
@@ -857,6 +867,12 @@ public final class CandidatePlanner {
         Rotation chosen = chooseRotation(type, random);
         if (rotation != null) {
             chosen = rotation;
+        }
+        if (purpose.openDoor != null) {
+            template = type.opened(template, Collections.singletonList(purpose.openDoor));
+            if (template == null) {
+                return Outcome.notAttempted("the template drawn for the spot has no door " + purpose.openDoor);
+            }
         }
         SiteMode mode = SiteMode.of(type, terrain);
         int heightStart = heightStart(mode, type, template, random);

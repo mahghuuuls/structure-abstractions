@@ -73,6 +73,22 @@ public final class StructureType {
         return templates;
     }
 
+    /** The type's template with doors of it opened, or null when it has no door of one of the names. */
+    @Nullable
+    public Template opened(Template template, List<String> doors) {
+        for (String name : doors) {
+            if (template.declarations().door(name) == null) {
+                return null;
+            }
+        }
+        return Assembly.opened(new Assembly.Piece(template.id(), source(spec, template.id()), template.identity(), doors)).join(template);
+    }
+
+    /** Where the file of a template that the type lists lies; a type never lists one name in both places. */
+    static Assembly.Source source(StructureTypeSpec spec, ResourceLocation template) {
+        return spec.packTemplates().contains(template) ? Assembly.Source.PACK : Assembly.Source.JAR;
+    }
+
     /** Allowed rotations in the library's rotation terms. */
     public Set<Rotation> rotations() {
         return rotations;

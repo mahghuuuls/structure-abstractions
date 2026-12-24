@@ -116,6 +116,7 @@ final class TemplateReader {
         checkDeclarations(sidecar, declarations, bounds, problems);
         problems.addAll(Template.preserveProblems(files.name(id, TemplateFiles.STRUCTURE, TemplateFiles.SIDECAR), declarations, blocks));
         checkMarkerContainers(name, declarations, blocks, problems);
+        DoorRules.check(sidecar, declarations, blocks, bounds, problems, notes);
         noteOpenRouteCells(sidecar, declarations, blocks, notes);
         return problems.isEmpty() ? new Template(id, size[0], size[1], size[2], blocks, declarations) : null;
     }

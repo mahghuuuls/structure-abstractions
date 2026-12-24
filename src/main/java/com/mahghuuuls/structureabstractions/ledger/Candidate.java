@@ -7,6 +7,7 @@ import java.util.List;
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.Assembly;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -53,6 +54,8 @@ public final class Candidate {
     final IslandRecord island;
     /** What its build adds beside the template; not to be changed once it is set, by {@link #withWork}. */
     private SiteWork work = new SiteWork();
+    /** What its template was made of; set once, by {@link #withAssembly}. */
+    private Assembly assembly = Assembly.PLAIN;
     /** See {@link Placement#noSkyLight()}; set once, by {@link #withoutSkyLight}. */
     private boolean noSkyLight;
     /** The key of the mod's request this candidate answers, or null. */
@@ -140,6 +143,7 @@ public final class Candidate {
         this.plan = plan.clone();
         this.noSkyLight = c.noSkyLight;
         this.work = c.work;
+        this.assembly = c.assembly;
         this.air = air;
         this.island = island;
         this.requestKey = requestKey;
@@ -159,6 +163,17 @@ public final class Candidate {
         Candidate same = new Candidate(this, foundation, templateIdentity, mode, builtInParts);
         same.work = planned;
         return same;
+    }
+
+    /** The same candidate with what its template was made of. */
+    public Candidate withAssembly(Assembly made) {
+        Candidate same = new Candidate(this, foundation, templateIdentity, mode, builtInParts);
+        same.assembly = made;
+        return same;
+    }
+
+    Assembly assembly() {
+        return assembly;
     }
 
     SiteWork work() {

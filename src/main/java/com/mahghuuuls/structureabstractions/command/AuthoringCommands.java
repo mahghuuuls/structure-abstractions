@@ -9,6 +9,7 @@ import com.mahghuuuls.structureabstractions.definition.AccessVolume;
 import com.mahghuuuls.structureabstractions.definition.Declarations;
 import com.mahghuuuls.structureabstractions.definition.DefinitionEnvironment;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
+import com.mahghuuuls.structureabstractions.definition.Door;
 import com.mahghuuuls.structureabstractions.definition.Exports;
 import com.mahghuuuls.structureabstractions.definition.ForgeDefinitionEnvironment;
 import com.mahghuuuls.structureabstractions.definition.JarTemplates;
@@ -38,8 +39,9 @@ final class AuthoringCommands {
     private static final String CAPTURE_USAGE = "/structureabstractions capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]";
     private static final String DECLARE_USAGE = "/structureabstractions declare <name> marker <marker> <x> <y> <z> [facing]"
             + " | access <x1> <y1> <z1> <x2> <y2> <z2> [<support x1> <y1> <z1> <x2> <y2> <z2>]"
+            + " | door <door> <x1> <y1> <z1> <x2> <y2> <z2> [way_in|<kind>]"
             + " | clear|preserve|terrain_change|structure_space <x1> <y1> <z1> <x2> <y2> <z2> | ground_level <y>"
-            + " | remove marker <marker> | remove access <number> | remove clear|preserve|terrain_change|structure_space <number>";
+            + " | remove marker <marker> | remove door <door> | remove access <number> | remove clear|preserve|terrain_change|structure_space <number>";
     private static final String VALIDATE_USAGE = "/structureabstractions validate export <name> | template <id> | type <id>";
 
     private final DefinitionRegistry definitions;
@@ -114,6 +116,8 @@ final class AuthoringCommands {
                 Declarations changed;
                 if (args[3].equals("marker")) {
                     changed = d.withoutMarker(args[4]);
+                } else if (args[3].equals("door")) {
+                    changed = d.withoutDoor(args[4]);
                 } else if (args[3].equals("access")) {
                     changed = d.withoutAccess(CommandBase.parseInt(args[4], 1) - 1);
                 } else if (space != null) {
@@ -145,6 +149,17 @@ final class AuthoringCommands {
                     what = "Declared marker " + marker.name() + " at " + p[0] + "," + p[1] + "," + p[2] + " facing " + marker.facingName()
                             + (d.hasMarker(marker.name()) ? " (it replaces the earlier marker of that name)" : "");
                     d = d.withMarker(marker);
+                } else if (args[2].equals("door")) {
+                    if (args.length != 10 && args.length != 11) {
+                        throw new WrongUsageException(DECLARE_USAGE);
+                    }
+                    String kind = args.length == 11 ? args[10] : Door.ROOM;
+                    if (!Door.validWord(args[3]) || !Door.validWord(kind)) {
+                        throw new CommandException("A door and its kind are named with lower-case letters, digits, _ . and -, at most 64 characters.");
+                    }
+                    Door door = new Door(args[3], info.toTemplate(box(sender, args, 4)), kind);
+                    what = "Declared door " + door + (d.door(door.name()) != null ? " (it replaces the earlier door of that name)" : "");
+                    d = d.withDoor(door);
                 } else if (args[2].equals("access")) {
                     if (args.length != 9 && args.length != 15) {
                         throw new WrongUsageException(DECLARE_USAGE);
@@ -251,6 +266,9 @@ final class AuthoringCommands {
             for (int i = 0; i < d.access().size(); i++) {
                 AccessVolume a = d.access().get(i);
                 lines.add("access " + (i + 1) + " route " + a.route() + (a.support().isEmpty() ? "" : " support " + a.support()));
+            }
+            for (Door door : d.doors()) {
+                lines.add("door " + door);
             }
             for (Declarations.Space space : Declarations.Space.values()) {
                 List<Box> boxes = d.space(space).boxes();

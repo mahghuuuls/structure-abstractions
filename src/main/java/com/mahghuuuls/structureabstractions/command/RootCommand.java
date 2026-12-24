@@ -22,6 +22,7 @@ import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.BuiltBlocks;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
+import com.mahghuuuls.structureabstractions.generation.PlacedTemplates;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.RequestService;
@@ -71,6 +72,7 @@ public final class RootCommand extends CommandBase {
     private static final int MAX_LINES = 50;
 
     private final DefinitionRegistry definitions;
+    private final PlacedTemplates templates;
     private final CandidatePlanner planner;
     private final GenerationStats stats;
     private final DiagnosticLog log;
@@ -83,11 +85,12 @@ public final class RootCommand extends CommandBase {
      * @param withAlias whether to register {@value #ALIAS} as an alias; false when another mod
      *                  already owns that name
      */
-    public RootCommand(DefinitionRegistry definitions, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log,
+    public RootCommand(DefinitionRegistry definitions, PlacedTemplates templates, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log,
                        AdapterStatus adapters, boolean withAlias, PreviewTools previews) {
         this.adapters = adapters;
         this.previews = previews;
         this.definitions = definitions;
+        this.templates = templates;
         this.planner = planner;
         this.stats = stats;
         this.log = log;
@@ -329,6 +332,9 @@ public final class RootCommand extends CommandBase {
                 + " (" + world.provider.getDimensionType().getName() + ")");
         lines.add("placement mode " + p.mode().name().toLowerCase(java.util.Locale.ROOT) + (p.air() == null ? "" : ", " + p.airText())
                 + (p.island() == null ? "" : ", " + p.island()) + (p.work().isEmpty() ? "" : ", " + p.work()));
+        if (!p.assembly().isPlain()) {
+            lines.add("made of " + p.assembly());
+        }
         lines.add("structure space " + p.structureSpace().boxes());
         lines.add("terrain-change space " + p.terrainChangeSpace().boxes());
         for (int i = 0; i < p.accessRoutes().size(); i++) {
@@ -352,9 +358,9 @@ public final class RootCommand extends CommandBase {
                         + (part.change().isEmpty() ? "" : ": " + part.change()));
             }
         }
-        Template template = template(p);
+        Template template = templates.template(p);
         if (template == null) {
-            lines.add("markers unknown: the structure type or template is not loaded");
+            lines.add("markers unknown: the structure type or template is not loaded, or no longer the one it was planned with");
         } else {
             for (Marker m : template.view(p.libraryRotation()).markers()) {
                 lines.add("marker " + m.name() + " at " + xyz(p.anchorX() + m.x(), p.anchorY() + m.y(), p.anchorZ() + m.z())
@@ -583,12 +589,30 @@ public final class RootCommand extends CommandBase {
             }
             return Collections.singletonList("Resuming at the end of this tick: " + queued + ". The log says where each one stops.");
         }
+        if (args.length == 7 && args[1].equals("opendoor")) {
+            return openDoor(sender, args);
+        }
         if (args.length != 3 || !args[1].equals("detailed") || !(args[2].equals("on") || args[2].equals("off"))) {
             throw new WrongUsageException("/" + getName() + " debug detailed <on|off> | debug resume <id|all> | debug vanilla [radius]"
-                    + " | debug preview <chunkX> <chunkZ> [radius] | debug preview report | debug verify <id|all>");
+                    + " | debug preview <chunkX> <chunkZ> [radius] | debug preview report | debug verify <id|all> | debug opendoor <type> <x> <z> <rotation> <door>");
         }
         log.setDetailed(args[2].equals("on"));
         return Collections.singletonList("Detailed logging is " + (log.detailed() ? "on" : "off") + " until the next change or restart.");
+    }
+
+    /** {@code debug opendoor <type> <x> <z> <rotation> <door>}: a test placement with one marked door opened, while detailed logging is on. */
+    private List<String> openDoor(ICommandSender sender, String[] args) throws CommandException {
+        if (!log.detailed()) {
+            throw new CommandException("Turn detailed logging on first: /" + getName() + " debug detailed on");
+        }
+        StructureType type = definitions.get(new ResourceLocation(args[2]));
+        if (type == null) {
+            return Collections.singletonList("Unknown structure type " + args[2] + "; see /" + getName() + " types.");
+        }
+        int x = MathHelper.floor(parseCoordinate(sender.getPositionVector().x, args[3], false).getResult());
+        int z = MathHelper.floor(parseCoordinate(sender.getPositionVector().z, args[4], false).getResult());
+        World world = sender.getEntityWorld();
+        return testPlaced(type, planner.testPlaceOpened(world, ledger(world), type, x, z, parseRotation(args[5]), args[6]));
     }
 
     /**
@@ -601,9 +625,10 @@ public final class RootCommand extends CommandBase {
         if (p == null) {
             return Collections.singletonList("No placement #" + id + " in dimension " + world.provider.getDimension() + ".");
         }
-        Template template = template(p);
+        PlacedTemplates.Found found = templates.find(p);
+        Template template = found.template;
         if (template == null) {
-            return Collections.singletonList("Placement #" + id + ": its structure type or template is not loaded.");
+            return Collections.singletonList("Placement #" + id + " cannot be compared: " + found.detail + ".");
         }
         BuiltBlocks placed = BuiltBlocks.ofTemplateOnly(template, p);
         Box columns = placed.columns();
@@ -688,21 +713,20 @@ public final class RootCommand extends CommandBase {
         if (p.builtInParts()) {
             return Collections.singletonList(planner.parts().retry(world, ledger, p));
         }
-        Template template = definitions.template(p.structureType(), p.template());
-        if (template == null) {
-            return Collections.singletonList("Placement #" + p.id() + " stays suspended: structure type " + p.structureType() + " or its template is"
-                    + " not registered.");
+        PlacedTemplates.Found found = templates.find(p);
+        if (found.template == null) {
+            return Collections.singletonList("Placement #" + p.id() + " stays suspended: " + found.detail + ".");
         }
         if (p.progress().isEmpty()) {
             return Collections.singletonList("Placement #" + p.id() + " stays suspended: its build recorded no step to go on from; release it"
                     + " instead.");
         }
-        Box all = template.view(p.libraryRotation()).extent().offset(p.anchorX(), p.anchorY(), p.anchorZ());
+        Box all = found.template.view(p.libraryRotation()).extent().offset(p.anchorX(), p.anchorY(), p.anchorZ());
         if (!world.isAreaLoaded(new BlockPos(all.minX(), all.minY(), all.minZ()), new BlockPos(all.maxX(), all.maxY(), all.maxZ()))) {
             return Collections.singletonList("Placement #" + p.id() + " stays suspended for now: stand near it, so its chunks are loaded, and"
                     + " retry.");
         }
-        PlacementBuilder.Step stop = planner.builder().recover(world, ledger, p, definitions.get(p.structureType()), template);
+        PlacementBuilder.Step stop = planner.builder().recover(world, ledger, p, definitions.get(p.structureType()), found);
         if (stop == null) {
             return Collections.singletonList("Placement #" + p.id() + " stays suspended (" + p.stateReason() + "); the log says why.");
         }
@@ -734,7 +758,10 @@ public final class RootCommand extends CommandBase {
             rotation = parseRotation(args[4]);
         }
         World world = sender.getEntityWorld();
-        TestPlacement result = planner.testPlace(world, ledger(world), type, x, z, rotation, anySize);
+        return testPlaced(type, planner.testPlace(world, ledger(world), type, x, z, rotation, anySize));
+    }
+
+    private List<String> testPlaced(StructureType type, TestPlacement result) {
         if (result.notAttempted() != null) {
             return Collections.singletonList("Not attempted: " + result.notAttempted() + ".");
         }
@@ -762,11 +789,6 @@ public final class RootCommand extends CommandBase {
             throw new WrongUsageException("Rotation must be 0, 90, 180 or 270 (clockwise seen from above), or north, east, south or west.");
         }
         return rotation;
-    }
-
-    @Nullable
-    private Template template(Placement p) {
-        return definitions.template(p.structureType(), p.template());
     }
 
     private static PlacementLedger ledger(World world) throws CommandException {

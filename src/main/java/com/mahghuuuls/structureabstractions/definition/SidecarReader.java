@@ -30,21 +30,25 @@ import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
  *   "access": [{"route": box, "support": [box, ...]}],
  *   "clear": [box, ...],
  *   "preserve": [box, ...],
- *   "terrain_change": [box, ...]
+ *   "terrain_change": [box, ...],
+ *   "doors": [{"name": "gate", "cells": box, "kind": "way_in"}]
  * }
  * </pre>
  * Unknown keys and malformed values are reported, so a typing mistake cannot pass silently. When
  * a key appears twice in one object, the last one counts, as the JSON reader does.
- * {@code format} defaults to 1; a higher value is reported as written for a newer library.
+ * {@code format} defaults to 1, which has no doors; a value above {@value #FORMAT} is reported as
+ * written for a newer library.
  */
 final class SidecarReader {
 
     private static final Set<String> KEYS = new HashSet<>(Arrays.asList(
             "format", "ground_level", Declarations.Space.STRUCTURE_SPACE.key(), "markers", "access", Declarations.Space.CLEAR.key(),
-            Declarations.Space.PRESERVE.key(), Declarations.Space.TERRAIN_CHANGE.key()));
+            Declarations.Space.PRESERVE.key(), Declarations.Space.TERRAIN_CHANGE.key(), "doors"));
 
     /** The sidecar format this library reads. A higher number was written for a newer library. */
-    static final int FORMAT = 1;
+    static final int FORMAT = 2;
+    /** The format of a sidecar without doors, which every version of the library reads. */
+    static final int FORMAT_WITHOUT_DOORS = 1;
 
     private SidecarReader() {
     }
@@ -68,12 +72,13 @@ final class SidecarReader {
                 problems.add("sidecar has unknown key \"" + entry.getKey() + "\"");
             }
         }
+        Integer format = FORMAT_WITHOUT_DOORS;
         if (json.has("format")) {
-            Integer format = integerOrNull(json.get("format"));
+            format = integerOrNull(json.get("format"));
             if (format == null) {
                 problems.add("\"format\" must be a whole number");
             } else if (format > FORMAT) {
-                problems.add("sidecar format " + format + " was written for a newer version of the library; this version reads format " + FORMAT);
+                problems.add("sidecar format " + format + " was written for a newer version of the library; this version reads formats up to " + FORMAT);
             } else if (format < 1) {
                 problems.add("sidecar format must be 1 or higher");
             }
@@ -85,7 +90,51 @@ final class SidecarReader {
         VolumeSet clear = boxes(json, "clear", problems);
         VolumeSet preserve = boxes(json, "preserve", problems);
         VolumeSet terrainChange = boxes(json, "terrain_change", problems);
-        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange);
+        if (json.has("doors") && format != null && format == FORMAT_WITHOUT_DOORS) {
+            problems.add("\"doors\" needs \"format\": " + FORMAT);
+        }
+        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange).withDoors(doors(json, problems));
+    }
+
+    private static List<Door> doors(JsonObject json, List<String> problems) {
+        List<Door> result = new ArrayList<>();
+        JsonArray array = json.has("doors") ? array(json.get("doors"), "doors", problems) : null;
+        if (array == null) {
+            return result;
+        }
+        for (JsonElement element : array) {
+            if (!element.isJsonObject()) {
+                problems.add("each door must be an object");
+                continue;
+            }
+            JsonObject d = element.getAsJsonObject();
+            for (Map.Entry<String, JsonElement> entry : d.entrySet()) {
+                if (!Arrays.asList("name", "cells", "kind").contains(entry.getKey())) {
+                    problems.add("door has unknown key \"" + entry.getKey() + "\"");
+                }
+            }
+            String name = word(d.get("name"));
+            if (name == null) {
+                problems.add("door needs a \"name\" of lower-case letters, digits, _ . and -");
+                continue;
+            }
+            String kind = d.has("kind") ? word(d.get("kind")) : Door.ROOM;
+            if (kind == null) {
+                problems.add("door " + name + " has a \"kind\" that is not of lower-case letters, digits, _ . and -");
+                continue;
+            }
+            Box cells = box(d.get("cells"), "door " + name + " cells", problems);
+            if (cells != null) {
+                result.add(new Door(name, cells, kind));
+            }
+        }
+        return result;
+    }
+
+    /** The text of an element that can name a door or a kind, or null. */
+    private static String word(JsonElement element) {
+        return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString() && Door.validWord(element.getAsString())
+                ? element.getAsString() : null;
     }
 
     private static List<Marker> markers(JsonObject json, List<String> problems) {

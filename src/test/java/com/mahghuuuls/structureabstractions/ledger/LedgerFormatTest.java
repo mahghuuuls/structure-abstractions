@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.Assembly;
+import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
@@ -282,6 +284,7 @@ class LedgerFormatTest {
                 .underground(2, 5).inParts()).placement();
         ledger.setState(crypt, PlacementState.COMPLETED, "");
         ledger.queueHandoff(crypt, "loot", 31, 31);
+        ledger.queueHandoff(crypt, new Marker("chest", -3, 40, 500, 2));
         ledger.markDecided(HALL, -3, 6);
         ledger.markDecided(HALL, 40, 40);
         NBTTagCompound saved = LedgerCodec.write(ledger);
@@ -304,7 +307,11 @@ class LedgerFormatTest {
         assertEquals(2, c.planShell(), "the shell it was approved with is kept");
         assertEquals(5, c.planCover(), "the cover it was approved with is kept");
         assertEquals(2, loaded.widestShell(), "the ledger knows the widest shell it holds");
-        assertEquals(1, c.pendingHandoffs().size());
+        assertEquals(2, c.pendingHandoffs().size());
+        assertNull(c.pendingHandoffs().get(0).placed(), "only its template knows where it lies");
+        Marker chest = c.pendingHandoffs().get(1).placed();
+        assertEquals("chest -3 40 500 2", chest.name() + " " + chest.x() + " " + chest.y() + " " + chest.z() + " " + chest.facingIndex());
+        assertEquals("-1 31", c.pendingHandoffs().get(1).chunkX() + " " + c.pendingHandoffs().get(1).chunkZ());
         assertEquals("loot", c.pendingHandoffs().get(0).marker());
         assertEquals(31, c.pendingHandoffs().get(0).chunkX());
         assertTrue(loaded.decided().decided(HALL, -3, 6));
@@ -424,6 +431,33 @@ class LedgerFormatTest {
             wrong.getTagList("placements", 10).getCompoundTagAt(0).getCompoundTag("work").setIntArray("added", broken);
             assertRefused(wrong);
         }
+    }
+
+    @Test
+    void whatATemplateWasMadeOfIsReadBack() throws Exception {
+        Assembly made = Assembly.opened(new Assembly.Piece(HALL, Assembly.Source.PACK, -5L, Arrays.asList("front", "back")));
+        PlacementLedger ledger = ledger();
+        Placement hall = ledger.reserve(body(HALL, 0, 0, 9, 9, OccurrenceLimit.UNLIMITED).withAssembly(made)).placement();
+        ledger.reserve(body(HALL, 200, 0, 9, 9, OccurrenceLimit.UNLIMITED));
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        assertEquals(8, saved.getInteger("format"), "an older release would build it with its doors closed");
+        assertFalse(saved.getTagList("placements", 10).getCompoundTagAt(1).hasKey("pieces"));
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        assertEquals(made, loaded.get(hall.id()).assembly());
+        assertEquals(saved, LedgerCodec.write(loaded));
+        for (String tag : new String[] {"source", "template"}) {
+            NBTTagCompound wrong = saved.copy();
+            wrong.getTagList("placements", 10).getCompoundTagAt(0).getTagList("pieces", 10).getCompoundTagAt(0).removeTag(tag);
+            assertRefused(wrong);
+        }
+        NBTTagCompound none = saved.copy();
+        none.getTagList("placements", 10).getCompoundTagAt(0).setTag("pieces", new NBTTagList());
+        assertRefused(none);
+        NBTTagCompound two = saved.copy();
+        NBTTagList pieces = two.getTagList("placements", 10).getCompoundTagAt(0).getTagList("pieces", 10);
+        pieces.appendTag(pieces.getCompoundTagAt(0).copy());
+        assertRefused(two);
     }
 
     @Test

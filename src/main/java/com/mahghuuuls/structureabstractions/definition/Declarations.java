@@ -12,8 +12,8 @@ import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
 /**
  * What a template's author declares besides its blocks, in template positions: markers, entrance
- * routes, spaces to clear or preserve, extra terrain-change space, the structure space, and the
- * template layer that sits on the ground surface. Read from the template's sidecar file. Immutable.
+ * routes, spaces to clear or preserve, extra terrain-change space, the structure space, the
+ * template layer that sits on the ground surface, and doors that can be opened. Read from the template's sidecar file. Immutable.
  */
 public final class Declarations {
 
@@ -24,6 +24,7 @@ public final class Declarations {
     private final VolumeSet clear;
     private final VolumeSet preserve;
     private final VolumeSet terrainChange;
+    private final List<Door> doors;
 
     /**
      * @param groundLevel    template layer placed at the ground surface block
@@ -31,6 +32,11 @@ public final class Declarations {
      */
     public Declarations(int groundLevel, VolumeSet structureSpace, List<Marker> markers, List<AccessVolume> access,
                         VolumeSet clear, VolumeSet preserve, VolumeSet terrainChange) {
+        this(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, Collections.<Door>emptyList());
+    }
+
+    private Declarations(int groundLevel, VolumeSet structureSpace, List<Marker> markers, List<AccessVolume> access,
+                         VolumeSet clear, VolumeSet preserve, VolumeSet terrainChange, List<Door> doors) {
         this.groundLevel = groundLevel;
         this.structureSpace = structureSpace;
         this.markers = Collections.unmodifiableList(markers);
@@ -38,6 +44,7 @@ public final class Declarations {
         this.clear = clear;
         this.preserve = preserve;
         this.terrainChange = terrainChange;
+        this.doors = Collections.unmodifiableList(doors);
     }
 
     /** Declarations of a template without a sidecar file. */
@@ -73,6 +80,51 @@ public final class Declarations {
 
     public VolumeSet terrainChange() {
         return terrainChange;
+    }
+
+    /** The doors, in the order of the file. */
+    public List<Door> doors() {
+        return doors;
+    }
+
+    /** The door of that name, or null. */
+    @Nullable
+    public Door door(String name) {
+        for (Door d : doors) {
+            if (d.name().equals(name)) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    /** These declarations with exactly these doors. */
+    public Declarations withDoors(List<Door> all) {
+        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, new ArrayList<>(all));
+    }
+
+    /** These declarations with the door added, or replacing the door of the same name in its place. */
+    public Declarations withDoor(Door door) {
+        List<Door> list = new ArrayList<>(doors);
+        Door old = door(door.name());
+        if (old == null) {
+            list.add(door);
+        } else {
+            list.set(list.indexOf(old), door);
+        }
+        return withDoors(list);
+    }
+
+    /** These declarations without the door of that name, or null when there is none. */
+    @Nullable
+    public Declarations withoutDoor(String name) {
+        Door old = door(name);
+        if (old == null) {
+            return null;
+        }
+        List<Door> list = new ArrayList<>(doors);
+        list.remove(old);
+        return withDoors(list);
     }
 
     /** The kinds of declared space, by the names the sidecar and the commands use. */
@@ -113,7 +165,7 @@ public final class Declarations {
     /** These declarations with that kind of space replaced. */
     private Declarations withSpaceSet(Space kind, VolumeSet set) {
         return new Declarations(groundLevel, kind == Space.STRUCTURE_SPACE ? set : structureSpace, markers, access,
-                kind == Space.CLEAR ? set : clear, kind == Space.PRESERVE ? set : preserve, kind == Space.TERRAIN_CHANGE ? set : terrainChange);
+                kind == Space.CLEAR ? set : clear, kind == Space.PRESERVE ? set : preserve, kind == Space.TERRAIN_CHANGE ? set : terrainChange, doors);
     }
 
     /** These declarations with one more box of that kind of space, listed last. */
@@ -144,7 +196,7 @@ public final class Declarations {
         } else {
             list.add(marker);
         }
-        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange);
+        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange, doors);
     }
 
     /** These declarations without the marker of that name, or null when there is none. */
@@ -156,7 +208,7 @@ public final class Declarations {
         }
         List<Marker> list = new ArrayList<>(markers);
         list.remove(at);
-        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange);
+        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange, doors);
     }
 
     /** Whether a marker of that name is declared. */
@@ -177,7 +229,7 @@ public final class Declarations {
     public Declarations withAccess(AccessVolume volume) {
         List<AccessVolume> list = new ArrayList<>(access);
         list.add(volume);
-        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange);
+        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange, doors);
     }
 
     /** These declarations without the access volume at that position in the list (from 0), or null when there is none. */
@@ -188,10 +240,10 @@ public final class Declarations {
         }
         List<AccessVolume> list = new ArrayList<>(access);
         list.remove(index);
-        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange);
+        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange, doors);
     }
 
     public Declarations withGroundLevel(int level) {
-        return new Declarations(level, structureSpace, markers, access, clear, preserve, terrainChange);
+        return new Declarations(level, structureSpace, markers, access, clear, preserve, terrainChange, doors);
     }
 }

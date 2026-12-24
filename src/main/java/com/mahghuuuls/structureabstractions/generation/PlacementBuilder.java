@@ -212,10 +212,12 @@ public final class PlacementBuilder {
      * at its recorded step with pause points on, to the end with them off. Nothing is written when
      * the check fails; the placement is suspended instead.
      *
+     * @param found its template, which must be there
      * @return the step the build stopped at, or null when the placement was suspended
      */
     @Nullable
-    public Step recover(World world, PlacementLedger ledger, Placement placement, StructureType type, Template template) {
+    public Step recover(World world, PlacementLedger ledger, Placement placement, StructureType type, PlacedTemplates.Found found) {
+        Template template = found.template;
         Step step;
         try {
             step = placement.progress().isEmpty() ? null : Step.valueOf(placement.progress());
@@ -236,8 +238,8 @@ public final class PlacementBuilder {
             suspend(job, "interrupted", "its build stopped without recording where it stood, as after a crash or a forced stop");
             return null;
         }
-        if (!BuiltBlocks.sameTemplate(template, placement)) {
-            suspend(job, "template changed", "its template " + template.id() + " is not the one it was planned with");
+        if (found.reason != null) {
+            suspend(job, found.reason, found.detail);
             return null;
         }
         job.next = step;

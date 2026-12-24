@@ -63,14 +63,6 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
         return new BuiltBlocks(template, placement, template.blocks().size(), false);
     }
 
-    /**
-     * Whether the template is the one the placement was planned with: the identities match, or the
-     * record has none (0).
-     */
-    public static boolean sameTemplate(Template template, Placement placement) {
-        return placement.templateIdentity() == 0L || placement.templateIdentity() == template.identity();
-    }
-
     @Override
     public Box columns() {
         Box own = template.view(placement.libraryRotation()).whole().offset(placement.anchorX(), placement.anchorY(), placement.anchorZ());

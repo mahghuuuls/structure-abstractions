@@ -16,6 +16,7 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
@@ -252,6 +253,7 @@ public final class PlacementLedger {
         placement.setAir(candidate.air);
         placement.setIsland(candidate.island == null ? null : candidate.island.copy());
         placement.setWork(candidate.work().copy());
+        placement.setAssembly(candidate.assembly());
         if (candidate.requestKey != null) {
             placement.setRequest(new RequestRecord(candidate.requestKey, candidate.requestMarkers, candidate.requestHighestCorner));
             try {
@@ -670,6 +672,17 @@ public final class PlacementLedger {
      * when that chunk loads. A marker already handed off, or already queued, is not queued again.
      */
     public void queueHandoff(Placement placement, String marker, int chunkX, int chunkZ) {
+        queueHandoff(placement, new PendingHandoff(marker, chunkX, chunkZ, null));
+    }
+
+    /** As {@link #queueHandoff(Placement, String, int, int)}, with the place of the marker in the world, so its template is not needed again. */
+    public void queueHandoff(Placement placement, Marker placed) {
+        queueHandoff(placement, new PendingHandoff(placed.name(), placed.x() >> 4, placed.z() >> 4,
+                new int[] {placed.x(), placed.y(), placed.z(), placed.facingIndex()}));
+    }
+
+    private void queueHandoff(Placement placement, PendingHandoff handoff) {
+        String marker = handoff.marker();
         if (placements.get(placement.id()) != placement) {
             throw new IllegalArgumentException("placement " + placement.id() + " is not in this ledger");
         }
@@ -685,8 +698,8 @@ public final class PlacementLedger {
                 return;
             }
         }
-        placement.queueHandoff(new PendingHandoff(marker, chunkX, chunkZ));
-        handoffsByChunk.computeIfAbsent(Part.areaKey(chunkX, chunkZ), k -> new LinkedHashSet<>()).add(placement);
+        placement.queueHandoff(handoff);
+        handoffsByChunk.computeIfAbsent(Part.areaKey(handoff.chunkX(), handoff.chunkZ()), k -> new LinkedHashSet<>()).add(placement);
         recordChanged(placement);
     }
 

@@ -9,6 +9,7 @@ import java.util.Set;
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.Assembly;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -52,6 +53,7 @@ public final class Placement {
     @Nullable
     private IslandRecord island;
     private SiteWork work = new SiteWork();
+    private Assembly assembly = Assembly.PLAIN;
     private PlacementState state;
     private String stateReason;
     private final Set<String> markersHandedOff = new LinkedHashSet<>();
@@ -261,6 +263,15 @@ public final class Placement {
 
     void setWork(SiteWork record) {
         work = record;
+    }
+
+    /** What its template was made of; plain when it is the template of a file as it is. */
+    public Assembly assembly() {
+        return assembly;
+    }
+
+    void setAssembly(Assembly made) {
+        assembly = made;
     }
 
     /**

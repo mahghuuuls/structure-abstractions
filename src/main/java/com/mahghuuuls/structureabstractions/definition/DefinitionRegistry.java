@@ -1,9 +1,13 @@
 package com.mahghuuuls.structureabstractions.definition;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -43,6 +47,10 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     private final Report report;
     private final Map<ResourceLocation, StructureTypeSpec> registered = new LinkedHashMap<>();
     private final Map<ResourceLocation, StructureType> types = new LinkedHashMap<>();
+    /** Every template of an enabled type, by where its file lies. */
+    private final Map<Assembly.Source, Map<ResourceLocation, Template>> listed = new EnumMap<>(Assembly.Source.class);
+    /** The templates that only a placement names; null for one that is not there or not sound. */
+    private final Map<Assembly.Source, Map<ResourceLocation, Template>> unlisted = new EnumMap<>(Assembly.Source.class);
     private boolean closed;
     private DefinitionEnvironment env;
     private TemplateFiles jars;
@@ -82,6 +90,9 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             StructureType type;
             try {
                 type = load(entry.getKey(), entry.getValue(), report);
+                for (Template t : type.templates()) {
+                    listed.computeIfAbsent(StructureType.source(type.spec(), t.id()), s -> new HashMap<>()).put(t.id(), t);
+                }
             } catch (RuntimeException | LinkageError e) {
                 // Another mod's block code can fail in unexpected ways; that disables only this type.
                 type = new StructureType(entry.getKey(), entry.getValue(), Collections.<Template>emptyList(),
@@ -164,6 +175,54 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
         }
         return null;
+    }
+
+    /**
+     * The template of a piece that a placement names: the one loaded with the types, or, when no
+     * type lists it any more, its file as it was when first asked for in this server run. Null
+     * when there is no sound file.
+     */
+    @Nullable
+    public Template piece(Assembly.Piece piece) {
+        Template known = listed.getOrDefault(piece.source(), Collections.<ResourceLocation, Template>emptyMap()).get(piece.template());
+        if (known != null) {
+            return known;
+        }
+        Map<ResourceLocation, Template> read = unlisted.computeIfAbsent(piece.source(), s -> new HashMap<>());
+        if (!read.containsKey(piece.template())) {
+            TemplateCheck check = checkTemplate(piece.template(), files(piece), env);
+            if (check.template == null) {
+                report.warn("The " + pieceFile(piece) + ", which a placement was built from, cannot be used: " + shortList(check.problems));
+            }
+            read.put(piece.template(), check.template);
+        }
+        return read.get(piece.template());
+    }
+
+    /** Whether the file of a piece is there. Does not read it, so it can still turn out not to be sound. */
+    public boolean hasPiece(Assembly.Piece piece) {
+        if (listed.getOrDefault(piece.source(), Collections.<ResourceLocation, Template>emptyMap()).containsKey(piece.template())) {
+            return true;
+        }
+        try (InputStream file = files(piece).open(piece.template(), TemplateFiles.STRUCTURE)) {
+            return file != null;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** The file of a piece, as text for people. */
+    public String pieceFile(Assembly.Piece piece) {
+        return files(piece).name(piece.template(), TemplateFiles.STRUCTURE);
+    }
+
+    private TemplateFiles files(Assembly.Piece piece) {
+        return piece.source() == Assembly.Source.PACK ? packs : jars;
+    }
+
+    /** Forgets the files read for placements only, so the next server run reads them again. */
+    public void forgetUnlisted() {
+        unlisted.clear();
     }
 
     /** What checking one template found: the template when usable, its problems and its notes. */

@@ -25,6 +25,7 @@ import com.mahghuuuls.structureabstractions.generation.FeatureShield;
 import com.mahghuuuls.structureabstractions.generation.MarkerHandoff;
 import com.mahghuuuls.structureabstractions.generation.NewTerrainTracker;
 import com.mahghuuuls.structureabstractions.generation.PartBuilder;
+import com.mahghuuuls.structureabstractions.generation.PlacedTemplates;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.RecoveryService;
@@ -46,6 +47,7 @@ import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartedEvent;
 import net.minecraftforge.fml.common.event.FMLServerAboutToStartEvent;
+import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
@@ -73,6 +75,7 @@ public class StructureAbstractionsMod {
     private MarkerHandoff handoff;
     private PreviewTools previews;
     private RecoveryService recovery;
+    private PlacedTemplates placed;
     private ClashMonitor clash;
     private final GenerationStats stats = new GenerationStats();
     private LibraryConfig config;
@@ -138,19 +141,20 @@ public class StructureAbstractionsMod {
         MinecraftForge.EVENT_BUS.register(newTerrain);
         VisitedLand visited = new VisitedLand();
         MinecraftForge.EVENT_BUS.register(visited);
+        placed = new PlacedTemplates(definitions);
         clash = new ClashMonitor(config::clashReports, stats, log, Ledgers::of, p -> {
-            Template t = definitions.template(p.structureType(), p.template());
-            return t == null || !BuiltBlocks.sameTemplate(t, p) ? null : BuiltBlocks.of(t, p);
+            Template t = placed.same(p);
+            return t == null ? null : BuiltBlocks.of(t, p);
         });
         BuildStamps stamps = new BuildStamps();
         MinecraftForge.EVENT_BUS.register(stamps);
         PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, stamps, clash::completed);
         TerrainPreview preview = new TerrainPreview(stats, log, definitions.largestSide());
-        handoff = new MarkerHandoff(definitions, stats, log);
+        handoff = new MarkerHandoff(placed, stats, log);
         MinecraftForge.EVENT_BUS.register(handoff);
         avoided = new AvoidedNames(config.avoidStructures(), LibraryConfig.DEFAULT_AVOID_STRUCTURES, log::failure);
         VanillaStructureIndex known = new VanillaStructureIndex(avoided);
-        PartBuilder parts = new PartBuilder(definitions, stats, log, newTerrain, handoff, stamps, clash::completed, known);
+        PartBuilder parts = new PartBuilder(placed, stats, log, newTerrain, handoff, stamps, clash::completed, known);
         MinecraftForge.EVENT_BUS.register(parts);
         MinecraftForge.TERRAIN_GEN_BUS.register(new FeatureShield(stats));
         DecorationShield decoration = new DecorationShield(stats);
@@ -159,13 +163,13 @@ public class StructureAbstractionsMod {
         planner = new CandidatePlanner(stats, log, builder, parts, newTerrain, visited, preview, known);
         previews = new PreviewTools(preview);
         MinecraftForge.EVENT_BUS.register(previews.check());
-        recovery = new RecoveryService(definitions, builder, log);
+        recovery = new RecoveryService(placed, builder, log);
         generator = new StructureWorldGenerator(definitions, planner, log);
         StructureAbstractionsApi.provide(new RequestService(definitions, planner, stats, log));
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
         // The highest weight runs last, after every other generator of the same chunk.
         GameRegistry.registerWorldGenerator(clash, Integer.MAX_VALUE);
-        commands = new CommandRegistration(definitions, planner, stats, log, adapters, previews);
+        commands = new CommandRegistration(definitions, placed, planner, stats, log, adapters, previews);
         MinecraftForge.EVENT_BUS.register(this);
     }
 
@@ -238,6 +242,7 @@ public class StructureAbstractionsMod {
         handoff.reset();
         planner.parts().reset();
         recovery.reset();
+        placed.reset();
         clash.reset();
         previews.reset();
         avoided.reset();
@@ -255,6 +260,11 @@ public class StructureAbstractionsMod {
     public void serverStarted(FMLServerStartedEvent event) {
         definitions.checkDimensions();
         commands.checkAfterStart(FMLCommonHandler.instance().getMinecraftServerInstance());
+    }
+
+    @Mod.EventHandler
+    public void serverStopped(FMLServerStoppedEvent event) {
+        placed.reset();
     }
 
     @Mod.EventHandler

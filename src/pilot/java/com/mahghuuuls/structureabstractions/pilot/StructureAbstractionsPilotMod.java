@@ -313,6 +313,9 @@ public class StructureAbstractionsPilotMod {
         String[] biomes = file[0].split("!");
         String[] at = biomes[0].split("@");
         spec.packTemplate(id("big/" + (file.length > 1 ? file[1] : at[0])));
+        if (at[0].startsWith("d")) {
+            spec.onMarker("loot", StructureAbstractionsPilotMod::fillLootChest);
+        }
         for (String dimension : (at.length > 1 ? at[1] : "0").split("\\+")) {
             if (dimension.matches("-?\\d+")) {
                 spec.allowDimensions(Integer.parseInt(dimension));

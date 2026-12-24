@@ -8,8 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
-import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
@@ -37,14 +35,14 @@ public final class RecoveryService {
     /** Most unfinished placements checked at one server tick end. */
     private static final int CHECKS_PER_TICK = 4;
 
-    private final DefinitionRegistry definitions;
+    private final PlacedTemplates templates;
     private final PlacementBuilder builder;
     private final DiagnosticLog log;
     private final Map<World, List<Long>> waiting = new HashMap<>();
     private final Set<ResourceLocation> reportedMissing = new HashSet<>();
 
-    public RecoveryService(DefinitionRegistry definitions, PlacementBuilder builder, DiagnosticLog log) {
-        this.definitions = definitions;
+    public RecoveryService(PlacedTemplates templates, PlacementBuilder builder, DiagnosticLog log) {
+        this.templates = templates;
         this.builder = builder;
         this.log = log;
     }
@@ -58,11 +56,14 @@ public final class RecoveryService {
             if (p.request() != null && p.request().unresolved() && p.state() == PlacementState.SUSPENDED) {
                 unresolved.add("#" + p.id() + " (key " + p.request().key() + ")");
             }
-            Template template = definitions.template(p.structureType(), p.template());
-            if (template == null) {
+            if (!templates.registered(p)) {
                 missing.merge(p.structureType(), 1, Integer::sum);
                 if (unfinished(p)) {
-                    ledger.setState(p, PlacementState.SUSPENDED, "missing definition");
+                    ledger.setState(p, PlacementState.SUSPENDED, PlacedTemplates.MISSING);
+                    String file = templates.missingFile(p);
+                    if (file != null) {
+                        log.placementSuspended(p.id(), p.structureType(), p.anchorX(), p.anchorY(), p.anchorZ(), PlacedTemplates.MISSING, file);
+                    }
                 }
             } else if (unfinished(p) && !p.builtInParts()) {
                 // The builder checks the template's identity too; this only waits for the chunks.
@@ -73,11 +74,11 @@ public final class RecoveryService {
         }
         for (Map.Entry<ResourceLocation, Integer> e : missing.entrySet()) {
             if (reportedMissing.add(e.getKey())) {
-                log.missingDefinition(e.getKey(), e.getValue(), world.provider.getDimension());
+                log.missingDefinition(e.getKey(), e.getValue(), ledger.dimension());
             }
         }
         if (!unresolved.isEmpty()) {
-            log.unresolvedRequests(world.provider.getDimension(), unresolved);
+            log.unresolvedRequests(ledger.dimension(), unresolved);
         }
         if (!queue.isEmpty()) {
             waiting.put(world, queue);
@@ -97,23 +98,32 @@ public final class RecoveryService {
                     ids.remove();
                     continue;
                 }
-                Template template = definitions.template(p.structureType(), p.template());
-                if (template == null) {
-                    ids.remove();
+                if (!loaded(world, p.structureSpace().bounds())) {
+                    // Its template can be a big one to make, so it is not asked for before.
                     continue;
                 }
-                Box all = template.view(p.libraryRotation()).extent().offset(p.anchorX(), p.anchorY(), p.anchorZ());
-                if (!world.isAreaLoaded(new BlockPos(all.minX(), all.minY(), all.minZ()), new BlockPos(all.maxX(), all.maxY(), all.maxZ()))) {
+                PlacedTemplates.Found found = templates.find(p);
+                if (found.template == null) {
+                    ids.remove();
+                    ledger.setState(p, PlacementState.SUSPENDED, found.reason);
+                    log.placementSuspended(p.id(), p.structureType(), p.anchorX(), p.anchorY(), p.anchorZ(), found.reason, found.detail);
+                    continue;
+                }
+                if (!loaded(world, found.template.view(p.libraryRotation()).extent().offset(p.anchorX(), p.anchorY(), p.anchorZ()))) {
                     continue;
                 }
                 ids.remove();
                 checked++;
-                builder.recover(world, ledger, p, definitions.get(p.structureType()), template);
+                builder.recover(world, ledger, p, templates.type(p), found);
             }
             if (e.getValue().isEmpty()) {
                 worlds.remove();
             }
         }
+    }
+
+    private static boolean loaded(World world, Box all) {
+        return world.isAreaLoaded(new BlockPos(all.minX(), all.minY(), all.minZ()), new BlockPos(all.maxX(), all.maxY(), all.maxZ()));
     }
 
     /** Forgets a world that unloads; its waiting placements are looked at again when it loads. */

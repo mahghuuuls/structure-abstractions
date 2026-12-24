@@ -5,7 +5,6 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
-import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
@@ -78,7 +77,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  */
 public final class PartBuilder {
 
-    private final DefinitionRegistry definitions;
+    private final PlacedTemplates templates;
     private final GenerationStats stats;
     private final DiagnosticLog log;
     private final NewTerrainTracker newTerrain;
@@ -87,9 +86,9 @@ public final class PartBuilder {
     private final PlacementBuilder.Completion completion;
     private final VanillaStructureIndex vanilla;
 
-    public PartBuilder(DefinitionRegistry definitions, GenerationStats stats, DiagnosticLog log, NewTerrainTracker newTerrain, MarkerHandoff handoff,
+    public PartBuilder(PlacedTemplates templates, GenerationStats stats, DiagnosticLog log, NewTerrainTracker newTerrain, MarkerHandoff handoff,
                        BuildStamps stamps, PlacementBuilder.Completion completion, VanillaStructureIndex vanilla) {
-        this.definitions = definitions;
+        this.templates = templates;
         this.stats = stats;
         this.log = log;
         this.newTerrain = newTerrain;
@@ -119,16 +118,13 @@ public final class PartBuilder {
 
     private void buildPart(World world, PlacementLedger ledger, Placement p, Part part) {
         long start = System.nanoTime();
-        StructureType type = definitions.get(p.structureType());
-        Template template = definitions.template(p.structureType(), p.template());
-        if (type == null || template == null) {
-            suspend(ledger, p, part, "missing definition", "its structure type or template is not registered now");
+        PlacedTemplates.Found found = templates.find(p);
+        if (found.reason != null) {
+            suspend(ledger, p, part, found.reason, found.detail);
             return;
         }
-        if (!BuiltBlocks.sameTemplate(template, p)) {
-            suspend(ledger, p, part, "template changed", "its template " + template.id() + " is not the one it was planned with");
-            return;
-        }
+        StructureType type = templates.type(p);
+        Template template = found.template;
         Box area = part.area();
         WorldTerrain terrain = new WorldTerrain(world, newTerrain, vanilla);
         Check check = check(terrain, ledger, p, part, type, template, area);
@@ -375,14 +371,12 @@ public final class PartBuilder {
      */
     public String retry(World world, PlacementLedger ledger, Placement p) {
         String name = "Placement #" + p.id();
-        StructureType type = definitions.get(p.structureType());
-        Template template = definitions.template(p.structureType(), p.template());
-        if (type == null || template == null) {
-            return name + " stays suspended: structure type " + p.structureType() + " or its template is not registered.";
+        PlacedTemplates.Found found = templates.find(p);
+        if (found.reason != null) {
+            return name + " stays suspended: " + found.detail + ".";
         }
-        if (!BuiltBlocks.sameTemplate(template, p)) {
-            return name + " stays suspended: its template " + template.id() + " is not the one it was planned with.";
-        }
+        StructureType type = templates.type(p);
+        Template template = found.template;
         ChunkStatus chunks = chunksOf(world);
         // The record of a requested placement and its chunks are saved apart, so after a crash a part recorded as built can be missing.
         if (p.stateReason().equals("access obstructed") || p.request() != null) {

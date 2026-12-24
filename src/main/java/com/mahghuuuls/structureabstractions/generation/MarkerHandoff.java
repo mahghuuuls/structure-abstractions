@@ -11,7 +11,6 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.MarkerContext;
 import com.mahghuuuls.structureabstractions.api.MarkerHandler;
-import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
@@ -42,14 +41,14 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  */
 public final class MarkerHandoff {
 
-    private final DefinitionRegistry definitions;
+    private final PlacedTemplates templates;
     private final GenerationStats stats;
     private final DiagnosticLog log;
     /** Chunks with queued markers that loaded in this tick, per world. */
     private final Map<World, Set<Long>> due = new LinkedHashMap<>();
 
-    public MarkerHandoff(DefinitionRegistry definitions, GenerationStats stats, DiagnosticLog log) {
-        this.definitions = definitions;
+    public MarkerHandoff(PlacedTemplates templates, GenerationStats stats, DiagnosticLog log) {
+        this.templates = templates;
         this.stats = stats;
         this.log = log;
     }
@@ -71,7 +70,12 @@ public final class MarkerHandoff {
                     handOff(world, placement, type, m, handler, counted);
                 }
             } else if (placement.pendingHandoffs().stream().noneMatch(h -> h.marker().equals(m.name()))) {
-                ledger.queueHandoff(placement, m.name(), at.getX() >> 4, at.getZ() >> 4);
+                if (placement.assembly().isPlain()) {
+                    ledger.queueHandoff(placement, m.name(), at.getX() >> 4, at.getZ() >> 4);
+                } else {
+                    // Its template could not be made again once one of its files has changed.
+                    ledger.queueHandoff(placement, m);
+                }
                 stats.handoffQueued();
                 log.markerQueued(placement.id(), type.id(), m.name(), at.getX() >> 4, at.getZ() >> 4);
             }
@@ -119,7 +123,7 @@ public final class MarkerHandoff {
         }
     }
 
-    private void handOffQueued(World world, PlacementLedger ledger, Placement p, int chunkX, int chunkZ) {
+    void handOffQueued(World world, PlacementLedger ledger, Placement p, int chunkX, int chunkZ) {
         if (p.state() != PlacementState.COMPLETED) {
             return;
         }
@@ -129,10 +133,10 @@ public final class MarkerHandoff {
                 here.add(h);
             }
         }
-        StructureType type = definitions.get(p.structureType());
-        Template template = definitions.template(p.structureType(), p.template());
+        StructureType type = templates.type(p);
         for (PendingHandoff h : here) {
-            Marker m = template == null ? null : marker(template, p, h.marker());
+            Template template = h.placed() != null ? null : templates.template(p);
+            Marker m = h.placed() != null ? h.placed() : template == null ? null : marker(template, p, h.marker());
             MarkerHandler handler = type == null || m == null ? null : type.spec().markerHandlers().get(h.marker());
             if (handler == null) {
                 // The type, template or handler went away: the marker stays queued until it is back.

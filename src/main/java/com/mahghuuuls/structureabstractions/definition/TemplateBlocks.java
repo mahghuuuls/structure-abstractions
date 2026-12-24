@@ -113,6 +113,30 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
         return out.build();
     }
 
+    /** These blocks in the same order without those in the boxes. */
+    TemplateBlocks without(List<Box> boxes) {
+        int[] keptPositions = new int[size()];
+        int[] keptKinds = new int[size()];
+        Map<Integer, NBTTagCompound> keptData = new HashMap<>();
+        int count = 0;
+        for (int i = 0; i < size(); i++) {
+            boolean out = false;
+            for (Box b : boxes) {
+                out |= b.contains(x(i), y(i), z(i));
+            }
+            if (out) {
+                continue;
+            }
+            keptPositions[count] = positions[i];
+            keptKinds[count] = kinds[i];
+            if (tileData.containsKey(i)) {
+                keptData.put(count, tileData.get(i));
+            }
+            count++;
+        }
+        return new TemplateBlocks(Arrays.copyOf(keptPositions, count), Arrays.copyOf(keptKinds, count), states, air, keptData);
+    }
+
     /** Collects the blocks of one template, in order. */
     static final class Builder {
         private final IBlockState[] states;

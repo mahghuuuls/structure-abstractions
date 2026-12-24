@@ -89,7 +89,7 @@ class DefinitionLoadingTest {
         assertProblem("{\"markers\": {}}", "must be a list");
         assertProblem("{\"access\": [{\"support\": []}]}", "\"route\" box");
         assertProblem("{\"access\": [{\"route\": [[0,0,0],[1,1,1]], \"door\": 1}]}", "access entry has unknown key");
-        assertProblem("{\"format\": 2}", "newer version");
+        assertProblem("{\"format\": 3}", "newer version");
         assertProblem("{\"format\": 0}", "1 or higher");
         assertProblem("{\"format\": \"one\"}", "\"format\" must be a whole number");
         assertProblem("{\"markers\": [{\"name\": \"loot\", \"pos\": [1,2.5,3]}]}", "position values must be whole numbers");
