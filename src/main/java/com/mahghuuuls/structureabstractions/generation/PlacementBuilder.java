@@ -557,7 +557,7 @@ public final class PlacementBuilder {
             }
             BlockPos at = new BlockPos(m.x(), m.y(), m.z());
             try {
-                handler.onMarker(MarkerHandoff.context(job.world, p, m));
+                MarkerHandoff.call(handler, MarkerHandoff.context(job.world, p, m));
                 log.markerHandedOff(p.id(), job.type.id(), m.name(), at.getX(), at.getY(), at.getZ());
             } catch (RuntimeException | LinkageError e) {
                 log.markerFailed(p.id(), job.type.id(), m.name(), e);

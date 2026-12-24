@@ -20,6 +20,10 @@ package com.mahghuuuls.structureabstractions.api;
  * restart. Its container is checked then: when it already holds content, that marker is not
  * handed off and a warning is logged, while markers handed off before stay handed off.
  *
+ * <p>The library has the marker's chunk saved after the call, so a loot table set on its
+ * container is kept. A handler that changes the data of a block in another chunk must mark that
+ * block entity as changed itself, with {@code markDirty()}.
+ *
  * <p>The markers of a structure placed by world generation are often handed off while the game
  * decorates land. A placement request made then under a free key is answered "not ready"; ask in
  * a later tick instead.

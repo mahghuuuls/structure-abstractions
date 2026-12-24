@@ -164,10 +164,26 @@ public final class MarkerHandoff {
         }
         BlockPos at = new BlockPos(m.x(), m.y(), m.z());
         try {
-            handler.onMarker(context(world, p, m));
+            call(handler, context(world, p, m));
             log.markerHandedOff(p.id(), type.id(), m.name(), at.getX(), at.getY(), at.getZ());
         } catch (RuntimeException | LinkageError e) {
             log.markerFailed(p.id(), type.id(), m.name(), e);
+        }
+    }
+
+    /**
+     * Calls the handler, then marks the marker's chunk as changed. A loot table set on a container
+     * does not do that itself, so in a chunk that was built and saved earlier the game would not
+     * save it. Also after a handler that throws, as it can have changed something before.
+     */
+    static void call(MarkerHandler handler, MarkerContext context) {
+        try {
+            handler.onMarker(context);
+        } finally {
+            Chunk chunk = LoadedChunks.get(context.world(), context.pos().getX() >> 4, context.pos().getZ() >> 4);
+            if (chunk != null) {
+                chunk.markDirty();
+            }
         }
     }
 
