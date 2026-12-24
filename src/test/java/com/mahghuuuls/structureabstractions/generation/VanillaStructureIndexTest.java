@@ -66,6 +66,10 @@ class VanillaStructureIndexTest {
         assertEquals(Box.between(3, 0, 3, 17, TOP, 17), VanillaStructureIndex.counted("Temple", "Iglu", saved, TOP));
         assertEquals(everyHeight, VanillaStructureIndex.counted("Temple", "TeSH", saved, TOP), "a witch hut");
         assertEquals(saved, VanillaStructureIndex.counted("Stronghold", "x", saved, TOP));
+        assertEquals(everyHeight, VanillaStructureIndex.counted("SilverDungeon", "x", saved, TOP), "a structure of another mod");
+        assertEquals(everyHeight, VanillaStructureIndex.above("SilverDungeon", everyHeight, TOP));
+        assertEquals(saved, VanillaStructureIndex.below("SilverDungeon", "x", saved, -1, everyHeight, VanillaStructureIndex.Levels.DEFAULT));
+        assertEquals(downToTheBottom, VanillaStructureIndex.above("Fortress", downToTheBottom, TOP));
         assertEquals(saved, VanillaStructureIndex.counted("EndCity", "x", saved, TOP));
         assertEquals(Box.between(saved.minX(), 0, saved.minZ(), saved.maxX(), TOP, saved.maxZ()), VanillaStructureIndex.above("EndCity", saved, TOP),
                 "no sky structure shares a column with an End city");

@@ -161,7 +161,7 @@ class IslandTest {
         return new StructureType(ISLE, spec.template(ISLE).build(), Collections.singletonList(isle()), EnumSet.of(rotation), Collections.<String>emptyList());
     }
 
-    private static final CandidatePlanner PLANNER = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null);
+    private static final CandidatePlanner PLANNER = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
 
     private static Placement placed(Terrain sea, PlacementLedger ledger, StructureType type, Rotation rotation) {
         CandidatePlanner.Outcome o = PLANNER.evaluateTest(sea, ledger, type, -7, 13, rotation);
@@ -359,7 +359,7 @@ class IslandTest {
         Sea lower = new Sea();
         lower.floor = (a, b) -> 38;
         PartBuilder.Check check = PartBuilder.check(lower, ledger, p, part, type, isle(), part.area());
-        PartBuilder builder = new PartBuilder(null, new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null);
+        PartBuilder builder = new PartBuilder(null, new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null);
         assertTrue(builder.recordGround(ledger, p, part, check));
         int[] columns = new int[2];
         BuiltBlocks.fill(p, isle(), p.structureSpace().bounds(), column -> {

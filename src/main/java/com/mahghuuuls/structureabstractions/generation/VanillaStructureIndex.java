@@ -41,6 +41,10 @@ import net.minecraft.world.storage.MapStorage;
  * and {@link #UNDERGROUND_GAP} blocks below that, not at every height; see
  * {@link #below}. Every other piece counts for them as for a surface candidate.
  * <p>
+ * Structures that other mods record in the same form count under the names from the configuration.
+ * How such a piece is built is not known, so it counts at every height, and with its saved box for
+ * underground candidates.
+ * <p>
  * No sky candidate stands over a village, a temple, a monument, a mansion or an End city, however high it is;
  * mineshafts and strongholds do not count for it; see {@link #above}.
  * <p>
@@ -48,7 +52,7 @@ import net.minecraft.world.storage.MapStorage;
  * record class has no {@code equals} of its own) and parsed again when the game replaces a
  * start's saved entry.
  */
-final class VanillaStructureIndex {
+public final class VanillaStructureIndex {
 
     /** How far an igloo, with its basement, can reach from its saved corner, in columns (any turn). */
     static final int IGLOO_REACH = 7;
@@ -159,13 +163,25 @@ final class VanillaStructureIndex {
         }
     }
 
+    private static final Set<String> GAME = new HashSet<>(Arrays.asList(NAMES));
+
+    private final AvoidedNames others;
+
+    public VanillaStructureIndex(AvoidedNames others) {
+        this.others = others;
+    }
+
+    VanillaStructureIndex() {
+        this(AvoidedNames.none());
+    }
+
     /** Parsed starts per saved record, by the record's key for the start. */
     private final Map<Object, Map<String, Start>> parsed = new WeakHashMap<>();
 
     /**
      * The pieces whose box meets the area, from every structure record the world has. {@code form}
      * gives the box a piece counts with, or null when it does not count.
-     * Reads only the world's per-world storage; never loads chunks.
+     * Reads the world's per-world storage, and for a name from the configuration its file; never loads chunks.
      */
     List<Piece> near(World world, Box area, Function<Piece, Box> form) {
         MapStorage storage = world.getPerWorldStorage();
@@ -174,6 +190,12 @@ final class VanillaStructureIndex {
         List<Piece> out = new ArrayList<>();
         for (String name : NAMES) {
             MapGenStructureData data = (MapGenStructureData) storage.getOrLoadData(MapGenStructureData.class, name);
+            if (data != null) {
+                out.addAll(near(data, name, data.getTagCompound(), area, form, top, levels));
+            }
+        }
+        for (String name : others.names()) {
+            MapGenStructureData data = others.record(world, name);
             if (data != null) {
                 out.addAll(near(data, name, data.getTagCompound(), area, form, top, levels));
             }
@@ -265,8 +287,11 @@ final class VanillaStructureIndex {
                 return Box.between(saved.minX(), 0, saved.minZ(), saved.maxX(), saved.maxY(), saved.maxZ());
             case "Mineshaft":
                 return Box.between(saved.minX(), saved.minY() - 1, saved.minZ(), saved.maxX(), saved.maxY(), saved.maxZ());
-            default:
+            case "Stronghold":
+            case "EndCity":
                 return saved;
+            default:
+                return Box.between(saved.minX(), 0, saved.minZ(), saved.maxX(), height, saved.maxZ());
         }
     }
 
@@ -283,6 +308,9 @@ final class VanillaStructureIndex {
      * have counts at every height, as for a surface candidate.
      */
     static Box below(String name, String pieceId, Box saved, int moved, Box counted, Levels levels) {
+        if (!GAME.contains(name)) {
+            return saved;
+        }
         Integer lowest = null;
         if ("Village".equals(name)) {
             if ("ViSR".equals(pieceId)) {
@@ -320,7 +348,8 @@ final class VanillaStructureIndex {
 
     /**
      * Where a piece counts for a sky candidate: a village, temple, monument, mansion or End city piece over
-     * its columns at every height, a mineshaft or stronghold nowhere (null), any other as {@code counted}.
+     * its columns at every height, a mineshaft or stronghold nowhere (null), a fortress piece as {@code counted}.
+     * A piece of another mod counts at every height.
      */
     @Nullable
     static Box above(String name, Box counted, int top) {
@@ -334,8 +363,10 @@ final class VanillaStructureIndex {
             case "Mineshaft":
             case "Stronghold":
                 return null;
-            default:
+            case "Fortress":
                 return counted;
+            default:
+                return Box.between(counted.minX(), 0, counted.minZ(), counted.maxX(), Math.max(top, counted.maxY()), counted.maxZ());
         }
     }
 

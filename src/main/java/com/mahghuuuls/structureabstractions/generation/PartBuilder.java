@@ -85,10 +85,10 @@ public final class PartBuilder {
     private final MarkerHandoff handoff;
     private final BuildStamps stamps;
     private final PlacementBuilder.Completion completion;
-    private final VanillaStructureIndex vanilla = new VanillaStructureIndex();
+    private final VanillaStructureIndex vanilla;
 
     public PartBuilder(DefinitionRegistry definitions, GenerationStats stats, DiagnosticLog log, NewTerrainTracker newTerrain, MarkerHandoff handoff,
-                       BuildStamps stamps, PlacementBuilder.Completion completion) {
+                       BuildStamps stamps, PlacementBuilder.Completion completion, VanillaStructureIndex vanilla) {
         this.definitions = definitions;
         this.stats = stats;
         this.log = log;
@@ -96,6 +96,7 @@ public final class PartBuilder {
         this.handoff = handoff;
         this.stamps = stamps;
         this.completion = completion;
+        this.vanilla = vanilla;
     }
 
     /** Builds the pending parts in the population area of the populating chunk. A failure costs only its placement. */

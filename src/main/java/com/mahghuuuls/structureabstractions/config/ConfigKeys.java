@@ -16,6 +16,7 @@ public final class ConfigKeys {
 
     public static final String CLASH_REPORTS = "clashReports";
     public static final String DETAILED_LOGGING = "detailedLogging";
+    public static final String AVOID_STRUCTURES = "avoidStructures";
     public static final String DEVELOPER_PAUSE_POINTS = "developerPausePoints";
 
     private ConfigKeys() {

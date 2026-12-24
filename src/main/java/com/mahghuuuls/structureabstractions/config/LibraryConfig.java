@@ -1,6 +1,12 @@
 package com.mahghuuuls.structureabstractions.config;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import net.minecraftforge.common.config.Configuration;
@@ -19,6 +25,8 @@ public final class LibraryConfig {
     static final boolean DEFAULT_DETAILED_LOGGING = false;
     static final boolean DEFAULT_DEVELOPER_PAUSE_POINTS = false;
     static final boolean DEFAULT_ADAPTER = true;
+    /** The names under which the Aether records its silver and gold dungeons. */
+    public static final List<String> DEFAULT_AVOID_STRUCTURES = Collections.unmodifiableList(Arrays.asList("SilverDungeon", "GoldDungeon"));
 
     /** Where the settings are kept: the Forge config file in the game, a map in tests. */
     interface Source {
@@ -31,6 +39,9 @@ public final class LibraryConfig {
          */
         Property get(String category, String key, boolean defaultValue, String comment);
 
+        /** The list, created with the default and comment when it is missing. */
+        Property get(String category, String key, List<String> defaultValue, String comment);
+
         void setCategoryComment(String category, String comment);
 
         /** Writes the settings back when anything changed. */
@@ -42,6 +53,7 @@ public final class LibraryConfig {
     private final boolean clashReports;
     private final boolean detailedLogging;
     private final boolean developerPausePoints;
+    private final List<String> avoidStructures;
 
     LibraryConfig(Source file, Consumer<String> report) {
         this.file = file;
@@ -54,6 +66,10 @@ public final class LibraryConfig {
                         + " Off: no line per candidate or chunk.");
         developerPausePoints = read(ConfigKeys.GENERAL, ConfigKeys.DEVELOPER_PAUSE_POINTS, DEFAULT_DEVELOPER_PAUSE_POINTS,
                 "Developer use only: pause construction at fixed points so interrupted-construction checks can run.");
+        avoidStructures = names(file.get(ConfigKeys.GENERAL, ConfigKeys.AVOID_STRUCTURES, DEFAULT_AVOID_STRUCTURES,
+                "Structures of other mods that the library keeps clear of, one name on each line. A name is the file name in the data folder of the"
+                        + " dimension, without .dat. It works for structures that a mod records as the game records its own."
+                        + " Default: " + String.join(" and ", DEFAULT_AVOID_STRUCTURES) + ", each on its own line (the Aether). Takes effect at the next start."));
         save();
     }
 
@@ -73,6 +89,11 @@ public final class LibraryConfig {
             @Override
             public Property get(String category, String key, boolean defaultValue, String comment) {
                 return file.get(category, key, defaultValue, comment);
+            }
+
+            @Override
+            public Property get(String category, String key, List<String> defaultValue, String comment) {
+                return file.get(category, key, defaultValue.toArray(new String[0]), comment);
             }
 
             @Override
@@ -99,6 +120,22 @@ public final class LibraryConfig {
 
     public boolean developerPausePoints() {
         return developerPausePoints;
+    }
+
+    /** The names under which other mods record the structures to keep clear of. */
+    public List<String> avoidStructures() {
+        return avoidStructures;
+    }
+
+    /** The names of a list; a file where the list was written as one value counts as a list of one. */
+    private static List<String> names(Property p) {
+        Set<String> names = new LinkedHashSet<>();
+        for (String name : p.isList() ? p.getStringList() : new String[] {p.getString()}) {
+            if (!name.trim().isEmpty()) {
+                names.add(name.trim());
+            }
+        }
+        return Collections.unmodifiableList(new ArrayList<>(names));
     }
 
     /**

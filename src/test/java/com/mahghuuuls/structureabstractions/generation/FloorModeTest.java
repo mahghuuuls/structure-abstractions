@@ -312,7 +312,7 @@ class FloorModeTest {
         Terrain land = new Made(false, (x, y, z) -> x < 8 ? hall(y, 30, 50) : null);
         StructureType type = cave(30, 30);
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
-        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null);
+        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
         CandidatePlanner.Outcome o = planner.evaluateTest(land, ledger, type, 4, 12, Rotation.NONE);
         assertNotNull(o.placement, o.reason + " " + o.detail);
         assertEquals(2, o.placement.parts().size());
@@ -346,7 +346,7 @@ class FloorModeTest {
         });
         StructureType type = cave(30, 30);
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
-        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null);
+        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
         Placement p = planner.evaluateTest(land, ledger, type, 4, 12, Rotation.NONE).placement;
         assertNotNull(p);
         Part west = p.parts().get(0).area().minX() < p.parts().get(1).area().minX() ? p.parts().get(0) : p.parts().get(1);
@@ -381,7 +381,7 @@ class FloorModeTest {
         Made land = new Made(true, (x, y, z) -> x == 5 && z == 5 && changed.containsKey(y) ? changed.get(y) : hall(y, 40, 60));
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
         StructureType type = ground(8);
-        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null);
+        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
         Placement p = planner.evaluateTest(land, ledger, type, 0, 0, Rotation.NONE).placement;
         assertNotNull(p);
         for (Part part : p.parts()) {

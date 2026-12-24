@@ -161,7 +161,7 @@ class CeilingModeTest {
         StructureType type = nest(40, 50);
         Cells land = (x, y, z) -> hall(y, 30, 50);
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
-        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null);
+        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
         // The nest covers x 20 to 27 and hangs by posts at x 22 and 25; a new part begins at x 24.
         Placement p = planner.evaluateTest(new Made(true, land), ledger, type, 20, 12, Rotation.NONE).placement;
         assertEquals("20 47 12", p.anchorX() + " " + p.anchorY() + " " + p.anchorZ());
@@ -244,7 +244,7 @@ class CeilingModeTest {
     }
 
     private static Placement placed(Cells land, PlacementLedger ledger, StructureType type, Rotation rotation) {
-        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null);
+        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
         CandidatePlanner.Outcome o = planner.evaluateTest(new Made(true, land), ledger, type, 12, 12, rotation);
         assertNotNull(o.placement, o.reason + " " + o.detail);
         return o.placement;
@@ -287,7 +287,7 @@ class CeilingModeTest {
             Made made = new Made(true, land);
             Box fortress = Box.between(12, 32, 12, 14, top, 30);
             made.pieces.add(new VanillaStructureIndex.Piece("Fortress", "NeBS", fortress, VanillaStructureIndex.counted("Fortress", "NeBS", fortress, 255)));
-            CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null);
+            CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
             CandidatePlanner.Outcome o = planner.evaluateTest(made, LedgerTestAccess.ledgerForRequests(0), type, 12, 12, Rotation.NONE);
             assertEquals(top == 45 ? RejectionReason.VANILLA : null, o.reason, "a fortress up to y " + top);
         }

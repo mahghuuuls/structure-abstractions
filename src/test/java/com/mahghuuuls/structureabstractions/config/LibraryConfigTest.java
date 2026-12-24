@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,11 @@ class LibraryConfigTest {
                 p.set(defaultValue);
             }
             return p;
+        }
+
+        @Override
+        public Property get(String category, String key, List<String> defaultValue, String comment) {
+            return values.computeIfAbsent(category + "." + key, k -> new Property(key, defaultValue.toArray(new String[0]), Property.Type.STRING));
         }
 
         @Override
@@ -105,6 +112,18 @@ class LibraryConfigTest {
         assertTrue(config.clashReports(), "Forge replaced the value with the default");
         assertEquals(1, reports.size());
         assertTrue(reports.get(0).contains("\" false\"") && reports.get(0).contains("remove the spaces"), reports.get(0));
+    }
+
+    @Test
+    void theNamesOfOtherStructuresAreAListWithTheTwoDungeonsOfTheAether() {
+        MapSource source = new MapSource();
+        assertEquals(Arrays.asList("SilverDungeon", "GoldDungeon"), new LibraryConfig(source, reports::add).avoidStructures());
+        String key = ConfigKeys.GENERAL + "." + ConfigKeys.AVOID_STRUCTURES;
+        source.values.put(key, new Property(ConfigKeys.AVOID_STRUCTURES, new String[] {" Tower ", "", "Tower", "Keep"}, Property.Type.STRING));
+        assertEquals(Arrays.asList("Tower", "Keep"), new LibraryConfig(source, reports::add).avoidStructures());
+        source.values.put(key, new Property(ConfigKeys.AVOID_STRUCTURES, "Tower", Property.Type.STRING));
+        assertEquals(Collections.singletonList("Tower"), new LibraryConfig(source, reports::add).avoidStructures(), "written as one value");
+        assertTrue(reports.isEmpty());
     }
 
     @Test

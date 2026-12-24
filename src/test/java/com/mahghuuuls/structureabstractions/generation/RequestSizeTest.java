@@ -42,7 +42,7 @@ class RequestSizeTest {
     private static final int GROUND = 5;
 
     private final GenerationStats stats = new GenerationStats();
-    private final CandidatePlanner planner = new CandidatePlanner(stats, new PlannedPlacementTest().log, null, null, null, null, null);
+    private final CandidatePlanner planner = new CandidatePlanner(stats, new PlannedPlacementTest().log, null, null, null, null, null, null);
 
     @BeforeAll
     static void bootstrap() {

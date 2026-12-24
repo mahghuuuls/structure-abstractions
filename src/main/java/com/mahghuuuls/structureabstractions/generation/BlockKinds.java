@@ -14,9 +14,11 @@ import net.minecraft.block.BlockLog;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
 /**
  * The one place game blocks are sorted into kinds: the {@link ChunkSummary} kinds, which {@link WorldTerrain} and the chunk
@@ -29,6 +31,11 @@ final class BlockKinds {
     }
 
     static ChunkSummary.Kind of(IBlockState state) {
+        return of(state, Clouds.AETHER);
+    }
+
+    /** As {@link #of(IBlockState)}, with the block that is a cloud, or null without one. */
+    static ChunkSummary.Kind of(IBlockState state, @Nullable Block cloud) {
         Material material = state.getMaterial();
         if (material == Material.WATER) {
             return ChunkSummary.Kind.WATER;
@@ -37,7 +44,7 @@ final class BlockKinds {
             // Lava and every other liquid, a modded one too: never ground and never allowed.
             return ChunkSummary.Kind.LAVA;
         }
-        if (passedOver(state)) {
+        if (state.getBlock() == cloud || passedOver(state)) {
             return ChunkSummary.Kind.OPEN;
         }
         return state.getBlock() instanceof BlockFalling ? ChunkSummary.Kind.FALLING : ChunkSummary.Kind.SOLID;
@@ -75,12 +82,24 @@ final class BlockKinds {
 
     /** True for a solid or falling block of natural rock, soil, sand, clay or ice, which a structure may stand on below a roof or in a cave. */
     static boolean naturalGround(IBlockState state) {
+        return naturalGround(state, Clouds.AETHER);
+    }
+
+    static boolean naturalGround(IBlockState state, @Nullable Block cloud) {
         Material m = state.getMaterial();
-        return (m == Material.ROCK || m == Material.GROUND || m == Material.GRASS || m == Material.SAND || m == Material.CLAY || m == Material.ICE
+        return state.getBlock() != cloud && (m == Material.ROCK || m == Material.GROUND || m == Material.GRASS || m == Material.SAND || m == Material.CLAY || m == Material.ICE
                 || m == Material.PACKED_ICE || m == Material.CRAFTED_SNOW) && !NOT_NATURAL.contains(state.getBlock()) && !state.getBlock().hasTileEntity(state);
     }
 
-    /** Blocks the ground rule passes over: air, fire and what grows or lies on the ground, huge mushrooms too. */
+    /** The clouds of the Aether, which have the material of ice and carry nothing. Looked up by name, once, when the first world is read. */
+    private static final class Clouds {
+        private static final ResourceLocation NAME = new ResourceLocation("aether_legacy", "aercloud");
+        /** Null without the Aether. */
+        @Nullable
+        static final Block AETHER = ForgeRegistries.BLOCKS.containsKey(NAME) ? ForgeRegistries.BLOCKS.getValue(NAME) : null;
+    }
+
+    /** Blocks the ground rule passes over: air, fire, clouds and what grows or lies on the ground, huge mushrooms too. */
     private static boolean passedOver(IBlockState state) {
         Material material = state.getMaterial();
         return material == Material.AIR || material == Material.FIRE || material == Material.LEAVES || material == Material.PLANTS

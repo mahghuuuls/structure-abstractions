@@ -65,7 +65,7 @@ class CandidatePlannerTest {
             logLines.add("ERROR " + message);
         }
     }, false);
-    private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null, null, null, null);
+    private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null, null, null, null, null);
     private long nextId = 1;
 
     /** Land no player has seen, with no block that has saved data. */

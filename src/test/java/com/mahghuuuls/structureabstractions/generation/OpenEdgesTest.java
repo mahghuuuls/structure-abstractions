@@ -56,7 +56,7 @@ class OpenEdgesTest {
     private final PlannedPlacementTest planner = new PlannedPlacementTest();
     private final SmallWorld world = new SmallWorld();
     private final PlacementLedger ledger = planner.ledger();
-    private final PartBuilder builder = new PartBuilder(null, null, planner.log, null, null, null, null);
+    private final PartBuilder builder = new PartBuilder(null, null, planner.log, null, null, null, null, null);
     private Placement placement;
     private final List<TemplateBlock> walls = new ArrayList<>();
     private final List<TemplateBlock> attached = new ArrayList<>();

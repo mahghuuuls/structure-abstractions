@@ -138,10 +138,10 @@ public final class CandidatePlanner {
     private final NewTerrainTracker newTerrain;
     private final VisitedLand visited;
     private final TerrainPreview preview;
-    private final VanillaStructureIndex vanilla = new VanillaStructureIndex();
+    private final VanillaStructureIndex vanilla;
 
     public CandidatePlanner(GenerationStats stats, DiagnosticLog log, PlacementBuilder builder, PartBuilder parts, NewTerrainTracker newTerrain,
-                            VisitedLand visited, TerrainPreview preview) {
+                            VisitedLand visited, TerrainPreview preview, VanillaStructureIndex vanilla) {
         this.stats = stats;
         this.log = log;
         this.builder = builder;
@@ -149,6 +149,7 @@ public final class CandidatePlanner {
         this.newTerrain = newTerrain;
         this.visited = visited;
         this.preview = preview;
+        this.vanilla = vanilla;
     }
 
     /**

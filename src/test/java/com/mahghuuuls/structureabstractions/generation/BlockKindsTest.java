@@ -1,6 +1,8 @@
 package com.mahghuuuls.structureabstractions.generation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
 
@@ -62,6 +64,20 @@ class BlockKindsTest {
                 "a huge mushroom's cap is passed over like a tree");
         assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(net.minecraft.init.Blocks.RED_MUSHROOM_BLOCK.getDefaultState()));
     }
+
+    @Test
+    void aCloudCarriesNothing() {
+        // It has the material of ice, as the clouds of the Aether.
+        Block cloud = new Block(Material.ICE);
+        IBlockState state = state(Material.ICE, cloud);
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(state, cloud));
+        assertFalse(BlockKinds.naturalGround(state, cloud));
+        assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.of(state, null), "ice of any other kind is ground");
+        IBlockState ice = net.minecraft.init.Blocks.ICE.getDefaultState();
+        assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.of(ice, cloud));
+        assertTrue(BlockKinds.naturalGround(ice, cloud));
+    }
+
     @Test
     void bedrockIsSolidAndABoneBlockIsNotForTheUndergroundRule() {
         assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.underground(net.minecraft.init.Blocks.BEDROCK.getDefaultState()), "bedrock is solid ground");

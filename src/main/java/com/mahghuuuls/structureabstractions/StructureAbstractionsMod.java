@@ -19,6 +19,7 @@ import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.BuiltBlocks;
+import com.mahghuuuls.structureabstractions.generation.AvoidedNames;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.FeatureShield;
 import com.mahghuuuls.structureabstractions.generation.MarkerHandoff;
@@ -32,6 +33,7 @@ import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
 import com.mahghuuuls.structureabstractions.generation.TerrainPreview;
 import com.mahghuuuls.structureabstractions.generation.DecorationShield;
 import com.mahghuuuls.structureabstractions.generation.VisitedLand;
+import com.mahghuuuls.structureabstractions.generation.VanillaStructureIndex;
 import com.mahghuuuls.structureabstractions.integration.AdapterRegistry;
 import com.mahghuuuls.structureabstractions.ledger.BuildStamps;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
@@ -46,6 +48,7 @@ import net.minecraftforge.fml.common.event.FMLServerStartedEvent;
 import net.minecraftforge.fml.common.event.FMLServerAboutToStartEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
+import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.GameRegistry;
@@ -73,6 +76,7 @@ public class StructureAbstractionsMod {
     private ClashMonitor clash;
     private final GenerationStats stats = new GenerationStats();
     private LibraryConfig config;
+    private AvoidedNames avoided;
     private PackTemplates packTemplates;
     private DiagnosticLog log;
     /** The last write of the request file failed, and the log says so. */
@@ -144,13 +148,15 @@ public class StructureAbstractionsMod {
         TerrainPreview preview = new TerrainPreview(stats, log, definitions.largestSide());
         handoff = new MarkerHandoff(definitions, stats, log);
         MinecraftForge.EVENT_BUS.register(handoff);
-        PartBuilder parts = new PartBuilder(definitions, stats, log, newTerrain, handoff, stamps, clash::completed);
+        avoided = new AvoidedNames(config.avoidStructures(), LibraryConfig.DEFAULT_AVOID_STRUCTURES, log::failure);
+        VanillaStructureIndex known = new VanillaStructureIndex(avoided);
+        PartBuilder parts = new PartBuilder(definitions, stats, log, newTerrain, handoff, stamps, clash::completed, known);
         MinecraftForge.EVENT_BUS.register(parts);
         MinecraftForge.TERRAIN_GEN_BUS.register(new FeatureShield(stats));
         DecorationShield decoration = new DecorationShield(stats);
         MinecraftForge.TERRAIN_GEN_BUS.register(decoration);
         MinecraftForge.ORE_GEN_BUS.register(decoration);
-        planner = new CandidatePlanner(stats, log, builder, parts, newTerrain, visited, preview);
+        planner = new CandidatePlanner(stats, log, builder, parts, newTerrain, visited, preview, known);
         previews = new PreviewTools(preview);
         MinecraftForge.EVENT_BUS.register(previews.check());
         recovery = new RecoveryService(definitions, builder, log);
@@ -234,6 +240,7 @@ public class StructureAbstractionsMod {
         recovery.reset();
         clash.reset();
         previews.reset();
+        avoided.reset();
         requestsNotSaved = false;
         // A setting changed by command lasts until the next start, also in single player.
         log.setDetailed(config.detailedLogging());
@@ -248,5 +255,13 @@ public class StructureAbstractionsMod {
     public void serverStarted(FMLServerStartedEvent event) {
         definitions.checkDimensions();
         commands.checkAfterStart(FMLCommonHandler.instance().getMinecraftServerInstance());
+    }
+
+    @Mod.EventHandler
+    public void serverStopping(FMLServerStoppingEvent event) {
+        String line = avoided.neverFound(FMLCommonHandler.instance().getMinecraftServerInstance().worlds);
+        if (line != null) {
+            log.startup(line);
+        }
     }
 }
