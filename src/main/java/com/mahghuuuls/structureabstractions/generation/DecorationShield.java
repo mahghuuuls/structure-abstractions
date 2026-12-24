@@ -111,7 +111,7 @@ public final class DecorationShield {
         return ledger != null && shielded(ledger, FeatureShield.reach(chunkX, chunkZ, world.getHeight()), WorldTerrain.roofed(world));
     }
 
-    /** True when the reach meets an underground, sky or island placement, or any in a dimension with a roof. */
+    /** True when the reach meets an underground, sky, island or ship placement, or any in a dimension with a roof. */
     static boolean shielded(PlacementLedger ledger, Box reach, boolean roofed) {
         for (Placement p : near(ledger, reach)) {
             if ((roofed || p.mode() != StructureTypeSpec.PlacementMode.SURFACE) && guards(p, reach)) {

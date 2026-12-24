@@ -251,6 +251,9 @@ public final class RootCommand extends CommandBase {
             return size + ", island, water depth " + (s.waterDepthSet() ? s.minWaterDepth() : "of the layers below its ground layer") + " to "
                     + (s.maxWaterDepth() >= StructureTypeSpec.ANY_WATER_DEPTH ? "any" : s.maxWaterDepth()) + ", fill " + s.islandFill();
         }
+        if (s.placementMode() == StructureTypeSpec.PlacementMode.SHIP) {
+            return size + ", ship, water depth at least " + (s.waterDepthSet() ? s.minWaterDepth() + " and " : "") + "one block below its hull";
+        }
         if (s.placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
             return size + ", underground y " + s.undergroundMinY() + " to " + s.undergroundMaxY() + ", shell " + s.undergroundShell()
                     + ", cover " + s.undergroundCover() + (s.longestCavePath() == 0 ? "" : ", cave path up to " + s.longestCavePath() + " long")

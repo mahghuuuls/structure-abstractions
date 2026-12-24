@@ -32,6 +32,8 @@ final class Powered {
     private final List<BlockPos> carriers = new ArrayList<>();
     private final List<IBlockState> carrierStates = new ArrayList<>();
     private final List<BlockPos> lamps = new ArrayList<>();
+    /** Whether a wire or such a rail is there, also one that the template has without power. */
+    private boolean passesOn;
 
     private Powered(BlockWriter writer) {
         this.writer = writer;
@@ -44,6 +46,7 @@ final class Powered {
         for (TemplateBlock block : template.blocks().in(transform.toTemplate(near))) {
             IBlockState state = block.state();
             boolean lamp = state.getBlock() == Blocks.LIT_REDSTONE_LAMP;
+            powered.passesOn |= state.getBlock() == Blocks.REDSTONE_WIRE || state.getBlock() instanceof BlockRailPowered;
             if (lamp || power(state) > 0) {
                 BlockPos pos = new BlockPos(transform.worldX(block.x(), block.z()), transform.worldY(block.y()), transform.worldZ(block.x(), block.z()));
                 if (lamp) {
@@ -55,6 +58,11 @@ final class Powered {
             }
         }
         return powered;
+    }
+
+    /** Whether a change can be passed on to blocks far away. */
+    boolean passesOn() {
+        return passesOn;
     }
 
     /** The power a wire or rail has: a rail has 1 or none; 0 for any other block. */

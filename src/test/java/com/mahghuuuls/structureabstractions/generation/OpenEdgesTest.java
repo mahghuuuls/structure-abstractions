@@ -380,6 +380,76 @@ class OpenEdgesTest {
         assertTrue(world.items.isEmpty(), "no item lies on the ground: " + world.items);
     }
 
+    /** Redstone at the edge tells the sea beside it, which would flow into the open side of a dry room before the next part closes it. */
+    @Test
+    void theSeaInAPartThatIsNotBuiltYetStaysStill() {
+        Part[] parts = torchAtAnEdge();
+        TemplateBlock place = attached.remove(0);
+        walls.add(at(false, place.x(), 0, place.z(), Blocks.STONE.getDefaultState(), null));
+        attached.add(at(false, place.x(), 1, place.z(), Blocks.REDSTONE_TORCH.getDefaultState().withProperty(BlockTorch.FACING, EnumFacing.UP), null));
+        BlockPos torch = pos(place);
+        for (int i = 1; i <= 2; i++) {
+            world.setBlockState(torch.east(i), Blocks.WATER.getDefaultState(), 2);
+        }
+        BlockPos lava = torch.east(1).up();
+        world.setBlockState(lava, Blocks.LAVA.getDefaultState().withProperty(net.minecraft.block.BlockLiquid.LEVEL, 3), 2);
+        write(template(), parts[0]);
+        for (int i = 1; i <= 2; i++) {
+            assertSame(Blocks.WATER.getDefaultState(), world.getBlockState(torch.east(i)), "still water, " + i + " beside the torch");
+        }
+        assertEquals(Blocks.LAVA.getDefaultState().withProperty(net.minecraft.block.BlockLiquid.LEVEL, 3), world.getBlockState(lava));
+        world.notifyNeighborsOfStateChange(torch, Blocks.REDSTONE_TORCH, false);
+        assertSame(Blocks.FLOWING_WATER, world.getBlockState(torch.east()).getBlock(), "the game's water does begin to flow when it is told");
+    }
+
+    /** The source of a wire comes with a later part: the wire then changes along its whole length, beside a part that is still not built. */
+    @Test
+    void theSeaStaysStillAlongAWireThatGetsItsPowerLater() {
+        seaBesideAWire(true);
+    }
+
+    /** As a tool can write a template: the game gives the wire its power when it is placed. */
+    @Test
+    void theSeaStaysStillAlongAWireThatTheTemplateHasWithoutPower() {
+        seaBesideAWire(false);
+    }
+
+    private void seaBesideAWire(boolean saved) {
+        Part wired = null;
+        Part source = null;
+        for (Part part : placement.parts()) {
+            Part north = placement.part(part.chunkX(), part.chunkZ() - 1);
+            int x = part.area().maxX() - placement.anchorX();
+            if (north != null && placement.part(part.chunkX() + 1, part.chunkZ()) != null && x + 1 < SIDE && part.area().minZ() > placement.anchorZ()
+                    && part.area().minZ() + 10 - placement.anchorZ() < SIDE) {
+                wired = part;
+                source = north;
+            }
+        }
+        int x = wired.area().maxX() - placement.anchorX();
+        int z = wired.area().minZ() - placement.anchorZ();
+        for (int i = -2; i <= 9; i++) {
+            walls.add(at(false, x, 0, z + i, Blocks.STONE.getDefaultState(), null));
+            attached.add(at(false, x, 1, z + i, i < -1 ? Blocks.REDSTONE_BLOCK.getDefaultState()
+                    : Blocks.REDSTONE_WIRE.getDefaultState().withProperty(net.minecraft.block.BlockRedstoneWire.POWER, saved ? 14 - i : 0), null));
+        }
+        BlockPos sea = pos(attached.get(10)).east();
+        BlockPos river = sea.up();
+        BlockPos behind = pos(attached.get(8)).west();
+        world.setBlockState(sea, Blocks.WATER.getDefaultState(), 2);
+        world.setBlockState(river, Blocks.FLOWING_WATER.getDefaultState(), 2);
+        for (Part part : new Part[] {wired, source}) {
+            write(template(), part);
+            if (part == wired) {
+                world.setBlockState(behind, Blocks.WATER.getDefaultState(), 2);
+            }
+            assertSame(Blocks.WATER.getDefaultState(), world.getBlockState(sea), "still beside the wire");
+            assertSame(Blocks.FLOWING_WATER, world.getBlockState(river).getBlock(), "what flowed before goes on");
+        }
+        assertSame(Blocks.FLOWING_WATER, world.getBlockState(behind).getBlock(), "water in a part that is built flows as the game wants");
+        assertEquals(6, (int) world.getBlockState(pos(attached.get(10))).getValue(net.minecraft.block.BlockRedstoneWire.POWER));
+    }
+
     /** A lever on a block powers it, and so the lamp on the other side of that block. */
     @Test
     void aLampIsLitThroughABlockThatStandsInAnotherPart() {

@@ -74,6 +74,10 @@ class DimensionRuleTest {
         assertTrue(DimensionRule.allows(StructureTypeSpec.builder().sky(100, 200).build(), 4, "AetherI", true));
         assertFalse(DimensionRule.allows(StructureTypeSpec.builder().island().build(), 4, "AetherI", true), "it has no sea");
         assertTrue(DimensionRule.allows(StructureTypeSpec.builder().island().build(), 4, "far", true));
+        assertFalse(nether(StructureTypeSpec.builder().ship().allowDimensions(-1)));
+        assertFalse(end(StructureTypeSpec.builder().ship()));
+        assertFalse(DimensionRule.allows(StructureTypeSpec.builder().ship().build(), 4, "AetherI", true));
+        assertTrue(DimensionRule.allows(StructureTypeSpec.builder().ship().build(), 4, "far", true));
     }
 
     @Test

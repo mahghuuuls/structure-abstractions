@@ -620,6 +620,8 @@ public final class PartBuilder {
         Rotation rotation = Rotations.toMinecraft(p.libraryRotation());
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         OpenEdges edges = OpenEdges.before(writer, p, template, area);
+        Powered powered = Powered.of(writer, p, template, area);
+        StillLiquids liquids = StillLiquids.before(writer, p, area, powered.passesOn());
         boolean written = false;
         try {
             writePart(p, template, foundation, area, new Writes() {
@@ -650,11 +652,11 @@ public final class PartBuilder {
         } finally {
             edges.putBack(written);
         }
-        Powered powered = Powered.of(writer, p, template, area);
         if (powered.tellCarriers()) {
             edges.putBack(true);
         }
         powered.settleLamps();
+        liquids.settle();
         if (p.partsBuilt() == p.parts().size() - 1) {
             // This part completes the placement: the handlers of its markers find a finished world.
             writer.finish();

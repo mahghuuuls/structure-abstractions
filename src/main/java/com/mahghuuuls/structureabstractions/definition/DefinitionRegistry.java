@@ -369,7 +369,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             checkSky(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkCaveFloor(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkCeiling(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
-            checkIsland(type, files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons, report);
+            checkInWater(type, files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons, report);
         }
     }
 
@@ -436,6 +436,10 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
             if (spec.ceilingFreeDistance() < 1) {
                 reasons.add("ceiling free distance " + spec.ceilingFreeDistance() + " is less than 1");
+            }
+        } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.SHIP) {
+            if (spec.minWaterDepth() < 1) {
+                reasons.add("lowest water depth " + spec.minWaterDepth() + " is less than 1");
             }
         } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.ISLAND) {
             if (spec.minWaterDepth() < 1) {
@@ -604,14 +608,15 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     }
 
     /**
-     * The layers of an island up to its ground layer stand in water. An entrance route there would
+     * The layers of an island or a ship up to its ground layer stand in water. An entrance route there would
      * never be free unless the template clears it or puts a block there, so such a template is
      * refused; and a note tells how much of the template's air stays under water.
      */
-    private static void checkIsland(ResourceLocation type, String name, StructureTypeSpec spec, Template template, List<String> reasons, Report report) {
-        if (spec.placementMode() != StructureTypeSpec.PlacementMode.ISLAND) {
+    private static void checkInWater(ResourceLocation type, String name, StructureTypeSpec spec, Template template, List<String> reasons, Report report) {
+        if (spec.placementMode() != StructureTypeSpec.PlacementMode.ISLAND && spec.placementMode() != StructureTypeSpec.PlacementMode.SHIP) {
             return;
         }
+        String kind = where(spec.placementMode());
         Declarations d = template.declarations();
         Set<BlockPos> written = new HashSet<>();
         int underWater = 0;
@@ -632,14 +637,14 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             for (BlockPos at : BlockPos.getAllInBox(new BlockPos(r.minX(), r.minY(), r.minZ()), new BlockPos(r.maxX(), Math.min(r.maxY(), d.groundLevel()), r.maxZ()))) {
                 if (at.getY() >= r.minY() && at.getY() <= d.groundLevel() && !d.clear().contains(at.getX(), at.getY(), at.getZ()) && !written.contains(at)) {
                     reasons.add(name + " has an entrance route through water at " + at.getX() + "," + at.getY() + "," + at.getZ()
-                            + ", at or below its ground layer; an island needs a clear space there");
+                            + ", at or below its ground layer; " + kind + " needs a clear space there");
                     return;
                 }
             }
         }
         if (underWater > 0) {
             report.info("Structure type " + type + ": " + name + " has " + underWater
-                    + " air cell(s) at or below its ground layer outside every clear space; on an island they stay under water.");
+                    + " air cell(s) at or below its ground layer outside every clear space; on " + kind + " they stay under water.");
         }
     }
 
@@ -718,7 +723,8 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 : mode == StructureTypeSpec.PlacementMode.UNDERGROUND ? "underground"
                 : mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR ? "on a cave floor"
                 : mode == StructureTypeSpec.PlacementMode.CEILING ? "under a ceiling"
-                : mode == StructureTypeSpec.PlacementMode.SKY ? "in the sky" : "an island";
+                : mode == StructureTypeSpec.PlacementMode.SKY ? "in the sky"
+                : mode == StructureTypeSpec.PlacementMode.SHIP ? "a ship" : "an island";
     }
 
     /** Settings of another placement mode have no effect: one WARN names those of the ground surface, and one those of any other mode. */
@@ -741,7 +747,11 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (mode != StructureTypeSpec.PlacementMode.CEILING && spec.ceilingFreeDistance() != StructureTypeSpec.DEFAULT_CEILING_FREE_DISTANCE) {
             report.warn("Structure type " + id + " is " + where + ", so its ceiling free distance setting has no effect.");
         }
-        if (mode != StructureTypeSpec.PlacementMode.ISLAND && (spec.waterDepthSet() || spec.islandFillSet())) {
+        if (mode == StructureTypeSpec.PlacementMode.SHIP) {
+            if (spec.islandFillSet()) {
+                report.warn("Structure type " + id + " is " + where + ", so its island fill setting has no effect.");
+            }
+        } else if (mode != StructureTypeSpec.PlacementMode.ISLAND && (spec.waterDepthSet() || spec.islandFillSet())) {
             report.warn("Structure type " + id + " is " + where + ", so its water depth and island fill settings have no effect.");
         }
         if (mode == StructureTypeSpec.PlacementMode.SURFACE) {

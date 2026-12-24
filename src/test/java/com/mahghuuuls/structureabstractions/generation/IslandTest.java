@@ -110,7 +110,7 @@ class IslandTest {
     }
 
     /** Open sea with a floor that a test shapes: ground height by column; at or above the surface it is land. */
-    private static class Sea extends SiteModeTest.Land {
+    static class Sea extends SiteModeTest.Land {
         java.util.function.IntBinaryOperator floor = (x, z) -> 40;
 
         @Override

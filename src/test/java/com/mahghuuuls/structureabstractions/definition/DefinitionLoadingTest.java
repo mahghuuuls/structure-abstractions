@@ -735,6 +735,36 @@ class DefinitionLoadingTest {
     }
 
     @Test
+    void shipTypesAreCheckedAgainstTheirWater() {
+        net.minecraft.init.Bootstrap.register();
+        FakeEnvironment env = new FakeEnvironment();
+        env.template("test:hull", structure(4, 6, 4, new String[] {"minecraft:stonebrick", "minecraft:air"}, new int[][] {{0, 0, 0, 0}, {3, 5, 3, 0}, {1, 1, 1, 1}}));
+        env.sidecar("test:hull", "{\"ground_level\": 2}");
+        env.template("test:wet", structure(4, 6, 4, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {3, 5, 3, 0}}));
+        env.sidecar("test:wet", "{\"ground_level\": 2, \"access\": [{\"route\": [[0,2,1],[0,3,1]]}]}");
+        RecordingReport report = new RecordingReport();
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        java.util.function.Function<String, ResourceLocation> id = name -> new ResourceLocation("test:" + name);
+        java.util.function.Function<String, StructureTypeSpec.Builder> ship = name -> StructureTypeSpec.builder().template(id.apply(name)).chance(0.1).ship();
+        registry.register(id.apply("ok"), ship.apply("hull").build());
+        registry.register(id.apply("deep"), ship.apply("hull").waterDepth(9, 3).build());
+        registry.register(id.apply("dry"), ship.apply("hull").waterDepth(0, 9).build());
+        registry.register(id.apply("route"), ship.apply("wet").build());
+        registry.register(id.apply("unused"), ship.apply("hull").foundationDepth(3).islandFill(net.minecraft.init.Blocks.DIRT.getDefaultState()).build());
+        registry.closeAndLoad(env, env, NO_PACK);
+        for (String good : new String[] {"ok", "deep", "unused"}) {
+            assertTrue(registry.get(id.apply(good)).enabled(), good + registry.get(id.apply(good)).disabledReasons());
+        }
+        assertTrue(registry.get(id.apply("ok")).builtInParts(), "a ship is built in parts at any size");
+        assertTrue(registry.get(id.apply("dry")).disabledReasons().toString().contains("lowest water depth 0"), registry.get(id.apply("dry")).disabledReasons().toString());
+        assertTrue(registry.get(id.apply("route")).disabledReasons().toString().contains("a ship needs a clear space there"), registry.get(id.apply("route")).disabledReasons().toString());
+        assertTrue(report.infos.stream().anyMatch(i -> i.contains("test:ok") && i.contains("on a ship they stay under water")), report.infos.toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is a ship, so its island fill")), report.warns.toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is a ship, so its foundation depth")), report.warns.toString());
+        assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:ok") || w.contains("test:deep")), report.warns.toString());
+    }
+
+    @Test
     void anIslandTellsWhichOfItsAirStaysUnderWaterAndNeedsADryEntrance() {
         net.minecraft.init.Bootstrap.register();
         // A floor with four air cells in the file: two at or below the ground layer, one of them cleared, and two above.

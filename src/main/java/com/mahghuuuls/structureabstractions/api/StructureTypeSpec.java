@@ -52,7 +52,9 @@ public final class StructureTypeSpec {
         /** On the floor of a cave, with rock above it, inside a range of heights. */
         CAVE_FLOOR,
         /** Hanging from the rock ceiling of a cave, inside a range of heights, with free space below it. */
-        CEILING
+        CEILING,
+        /** Floating in the sea, with its ground layer level with the surface and water below its whole hull. */
+        SHIP
     }
 
     /** An occurrence limit of 0 means unlimited. */
@@ -421,10 +423,10 @@ public final class StructureTypeSpec {
     }
 
     /**
-     * For an island type, the lowest depth the water may have in every column, in blocks from the surface
+     * For an island or a ship, the lowest depth the water may have in every column, in blocks from the surface
      * of the sea down to the floor. When the author did not set the depths ({@link #waterDepthSet()}
      * false) this returns 1, and the library uses the number of template layers below the ground layer,
-     * at least 1.
+     * at least 1, for an island. A ship always has at least one block of water below its lowest layer.
      */
     public int minWaterDepth() {
         return minWaterDepth;
@@ -848,7 +850,25 @@ public final class StructureTypeSpec {
         }
 
         /**
-         * The depths the water may have under an island, in blocks from the surface of the sea down to the
+         * Lets the type float in the sea: its template's ground layer ({@code ground_level}) is its water
+         * line, level with the top water block, y 62 in a normal world. Every column of the footprint must
+         * have open water there, and at least one block of water below the lowest layer of the template, or
+         * more with {@link #waterDepth}, of which only the lowest depth counts for a ship; ice on the sea
+         * counts as water. Nothing is written below the template. Template air at or below the water line
+         * keeps the water, so a dry hold needs a clear space. A ship longer or wider than 16
+         * blocks is built in parts, and until a part is built its place is open sea. Redstone that changes some
+         * time after it was placed (repeaters, comparators, clocks, torches that switch, buttons and plates) within
+         * two blocks of such a place can make the sea flow into a clear space, and that water stays. Where the edges
+         * of the parts lie differs from ship to ship. The ship does not move. Ground-height
+         * variation, foundation, hillside excavation and water do not apply to a ship.
+         */
+        public Builder ship() {
+            placementMode = PlacementMode.SHIP;
+            return this;
+        }
+
+        /**
+         * The depths the water may have under an island or a ship, in blocks from the surface of the sea down to the
          * floor, the surface block counted. Without it the lowest depth is the number of template layers
          * below the ground layer, at least 1, and there is no highest depth. With a lower lowest depth the
          * template's lower layers can replace blocks of the sea floor.

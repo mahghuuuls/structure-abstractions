@@ -43,7 +43,7 @@ public final class Candidate {
     /**
      * The settings a placement built in parts keeps, as {@link Placement#plan()} lists them: ground
      * variation, foundation depth, hillside excavation and water for the surface, shell and cover
-     * underground.
+     * underground, the water depth asked for a ship in the place of the foundation depth.
      */
     private final int[] plan;
     /** The settings of a candidate in the sky or under a ceiling; null for any other. */
@@ -265,6 +265,18 @@ public final class Candidate {
     /** The same candidate placed in the sea, with what its placement keeps of its type and of the sea floor. It is always built in parts. */
     public Candidate island(IslandRecord record) {
         return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.ISLAND, builtInParts, plan, null, record, requestKey,
+                requestMarkers, requestHighestCorner);
+    }
+
+    /**
+     * The same candidate floating in the sea. It is always built in parts.
+     *
+     * @param waterDepth the lowest depth of the water that its type asks for, which the placement keeps
+     */
+    public Candidate ship(int waterDepth) {
+        int[] values = plan.clone();
+        values[Placement.PLAN_DEPTH] = waterDepth;
+        return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.SHIP, builtInParts, values, null, null, requestKey,
                 requestMarkers, requestHighestCorner);
     }
 

@@ -196,6 +196,11 @@ public final class Placement {
         return plan[PLAN_DEPTH];
     }
 
+    /** The lowest depth of the water that its type asked for when a ship was approved; a ship has no foundation, so it stands in that place. */
+    public int planWaterDepth() {
+        return plan[PLAN_DEPTH];
+    }
+
     /** Whether hillside excavation was on when a placement built in parts was approved. */
     public boolean planHillsideExcavation() {
         return plan[PLAN_HILLSIDE] != 0;
@@ -219,7 +224,7 @@ public final class Placement {
     /**
      * The settings a placement built in parts was approved with: ground variation, foundation
      * depth, hillside excavation (1 or 0) and water (1 or 0) for the surface; shell and cover
-     * underground (0 on the surface).
+     * underground (0 on the surface). A ship has the water depth in the place of the foundation depth.
      */
     int[] plan() {
         return plan.clone();

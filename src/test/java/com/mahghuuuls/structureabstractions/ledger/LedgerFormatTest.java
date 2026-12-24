@@ -471,6 +471,20 @@ class LedgerFormatTest {
     }
 
     @Test
+    void aShipIsReadBackWithItsWaterDepthAndNeedsTheNewestFormat() throws Exception {
+        PlacementLedger ledger = ledger();
+        Placement ship = ledger.reserve(body(ISLE, 200, 300, 20, 9, OccurrenceLimit.UNLIMITED).ship(7)).placement();
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        assertEquals(8, saved.getInteger("format"));
+        PlacementLedger later = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, later);
+        Placement p = later.get(ship.id());
+        assertEquals(StructureTypeSpec.PlacementMode.SHIP, p.mode());
+        assertEquals(7, p.planWaterDepth());
+        assertTrue(p.builtInParts());
+    }
+
+    @Test
     void anIslandIsReadBackWithItsSeaFloor() throws Exception {
         PlacementLedger ledger = ledger();
         IslandRecord record = new IslandRecord(5, 40, new ResourceLocation("minecraft:planks"), 4, Box.ofSize(200, 0, 300, 20, 1, 9));

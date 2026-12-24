@@ -42,6 +42,8 @@ abstract class SiteMode {
                 return SkyMode.INSTANCE;
             case ISLAND:
                 return IslandMode.INSTANCE;
+            case SHIP:
+                return ShipMode.INSTANCE;
             case CAVE_FLOOR:
                 return FloorMode.CAVE;
             case CEILING:
