@@ -109,6 +109,12 @@ final class BlockKinds {
         }
     }
 
+    /**
+     * The wood of Natura's redwoods, which holds leaves too. A trunk up to 13 blocks wide stays high
+     * ground, so nothing on or above the ground is planned where a redwood stands.
+     */
+    private static final ResourceLocation REDWOOD = new ResourceLocation("natura", "redwood_logs");
+
     /** Blocks the ground rule passes over: air, fire, clouds and what grows or lies on the ground, huge mushrooms too. */
     private static boolean passedOver(IBlockState state) {
         Material material = state.getMaterial();
@@ -120,7 +126,18 @@ final class BlockKinds {
     /** A log, a huge mushroom block or another plant made of wood: what the ground rule passes over and what does not stay without the ground or the wood below it. */
     static boolean treeWood(@Nullable IBlockState state) {
         return state != null && (state.getBlock() instanceof BlockLog || state.getBlock() instanceof BlockHugeMushroom
-                || state.getMaterial() == Material.WOOD && WOODEN_PLANTS.contains(state.getBlock().getRegistryName()));
+                || state.getMaterial() == Material.WOOD && (WOODEN_PLANTS.contains(state.getBlock().getRegistryName())
+                        || !REDWOOD.equals(state.getBlock().getRegistryName()) && holdsLeaves(state)));
+    }
+
+    /** Whether a wooden block keeps leaves from decaying, as the logs of mods do that have a block class of their own; asked without a place. */
+    private static boolean holdsLeaves(IBlockState state) {
+        try {
+            return state.getBlock().canSustainLeaves(state, null, BlockPos.ORIGIN);
+        } catch (RuntimeException | LinkageError e) {
+            // Its answer depends on the place, which no log's does.
+            return false;
+        }
     }
 
     /** A block that holds up a tree or a huge mushroom: ground to the ground rule, solid or falling. */

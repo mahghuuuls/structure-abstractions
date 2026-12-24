@@ -74,6 +74,9 @@ dependencies {
     // 27fa8dbfc7428168229a445dad82a4696ba52cf0a6e054833bff0f93931d8ceb.
     compileOnly rfg.deobf('curse.maven:ice-and-fire-rotn-edition-457668:9640412')
     compileOnly rfg.deobf('curse.maven:llibrary-243298:3116493')
+    // Natura Legacy 4.6.2, CurseForge project 1116420, file 10132896, SHA-256
+    // 912bf41c93bd99f56bbec430e1fcbfa6d363d4d03fa2ede98ca9a5dbb71b3865.
+    compileOnly rfg.deobf('curse.maven:natura-legacy-1116420:10132896')
 
     // Example - Dependency descriptor:
     // 'com.google.code.gson:gson:2.8.6' << group: com.google.code.gson, name:gson, version:2.8.6

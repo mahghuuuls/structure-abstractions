@@ -12,6 +12,7 @@ import com.mahghuuuls.structureabstractions.integration.chocolatequest.Chocolate
 import com.mahghuuuls.structureabstractions.integration.doomlike.DoomlikeAdapter;
 import com.mahghuuuls.structureabstractions.integration.dungeons2.DungeonsAdapter;
 import com.mahghuuuls.structureabstractions.integration.iceandfire.IceAndFireAdapter;
+import com.mahghuuuls.structureabstractions.integration.natura.NaturaAdapter;
 import com.mahghuuuls.structureabstractions.integration.recurrentcomplex.RecurrentComplexAdapter;
 import com.mahghuuuls.structureabstractions.integration.rexs.RexsAdapter;
 
@@ -26,7 +27,8 @@ public final class AdapterCatalog {
             ChocolateQuestAdapter.ADAPTER,
             DoomlikeAdapter.ADAPTER,
             RecurrentComplexAdapter.ADAPTER,
-            IceAndFireAdapter.ADAPTER));
+            IceAndFireAdapter.ADAPTER,
+            NaturaAdapter.ADAPTER));
 
     private AdapterCatalog() {
     }

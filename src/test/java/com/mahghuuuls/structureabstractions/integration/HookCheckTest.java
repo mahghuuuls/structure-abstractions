@@ -211,7 +211,7 @@ class HookCheckTest {
                 assertTrue(d.mixin.endsWith("Accessor") == d.handlers.isEmpty(), d.mixin + " " + d.handlers);
             }
         }
-        assertEquals(18, mixins);
+        assertEquals(19, mixins);
         HookCheck.Declared caves = HookCheck.declared(node(HookCheck.bytes(loader,
                 "com/mahghuuuls/structureabstractions/mixin/iceandfire/DragonCaveMixin.class")));
         assertEquals(3, caves.targets.size(), caves.targets.toString());

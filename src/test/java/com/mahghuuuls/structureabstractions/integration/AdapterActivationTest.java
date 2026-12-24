@@ -303,7 +303,7 @@ class AdapterActivationTest {
 
     @Test
     void theShippedCatalogHasItsAdaptersWithTheirPinnedBuilds() {
-        assertEquals(8, AdapterCatalog.all().size());
+        assertEquals(9, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
@@ -380,11 +380,18 @@ class AdapterActivationTest {
                 + "Ice and Fire's structure locator can still point at a dragon den, myrmex hive or pixie village the library cancelled; "
                 + "a rare liquid flow or chain of reacting blocks can pass the recorded envelope; "
                 + "dragons breaking blocks later is not generation and is not covered", iaf.limits());
+        Adapter natura = AdapterCatalog.all().get(8);
+        assertEquals("natura", natura.id());
+        assertEquals("natura", natura.targetModId());
+        assertTrue(natura.verifiedSha256().contains("912bf41c93bd99f56bbec430e1fcbfa6d363d4d03fa2ede98ca9a5dbb71b3865"));
+        assertEquals(natura, AdapterCatalog.byMixinConfig("mixins.structureabstractions.natura.json"));
+        assertEquals("Redwoods only: world generation plants none within about 25 columns of a library placement, also above a deep one; "
+                + "a redwood that grows from a sapling is not stopped", natura.limits());
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
         assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json",
                 "mixins.structureabstractions.ancientwarfare.json", "mixins.structureabstractions.castle.json",
                 "mixins.structureabstractions.chocolatequest.json", "mixins.structureabstractions.doomlike.json",
-                "mixins.structureabstractions.iceandfire.json"),
+                "mixins.structureabstractions.iceandfire.json", "mixins.structureabstractions.natura.json"),
                 new LateMixinLoader().getMixinConfigs());
     }
 

@@ -81,6 +81,33 @@ class BlockKindsTest {
     }
 
 
+    private static Block holdsLeaves(String name) {
+        return new Block(Material.WOOD) {
+            @Override
+            public boolean canSustainLeaves(IBlockState state, net.minecraft.world.IBlockAccess world, net.minecraft.util.math.BlockPos pos) {
+                return true;
+            }
+        }.setRegistryName("natura", name);
+    }
+
+    /** Natura's trees: their logs are wood that holds leaves, but no block of the game's log class. */
+    @Test
+    void theLogsOfAModWithAClassOfItsOwnArePassedOver() {
+        IBlockState log = state(Material.WOOD, holdsLeaves("overworld_logs"));
+        assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(log), "a branch in the air is no ground");
+        assertTrue(BlockKinds.treeWood(log));
+        IBlockState redwood = state(Material.WOOD, holdsLeaves("redwood_logs"));
+        assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.of(redwood), "no structure is planned where a redwood stands");
+        assertFalse(BlockKinds.treeWood(redwood), "and none is cut down");
+        IBlockState asks = state(Material.WOOD, new Block(Material.WOOD) {
+            @Override
+            public boolean canSustainLeaves(IBlockState state, net.minecraft.world.IBlockAccess world, net.minecraft.util.math.BlockPos pos) {
+                return !world.isAirBlock(pos);
+            }
+        });
+        assertEquals(ChunkSummary.Kind.SOLID, BlockKinds.of(asks), "a block that must know its place is taken for other wood");
+    }
+
     @Test
     void aCloudCarriesNothing() {
         // It has the material of ice, as the clouds of the Aether.
