@@ -256,6 +256,11 @@ class PlannedPlacementTest {
         }
 
         @Override
+        public OpenSpace.Cell cell(int x, int y, int z) {
+            return OpenSpace.Cell.of(undergroundKind(x, y, z), true);
+        }
+
+        @Override
         public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
             throw new UnsupportedOperationException();
         }
@@ -423,7 +428,7 @@ class PlannedPlacementTest {
     private static boolean reaches(StructureType type, int ox, int oz, int ax, int az) {
         java.util.Random r = new java.util.Random(CandidatePlanner.seed(99, ox, oz, type.id()));
         r.nextDouble();
-        CandidatePlanner.Choice c = CandidatePlanner.Choice.drawPlanned(type, ox, oz, r);
+        CandidatePlanner.Choice c = CandidatePlanner.Choice.drawPlanned(SiteMode.of(type, SiteModeTest.OPEN), type, ox, oz, r);
         Box cols = c.template.view(c.rotation).extent().offset(c.anchorX, 0, c.anchorZ);
         int min = Box.populationAreaMin(ax);
         int minZ = Box.populationAreaMin(az);
@@ -1060,6 +1065,11 @@ class PlannedPlacementTest {
         }
 
         @Override
+        public OpenSpace.Cell cell(int x, int y, int z) {
+            return OpenSpace.Cell.of(undergroundKind(x, y, z), true);
+        }
+
+        @Override
         public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
             if (cave != null && cave[0] == x && cave[1] == y && cave[2] == z) {
                 return ChunkSummary.Kind.OPEN;
@@ -1615,11 +1625,11 @@ class PlannedPlacementTest {
         // The ledger lets two placements stand exactly the spacing apart, so the higher-ranked of
         // two such candidates must not outrank the other. Find two candidates far from any other.
         StructureType probe = hall(StructureTypeSpec.builder().chance(0.005).spacing(0));
-        long seed = new World().terrain().seed();
+        Terrain land = new World().terrain();
         List<CandidatePlanner.Drawn> drawn = new ArrayList<>();
         for (int cx = 0; cx < 256; cx++) {
             for (int cz = 0; cz < 256; cz++) {
-                CandidatePlanner.Drawn d = CandidatePlanner.Drawn.of(seed, probe, cx, cz);
+                CandidatePlanner.Drawn d = CandidatePlanner.Drawn.of(land, probe, cx, cz);
                 if (d != null) {
                     drawn.add(d);
                 }
@@ -1876,7 +1886,7 @@ class PlannedPlacementTest {
             int reach = (type.largestSide() + Box.POPULATION_AREA_SIZE - 2) / Box.POPULATION_AREA_SIZE;
             for (int ox = 5 - reach; ox <= 5; ox++) {
                 for (int oz = 5 - reach; oz <= 5; oz++) {
-                    CandidatePlanner.Drawn d = CandidatePlanner.Drawn.of(terrain.seed(), type, ox, oz);
+                    CandidatePlanner.Drawn d = CandidatePlanner.Drawn.of(terrain, type, ox, oz);
                     if (d != null && d.decidingColumns.withinColumns(area) != null) {
                         decided.add(d);
                     }
@@ -1902,7 +1912,7 @@ class PlannedPlacementTest {
             int x = Integer.parseInt(m.group(2));
             int z = Integer.parseInt(m.group(3));
             assertFalse(namedType == own.type && x == own.originX && z == own.originZ, "it names another candidate: " + o.detail);
-            CandidatePlanner.Drawn rival = CandidatePlanner.Drawn.of(terrain.seed(), namedType, x, z);
+            CandidatePlanner.Drawn rival = CandidatePlanner.Drawn.of(terrain, namedType, x, z);
             assertTrue(rival != null && rival.outranks(own), "it names one that ranks higher: " + o.detail);
             assertEquals(RejectionReason.RESERVED.displayName(), m.group(4), o.detail);
             acrossTypes |= namedType != own.type;

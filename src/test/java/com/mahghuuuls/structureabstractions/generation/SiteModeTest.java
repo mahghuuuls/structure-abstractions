@@ -110,6 +110,11 @@ class SiteModeTest {
         }
 
         @Override
+        public OpenSpace.Cell cell(int x, int y, int z) {
+            return OpenSpace.Cell.of(undergroundKind(x, y, z), true);
+        }
+
+        @Override
         public String readable(int chunkX, int chunkZ) {
             asked.add(chunkX + " " + chunkZ);
             return null;
@@ -180,6 +185,9 @@ class SiteModeTest {
         }
     }
 
+    /** Land under the open sky, for the modes that do not read it. */
+    static final Land OPEN = new Land();
+
     static StructureType type(StructureTypeSpec.Builder spec, int side, Declarations declarations) {
         List<TemplateBlock> blocks = new ArrayList<>();
         for (int x = 0; x < side; x++) {
@@ -194,7 +202,7 @@ class SiteModeTest {
 
     /** The type's one template unturned with its anchor at 0 0. */
     static SiteMode.Spot spot(StructureType type, boolean ahead) {
-        return new SiteMode.Spot(type, type.templates().get(0), Rotation.NONE, 0, 0, 0, ahead);
+        return new SiteMode.Spot(SiteMode.of(type, OPEN), type, type.templates().get(0), Rotation.NONE, 0, 0, 0, ahead);
     }
 
     @Test
@@ -209,11 +217,11 @@ class SiteModeTest {
         assertEquals(60, spot.extent.maxX(), "the tunnel is part of the extent");
         assertEquals(60, spot.columns.maxX(), "and must be new terrain");
         Land land = new Land();
-        assertNull(SiteMode.of(type).fit(land, spot).reason);
+        assertNull(SiteMode.of(type, OPEN).fit(land, spot).reason);
         assertEquals(Collections.singleton("0 0"), land.asked);
         Land wider = new Land();
         StructureType shell = type(StructureTypeSpec.builder().underground(10, 40).undergroundShell(3), 16, declared);
-        assertNull(SiteMode.of(shell).fit(wider, spot(shell, true)).reason);
+        assertNull(SiteMode.of(shell, OPEN).fit(wider, spot(shell, true)).reason);
         assertEquals(9, wider.asked.size(), "a shell of 3 reaches every chunk around: " + wider.asked);
     }
 
@@ -240,15 +248,15 @@ class SiteModeTest {
         // 8 high with a cover of 4: the space can start at y 111 at most, so the cover ends at y 122.
         StructureType type = type(StructureTypeSpec.builder().underground(100, 123).undergroundCover(4), 16, Declarations.none());
         Set<Integer> chosen = new TreeSet<>();
-        for (int start = 0; start < SiteMode.of(type).heights(type.spec(), type.templates().get(0)); start++) {
-            SiteMode.Fit fit = SiteMode.of(type).fit(new Roofed(), new SiteMode.Spot(type, type.templates().get(0), Rotation.NONE, 0, 0, start, false));
+        for (int start = 0; start < SiteMode.of(type, OPEN).heights(type.spec(), type.templates().get(0)); start++) {
+            SiteMode.Fit fit = SiteMode.of(type, OPEN).fit(new Roofed(), new SiteMode.Spot(SiteMode.of(type, OPEN), type, type.templates().get(0), Rotation.NONE, 0, 0, start, false));
             assertNull(fit.reason, fit.detail);
             chosen.add(fit.anchorY);
         }
         assertEquals(100, chosen.iterator().next());
         assertEquals(12, chosen.size(), "y 100 to 111: " + chosen);
         StructureType high = type(StructureTypeSpec.builder().underground(112, 125), 16, Declarations.none());
-        SiteMode.Fit none = SiteMode.of(high).fit(new Roofed(), spot(high, false));
+        SiteMode.Fit none = SiteMode.of(high, OPEN).fit(new Roofed(), spot(high, false));
         assertEquals(RejectionReason.INVALID, none.reason);
         assertTrue(none.detail.contains("below the roof of this dimension at y 123"), none.detail);
     }
@@ -292,27 +300,27 @@ class SiteModeTest {
         Land land = new OneHill(40, 5, 9, 64);
         Set<Integer> chosen = new TreeSet<>();
         for (int start = 0; start < 11; start++) {
-            SiteMode.Fit fit = SiteMode.of(type).fit(land, new SiteMode.Spot(type, type.templates().get(0), Rotation.NONE, 0, 0, start, false));
+            SiteMode.Fit fit = SiteMode.of(type, OPEN).fit(land, new SiteMode.Spot(SiteMode.of(type, OPEN), type, type.templates().get(0), Rotation.NONE, 0, 0, start, false));
             assertNull(fit.reason, fit.detail);
             assertEquals(90 + start >= 97 ? 90 + start : 97, fit.anchorY, "start " + start);
             assertTrue(fit.foundation.fills().isEmpty(), "nothing is written below a sky structure");
             chosen.add(fit.anchorY);
         }
         assertEquals(4, chosen.size(), "every height that fits can be chosen: " + chosen);
-        assertNull(SiteMode.of(type).fit(new OneHill(40, 5, 9, 67), spot(type, false)).reason, "one height is left, y 100");
-        SiteMode.Fit none = SiteMode.of(type).fit(new OneHill(40, 5, 9, 68), spot(type, false));
+        assertNull(SiteMode.of(type, OPEN).fit(new OneHill(40, 5, 9, 67), spot(type, false)).reason, "one height is left, y 100");
+        SiteMode.Fit none = SiteMode.of(type, OPEN).fit(new OneHill(40, 5, 9, 68), spot(type, false));
         assertEquals(RejectionReason.TERRAIN, none.reason);
         assertTrue(none.detail.contains("5 9 reaches y 68"), none.detail);
-        assertNull(SiteMode.of(type).fit(new OneHill(NO_LAND, 0, 0, NO_LAND), spot(type, false)).reason, "over nothing at all");
+        assertNull(SiteMode.of(type, OPEN).fit(new OneHill(NO_LAND, 0, 0, NO_LAND), spot(type, false)).reason, "over nothing at all");
     }
 
     @Test
     void aSkySiteStaysBelowTheTopOfTheWorld() {
         // The template is 8 high, so its lowest layer can be at y 248 at most.
         StructureType type = type(sky(246, 255), 16, Declarations.none());
-        assertEquals(3, SiteMode.of(type).heights(type.spec(), type.templates().get(0)));
+        assertEquals(3, SiteMode.of(type, OPEN).heights(type.spec(), type.templates().get(0)));
         for (int start = 0; start < 3; start++) {
-            assertEquals(246 + start, SiteMode.of(type).fit(new Land(), new SiteMode.Spot(type, type.templates().get(0), Rotation.NONE, 0, 0, start,
+            assertEquals(246 + start, SiteMode.of(type, OPEN).fit(new Land(), new SiteMode.Spot(SiteMode.of(type, OPEN), type, type.templates().get(0), Rotation.NONE, 0, 0, start,
                     true)).anchorY);
         }
     }
@@ -320,27 +328,27 @@ class SiteModeTest {
     @Test
     void aSkySitePlannedAheadLeavesRoomForWhatTheGameDecoratesLater() {
         StructureType type = type(sky(100, 100), 16, Declarations.none());
-        assertNull(SiteMode.of(type).fit(new OneHill(62, 0, 0, 62), spot(type, true)).reason, "37 blocks are free");
-        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type).fit(new OneHill(63, 0, 0, 63), spot(type, true)).reason);
-        assertNull(SiteMode.of(type).fit(new OneHill(64, 0, 0, 64), spot(type, false)).reason, "land that is finished gets no higher");
+        assertNull(SiteMode.of(type, OPEN).fit(new OneHill(62, 0, 0, 62), spot(type, true)).reason, "37 blocks are free");
+        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type, OPEN).fit(new OneHill(63, 0, 0, 63), spot(type, true)).reason);
+        assertNull(SiteMode.of(type, OPEN).fit(new OneHill(64, 0, 0, 64), spot(type, false)).reason, "land that is finished gets no higher");
         OneHill ice = new OneHill(15, 0, 0, 15);
         ice.biome = "minecraft:mutated_ice_flats";
-        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type).fit(ice, spot(type, true)).reason, "84 blocks free; ice spikes need 85");
+        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type, OPEN).fit(ice, spot(type, true)).reason, "84 blocks free; ice spikes need 85");
         ice = new OneHill(14, 0, 0, 14);
         ice.biome = "minecraft:mutated_ice_flats";
-        assertNull(SiteMode.of(type).fit(ice, spot(type, true)).reason);
+        assertNull(SiteMode.of(type, OPEN).fit(ice, spot(type, true)).reason);
     }
 
     @Test
     void aSkySiteLooksAtTheSurfaceOfItsColumnsAndInFullOnlyAtTheCorners() {
         StructureType type = type(sky(120, 130), 40, Declarations.none());
         Land land = new Land();
-        assertNull(SiteMode.of(type).fit(land, spot(type, true)).reason);
+        assertNull(SiteMode.of(type, OPEN).fit(land, spot(type, true)).reason);
         assertEquals(9, land.outlined.size());
         assertEquals(new TreeSet<>(java.util.Arrays.asList("0 0", "0 2", "2 0", "2 2")), land.asked);
         // The first corner has a mountain: no other land is made.
         Land mountain = new OneHill(64, 3, 3, 130);
-        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type).fit(mountain, spot(type, true)).reason);
+        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type, OPEN).fit(mountain, spot(type, true)).reason);
         assertEquals(Collections.singleton("0 0"), mountain.outlined);
         assertTrue(mountain.asked.isEmpty());
     }
@@ -349,14 +357,14 @@ class SiteModeTest {
     void aSpotPlannedAheadStopsAtTheFirstColumnThatDoesNotFit() {
         StructureType type = type(StructureTypeSpec.builder(), 32, Declarations.none());
         Land land = new UnevenThenWet();
-        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type).fit(land, spot(type, true)).reason);
+        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type, OPEN).fit(land, spot(type, true)).reason);
         assertEquals(Collections.singleton("0 0"), land.asked, "no land is made after the column that decides");
     }
 
     @Test
     void aSpotOnFinishedLandNamesALiquidBeforeUnevenGround() {
         StructureType type = type(StructureTypeSpec.builder(), 32, Declarations.none());
-        assertEquals(RejectionReason.LIQUID, SiteMode.of(type).fit(new UnevenThenWet(), spot(type, false)).reason);
+        assertEquals(RejectionReason.LIQUID, SiteMode.of(type, OPEN).fit(new UnevenThenWet(), spot(type, false)).reason);
     }
 
     @Test
@@ -367,12 +375,12 @@ class SiteModeTest {
         VolumeSet space = VolumeSet.of(Box.between(0, 20, 0, 15, 27, 15));
         Candidate candidate = new Candidate(ID, ID, 0, 0, 20, 0, Rotation.NONE, space, VolumeSet.empty(), Collections.<Box>emptyList(), VolumeSet.empty(),
                 SpacingRule.of(0, null, Collections.<String>emptySet()), false, OccurrenceLimit.UNLIMITED);
-        VolumeSet kept = SiteMode.of(deep).keptFromVanilla(candidate, 20, spot(deep, true));
+        VolumeSet kept = SiteMode.of(deep, OPEN).keptFromVanilla(candidate, 20, spot(deep, true));
         assertTrue(kept.contains(-2, 18, -2), "the shell, 2 blocks beside and below");
         assertTrue(kept.contains(7, 32, 7), "the cover, 5 blocks above");
         assertFalse(kept.contains(-3, 20, 0));
         assertFalse(kept.contains(7, 33, 7));
         StructureType surface = type(StructureTypeSpec.builder(), 16, Declarations.none());
-        assertEquals(space.bounds(), SiteMode.of(surface).keptFromVanilla(candidate, 20, spot(surface, true)).bounds());
+        assertEquals(space.bounds(), SiteMode.of(surface, OPEN).keptFromVanilla(candidate, 20, spot(surface, true)).bounds());
     }
 }

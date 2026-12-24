@@ -252,8 +252,13 @@ public final class RootCommand extends CommandBase {
             return size + ", underground y " + s.undergroundMinY() + " to " + s.undergroundMaxY() + ", shell " + s.undergroundShell()
                     + ", cover " + s.undergroundCover();
         }
+        if (s.placementMode() == StructureTypeSpec.PlacementMode.CAVE_FLOOR) {
+            return size + ", cave floor y " + s.caveFloorMinY() + " to " + s.caveFloorMaxY() + ", ground variation " + type.maxGroundVariation()
+                    + ", foundation depth " + type.foundationDepth();
+        }
         return size + ", ground surface, ground variation " + type.maxGroundVariation() + ", foundation depth " + type.foundationDepth()
-                + ", hillside excavation " + (s.hillsideExcavation() ? "on" : "off") + ", water " + (s.allowWater() ? "allowed" : "refused");
+                + ", hillside excavation " + (s.hillsideExcavation() ? "on" : "off") + ", water " + (s.allowWater() ? "allowed" : "refused")
+                + (s.groundHeightsSet() ? ", below a roof ground y " + s.groundMinY() + " to " + s.groundMaxY() : "");
     }
 
     private List<String> locate(ICommandSender sender, ResourceLocation type) throws CommandException {

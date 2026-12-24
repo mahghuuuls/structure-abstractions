@@ -298,15 +298,20 @@ public final class PlacementLedger {
 
     /**
      * True when one of the two is in the sky and both occupy or change blocks over a common
-     * column, whatever their spacing and groups say. Only an underground placement may lie under
+     * column, whatever their spacing and groups say. Only a placement below the land may lie under
      * a sky structure, when their groups allow it on both sides.
      */
     private static boolean skyOver(Claim one, Claim other) {
         if (one.mode != StructureTypeSpec.PlacementMode.SKY && other.mode != StructureTypeSpec.PlacementMode.SKY) {
             return false;
         }
-        boolean below = one.mode == StructureTypeSpec.PlacementMode.UNDERGROUND || other.mode == StructureTypeSpec.PlacementMode.UNDERGROUND;
+        boolean below = belowTheLand(one.mode) || belowTheLand(other.mode);
         return !(below && one.spacing.mayShareColumnsWith(other.spacing)) && one.occupied.sharesColumnsWith(other.occupied);
+    }
+
+    /** True for a mode whose placements always have rock above them. */
+    private static boolean belowTheLand(StructureTypeSpec.PlacementMode mode) {
+        return mode == StructureTypeSpec.PlacementMode.UNDERGROUND || mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR;
     }
 
     /**

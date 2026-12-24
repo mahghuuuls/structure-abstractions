@@ -165,6 +165,11 @@ class CandidatePlannerTest {
         }
 
         @Override
+        public OpenSpace.Cell cell(int x, int y, int z) {
+            return OpenSpace.Cell.of(undergroundKind(x, y, z), true);
+        }
+
+        @Override
         public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
             return isAir(x, y, z) || y < 0 ? ChunkSummary.Kind.OPEN : ChunkSummary.Kind.SOLID;
         }
@@ -837,6 +842,29 @@ class CandidatePlannerTest {
         StructureType crypt = type(always().underground(10, 40).undergroundShell(3));
         assertEquals(1, NeededChunks.of(crypt, 4, 4, Rotation.NONE).maxChunkX(), "x 12, the shell of 3 and one more");
         assertEquals(0, NeededChunks.of(type(always()), 4, 4, Rotation.NONE).maxChunkX());
+        // A type of several dimensions gets the wider answer where the land is not known, and never where it is open to the sky.
+        StructureType both2 = type(always().allowDimensions(0, 7));
+        boolean wider = false;
+        for (int x = 0; x < 16; x++) {
+            RequiredChunks before = NeededChunks.of(type(always()), x, 4, Rotation.NONE);
+            assertEquals(before.toString(), NeededChunks.of(both2, x, 4, Rotation.NONE, SurfaceMode.INSTANCE).toString());
+            RequiredChunks anywhere = NeededChunks.of(both2, x, 4, Rotation.NONE);
+            if (before.toString().equals(anywhere.toString())) {
+                continue;
+            }
+            wider = true;
+            // In the overworld only what it reads there is waited for.
+            FakeTerrain t = new FakeTerrain();
+            for (int cx = anywhere.minChunkX(); cx <= anywhere.maxChunkX(); cx++) {
+                for (int cz = anywhere.minChunkZ(); cz <= anywhere.maxChunkZ(); cz++) {
+                    if (cx < before.minChunkX() || cx > before.maxChunkX() || cz < before.minChunkZ() || cz > before.maxChunkZ()) {
+                        t.notReady.add(FakeTerrain.key(cx, cz));
+                    }
+                }
+            }
+            assertNull(planner.evaluateTest(t, ledger(), both2, x, 4, Rotation.NONE).notAttempted);
+        }
+        assertTrue(wider);
     }
 
     @Test

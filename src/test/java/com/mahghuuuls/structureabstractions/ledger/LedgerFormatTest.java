@@ -548,4 +548,18 @@ class LedgerFormatTest {
             assertEquals(parts[i], p.parts().get(0).state(), states[i]);
         }
     }
+
+    @Test
+    void aStructureOnACaveFloorAsksForTheNewestFormatInEveryDimension() throws Exception {
+        PlacementLedger ledger = ledger();
+        Placement camp = ledger.reserve(body(HALL, 0, 0, 16, 16, OccurrenceLimit.UNLIMITED).caveFloor()).placement();
+        assertFalse(camp.noSkyLight());
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        assertEquals(8, saved.getInteger("format"), "an older version would build it as if it stood on the surface");
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, loaded);
+        assertEquals(StructureTypeSpec.PlacementMode.CAVE_FLOOR, loaded.get(camp.id()).mode());
+        saved.setInteger("format", 7);
+        assertRefused(saved);
+    }
 }

@@ -44,7 +44,8 @@ import net.minecraft.world.World;
  * Choices that do not depend on terrain (chance, template, rotation, anchor columns) come from a
  * random source seeded by the world seed, the chunk and the type, so they are the same whatever
  * order players explore in. During generation it reads only columns inside the populating
- * chunk's population area, apart from the anchor column of an anchor-scope biome check.
+ * chunk's population area, apart from the anchor column of an anchor-scope biome check and the
+ * columns beside a structure built in one step below a roof.
  */
 public final class CandidatePlanner {
 
@@ -218,13 +219,13 @@ public final class CandidatePlanner {
         /** The columns it is decided in: its extent and what its placement mode reads around it. */
         final Box decidingColumns;
 
-        private Drawn(StructureType type, int originX, int originZ, double roll, Choice choice) {
+        private Drawn(SiteMode mode, StructureType type, int originX, int originZ, double roll, Choice choice) {
             this.type = type;
             this.originX = originX;
             this.originZ = originZ;
             this.roll = roll;
             this.choice = choice;
-            this.spot = new SiteMode.Spot(type, choice.template, choice.rotation, choice.anchorX, choice.anchorZ, choice.heightStart, true);
+            this.spot = new SiteMode.Spot(mode, type, choice.template, choice.rotation, choice.anchorX, choice.anchorZ, choice.heightStart, true);
             TemplateView view = spot.view;
             this.space = view.structureSpace().offset(choice.anchorX, 0, choice.anchorZ);
             // It is decided where these first meet a populating area, and they must all be new terrain.
@@ -245,13 +246,14 @@ public final class CandidatePlanner {
 
         /** The candidate of the type and chunk, or null when the chance roll gives none. */
         @Nullable
-        static Drawn of(long worldSeed, StructureType type, int chunkX, int chunkZ) {
-            Random random = new Random(seed(worldSeed, chunkX, chunkZ, type.id()));
+        static Drawn of(Terrain terrain, StructureType type, int chunkX, int chunkZ) {
+            Random random = new Random(seed(terrain.seed(), chunkX, chunkZ, type.id()));
             double roll = random.nextDouble();
             if (roll >= type.spec().chance()) {
                 return null;
             }
-            return new Drawn(type, chunkX, chunkZ, roll, Choice.drawPlanned(type, chunkX, chunkZ, random));
+            SiteMode mode = SiteMode.of(type, terrain);
+            return new Drawn(mode, type, chunkX, chunkZ, roll, Choice.drawPlanned(mode, type, chunkX, chunkZ, random));
         }
     }
 
@@ -276,7 +278,7 @@ public final class CandidatePlanner {
         for (StructureType type : large) {
             // A type is decided where the columns it needs first meet a populating area; those can
             // reach past its extent on every side.
-            int around = SiteMode.of(type).around(type.spec());
+            int around = SiteMode.of(type, terrain).around(type.spec());
             int reach = (type.largestSide() + around + Box.POPULATION_AREA_SIZE - 2) / Box.POPULATION_AREA_SIZE;
             int beyond = (around + Box.POPULATION_AREA_SIZE - 1) / Box.POPULATION_AREA_SIZE;
             for (int ox = areaX - reach; ox <= areaX + beyond; ox++) {
@@ -284,7 +286,7 @@ public final class CandidatePlanner {
                     if (ledger.decided().decided(type.id(), ox, oz)) {
                         continue;
                     }
-                    Drawn d = Drawn.of(terrain.seed(), type, ox, oz);
+                    Drawn d = Drawn.of(terrain, type, ox, oz);
                     // A candidate that does not reach this area is decided when one it reaches populates.
                     if (d == null || d.decidingColumns.withinColumns(area) == null) {
                         continue;
@@ -318,7 +320,7 @@ public final class CandidatePlanner {
             SpacingRule theirs = spacingRule(other.spec());
             // The chunks whose candidates could come that close: within the larger clearance of
             // the columns this one needs, or over what the other type needs around it.
-            int reach = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1 + SiteMode.of(other).around(other.spec());
+            int reach = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1 + SiteMode.of(other, terrain).around(other.spec());
             Box near = d.decidingColumns;
             int lowest = Box.populationAreaChunk(near.minX() - reach - other.largestSide() + 1);
             int highest = Box.populationAreaChunk(near.maxX() + reach);
@@ -329,7 +331,7 @@ public final class CandidatePlanner {
                     if (other == d.type && ox == d.originX && oz == d.originZ) {
                         continue;
                     }
-                    Drawn rival = Drawn.of(terrain.seed(), other, ox, oz);
+                    Drawn rival = Drawn.of(terrain, other, ox, oz);
                     if (rival == null || !rival.outranks(d) || (best != null && !rival.outranks(best))
                             || !mayConflict(d, rival, mine, theirs)
                             || dimensionAndBiome(terrain, rival.spot) != null || nearSpawn(terrain, rival.spot) != null) {
@@ -403,7 +405,7 @@ public final class CandidatePlanner {
      * placement mode, which give the height, then every vanilla piece at that height.
      */
     private static Site site(Terrain terrain, SiteMode.Spot spot, Purpose purpose) {
-        SiteMode mode = SiteMode.of(spot.type);
+        SiteMode mode = spot.mode;
         SiteMode.Fit fit = mode.fit(terrain, spot);
         if (fit.reason != null) {
             return Site.refused(fit);
@@ -515,7 +517,7 @@ public final class CandidatePlanner {
         if (geometry != null) {
             return Outcome.rejected(geometry);
         }
-        SiteMode mode = SiteMode.of(spot.type);
+        SiteMode mode = spot.mode;
         // What a piece that counts from the lowest height up refuses there, it refuses at every height.
         int lowest = mode.lowestAnchor(spot.type.spec(), spot.template);
         VolumeSet kept = mode.keptFromVanilla(candidate(spot, terrain, SiteMode.Fit.at(lowest), purpose), lowest, spot);
@@ -536,7 +538,7 @@ public final class CandidatePlanner {
     /** The refusal of world generation near the world spawn point, for a mode that keeps away from it, or null. */
     @Nullable
     private static Outcome nearSpawn(Terrain terrain, SiteMode.Spot spot) {
-        int far = SiteMode.of(spot.type).fromSpawn();
+        int far = spot.mode.fromSpawn();
         if (far == 0) {
             return null;
         }
@@ -638,7 +640,7 @@ public final class CandidatePlanner {
         if (!terrain.hasSkyLight()) {
             candidate = candidate.withoutSkyLight();
         }
-        return SiteMode.of(spot.type).withSettings(candidate, spot.type, fit);
+        return spot.mode.withSettings(candidate, spot.type, fit);
     }
 
     Outcome evaluate(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
@@ -656,8 +658,9 @@ public final class CandidatePlanner {
         Outcome outcome;
         Choice choice = null;
         try {
-            choice = Choice.draw(type, chunkX, chunkZ, random);
-            outcome = checkAndReserve(terrain, ledger, new SiteMode.Spot(type, choice.template, choice.rotation, choice.anchorX, choice.anchorZ,
+            SiteMode mode = SiteMode.of(type, terrain);
+            choice = Choice.draw(mode, type, chunkX, chunkZ, random);
+            outcome = checkAndReserve(terrain, ledger, new SiteMode.Spot(mode, type, choice.template, choice.rotation, choice.anchorX, choice.anchorZ,
                     choice.heightStart, false), Purpose.GENERATION);
         } catch (RuntimeException e) {
             // Keep the counts whole: a candidate that failed unexpectedly is counted as invalid.
@@ -705,7 +708,7 @@ public final class CandidatePlanner {
             this.heightStart = heightStart;
         }
 
-        static Choice draw(StructureType type, int chunkX, int chunkZ, Random random) {
+        static Choice draw(SiteMode mode, StructureType type, int chunkX, int chunkZ, Random random) {
             Template template = chooseTemplate(type, random);
             Rotation rotation = chooseRotation(type, random);
             Box extentAtOrigin = template.view(rotation).extent();
@@ -713,7 +716,7 @@ public final class CandidatePlanner {
             int[] zs = SiteRules.anchorRange(chunkZ, extentAtOrigin.minZ(), extentAtOrigin.maxZ());
             int anchorX = xs[1] >= xs[0] ? xs[0] + random.nextInt(xs[1] - xs[0] + 1) : 0;
             int anchorZ = zs[1] >= zs[0] ? zs[0] + random.nextInt(zs[1] - zs[0] + 1) : 0;
-            return new Choice(template, rotation, anchorX, anchorZ, 0);
+            return new Choice(template, rotation, anchorX, anchorZ, heightStart(mode, type, template, random));
         }
 
         /**
@@ -722,13 +725,13 @@ public final class CandidatePlanner {
          * chunk's population area, from where the extent reaches east and south; for a type
          * with a range of heights then the height its search starts at.
          */
-        static Choice drawPlanned(StructureType type, int chunkX, int chunkZ, Random random) {
+        static Choice drawPlanned(SiteMode mode, StructureType type, int chunkX, int chunkZ, Random random) {
             Template template = chooseTemplate(type, random);
             Rotation rotation = chooseRotation(type, random);
             Box extentAtOrigin = template.view(rotation).extent();
             int anchorX = Box.populationAreaMin(chunkX) - extentAtOrigin.minX() + random.nextInt(Box.POPULATION_AREA_SIZE);
             int anchorZ = Box.populationAreaMin(chunkZ) - extentAtOrigin.minZ() + random.nextInt(Box.POPULATION_AREA_SIZE);
-            return new Choice(template, rotation, anchorX, anchorZ, heightStart(type, template, random));
+            return new Choice(template, rotation, anchorX, anchorZ, heightStart(mode, type, template, random));
         }
     }
 
@@ -841,12 +844,13 @@ public final class CandidatePlanner {
         if (rotation != null) {
             chosen = rotation;
         }
-        int heightStart = heightStart(type, template, random);
+        SiteMode mode = SiteMode.of(type, terrain);
+        int heightStart = heightStart(mode, type, template, random);
         Outcome tooBig = tooBig(template, 0, purpose);
         if (tooBig != null) {
             return tooBig;
         }
-        RequiredChunks needed = NeededChunks.of(type, anchorX, anchorZ, chosen);
+        RequiredChunks needed = NeededChunks.of(type, anchorX, anchorZ, chosen, mode);
         if (terrain.decorationRunning()) {
             return Outcome.notReady(needed, "the game is generating land right now; ask again in a later tick");
         }
@@ -857,7 +861,7 @@ public final class CandidatePlanner {
                 }
             }
         }
-        return checkAndReserve(terrain, ledger, new SiteMode.Spot(type, template, chosen, anchorX, anchorZ, heightStart, false), purpose);
+        return checkAndReserve(terrain, ledger, new SiteMode.Spot(mode, type, template, chosen, anchorX, anchorZ, heightStart, false), purpose);
     }
 
     /**
@@ -906,8 +910,8 @@ public final class CandidatePlanner {
     }
 
     /** The seeded height a search starts at; draws nothing for a type whose height follows from the ground. */
-    private static int heightStart(StructureType type, Template template, Random random) {
-        int heights = SiteMode.of(type).heights(type.spec(), template);
+    private static int heightStart(SiteMode mode, StructureType type, Template template, Random random) {
+        int heights = mode.heights(type.spec(), template);
         return heights > 0 ? random.nextInt(heights) : 0;
     }
 

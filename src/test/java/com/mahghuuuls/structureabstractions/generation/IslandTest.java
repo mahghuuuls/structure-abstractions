@@ -172,28 +172,28 @@ class IslandTest {
     @Test
     void theGroundLayerIsLevelWithTheSeaAndTheDepthDecides() {
         StructureType type = type(island(), Rotation.NONE);
-        SiteMode.Fit fit = SiteMode.of(type).fit(new Sea(), SiteModeTest.spot(type, true));
+        SiteMode.Fit fit = SiteMode.of(type, SiteModeTest.OPEN).fit(new Sea(), SiteModeTest.spot(type, true));
         assertNull(fit.reason, fit.detail);
         assertEquals(SURFACE - GROUND, fit.anchorY);
         Sea shallow = new Sea();
         shallow.floor = (x, z) -> x == 30 && z == 2 ? SURFACE - 5 : 40;
-        assertNull(SiteMode.of(type).fit(shallow, SiteModeTest.spot(type, true)).reason, "5 deep for 5 layers below the surface");
+        assertNull(SiteMode.of(type, SiteModeTest.OPEN).fit(shallow, SiteModeTest.spot(type, true)).reason, "5 deep for 5 layers below the surface");
         shallow.floor = (x, z) -> x == 30 && z == 2 ? SURFACE - 4 : 40;
-        SiteMode.Fit refused = SiteMode.of(type).fit(shallow, SiteModeTest.spot(type, true));
+        SiteMode.Fit refused = SiteMode.of(type, SiteModeTest.OPEN).fit(shallow, SiteModeTest.spot(type, true));
         assertEquals(RejectionReason.TERRAIN, refused.reason);
         assertTrue(refused.detail.contains("30 2 is 4 deep"), refused.detail);
         Sea coast = new Sea();
         // Under the pier's edge, where the island has no block at all: the whole footprint needs water.
         coast.floor = (x, z) -> x == 20 && z == SIDE - 2 ? SURFACE : 40;
-        refused = SiteMode.of(type).fit(coast, SiteModeTest.spot(type, true));
+        refused = SiteMode.of(type, SiteModeTest.OPEN).fit(coast, SiteModeTest.spot(type, true));
         assertEquals(RejectionReason.TERRAIN, refused.reason);
         assertTrue(refused.detail.contains("20 " + (SIDE - 2) + " has no open water"), refused.detail);
         StructureType chosen = type(island().waterDepth(2, 22), Rotation.NONE);
-        assertNull(SiteMode.of(chosen).fit(shallow, SiteModeTest.spot(chosen, true)).reason, "the author allows 2");
+        assertNull(SiteMode.of(chosen, SiteModeTest.OPEN).fit(shallow, SiteModeTest.spot(chosen, true)).reason, "the author allows 2");
         Sea deep = new Sea();
         deep.floor = (x, z) -> x == 0 && z == 0 ? 39 : 40;
-        assertEquals(RejectionReason.TERRAIN, SiteMode.of(chosen).fit(deep, SiteModeTest.spot(chosen, true)).reason);
-        assertNull(SiteMode.of(type).fit(deep, SiteModeTest.spot(type, true)).reason);
+        assertEquals(RejectionReason.TERRAIN, SiteMode.of(chosen, SiteModeTest.OPEN).fit(deep, SiteModeTest.spot(chosen, true)).reason);
+        assertNull(SiteMode.of(type, SiteModeTest.OPEN).fit(deep, SiteModeTest.spot(type, true)).reason);
     }
 
     @Test
@@ -201,10 +201,10 @@ class IslandTest {
         StructureType type = type(island(), Rotation.NONE);
         Sea coast = new Sea();
         coast.floor = (x, z) -> x == 3 && z == 3 ? 70 : 40;
-        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type).fit(coast, SiteModeTest.spot(type, true)).reason);
+        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type, SiteModeTest.OPEN).fit(coast, SiteModeTest.spot(type, true)).reason);
         assertEquals(Collections.singleton("0 0"), coast.outlined);
         Sea open = new Sea();
-        assertNull(SiteMode.of(type).fit(open, SiteModeTest.spot(type, true)).reason);
+        assertNull(SiteMode.of(type, SiteModeTest.OPEN).fit(open, SiteModeTest.spot(type, true)).reason);
         assertEquals(9, open.outlined.size());
         assertEquals(new java.util.TreeSet<>(java.util.Arrays.asList("0 0", "0 2", "2 0", "2 2")), open.asked);
     }
@@ -264,8 +264,8 @@ class IslandTest {
         Sea sea = uneven();
         for (Rotation rotation : Rotation.values()) {
             StructureType type = type(island(), rotation);
-            SiteMode.Spot spot = new SiteMode.Spot(type, isle(), rotation, -7, 13, 0, false);
-            SiteMode.Fit fit = SiteMode.of(type).fit(sea, spot);
+            SiteMode.Spot spot = new SiteMode.Spot(SiteMode.of(type, SiteModeTest.OPEN), type, isle(), rotation, -7, 13, 0, false);
+            SiteMode.Fit fit = SiteMode.of(type, SiteModeTest.OPEN).fit(sea, spot);
             Placement p = placed(sea, LedgerTestAccess.ledgerForRequests(0), type, rotation);
             int filled = expectedFill(p, sea).size();
             assertEquals(filled, fit.blocksBelow(spot), rotation.toString());

@@ -143,6 +143,11 @@ final class WorldTerrain implements Terrain {
         return y < 0 || y >= world.getHeight() ? ChunkSummary.Kind.OPEN : BlockKinds.underground(world.getBlockState(new BlockPos(x, y, z)));
     }
 
+    @Override
+    public OpenSpace.Cell cell(int x, int y, int z) {
+        return y < 0 || y >= world.getHeight() ? OpenSpace.Cell.OPEN : BlockKinds.cell(world.getBlockState(new BlockPos(x, y, z)));
+    }
+
     /** A loaded chunk is readable; any other is not, since reading it would load it. */
     @Override
     public String readable(int chunkX, int chunkZ) {

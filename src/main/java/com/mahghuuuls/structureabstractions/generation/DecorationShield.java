@@ -27,7 +27,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * A gravel vein is denied because it can put gravel over an open pocket in the shell of an
  * underground placement, which then no longer holds, or into the stone of a sky structure or an island; the
  * other ores are not denied. Lakes and springs are {@link FeatureShield}'s, for every placement built in
- * parts, underground ones included. The shield asks the ledger only, loads nothing and holds no
+ * parts, those underground and on a floor below rock included. The shield asks the ledger only, loads nothing and holds no
  * state. Generators that do not post the Forge events are not covered.
  *
  * <p>In a dimension with a roof, as the Nether, fire, glowstone and magma are denied too, and
@@ -126,13 +126,24 @@ public final class DecorationShield {
      * underground placement whose shell or cover meets it is among them; {@link #guards} decides.
      */
     static List<Placement> near(PlacementLedger ledger, Box box) {
-        int around = ledger.widestShell();
+        int around = Math.max(ledger.widestShell(), BESIDE_A_FLOOR);
         return ledger.holdingIn(Box.between(box.minX() - around, 0, box.minZ() - around, box.maxX() + around, ChunkSummary.HEIGHT - 1,
                 box.maxZ() + around));
     }
 
-    /** True when the box meets what decoration is kept out of: for an underground placement its structure space, shell and cover, as approved, otherwise everything it holds. */
+    /** The blocks beside a structure on a floor below rock that are kept free of liquids too. */
+    private static final int BESIDE_A_FLOOR = 1;
+
+    /**
+     * True when the box meets what decoration is kept out of: for an underground placement its
+     * structure space, shell and cover, as approved, otherwise everything it holds, with the blocks
+     * beside it for a structure on a floor below rock.
+     */
     static boolean guards(Placement p, Box box) {
+        if (p.mode() == StructureTypeSpec.PlacementMode.CAVE_FLOOR || (p.mode() == StructureTypeSpec.PlacementMode.SURFACE && p.noSkyLight())) {
+            return p.everything().intersects(Box.between(box.minX() - BESIDE_A_FLOOR, box.minY() - BESIDE_A_FLOOR, box.minZ() - BESIDE_A_FLOOR,
+                    box.maxX() + BESIDE_A_FLOOR, box.maxY() + BESIDE_A_FLOOR, box.maxZ() + BESIDE_A_FLOOR));
+        }
         if (p.mode() != StructureTypeSpec.PlacementMode.UNDERGROUND) {
             return p.everything().intersects(box);
         }

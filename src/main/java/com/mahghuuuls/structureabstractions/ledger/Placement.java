@@ -252,7 +252,7 @@ public final class Placement {
      * there and would check its later parts by the wrong rules, so its record needs a newer format;
      * the record says it because a saved file knows only the number of its dimension.
      */
-    boolean noSkyLight() {
+    public boolean noSkyLight() {
         return noSkyLight;
     }
 

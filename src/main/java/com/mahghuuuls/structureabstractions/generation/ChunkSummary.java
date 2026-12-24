@@ -24,6 +24,11 @@ final class ChunkSummary {
     /** Reads the kind of a block of one chunk; local coordinates 0 to 15. */
     interface Reader {
         Kind at(int localX, int y, int localZ);
+
+        /** Whether the solid or falling block read last is natural ground ({@link BlockKinds#naturalGround}). */
+        default boolean natural() {
+            return true;
+        }
     }
 
     /** Reads a column's height map value: one above its highest block that blocks light. */
@@ -45,6 +50,8 @@ final class ChunkSummary {
     private final BitSet water = new BitSet(BLOCKS);
     private final BitSet lava = new BitSet(BLOCKS);
     private final BitSet falling = new BitSet(BLOCKS);
+    /** The solid and falling blocks that are no natural ground: few, so the set stays small. */
+    private final BitSet notNatural = new BitSet();
     private final int[] heights = new int[256];
     private final BitSet sea = new BitSet(256);
     private int seaSurface;
@@ -76,8 +83,10 @@ final class ChunkSummary {
                             break;
                         case FALLING:
                             s.falling.set(i);
+                            s.notNatural.set(i, !reader.natural());
                             break;
                         default:
+                            s.notNatural.set(i, !reader.natural());
                             break;
                     }
                 }
@@ -114,6 +123,12 @@ final class ChunkSummary {
             return Kind.LAVA;
         }
         return falling.get(i) ? Kind.FALLING : Kind.SOLID;
+    }
+
+    /** What a block is to a structure on a floor; heights outside 0 to 255 are open. */
+    OpenSpace.Cell cell(int localX, int y, int localZ) {
+        Kind kind = kind(localX, y, localZ);
+        return OpenSpace.Cell.of(kind, kind == Kind.OPEN || !notNatural.get(index(localX, y, localZ)));
     }
 
     /** The highest ground or liquid block of each column, and the depth of its water. */

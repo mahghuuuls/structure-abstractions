@@ -89,6 +89,9 @@ interface Terrain {
     /** The kind of the block at a position to the underground rule ({@link BlockKinds#underground}); heights outside the world are open. */
     ChunkSummary.Kind undergroundKind(int x, int y, int z);
 
+    /** What the block at a position is to a structure on a floor ({@link BlockKinds#cell}); heights outside the world are open. */
+    OpenSpace.Cell cell(int x, int y, int z);
+
     /**
      * Makes the chunk's blocks readable when it can: null when they are, or the rejection reason
      * name when they are not ("old terrain" for a chunk of unknown age, "terrain" otherwise).

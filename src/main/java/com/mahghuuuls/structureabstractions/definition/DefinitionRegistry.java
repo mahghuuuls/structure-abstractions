@@ -296,6 +296,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             templates.add(check.template);
             checkUnderground(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkSky(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
+            checkCaveFloor(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkIsland(type, files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons, report);
         }
     }
@@ -341,6 +342,11 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
             if (spec.undergroundCover() < 0) {
                 reasons.add("underground cover " + spec.undergroundCover() + " is negative");
+            }
+        } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.SURFACE || spec.placementMode() == StructureTypeSpec.PlacementMode.CAVE_FLOOR) {
+            String range = floorRange(spec);
+            if (range != null) {
+                reasons.add(range);
             }
         } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.SKY) {
             String range = skyRange(spec);
@@ -480,6 +486,32 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
     }
 
+    /** What is wrong with the range of heights the floor of a ground or cave floor type may have, or null. */
+    @Nullable
+    private static String floorRange(StructureTypeSpec spec) {
+        boolean cave = spec.placementMode() == StructureTypeSpec.PlacementMode.CAVE_FLOOR;
+        int min = cave ? spec.caveFloorMinY() : spec.groundMinY();
+        int max = cave ? spec.caveFloorMaxY() : spec.groundMaxY();
+        String range = (cave ? "cave floor" : "ground") + " range y " + min + " to " + max;
+        if (min < 0 || max > HIGHEST_Y) {
+            return range + " is not inside the world, y 0 to " + HIGHEST_Y;
+        }
+        return min > max ? range + " is empty" : null;
+    }
+
+    /** A cave floor template must fit into the world at some floor height of its type's range. */
+    private static void checkCaveFloor(String name, StructureTypeSpec spec, Template template, List<String> reasons) {
+        if (spec.placementMode() != StructureTypeSpec.PlacementMode.CAVE_FLOOR || floorRange(spec) != null) {
+            return;
+        }
+        int below = template.declarations().groundLevel();
+        int lowest = Math.max(spec.caveFloorMinY(), below + 1);
+        if (lowest > spec.caveFloorMaxY() || lowest - below + template.sizeY() - 1 > HIGHEST_Y) {
+            reasons.add(name + " is " + template.sizeY() + " blocks high, " + below + " of them below its ground layer, and does not fit cave floor range y "
+                    + spec.caveFloorMinY() + " to " + spec.caveFloorMaxY());
+        }
+    }
+
     /** What is wrong with a sky type's range of heights, or null. */
     @Nullable
     private static String skyRange(StructureTypeSpec spec) {
@@ -494,6 +526,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     static String where(StructureTypeSpec.PlacementMode mode) {
         return mode == StructureTypeSpec.PlacementMode.SURFACE ? "on the ground surface"
                 : mode == StructureTypeSpec.PlacementMode.UNDERGROUND ? "underground"
+                : mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR ? "on a cave floor"
                 : mode == StructureTypeSpec.PlacementMode.SKY ? "in the sky" : "an island";
     }
 
@@ -515,10 +548,14 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             return;
         }
         List<String> unused = new ArrayList<>();
-        if (spec.maxGroundVariationSet()) {
+        if (spec.groundHeightsSet()) {
+            unused.add("ground heights");
+        }
+        boolean standsOnGround = mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR;
+        if (spec.maxGroundVariationSet() && !standsOnGround) {
             unused.add("ground variation");
         }
-        if (spec.foundationDepthSet()) {
+        if (spec.foundationDepthSet() && !standsOnGround) {
             unused.add("foundation depth");
         }
         if (spec.hillsideExcavation()) {

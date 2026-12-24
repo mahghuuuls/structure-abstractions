@@ -27,21 +27,24 @@ import com.mahghuuuls.structureabstractions.ledger.Placement;
  */
 abstract class SiteMode {
 
-    /** The rules of the type's placement mode. */
-    static SiteMode of(StructureType type) {
-        return of(type.spec().placementMode());
+    /** The rules of the type's placement mode in the land. */
+    static SiteMode of(StructureType type, Terrain terrain) {
+        return of(type.spec().placementMode(), terrain);
     }
 
-    static SiteMode of(StructureTypeSpec.PlacementMode mode) {
+    static SiteMode of(StructureTypeSpec.PlacementMode mode, Terrain terrain) {
         switch (mode) {
             case SURFACE:
-                return SurfaceMode.INSTANCE;
+                // Below a roof the height map tells nothing about the ground.
+                return terrain.roofed() ? FloorMode.GROUND : SurfaceMode.INSTANCE;
             case UNDERGROUND:
                 return UndergroundMode.INSTANCE;
             case SKY:
                 return SkyMode.INSTANCE;
             case ISLAND:
                 return IslandMode.INSTANCE;
+            case CAVE_FLOOR:
+                return FloorMode.CAVE;
             default:
                 throw new IllegalArgumentException("no site rules for placement mode " + mode);
         }
@@ -49,6 +52,7 @@ abstract class SiteMode {
 
     /** One spot a type is tried at: a template in a rotation with its anchor columns. */
     static final class Spot {
+        final SiteMode mode;
         final StructureType type;
         final Template template;
         final Rotation rotation;
@@ -68,7 +72,8 @@ abstract class SiteMode {
         /** The columns that must be new terrain, see {@link SiteMode#columns}. */
         final Box columns;
 
-        Spot(StructureType type, Template template, Rotation rotation, int anchorX, int anchorZ, int heightStart, boolean ahead) {
+        Spot(SiteMode mode, StructureType type, Template template, Rotation rotation, int anchorX, int anchorZ, int heightStart, boolean ahead) {
+            this.mode = mode;
             this.type = type;
             this.template = template;
             this.rotation = rotation;
@@ -78,7 +83,7 @@ abstract class SiteMode {
             this.heightStart = heightStart;
             this.ahead = ahead;
             this.extent = view.extent().offset(anchorX, 0, anchorZ);
-            this.columns = NeededChunks.columns(type, view, anchorX, anchorZ);
+            this.columns = columns(extent, spaceAtZero(), mode.around(type.spec()));
         }
 
         /** The boxes of the structure space with the anchor at height 0. */
@@ -143,7 +148,11 @@ abstract class SiteMode {
 
         /** Refused by the foundation rules, after the foundation was worked out. */
         static Fit refused(RejectionReason reason, int foundationNeeded) {
-            return new Fit(0, Foundation.NONE, null, VolumeSet.empty(), foundationNeeded, reason, null);
+            return refused(reason, null, foundationNeeded);
+        }
+
+        static Fit refused(RejectionReason reason, @Nullable String detail, @Nullable Integer foundationNeeded) {
+            return new Fit(0, Foundation.NONE, null, VolumeSet.empty(), foundationNeeded, reason, detail);
         }
     }
 

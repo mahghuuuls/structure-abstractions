@@ -70,7 +70,7 @@ final class LedgerCodec {
 
     /** The first format that has room for a placement of the mode in such a dimension. */
     private static int formatFor(StructureTypeSpec.PlacementMode mode, boolean noSkyLight) {
-        if (noSkyLight) {
+        if (noSkyLight || mode == StructureTypeSpec.PlacementMode.CAVE_FLOOR) {
             return FORMAT;
         }
         return mode == StructureTypeSpec.PlacementMode.SKY || mode == StructureTypeSpec.PlacementMode.ISLAND ? FORMAT_SKY_AND_ISLAND : FORMAT_GROUND_ONLY;

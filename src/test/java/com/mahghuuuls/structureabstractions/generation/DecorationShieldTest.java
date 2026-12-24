@@ -99,6 +99,15 @@ class DecorationShieldTest {
     }
 
     @Test
+    void aPlacementOnACaveFloorGuardsOneBlockAroundWhatItHolds() {
+        Placement p = ledger().reserve(body(CRYPT, 100, 100).caveFloor()).placement();
+        Box held = p.everything().bounds();
+        assertTrue(DecorationShield.guards(p, block(held.minX() - 1, held.minY() + 1, held.minZ() + 1)), "beside it");
+        assertTrue(DecorationShield.guards(p, block(held.minX() + 1, held.maxY() + 1, held.minZ() + 1)), "above it");
+        assertFalse(DecorationShield.guards(p, block(held.minX() - 2, held.minY() + 1, held.minZ() + 1)), "two blocks away");
+    }
+
+    @Test
     void anUndergroundPlacementGuardsItsSpaceShellAndCoverAsApproved() {
         Placement p = ledger().reserve(body(CRYPT, 100, 100).underground(1, 4)).placement();
         assertTrue(DecorationShield.guards(p, block(107, 23, 107)), "the space");

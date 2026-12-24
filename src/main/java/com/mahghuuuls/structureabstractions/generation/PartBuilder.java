@@ -49,6 +49,9 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * <li>a chunk of the area is not new terrain ("old terrain");</li>
  * <li>for an underground placement, a block of its structure space, shell or cover in the area
  * no longer holds: air, a liquid, a fossil or a block that can fall ("ground changed");</li>
+ * <li>for a placement on a floor below rock, a column has no natural floor in the approved range,
+ * something else than open space or rock above it, or a liquid in or beside the structure ("ground
+ * changed");</li>
  * <li>for a sky placement, a column has less than the approved free distance below it ("ground
  * changed");</li>
  * <li>a column's ground is a liquid, or lies outside the ground variation from the planned floor,
@@ -513,7 +516,7 @@ public final class PartBuilder {
         TemplateView view = template.view(p.libraryRotation());
         Box extent = view.extent().offset(p.anchorX(), 0, p.anchorZ());
         // Where only what the mode reads around the extent meets the area, that is checked too.
-        SiteMode mode = SiteMode.of(p.mode());
+        SiteMode mode = SiteMode.of(p.mode(), terrain);
         Box columns = SiteMode.columns(extent, p.structureSpace().boxes(), mode.around(p)).withinColumns(area);
         if (columns == null) {
             return Check.pass();

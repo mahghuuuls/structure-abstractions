@@ -1,5 +1,9 @@
 package com.mahghuuuls.structureabstractions.generation;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
 import javax.annotation.Nullable;
 
 import net.minecraft.block.Block;
@@ -49,6 +53,31 @@ final class BlockKinds {
         Block block = state.getBlock();
         return block == Blocks.BONE_BLOCK || block == Blocks.COBBLESTONE || block == Blocks.MOSSY_COBBLESTONE || block == Blocks.MOB_SPAWNER
                 ? ChunkSummary.Kind.OPEN : of(state);
+    }
+
+    /** What the block is to a structure on a floor: its {@link #of} kind, with natural ground told apart from other solid blocks. */
+    static OpenSpace.Cell cell(IBlockState state) {
+        ChunkSummary.Kind kind = of(state);
+        return OpenSpace.Cell.of(kind, naturalGround(state));
+    }
+
+    /**
+     * Solid blocks of rock or soil that the game or players build with, or that end the world: no
+     * natural ground. Built blocks of other mods that have the material of rock cannot be told apart.
+     */
+    private static final Set<Block> NOT_NATURAL = new HashSet<>(Arrays.asList(Blocks.BEDROCK, Blocks.COBBLESTONE, Blocks.MOSSY_COBBLESTONE, Blocks.STONEBRICK,
+            Blocks.BRICK_BLOCK, Blocks.NETHER_BRICK, Blocks.RED_NETHER_BRICK, Blocks.END_BRICKS, Blocks.BONE_BLOCK, Blocks.MOB_SPAWNER, Blocks.OBSIDIAN,
+            Blocks.STONE_STAIRS, Blocks.STONE_BRICK_STAIRS, Blocks.BRICK_STAIRS, Blocks.SANDSTONE_STAIRS, Blocks.RED_SANDSTONE_STAIRS, Blocks.QUARTZ_STAIRS,
+            Blocks.NETHER_BRICK_STAIRS, Blocks.PURPUR_STAIRS, Blocks.STONE_SLAB, Blocks.DOUBLE_STONE_SLAB, Blocks.STONE_SLAB2, Blocks.DOUBLE_STONE_SLAB2,
+            Blocks.PURPUR_SLAB, Blocks.PURPUR_DOUBLE_SLAB, Blocks.COBBLESTONE_WALL, Blocks.NETHER_BRICK_FENCE, Blocks.QUARTZ_BLOCK, Blocks.PURPUR_BLOCK,
+            Blocks.PURPUR_PILLAR, Blocks.PRISMARINE, Blocks.CONCRETE, Blocks.CONCRETE_POWDER, Blocks.COAL_BLOCK, Blocks.LAPIS_BLOCK, Blocks.FURNACE,
+            Blocks.LIT_FURNACE, Blocks.DISPENSER, Blocks.DROPPER, Blocks.OBSERVER, Blocks.STONE_PRESSURE_PLATE, Blocks.FARMLAND, Blocks.GRASS_PATH, Blocks.HAY_BLOCK));
+
+    /** True for a solid or falling block of natural rock, soil, sand, clay or ice, which a structure may stand on below a roof or in a cave. */
+    static boolean naturalGround(IBlockState state) {
+        Material m = state.getMaterial();
+        return (m == Material.ROCK || m == Material.GROUND || m == Material.GRASS || m == Material.SAND || m == Material.CLAY || m == Material.ICE
+                || m == Material.PACKED_ICE || m == Material.CRAFTED_SNOW) && !NOT_NATURAL.contains(state.getBlock()) && !state.getBlock().hasTileEntity(state);
     }
 
     /** Blocks the ground rule passes over: air, fire and what grows or lies on the ground, huge mushrooms too. */
@@ -115,7 +144,36 @@ final class BlockKinds {
 
     /** The summary of a chunk as it is now, with its height map and its water at the surface of the sea. */
     static ChunkSummary summarize(Chunk chunk, int seaSurface) {
-        return ChunkSummary.of(chunk.x, chunk.z, (x, y, z) -> of(chunk.getBlockState(x, y, z)), chunk::getHeightValue,
+        return ChunkSummary.of(chunk.x, chunk.z, new ChunkBlocks(chunk), chunk::getHeightValue,
                 seaSurface, (x, z) -> waterOrIce(chunk.getBlockState(x, seaSurface, z)));
+    }
+
+    /** The blocks of a chunk, read column by column: the same block mostly follows itself, so its answer is kept. */
+    private static final class ChunkBlocks implements ChunkSummary.Reader {
+        private final Chunk chunk;
+        @Nullable
+        private IBlockState last;
+        private ChunkSummary.Kind kind;
+        private boolean natural;
+
+        ChunkBlocks(Chunk chunk) {
+            this.chunk = chunk;
+        }
+
+        @Override
+        public ChunkSummary.Kind at(int localX, int y, int localZ) {
+            IBlockState state = chunk.getBlockState(localX, y, localZ);
+            if (state != last) {
+                last = state;
+                kind = of(state);
+                natural = naturalGround(state);
+            }
+            return kind;
+        }
+
+        @Override
+        public boolean natural() {
+            return natural;
+        }
     }
 }

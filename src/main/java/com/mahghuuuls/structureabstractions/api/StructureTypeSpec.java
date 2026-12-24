@@ -47,7 +47,9 @@ public final class StructureTypeSpec {
         /** In the air, inside a range of heights, with free space between it and the land or water below. */
         SKY,
         /** In water, with its ground layer level with the surface of the sea, filled down to the sea floor. */
-        ISLAND
+        ISLAND,
+        /** On the floor of a cave, with rock above it, inside a range of heights. */
+        CAVE_FLOOR
     }
 
     /** An occurrence limit of 0 means unlimited. */
@@ -67,6 +69,9 @@ public final class StructureTypeSpec {
 
     /** The highest water depth of an island type that sets none: every depth the world can have. */
     public static final int ANY_WATER_DEPTH = 255;
+
+    /** The highest ground of a type that sets no heights: every height the world has. */
+    private static final int HIGHEST_GROUND = 255;
 
     private final List<ResourceLocation> templates;
     private final List<ResourceLocation> packTemplates;
@@ -96,6 +101,10 @@ public final class StructureTypeSpec {
     private final int undergroundMaxY;
     private final int undergroundShell;
     private final int undergroundCover;
+    private final int groundMinY;
+    private final int groundMaxY;
+    private final int caveFloorMinY;
+    private final int caveFloorMaxY;
     private final int skyMinY;
     private final int skyMaxY;
     private final int skyFreeDistance;
@@ -137,6 +146,10 @@ public final class StructureTypeSpec {
         undergroundMaxY = b.undergroundMaxY;
         undergroundShell = b.undergroundShell;
         undergroundCover = b.undergroundCover;
+        groundMinY = b.groundMinY;
+        groundMaxY = b.groundMaxY;
+        caveFloorMinY = b.caveFloorMinY;
+        caveFloorMaxY = b.caveFloorMaxY;
         skyMinY = b.skyMinY;
         skyMaxY = b.skyMaxY;
         skyFreeDistance = b.skyFreeDistance;
@@ -275,7 +288,7 @@ public final class StructureTypeSpec {
         return foundationDepthSet;
     }
 
-    /** Where the type's placements go; {@link PlacementMode#SURFACE} unless {@link Builder#underground}, {@link Builder#sky} or {@link Builder#island} was called. */
+    /** Where the type's placements go; {@link PlacementMode#SURFACE} unless a method of the {@link Builder} chose another. */
     public PlacementMode placementMode() {
         return placementMode;
     }
@@ -298,6 +311,31 @@ public final class StructureTypeSpec {
     /** For an underground type, the solid blocks kept above every column of the structure space. */
     public int undergroundCover() {
         return undergroundCover;
+    }
+
+    /** For a ground type in a dimension with a roof, the lowest y its ground may have. */
+    public int groundMinY() {
+        return groundMinY;
+    }
+
+    /** For a ground type in a dimension with a roof, the highest y its ground may have. */
+    public int groundMaxY() {
+        return groundMaxY;
+    }
+
+    /** True when the author set the heights of the ground. */
+    public boolean groundHeightsSet() {
+        return groundMinY != 0 || groundMaxY != HIGHEST_GROUND;
+    }
+
+    /** For a cave floor type, the lowest y the floor may have; 0 for any other type. */
+    public int caveFloorMinY() {
+        return caveFloorMinY;
+    }
+
+    /** For a cave floor type, the highest y the floor may have; 0 for any other type. */
+    public int caveFloorMaxY() {
+        return caveFloorMaxY;
     }
 
     /** For a sky type, the lowest y the lowest layer of its template may get; 0 for any other type. */
@@ -397,6 +435,10 @@ public final class StructureTypeSpec {
         private int undergroundMaxY;
         private int undergroundShell = DEFAULT_SHELL;
         private int undergroundCover = DEFAULT_COVER;
+        private int groundMinY;
+        private int groundMaxY = HIGHEST_GROUND;
+        private int caveFloorMinY;
+        private int caveFloorMaxY;
         private int skyMinY;
         private int skyMaxY;
         private int skyFreeDistance = DEFAULT_SKY_FREE_DISTANCE;
@@ -585,6 +627,36 @@ public final class StructureTypeSpec {
         /** Solid blocks kept above every column of an underground structure space; the default is 4. */
         public Builder undergroundCover(int blocks) {
             undergroundCover = blocks;
+            return this;
+        }
+
+        /**
+         * The heights the ground may have, from y {@code minY} to y {@code maxY}, where a ground
+         * type stands in a dimension with a roof, such as the Nether; without it every height is
+         * tried. The ground is natural ground there with free space above it up to the top of the
+         * structure, and no lava lies in the structure or beside it. In a dimension with open sky a
+         * ground type stands on the land surface and this setting has no effect.
+         */
+        public Builder groundHeights(int minY, int maxY) {
+            groundMinY = minY;
+            groundMaxY = maxY;
+            return this;
+        }
+
+        /**
+         * Places the type on the floor of a cave: its ground layer ({@code ground_level}) stands on
+         * natural ground from y {@code minY} to y {@code maxY}, with rock above every column, so never
+         * in the open. At least half of its columns are free up to the top of the structure; the
+         * others may hold natural rock there, which is removed only inside the template's clear
+         * spaces. No water or lava lies in the structure or beside it. Each candidate tries every
+         * height in the range and is never moved sideways. Ground-height variation and foundation
+         * apply as on the surface; hillside excavation and water do not. Caves of the overworld are
+         * narrow: a structure larger than about 8 by 8 blocks seldom finds a place there.
+         */
+        public Builder caveFloor(int minY, int maxY) {
+            placementMode = PlacementMode.CAVE_FLOOR;
+            caveFloorMinY = minY;
+            caveFloorMaxY = maxY;
             return this;
         }
 

@@ -145,6 +145,11 @@ final class SurfaceMode extends SiteMode {
                 }
             }
         }
+        return foundationCheck(terrain, p, template, area);
+    }
+
+    /** The foundation a part needs on the land as it is, or why it cannot get one. */
+    static PartBuilder.Check foundationCheck(Terrain terrain, Placement p, Template template, Box area) {
         Foundation foundation = foundation(terrain, template.view(p.libraryRotation()), p.anchorX(), p.anchorY(), p.anchorZ(), p.planFoundationDepth(),
                 (x, z) -> x >= area.minX() && x <= area.maxX() && z >= area.minZ() && z <= area.maxZ());
         if (foundation == null) {

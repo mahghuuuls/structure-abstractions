@@ -18,6 +18,17 @@ public final class LedgerTestAccess {
         return LedgerCodec.write(ledger);
     }
 
+    /** The ledger as a later server run reads it. */
+    public static PlacementLedger reloaded(PlacementLedger ledger) {
+        PlacementLedger loaded = ledgerForRequests(0);
+        try {
+            LedgerCodec.read(LedgerCodec.write(ledger), loaded);
+        } catch (LedgerCodec.UnreadableLedgerException e) {
+            throw new AssertionError(e);
+        }
+        return loaded;
+    }
+
     /** The requested placements of a save that has none; nothing is ever written. */
     static RequestStore noRequests() {
         return new RequestStore(new File("no such folder", "requests.dat"), () -> {

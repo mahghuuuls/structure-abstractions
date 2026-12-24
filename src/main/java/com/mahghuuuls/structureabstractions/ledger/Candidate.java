@@ -201,6 +201,12 @@ public final class Candidate {
                 requestKey, requestMarkers, requestHighestCorner);
     }
 
+    /** The same candidate placed on the floor of a cave. It is always built in parts. */
+    public Candidate caveFloor() {
+        return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.CAVE_FLOOR, builtInParts, plan, null, null, requestKey,
+                requestMarkers, requestHighestCorner);
+    }
+
     /** The same candidate placed in the sky, with the settings its type has now, which the placement keeps. It is always built in parts. */
     public Candidate sky(SkySettings settings) {
         return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.SKY, builtInParts, plan, settings, null, requestKey,

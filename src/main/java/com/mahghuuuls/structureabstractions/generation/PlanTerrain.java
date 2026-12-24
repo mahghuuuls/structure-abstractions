@@ -255,6 +255,15 @@ final class PlanTerrain implements Terrain {
     }
 
     @Override
+    public OpenSpace.Cell cell(int x, int y, int z) {
+        Loaded l = seek(x, z);
+        if (l != null) {
+            return y < 0 || y >= ChunkSummary.HEIGHT ? OpenSpace.Cell.OPEN : BlockKinds.cell(l.state(x & 15, y, z & 15));
+        }
+        return preview(x, z).cell(x & 15, y, z & 15);
+    }
+
+    @Override
     public int groundBelow(int x, int y, int z, int limit) {
         return GroundRule.groundBelow(at -> GroundRule.searchKind(kind(x, at, z)), y, limit);
     }
