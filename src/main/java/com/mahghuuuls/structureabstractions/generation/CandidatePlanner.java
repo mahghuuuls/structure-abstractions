@@ -252,7 +252,8 @@ public final class CandidatePlanner {
         static Drawn of(Terrain terrain, StructureType type, int chunkX, int chunkZ) {
             Random random = new Random(seed(terrain.seed(), chunkX, chunkZ, type.id()));
             double roll = random.nextDouble();
-            if (roll >= type.spec().chance()) {
+            // World generation does not place random rooms yet.
+            if (roll >= type.spec().chance() || type.rooms() != null) {
                 return null;
             }
             SiteMode mode = SiteMode.of(type, terrain);
@@ -748,7 +749,7 @@ public final class CandidatePlanner {
         }
 
         static Choice draw(SiteMode mode, StructureType type, int chunkX, int chunkZ, Random random) {
-            Template template = chooseTemplate(type, random);
+            Template template = chooseTemplate(type, random, null);
             Rotation rotation = chooseRotation(type, random);
             Box extentAtOrigin = template.view(rotation).extent();
             int[] xs = SiteRules.anchorRange(chunkX, extentAtOrigin.minX(), extentAtOrigin.maxX());
@@ -765,7 +766,7 @@ public final class CandidatePlanner {
          * with a range of heights then the height its search starts at.
          */
         static Choice drawPlanned(SiteMode mode, StructureType type, int chunkX, int chunkZ, Random random) {
-            Template template = chooseTemplate(type, random);
+            Template template = chooseTemplate(type, random, null);
             Rotation rotation = chooseRotation(type, random);
             Box extentAtOrigin = template.view(rotation).extent();
             int anchorX = Box.populationAreaMin(chunkX) - extentAtOrigin.minX() + random.nextInt(Box.POPULATION_AREA_SIZE);
@@ -796,11 +797,12 @@ public final class CandidatePlanner {
      * generation. A placement is recorded as a test and built at once. The statistics do not count
      * a test placement. This method never loads chunks.
      *
-     * @param rotation the rotation to use, or null to draw one as generation draws it
+     * @param rotation   the rotation to use, or null to draw one as generation draws it
+     * @param layoutSeed the seed that random rooms are arranged by, or null to draw one from the spot
      */
     public TestPlacement testPlace(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ,
-                                   @Nullable Rotation rotation, boolean anySize) {
-        return testPlace(world, ledger, type, anchorX, anchorZ, rotation, anySize ? Purpose.TEST_OF_ANY_SIZE : Purpose.TEST);
+                                   @Nullable Rotation rotation, boolean anySize, @Nullable Long layoutSeed) {
+        return testPlace(world, ledger, type, anchorX, anchorZ, rotation, Purpose.test(anySize, layoutSeed));
     }
 
     private TestPlacement testPlace(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, @Nullable Rotation rotation,
@@ -838,6 +840,15 @@ public final class CandidatePlanner {
      * @param rotation the rotation asked for, or null for one the library draws
      */
     @Nullable
+    static String notPlaceable(StructureType type, @Nullable Rotation rotation, Purpose purpose) {
+        if (purpose.layoutSeed != null && type.enabled() && type.rooms() == null) {
+            return "structure type " + type.id() + " has no random rooms, so a seed changes nothing";
+        }
+        return notPlaceable(type, rotation);
+    }
+
+    /** As {@link #notPlaceable(StructureType, Rotation, Purpose)} for a request. */
+    @Nullable
     static String notPlaceable(StructureType type, @Nullable Rotation rotation) {
         if (!type.enabled()) {
             return "structure type " + type.id() + " is disabled: " + String.join("; ", type.disabledReasons());
@@ -855,7 +866,7 @@ public final class CandidatePlanner {
 
     Outcome evaluateTest(Terrain terrain, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, @Nullable Rotation rotation,
                          Purpose purpose) {
-        String notPlaceable = notPlaceable(type, rotation);
+        String notPlaceable = notPlaceable(type, rotation, purpose);
         return notPlaceable != null ? Outcome.notAttempted(notPlaceable) : evaluateAt(terrain, ledger, type, anchorX, anchorZ, rotation, purpose);
     }
 
@@ -898,7 +909,13 @@ public final class CandidatePlanner {
         // anchor's chunk and the type, so the same spot gives the same result. This is not
         // the choice generation would make for that spot.
         Random random = new Random(seed(terrain.seed(), anchorX >> 4, anchorZ >> 4, type.id()));
-        Template template = chooseTemplate(type, random);
+        if (purpose.requestKey != null && type.rooms() != null) {
+            return Outcome.rejected(RejectionReason.INVALID, "random rooms cannot be requested yet");
+        }
+        Template template = chooseTemplate(type, random, purpose.layoutSeed);
+        if (template == null) {
+            return Outcome.rejected(RejectionReason.NO_LAYOUT, "the rooms could not be arranged for this seed");
+        }
         Rotation chosen = chooseRotation(type, random);
         if (rotation != null) {
             chosen = rotation;
@@ -985,7 +1002,18 @@ public final class CandidatePlanner {
         return heights > 0 ? random.nextInt(heights) : 0;
     }
 
-    private static Template chooseTemplate(StructureType type, Random random) {
+    /**
+     * One of the type's templates, or random rooms arranged by a seed drawn here.
+     *
+     * @param layoutSeed the seed for random rooms instead of the drawn one, or null
+     * @return null when the seed gives no arrangement of the rooms
+     */
+    @Nullable
+    private static Template chooseTemplate(StructureType type, Random random, @Nullable Long layoutSeed) {
+        if (type.rooms() != null) {
+            long drawn = random.nextLong();
+            return type.rooms().template(layoutSeed == null ? drawn : layoutSeed);
+        }
         return type.templates().get(random.nextInt(type.templates().size()));
     }
 

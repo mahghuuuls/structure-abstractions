@@ -101,6 +101,8 @@ public final class StructureTypeSpec {
     private final List<ResourceLocation> templates;
     private final List<ResourceLocation> packTemplates;
     private final List<PieceFile> bridgePieces;
+    @Nullable
+    private final RoomSet randomRooms;
     private final int mostMiddles;
     private final int longestBridge;
     private final Set<Integer> allowedDimensions;
@@ -158,6 +160,7 @@ public final class StructureTypeSpec {
         templates = Collections.unmodifiableList(new ArrayList<>(b.templates));
         packTemplates = Collections.unmodifiableList(new ArrayList<>(b.packTemplates));
         bridgePieces = b.bridgePieces;
+        randomRooms = b.randomRooms;
         mostMiddles = b.mostMiddles;
         longestBridge = b.longestBridge;
         allowedDimensions = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedDimensions));
@@ -229,6 +232,12 @@ public final class StructureTypeSpec {
     /** The first end, the middle and the second end of a bridge; empty for a type that is none. See {@link Builder#bridge}. */
     public List<PieceFile> bridgePieces() {
         return bridgePieces;
+    }
+
+    /** The rooms of a type whose structures are joined from random rooms, or null. See {@link Builder#randomRooms}. */
+    @Nullable
+    public RoomSet randomRooms() {
+        return randomRooms;
     }
 
     /** The most middles a bridge may have, as the author set it. */
@@ -519,6 +528,8 @@ public final class StructureTypeSpec {
         private final List<ResourceLocation> templates = new ArrayList<>();
         private final List<ResourceLocation> packTemplates = new ArrayList<>();
         private List<PieceFile> bridgePieces = Collections.emptyList();
+        @Nullable
+        private RoomSet randomRooms;
         private int mostMiddles;
         private int longestBridge = DEFAULT_BRIDGE_LENGTH;
         private final Set<Integer> allowedDimensions = new LinkedHashSet<>();
@@ -633,6 +644,27 @@ public final class StructureTypeSpec {
         /** The longest the whole bridge may be, in blocks, up to 128; {@value StructureTypeSpec#DEFAULT_BRIDGE_LENGTH} unless set. */
         public Builder bridgeLength(int longest) {
             longestBridge = longest;
+            return this;
+        }
+
+        /**
+         * Builds each structure from random rooms: the start room of the set and more rooms of its list,
+         * joined at their doors. Each room is one template, captured with its doors closed and declared
+         * as usual. Two doors join when they have the same size and the same kind; the library opens both and
+         * leaves every other door closed. A door of the kind {@code way_in} never joins another room; a way in
+         * ({@link #cavePath}, {@link #surfacePath}) leads to one of the start room. The library turns the
+         * rooms as it needs them. A room with doors at two heights leads to another level.
+         * <p>
+         * The structures stand underground, so set the heights with {@link #underground} too; the rock rule
+         * holds around every room, not around the box of them all. What a room declares must lie inside its
+         * template. The same world seed and place give the same rooms, also for a structure that is asked for,
+         * while the set, its files, the type's heights and way in and the version of the library stay, and a structure that has begun keeps its rooms whatever changes later. An anchor
+         * that is asked for is the lowest corner of the whole structure, whose size differs. A type has
+         * either templates or pieces, never both.
+         */
+        public Builder randomRooms(RoomSet rooms) {
+            randomRooms = rooms;
+            placementMode = PlacementMode.UNDERGROUND;
             return this;
         }
 

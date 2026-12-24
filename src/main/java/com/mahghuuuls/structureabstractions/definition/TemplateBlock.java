@@ -57,6 +57,11 @@ public final class TemplateBlock {
         return state;
     }
 
+    /** Whether it has tile entity data, without making a copy. */
+    boolean hasData() {
+        return tileData != null;
+    }
+
     /** A fresh copy of the block's tile entity data, or null when it has none. */
     @Nullable
     public NBTTagCompound tileData() {

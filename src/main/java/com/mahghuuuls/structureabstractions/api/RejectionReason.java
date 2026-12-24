@@ -26,6 +26,8 @@ public enum RejectionReason {
      * something built in its course.
      */
     NO_WAY_IN,
+    /** The rooms of a type with random rooms could not be arranged for this spot. */
+    NO_LAYOUT,
     /** Part of the placement would lie in terrain generated before the library was active. */
     OLD_TERRAIN,
     /** Only for a request: part of the placement would lie in land that a player has seen. */

@@ -2,6 +2,7 @@ package com.mahghuuuls.structureabstractions.pilot;
 
 import com.mahghuuuls.structureabstractions.api.MarkerContext;
 import com.mahghuuuls.structureabstractions.api.PieceFile;
+import com.mahghuuuls.structureabstractions.api.RoomSet;
 import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 
@@ -310,6 +311,9 @@ public class StructureAbstractionsPilotMod {
      * width, an x and its height, and the name of its lining; a sky type also has its lowest and highest y and may have its free distance; an island may have its smallest and largest
      * water depth and then the name of its fill block. A "bridge" has its most middles, and may have its longest length and its ground variation; its files
      * are the name with _a, _m and _b for the first end, the middle and the second end. Big files stay out of the pilot this way.
+     * "rooms" has its fewest and most rooms, and may have "w" with its largest width, "h" with its largest height, "cave" and "surf" as an
+     * underground type, "y" with its lowest and highest y joined by a -; a room named in config/pilot-without.txt is left out; its files are the name with _start and the
+     * names of {@link #ROOMS}.
      */
     private static void registerBig(StructureRegistrationEvent event, String[] big) {
         StructureTypeSpec.Builder spec = StructureTypeSpec.builder().chance(Double.parseDouble(big[2]));
@@ -326,6 +330,8 @@ public class StructureAbstractionsPilotMod {
             if (big.length > 5) {
                 spec.maxGroundVariation(Integer.parseInt(big[5]));
             }
+        } else if (big[1].equals("rooms")) {
+            rooms(spec, from, big);
         } else {
             spec.packTemplate(id(from));
         }
@@ -405,6 +411,49 @@ public class StructureAbstractionsPilotMod {
             }
         }
         event.register(id("big_" + at[0]), spec.build());
+    }
+
+    /** The rooms to choose from: name, weight, fewest and most times; -1 for no limit. */
+    private static final String[] ROOMS = {"hall 4 0 -1", "cross 2 0 -1", "corner 3 0 -1", "tee 2 0 -1", "big 1 0 2", "stairs 1 0 2", "cell 2 0 -1", "treasure 1 1 1"};
+
+    private static String without() {
+        java.nio.file.Path file = java.nio.file.Paths.get("config", "pilot-without.txt");
+        try {
+            return java.nio.file.Files.exists(file) ? new String(java.nio.file.Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8).trim() : "";
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static void rooms(StructureTypeSpec.Builder spec, String from, String[] big) {
+        RoomSet.Builder set = RoomSet.builder(PieceFile.pack(id(from + "_start"))).rooms(Integer.parseInt(big[3]), Integer.parseInt(big[4]));
+        String without = without();
+        int width = RoomSet.DEFAULT_WIDTH;
+        int height = 0;
+        int minY = 10;
+        int maxY = 60;
+        for (int i = 5; i < big.length; i++) {
+            if (big[i].startsWith("cave")) {
+                spec.cavePath(Integer.parseInt(big[i].substring(4)));
+            } else if (big[i].startsWith("surf")) {
+                spec.surfacePath(Integer.parseInt(big[i].substring(4)));
+            } else if (big[i].startsWith("w")) {
+                width = Integer.parseInt(big[i].substring(1));
+            } else if (big[i].startsWith("h")) {
+                height = Integer.parseInt(big[i].substring(1));
+            } else {
+                minY = Integer.parseInt(big[i].substring(1).split("-")[0]);
+                maxY = Integer.parseInt(big[i].split("-")[1]);
+            }
+        }
+        for (String room : ROOMS) {
+            String[] r = room.split(" ");
+            if (!r[0].equals(without)) {
+                int most = Integer.parseInt(r[3]);
+                set.room(PieceFile.pack(id(from + "_" + r[0])), Integer.parseInt(r[1]), Integer.parseInt(r[2]), most < 0 ? RoomSet.NO_LIMIT : most);
+            }
+        }
+        spec.randomRooms(set.size(width, height).build()).underground(minY, maxY).onMarker("loot", StructureAbstractionsPilotMod::fillLootChest);
     }
 
     /** The crypt for test placements only, in the given range, in its built rotation and with no spacing. */

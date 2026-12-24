@@ -23,8 +23,8 @@ public final class PlacedTemplates {
     static final String MISSING = "missing definition";
     static final String CHANGED = "template changed";
 
-    /** Made templates are kept for the next question up to so many blocks, at about 12 bytes each, and always the last one. */
-    private static final long KEPT_BLOCKS = 2_000_000;
+    /** Made templates are kept for the next question up to this {@link Template#memory}, about 36 MB, and always the last one: two of 128 by 128 by 50 that are built in turn fit. */
+    private static final long KEPT_MEMORY = 3_000_000;
 
     /** A placement's template, or why it cannot be built on. */
     public static final class Found {
@@ -44,17 +44,17 @@ public final class PlacedTemplates {
     }
 
     private final DefinitionRegistry definitions;
-    private final long keptBlocks;
+    private final long keptMemory;
     /** The made templates, the one asked for last at the end. */
     private final Map<Assembly, Template> made = new LinkedHashMap<>(8, 0.75f, true);
 
     public PlacedTemplates(DefinitionRegistry definitions) {
-        this(definitions, KEPT_BLOCKS);
+        this(definitions, KEPT_MEMORY);
     }
 
-    PlacedTemplates(DefinitionRegistry definitions, long keptBlocks) {
+    PlacedTemplates(DefinitionRegistry definitions, long keptMemory) {
         this.definitions = definitions;
-        this.keptBlocks = keptBlocks;
+        this.keptMemory = keptMemory;
     }
 
     /** The placement's structure type, or null when it is not registered. */
@@ -97,12 +97,12 @@ public final class PlacedTemplates {
 
     private void keep(Assembly assembly, Template template) {
         made.put(assembly, template);
-        long blocks = 0;
+        long memory = 0;
         for (Template t : made.values()) {
-            blocks += t.blocks().size();
+            memory += t.memory();
         }
-        for (Iterator<Template> eldest = made.values().iterator(); made.size() > 1 && blocks > keptBlocks;) {
-            blocks -= eldest.next().blocks().size();
+        for (Iterator<Template> eldest = made.values().iterator(); made.size() > 1 && memory > keptMemory;) {
+            memory -= eldest.next().memory();
             eldest.remove();
         }
     }

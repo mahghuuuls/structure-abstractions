@@ -19,6 +19,7 @@ import java.util.function.ToIntFunction;
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.PieceFile;
+import com.mahghuuuls.structureabstractions.api.RoomSet;
 import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -97,6 +98,8 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                     for (int i = 0; i < type.bridge().files().size(); i++) {
                         list(BridgeSet.source(type.bridge().files().get(i)), type.bridge().pieces().get(i));
                     }
+                } else if (type.rooms() != null) {
+                    type.rooms().files().forEach((file, template) -> list(BridgeSet.source(file), template));
                 } else {
                     for (Template t : type.templates()) {
                         list(StructureType.source(type.spec(), t.id()), t);
@@ -352,6 +355,15 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
             return new StructureType(id, spec, Collections.<Template>emptyList(), rotations, reasons);
         }
+        if (spec.randomRooms() != null) {
+            LoadedRooms rooms = rooms(id, spec, spec.randomRooms(), reasons, report);
+            if (reasons.isEmpty()) {
+                StructureType type = new StructureType(id, spec, rooms, rotations);
+                warnLoaded(type, report);
+                return type;
+            }
+            return new StructureType(id, spec, Collections.<Template>emptyList(), rotations, reasons);
+        }
         List<Template> templates = new ArrayList<>();
         for (ResourceLocation template : spec.templates()) {
             loadTemplate(id, spec, template, jars, templates, reasons, report);
@@ -399,20 +411,10 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (spec.longestBridge() < 1 || spec.longestBridge() > StructureType.MAX_SIZE) {
             reasons.add("longest bridge " + spec.longestBridge() + " is outside 1 to " + StructureType.MAX_SIZE);
         }
-        Map<PieceFile, Template> loaded = new HashMap<>();
-        for (PieceFile file : new LinkedHashSet<>(spec.bridgePieces())) {
-            String wrong = file.isPack() ? PackTemplates.nameProblem(file.template()) : null;
-            if (wrong != null) {
-                reasons.add(wrong);
-                continue;
-            }
-            TemplateCheck check = checkTemplate(file.template(), file.isPack() ? packs : jars, env);
-            reasons.addAll(check.problems);
-            for (String note : check.notes) {
-                report.warn("Structure type " + type + ": " + note);
-            }
-            loaded.put(file, check.template);
+        if (spec.randomRooms() != null) {
+            reasons.add("it has both the pieces of a bridge and random rooms; a type has either of them");
         }
+        Map<PieceFile, Template> loaded = pieces(type, spec.bridgePieces(), reasons, report);
         if (!reasons.isEmpty()) {
             return null;
         }
@@ -433,6 +435,168 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         BridgeSet bridge = new BridgeSet(spec.bridgePieces(), pieces, Math.min(spec.mostMiddles(), room));
         checkSize("its longest bridge", bridge.longest(), reasons);
         return bridge;
+    }
+
+    /** Loads and checks the files of pieces, each once; one that is not sound adds a reason and is null. */
+    private Map<PieceFile, Template> pieces(ResourceLocation type, Collection<PieceFile> files, List<String> reasons, Report report) {
+        Map<PieceFile, Template> loaded = new LinkedHashMap<>();
+        for (PieceFile file : new LinkedHashSet<>(files)) {
+            String wrong = file.isPack() ? PackTemplates.nameProblem(file.template()) : null;
+            if (wrong != null) {
+                reasons.add(wrong);
+                continue;
+            }
+            TemplateCheck check = checkTemplate(file.template(), file.isPack() ? packs : jars, env);
+            reasons.addAll(check.problems);
+            for (String note : check.notes) {
+                report.warn("Structure type " + type + ": " + note);
+            }
+            loaded.put(file, check.template);
+        }
+        return loaded;
+    }
+
+    /** How many seeds a set of rooms is tried with when it is registered. */
+    static final int TEST_SEEDS = 200;
+    private static final int HIGHEST_WEIGHT = 1_000_000;
+
+    /** Loads and checks random rooms; null when a reason was added. */
+    @Nullable
+    private LoadedRooms rooms(ResourceLocation type, StructureTypeSpec spec, RoomSet set, List<String> reasons, Report report) {
+        if (!spec.templates().isEmpty() || !spec.packTemplates().isEmpty()) {
+            reasons.add("it has both templates and random rooms; a type has either templates or pieces");
+        }
+        if (spec.placementMode() != StructureTypeSpec.PlacementMode.UNDERGROUND) {
+            reasons.add("it has random rooms, but its placement mode is " + spec.placementMode() + "; random rooms stand underground only");
+        }
+        checkNumbers(set, reasons);
+        List<PieceFile> files = new ArrayList<>();
+        files.add(set.start());
+        for (RoomSet.Room room : set.rooms()) {
+            files.add(room.file());
+        }
+        Map<PieceFile, Template> loaded = pieces(type, files, reasons, report);
+        if (!reasons.isEmpty()) {
+            return null;
+        }
+        String start = pieceName(set.start());
+        checkUnderground(start, spec, loaded.get(set.start()), reasons);
+        checkWays(start, spec, loaded.get(set.start()), reasons);
+        if (asksForWay(spec) && set.width() + Math.max(spec.longestCavePath(), spec.longestSurfacePath()) > StructureType.MAX_SIZE) {
+            reasons.add("random rooms up to " + set.width() + " wide with a way in of " + Math.max(spec.longestCavePath(), spec.longestSurfacePath()) + " blocks can take more than "
+                    + StructureType.MAX_SIZE + " columns; make the largest width or the way smaller");
+        }
+        int height = spec.undergroundMaxY() - spec.undergroundMinY() + 1;
+        height = set.height() == 0 ? height : Math.min(height, set.height());
+        for (Map.Entry<PieceFile, Template> room : loaded.entrySet()) {
+            checkRoom(pieceName(room.getKey()), set, height, room.getValue(), reasons);
+        }
+        checkDoors(set, loaded, reasons);
+        if (!reasons.isEmpty()) {
+            return null;
+        }
+        LoadedRooms rooms = new LoadedRooms(set, loaded, height, asksForWay(spec) ? spec.wayWidth() : 0);
+        String wrong = rooms.wrongRoom();
+        if (wrong != null) {
+            reasons.add(wrong);
+            return null;
+        }
+        int none = rooms.without(TEST_SEEDS);
+        if (none == TEST_SEEDS) {
+            reasons.add("its rooms could not be arranged with any of " + TEST_SEEDS + " test seeds; more doors, fewer rooms or a larger size can help");
+        } else if (none > TEST_SEEDS / 2) {
+            report.warn("Structure type " + type + ": its rooms could not be arranged with " + none + " of " + TEST_SEEDS
+                    + " test seeds, so that share of its spots is refused; more doors, fewer rooms or a larger size can help.");
+        }
+        return rooms;
+    }
+
+    private String pieceName(PieceFile file) {
+        return (file.isPack() ? packs : jars).name(file.template(), TemplateFiles.STRUCTURE);
+    }
+
+    private static void checkNumbers(RoomSet set, List<String> reasons) {
+        if (set.leastRooms() < 1 || set.leastRooms() > set.mostRooms() || set.mostRooms() > RoomSet.MOST_ROOMS) {
+            reasons.add("a number of rooms from " + set.leastRooms() + " to " + set.mostRooms() + " is not possible; it must lie within 1 to " + RoomSet.MOST_ROOMS);
+        }
+        if (set.width() < 1 || set.width() > StructureType.MAX_SIZE) {
+            reasons.add("the largest width of its random rooms, " + set.width() + ", is outside 1 to " + StructureType.MAX_SIZE);
+        }
+        if (set.height() < 0) {
+            reasons.add("the largest height of its random rooms, " + set.height() + ", is negative");
+        }
+        if (set.rooms().isEmpty()) {
+            reasons.add("its random rooms have a start room only; add rooms to choose from");
+        }
+        long required = 1;
+        for (RoomSet.Room room : set.rooms()) {
+            if (room.weight() < 1 || room.weight() > HIGHEST_WEIGHT) {
+                reasons.add("room " + room.file() + " has weight " + room.weight() + "; it must be 1 to " + HIGHEST_WEIGHT);
+            }
+            if (room.least() < 0 || room.most() < 1 || room.least() > room.most()) {
+                reasons.add("room " + room.file() + " is wanted from " + room.least() + " to " + room.most() + " times, which is not possible");
+            }
+            required += Math.max(0, room.least());
+        }
+        if (required > set.mostRooms()) {
+            reasons.add("its start room and the smallest numbers of its rooms make " + required + " rooms; the most allowed is " + set.mostRooms());
+        }
+    }
+
+    /** What one room must be: small enough for the set. That nothing it declares lies outside its template was checked with its file. */
+    private static void checkRoom(String name, RoomSet set, int height, Template room, List<String> reasons) {
+        if (room.sizeX() > set.width() || room.sizeZ() > set.width() || room.sizeY() > height) {
+            reasons.add(name + " is " + room.sizeX() + " by " + room.sizeZ() + " and " + room.sizeY() + " high; the largest size of the whole structure is "
+                    + set.width() + " by " + set.width() + " and " + height + " high");
+        }
+    }
+
+    /** Every door must be able to join one of another room, and every room must be within reach of the start room. */
+    private void checkDoors(RoomSet set, Map<PieceFile, Template> loaded, List<String> reasons) {
+        for (Map.Entry<PieceFile, Template> room : loaded.entrySet()) {
+            for (Door door : room.getValue().declarations().doors()) {
+                if (RoomLayout.joins(door) && !joinsAny(room.getKey(), door, set, loaded)) {
+                    reasons.add("door " + door.name() + " of " + pieceName(room.getKey()) + " joins no door of another room: none has the kind "
+                            + door.kind() + " and is " + Math.max(door.cells().sizeX(), door.cells().sizeZ()) + " wide and " + door.cells().sizeY() + " high");
+                }
+            }
+        }
+        if (!reasons.isEmpty()) {
+            return;
+        }
+        Set<PieceFile> reached = new LinkedHashSet<>(Collections.singleton(set.start()));
+        boolean more = true;
+        while (more) {
+            more = false;
+            for (RoomSet.Room room : set.rooms()) {
+                if (!reached.contains(room.file()) && reached.stream().anyMatch(r -> joinable(loaded.get(r), loaded.get(room.file())))) {
+                    more = reached.add(room.file());
+                }
+            }
+        }
+        for (RoomSet.Room room : set.rooms()) {
+            if (!reached.contains(room.file())) {
+                reasons.add(pieceName(room.file()) + " can never be joined, directly or through other rooms, to the start room");
+            }
+        }
+    }
+
+    private static boolean joinsAny(PieceFile of, Door door, RoomSet set, Map<PieceFile, Template> loaded) {
+        List<Template> others = new ArrayList<>();
+        if (!of.equals(set.start())) {
+            others.add(loaded.get(set.start()));
+        }
+        for (RoomSet.Room room : set.rooms()) {
+            // A second copy of a room is another room too.
+            if (!room.file().equals(of) || room.most() > 1 || of.equals(set.start())) {
+                others.add(loaded.get(room.file()));
+            }
+        }
+        return others.stream().anyMatch(other -> other.declarations().doors().stream().anyMatch(d -> RoomLayout.fit(door, d)));
+    }
+
+    private static boolean joinable(Template a, Template b) {
+        return a.declarations().doors().stream().anyMatch(d -> b.declarations().doors().stream().anyMatch(o -> RoomLayout.fit(d, o)));
     }
 
     /** Adds a reason when the pieces of a bridge do not agree in the number. */
@@ -477,7 +641,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     }
 
     private static void checkSpec(StructureTypeSpec spec, List<String> reasons) {
-        if (spec.templates().isEmpty() && spec.packTemplates().isEmpty() && spec.bridgePieces().isEmpty()) {
+        if (spec.templates().isEmpty() && spec.packTemplates().isEmpty() && spec.bridgePieces().isEmpty() && spec.randomRooms() == null) {
             reasons.add("no template given");
         }
         if (!(spec.chance() >= 0 && spec.chance() <= 1)) {

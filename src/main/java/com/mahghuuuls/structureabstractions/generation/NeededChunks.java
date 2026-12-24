@@ -83,6 +83,12 @@ final class NeededChunks {
 
     private static RequiredChunks read(StructureType type, int anchorX, int anchorZ, Rotation rotation, @Nullable SiteMode mode) {
         Box read = null;
+        if (type.rooms() != null && mode != null) {
+            // Which rooms it gets is not known here, so the largest structure counts.
+            int side = type.rooms().width() - 1;
+            int around = mode.reach(type.spec());
+            read = Box.between(anchorX - around, 0, anchorZ - around, anchorX + side + around, 0, anchorZ + side + around);
+        }
         for (Template template : type.templates()) {
             TemplateView view = template.view(rotation);
             Box columns = SoftSlope.columns(type, view, anchorX, anchorZ, columns(type, view, anchorX, anchorZ, mode));

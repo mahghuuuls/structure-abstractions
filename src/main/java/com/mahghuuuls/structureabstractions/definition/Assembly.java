@@ -151,6 +151,18 @@ public final class Assembly {
         return new Assembly(Collections.unmodifiableList(new ArrayList<>(pieces)));
     }
 
+    /** This list with more doors of its first piece opened, named as the joined template names them. */
+    Assembly withOpenedInFirst(List<String> doors) {
+        List<Piece> all = new ArrayList<>(pieces);
+        Piece first = all.get(0);
+        List<String> open = new ArrayList<>(first.openDoors);
+        for (String door : doors) {
+            open.add(pieces.size() == 1 ? door : door.substring(numbered(0, "").length()));
+        }
+        all.set(0, new Piece(first.template, first.source, first.identity, open, first.x, first.y, first.z, first.turn, first.stands));
+        return of(all);
+    }
+
     /** True for the template of a file as it is. */
     public boolean isPlain() {
         return pieces.isEmpty();
@@ -265,8 +277,9 @@ public final class Assembly {
                 if (open.contains(door)) {
                     cells.add(door.cells());
                     clear.add(to.toWorld(door.cells()));
-                } else {
-                    doors.add(new Door(numbered(i, door.name()), to.toWorld(door.cells()), door.kind()));
+                } else if (i == 0 || RoomLayout.joins(door)) {
+                    // A way from outside leads into the first piece only.
+                    doors.add(door.of(file.bounds()).moved(numbered(i, door.name()), to));
                 }
             }
             blocks.add(new TemplateBlocks.Moved(file.blocks(), to, cells));

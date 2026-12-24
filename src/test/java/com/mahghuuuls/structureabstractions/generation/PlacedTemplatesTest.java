@@ -144,7 +144,7 @@ class PlacedTemplatesTest {
     void aTemplateNoListNamesAnyMoreIsReadFromItsFileOnce() {
         Placement p = opened(start(HALL), "front", "back");
         DefinitionRegistry registry = start(OTHER);
-        PlacedTemplates after = new PlacedTemplates(registry);
+        PlacedTemplates after = new PlacedTemplates(registry, 1);
         files.read = 0;
         assertNotNull(after.same(p));
         assertEquals(1, files.read);
@@ -295,10 +295,14 @@ class PlacedTemplatesTest {
         assertSame(first, one.same(front), "the last one always stays");
         assertNotNull(one.same(back));
         assertNotSame(first, one.same(front));
-        PlacedTemplates both = new PlacedTemplates(registry, 1000);
+        PlacedTemplates both = new PlacedTemplates(registry, 2 * first.memory());
         Template kept = both.same(front);
         assertNotNull(both.same(back));
         assertSame(kept, both.same(front));
+        PlacedTemplates less = new PlacedTemplates(registry, 2 * first.memory() - 1);
+        kept = less.same(front);
+        assertNotNull(less.same(back));
+        assertNotSame(kept, less.same(front));
     }
 
     @Test

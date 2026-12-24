@@ -47,29 +47,37 @@ public final class StructureType {
     private final int defaultsSide;
     @Nullable
     private final BridgeSet bridge;
+    @Nullable
+    private final LoadedRooms rooms;
 
     /**
      * Normally built by {@link DefinitionRegistry} while loading; public so tools and tests can
      * build a type from already loaded templates.
      */
     public StructureType(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, Set<Rotation> rotations, List<String> disabledReasons) {
-        this(id, spec, templates, null, rotations, disabledReasons);
+        this(id, spec, templates, null, null, rotations, disabledReasons);
+    }
+
+    /** A type of random rooms; it has a template only for a seed. */
+    StructureType(ResourceLocation id, StructureTypeSpec spec, LoadedRooms rooms, Set<Rotation> rotations) {
+        this(id, spec, Collections.<Template>emptyList(), null, rooms, rotations, Collections.<String>emptyList());
     }
 
     /** A type that is a bridge; its one template is the longest one. */
     StructureType(ResourceLocation id, StructureTypeSpec spec, BridgeSet bridge, Set<Rotation> rotations) {
-        this(id, spec, Collections.singletonList(bridge.longest()), bridge, rotations, Collections.<String>emptyList());
+        this(id, spec, Collections.singletonList(bridge.longest()), bridge, null, rotations, Collections.<String>emptyList());
     }
 
-    private StructureType(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, @Nullable BridgeSet bridge, Set<Rotation> rotations,
-                          List<String> disabledReasons) {
+    private StructureType(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, @Nullable BridgeSet bridge, @Nullable LoadedRooms rooms,
+                          Set<Rotation> rotations, List<String> disabledReasons) {
         this.bridge = bridge;
+        this.rooms = rooms;
         this.id = id;
         this.spec = spec;
         this.templates = Collections.unmodifiableList(templates);
         this.rotations = Collections.unmodifiableSet(rotations.isEmpty() ? EnumSet.noneOf(Rotation.class) : EnumSet.copyOf(rotations));
         this.disabledReasons = Collections.unmodifiableList(disabledReasons);
-        this.largestSide = side(this.templates);
+        this.largestSide = rooms == null ? side(this.templates) : rooms.width();
         this.defaultsSide = bridge == null ? largestSide : side(Arrays.asList(bridge.first(), bridge.second()));
     }
 
@@ -90,7 +98,7 @@ public final class StructureType {
         return spec;
     }
 
-    /** Loaded templates; empty when the type is disabled. For a bridge the longest one, which covers every shorter one. */
+    /** Loaded templates; empty when the type is disabled or has random rooms. For a bridge the longest one, which covers every shorter one. */
     public List<Template> templates() {
         return templates;
     }
@@ -101,14 +109,20 @@ public final class StructureType {
         return bridge;
     }
 
+    /** The random rooms this type builds, or null when it is no such type. */
+    @Nullable
+    public LoadedRooms rooms() {
+        return rooms;
+    }
+
     /** The templates as their files have them, each once: those of the type, or its pieces. */
     public List<Template> files() {
-        return bridge == null ? templates : new ArrayList<>(new LinkedHashSet<>(bridge.pieces()));
+        return rooms != null ? new ArrayList<>(rooms.files().values()) : bridge == null ? templates : new ArrayList<>(new LinkedHashSet<>(bridge.pieces()));
     }
 
     /** What the type is built from, as text for people. */
     public String contents() {
-        return bridge != null ? bridge.toString() : templates.size() + " template" + (templates.size() == 1 ? "" : "s");
+        return rooms != null ? rooms.toString() : bridge != null ? bridge.toString() : templates.size() + " template" + (templates.size() == 1 ? "" : "s");
     }
 
     /** The type's template with doors of it opened, or null when it has no door of one of the names. */
@@ -118,6 +132,9 @@ public final class StructureType {
             if (template.declarations().door(name) == null) {
                 return null;
             }
+        }
+        if (rooms != null) {
+            return rooms.opened(template, doors);
         }
         return Assembly.opened(new Assembly.Piece(template.id(), source(spec, template.id()), template.identity(), doors)).join(p -> template);
     }
@@ -142,7 +159,7 @@ public final class StructureType {
 
     /**
      * The larger side of the widest template's extent (what it occupies, changes or protects), in
-     * columns; 0 when the type has no loaded template.
+     * columns; for random rooms the most they can take, and 0 when the type is disabled.
      */
     public int largestSide() {
         return largestSide;
@@ -171,12 +188,17 @@ public final class StructureType {
                 ? Math.max(0, Math.min(MOST_SLOPE, maxGroundVariation() - 1)) : 0;
     }
 
-    /** Which templates are too big for a request at every spot, with their size and the limit; null when none is. For a bridge, whether the shortest is. */
+    /** Which templates are too big for a request at every spot, with their size and the limit; null when none is. For a type of pieces, whether its smallest structure is. */
     @Nullable
     public String tooBigForRequest() {
         if (bridge != null) {
             long least = bridge.first().blocksToWrite() + bridge.middle().blocksToWrite() + bridge.second().blocksToWrite();
             return least <= MAX_REQUEST_BLOCKS ? null : String.format(Locale.ROOT, "its shortest bridge writes %,d blocks; the most for a request is %,d",
+                    least, MAX_REQUEST_BLOCKS);
+        }
+        if (rooms != null) {
+            long least = rooms.leastBlocks();
+            return least <= MAX_REQUEST_BLOCKS ? null : String.format(Locale.ROOT, "its smallest structure writes %,d blocks; the most for a request is %,d",
                     least, MAX_REQUEST_BLOCKS);
         }
         List<String> found = new ArrayList<>();

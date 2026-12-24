@@ -164,7 +164,7 @@ class RequestSizeTest {
         assertEquals(RejectionReason.TOO_BIG,
                 planner.evaluateTest(sea(40), LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE).reason);
         CandidatePlanner.Outcome any = planner.evaluateTest(sea(40), LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE,
-                Purpose.TEST_OF_ANY_SIZE);
+                Purpose.test(true, null));
         assertNotNull(any.placement, any.reason + " " + any.detail);
         assertTrue(any.placement.test());
         assertFalse(Purpose.GENERATION.limited);

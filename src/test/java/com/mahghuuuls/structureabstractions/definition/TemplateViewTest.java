@@ -162,6 +162,16 @@ class TemplateViewTest {
         }
     }
 
+    /** 2 by 2 and 3 high: 12 blocks, 4 columns of the floor, 4 blocks in the highest layer, one with data. */
+    @Test
+    void theFloorTheHighestLayerAndSavedDataCountAsMemory() {
+        List<TemplateBlock> blocks = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            blocks.add(new TemplateBlock(i & 1, i >> 2, i >> 1 & 1, null, i == 5 ? new net.minecraft.nbt.NBTTagCompound() : null, false));
+        }
+        assertEquals(12 + 4 * 20 + 4 * 14 + 9, new Template(new ResourceLocation("test:memory"), 2, 3, 2, TemplateBlocks.of(blocks), Declarations.none()).memory());
+    }
+
     @Test
     void aTemplateCannotBeMadeWithBlocksOrAClearSpaceInsideAPreserveSpace() {
         List<TemplateBlock> blocks = Collections.singletonList(new TemplateBlock(0, 0, 0, null, null, false));

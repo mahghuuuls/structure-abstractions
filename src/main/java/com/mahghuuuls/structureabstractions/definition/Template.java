@@ -41,6 +41,7 @@ public final class Template {
     private final Box extent;
     private final Map<Rotation, TemplateView> views = new EnumMap<>(Rotation.class);
     private final long identity;
+    private final long memory;
     private final Assembly assembly;
 
     /**
@@ -80,11 +81,16 @@ public final class Template {
         this.extent = all.bounds();
         this.identity = assembly.isPlain() ? identityOf(sizeX, sizeY, sizeZ, blocks, declarations) : assembly.identity();
         this.lowestBlocks = lowestBlocks(blocks, hanging);
+        int withData = 0;
         for (TemplateBlock b : blocks) {
             if (!b.air() && b.y() == bounds.maxY()) {
                 highestLayer.add(b);
             }
+            if (b.hasData()) {
+                withData++;
+            }
         }
+        this.memory = blocks.size() + 20L * lowestBlocks.size() + 14L * highestLayer.size() + 9L * withData;
         // Last, because each view reads the sizes, spaces, extent and lowest blocks assigned above.
         for (Rotation r : Rotation.values()) {
             views.put(r, new TemplateView(this, r));
@@ -97,6 +103,15 @@ public final class Template {
      */
     public long blocksToWrite() {
         return blocks.solid() + declarations.clear().size();
+    }
+
+    /**
+     * The memory this template takes, counted in plain blocks of about 12 bytes each. What the four
+     * rotations keep of a column of the floor counts as 20 of them, a block of the highest layer
+     * as 14 and saved data of a block as 9.
+     */
+    public long memory() {
+        return memory;
     }
 
     /**

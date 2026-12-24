@@ -67,7 +67,7 @@ class WaySearchTest {
     }
 
     /** Stone up to y 64 with other blocks put into it. */
-    private static final class Rock extends CandidatePlannerTest.FakeTerrain {
+    static final class Rock extends CandidatePlannerTest.FakeTerrain {
         final Map<BlockPos, IBlockState> put = new HashMap<>();
         /** Chunks whose blocks cannot be made known. */
         final Set<Long> unread = new HashSet<>();

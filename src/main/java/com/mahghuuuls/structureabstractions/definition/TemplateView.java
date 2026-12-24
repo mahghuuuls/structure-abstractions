@@ -56,7 +56,7 @@ public final class TemplateView {
         this.markers = Collections.unmodifiableList(turned);
         List<Door> turnedDoors = new ArrayList<>();
         for (Door door : d.doors()) {
-            turnedDoors.add(new Door(door.name(), t.toWorld(door.cells()), door.kind()));
+            turnedDoors.add(door.moved(door.name(), t));
         }
         this.doors = Collections.unmodifiableList(turnedDoors);
         this.front = d.front() == Declarations.NO_FRONT ? Declarations.NO_FRONT : t.facing(d.front());

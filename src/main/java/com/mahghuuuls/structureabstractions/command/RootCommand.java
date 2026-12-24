@@ -111,7 +111,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|requests [page]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation] [big]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|requests [page]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation] [seed=<number>] [big]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
     }
 
     @Override
@@ -196,10 +196,10 @@ public final class RootCommand extends CommandBase {
             return getTabCompletionCoordinateXZ(args, 2, targetPos);
         }
         if (args.length == 5 && args[0].equals("testplace")) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("0", "90", "180", "270", "north", "east", "south", "west", "big"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("0", "90", "180", "270", "north", "east", "south", "west", SEED, "big"));
         }
-        if (args.length == 6 && args[0].equals("testplace")) {
-            return getListOfStringsMatchingLastWord(args, Collections.singletonList("big"));
+        if (args.length >= 6 && args.length <= 7 && args[0].equals("testplace")) {
+            return getListOfStringsMatchingLastWord(args, args.length == 6 ? Arrays.asList(SEED, "big") : Collections.singletonList("big"));
         }
         if (args.length == 2 && (args[0].equals("locate") || args[0].equals("testplace"))) {
             List<String> ids = new ArrayList<>();
@@ -742,17 +742,23 @@ public final class RootCommand extends CommandBase {
     }
 
     /**
-     * {@code testplace <type> <x> <z> [rotation] [big]}: x and z are the anchor columns, the rotated
+     * {@code testplace <type> <x> <z> [rotation] [seed=<number>] [big]}: x and z are the anchor columns, the rotated
      * template's lowest corner as {@code inspect} shows it, and accept {@code ~}; the height
      * comes from the ground as in generation. The rotation is a clockwise angle seen from above or
-     * its compass name; without it the planner draws one from the allowed rotations. The word
+     * its compass name; without it the planner draws one from the allowed rotations. The seed
+     * arranges the rooms of a type with random rooms; without it the spot gives one. The word
      * {@code big} at the end builds a structure that is too big for a request, while the server waits.
      */
     private List<String> testPlace(ICommandSender sender, String[] args) throws CommandException {
         boolean anySize = args.length > 4 && args[args.length - 1].equals("big");
         int given = anySize ? args.length - 1 : args.length;
+        Long seed = null;
+        if (given > 4 && args[given - 1].startsWith(SEED)) {
+            seed = parseLong(args[given - 1].substring(SEED.length()));
+            given--;
+        }
         if (given < 4 || given > 5) {
-            throw new WrongUsageException("/" + getName() + " testplace <type> <x> <z> [0|90|180|270|north|east|south|west] [big]");
+            throw new WrongUsageException("/" + getName() + " testplace <type> <x> <z> [0|90|180|270|north|east|south|west] [seed=<number>] [big]");
         }
         ResourceLocation id = new ResourceLocation(args[1]);
         StructureType type = definitions.get(id);
@@ -766,8 +772,11 @@ public final class RootCommand extends CommandBase {
             rotation = parseRotation(args[4]);
         }
         World world = sender.getEntityWorld();
-        return testPlaced(type, planner.testPlace(world, ledger(world), type, x, z, rotation, anySize));
+        return testPlaced(type, planner.testPlace(world, ledger(world), type, x, z, rotation, anySize, seed));
     }
+
+    /** What the seed for random rooms begins with in a command. */
+    private static final String SEED = "seed=";
 
     private List<String> testPlaced(StructureType type, TestPlacement result) {
         if (result.notAttempted() != null) {

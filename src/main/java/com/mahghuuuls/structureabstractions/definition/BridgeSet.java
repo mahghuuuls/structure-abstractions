@@ -103,7 +103,7 @@ public final class BridgeSet {
         return Assembly.of(line).join(p -> pieces.get(files.indexOf(file(p))));
     }
 
-    private static PieceFile file(Assembly.Piece piece) {
+    static PieceFile file(Assembly.Piece piece) {
         return piece.source() == Assembly.Source.PACK ? PieceFile.pack(piece.template()) : PieceFile.jar(piece.template());
     }
 

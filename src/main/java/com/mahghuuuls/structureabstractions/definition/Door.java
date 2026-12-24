@@ -5,6 +5,7 @@ import java.util.regex.Pattern;
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 
 /**
  * A place in the outer side of a template that can be opened: a flat box of cells that is closed
@@ -23,11 +24,29 @@ public final class Door {
     private final String name;
     private final Box cells;
     private final String kind;
+    /** The box of the piece it belongs to, or null for a door of a template of one file. */
+    @Nullable
+    private final Box piece;
 
     public Door(String name, Box cells, String kind) {
+        this(name, cells, kind, null);
+    }
+
+    private Door(String name, Box cells, String kind, @Nullable Box piece) {
         this.name = name;
         this.cells = cells;
         this.kind = kind;
+        this.piece = piece;
+    }
+
+    /** This door under a name and where the transform puts it. */
+    Door moved(String as, TemplateTransform to) {
+        return new Door(as, to.toWorld(cells), kind, piece == null ? null : to.toWorld(piece));
+    }
+
+    /** This door as one of a piece with this box; its side is then that of the piece, which can lie inside a larger template. */
+    Door of(Box itsPiece) {
+        return new Door(name, cells, kind, itsPiece);
     }
 
     /** Whether the text can name a door or a kind of door. */
@@ -50,10 +69,11 @@ public final class Door {
     }
 
     /**
-     * The side of the template it lies in, as a horizontal facing index that points out of the
-     * template, or -1 when it lies in none or in more than one. A sound door lies in exactly one.
+     * The side of the template it lies in, or of its piece, as a horizontal facing index that points
+     * out of there, or -1 when it lies in none or in more than one. A sound door lies in exactly one.
      */
-    public int side(Box template) {
+    public int side(Box whole) {
+        Box template = piece == null ? whole : piece;
         boolean flatX = cells.sizeX() == 1;
         boolean flatZ = cells.sizeZ() == 1;
         int side = -1;
@@ -79,9 +99,10 @@ public final class Door {
 
     /**
      * The columns of a way of this inner width that runs straight out of the door, from the first
-     * block outside the template on, at the height of the door's lowest cell. A sound door only.
+     * block outside the template or its piece on, at the height of the door's lowest cell. A sound door only.
      */
-    public Box lane(Box template, int width, int length) {
+    public Box lane(Box whole, int width, int length) {
+        Box template = piece == null ? whole : piece;
         int side = side(template);
         boolean alongX = side == 1 || side == 3;
         int first = alongX ? cells.minZ() : cells.minX();
