@@ -99,6 +99,16 @@ final class BlockKinds {
         static final Block AETHER = ForgeRegistries.BLOCKS.containsKey(NAME) ? ForgeRegistries.BLOCKS.getValue(NAME) : null;
     }
 
+    /** The plants BetterNether grows on the floors and ceilings of the Nether that have the material of wood, as planks do. */
+    private static final Set<ResourceLocation> WOODEN_PLANTS = new HashSet<>();
+
+    static {
+        for (String name : new String[] {"wart_seed", "stalagnate_bottom", "stalagnate_middle", "stalagnate_top", "smoker", "lucis_mushroom",
+                "red_large_mushroom", "brown_large_mushroom", "block_eyeball", "block_eyeball_small"}) {
+            WOODEN_PLANTS.add(new ResourceLocation("betternether", name));
+        }
+    }
+
     /** Blocks the ground rule passes over: air, fire, clouds and what grows or lies on the ground, huge mushrooms too. */
     private static boolean passedOver(IBlockState state) {
         Material material = state.getMaterial();
@@ -107,9 +117,10 @@ final class BlockKinds {
                 || material == Material.GOURD || treeWood(state);
     }
 
-    /** A log or a huge mushroom block: the wood of a tree or a huge mushroom, which the ground rule passes over. */
+    /** A log, a huge mushroom block or another plant made of wood: what the ground rule passes over and what does not stay without the ground or the wood below it. */
     static boolean treeWood(@Nullable IBlockState state) {
-        return state != null && (state.getBlock() instanceof BlockLog || state.getBlock() instanceof BlockHugeMushroom);
+        return state != null && (state.getBlock() instanceof BlockLog || state.getBlock() instanceof BlockHugeMushroom
+                || state.getMaterial() == Material.WOOD && WOODEN_PLANTS.contains(state.getBlock().getRegistryName()));
     }
 
     /** A block that holds up a tree or a huge mushroom: ground to the ground rule, solid or falling. */

@@ -302,19 +302,29 @@ public class StructureAbstractionsPilotMod {
      * Test only: a structure whose files a test run puts into the pack folder as {@code big/<name>},
      * given as name, "surface", "underground", "sky" or "island", and chance. The name may have its
      * dimensions after an @, as numbers and type names joined by +, or "any" for a type without a list;
-     * without them it is for the overworld. An underground type may have its range; a sky type also has its
-     * lowest and highest y and may have its free distance; an island may have its smallest and largest
+     * without them it is for the overworld. After a ! come the biomes it allows, joined by +, as
+     * namespace/name or as a kind of biome; after a = the file it lists when that is not its name. An
+     * underground type may have its range; a sky type also has its lowest and highest y and may have its free distance; an island may have its smallest and largest
      * water depth and then the name of its fill block. Big files stay out of the pilot this way.
      */
     private static void registerBig(StructureRegistrationEvent event, String[] big) {
         StructureTypeSpec.Builder spec = StructureTypeSpec.builder().chance(Double.parseDouble(big[2]));
-        String[] at = big[0].split("@");
-        spec.packTemplate(id("big/" + at[0]));
+        String[] file = big[0].split("=");
+        String[] biomes = file[0].split("!");
+        String[] at = biomes[0].split("@");
+        spec.packTemplate(id("big/" + (file.length > 1 ? file[1] : at[0])));
         for (String dimension : (at.length > 1 ? at[1] : "0").split("\\+")) {
             if (dimension.matches("-?\\d+")) {
                 spec.allowDimensions(Integer.parseInt(dimension));
             } else if (!dimension.equals("any")) {
                 spec.allowDimensionTypes(dimension);
+            }
+        }
+        for (String biome : biomes.length > 1 ? biomes[1].split("\\+") : new String[0]) {
+            if (biome.contains("/")) {
+                spec.allowBiomes(new ResourceLocation(biome.replace('/', ':')));
+            } else {
+                spec.allowBiomeTypes(biome);
             }
         }
         if (big[1].equals("underground")) {

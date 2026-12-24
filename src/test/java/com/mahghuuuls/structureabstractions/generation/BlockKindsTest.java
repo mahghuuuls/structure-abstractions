@@ -66,6 +66,22 @@ class BlockKindsTest {
     }
 
     @Test
+    void plantsOfBetterNetherThatAreMadeOfWoodArePassedOver() {
+        for (String name : new String[] {"wart_seed", "stalagnate_bottom", "stalagnate_middle", "stalagnate_top", "smoker", "lucis_mushroom",
+                "red_large_mushroom", "brown_large_mushroom", "block_eyeball", "block_eyeball_small"}) {
+            IBlockState plant = state(Material.WOOD, new Block(Material.WOOD).setRegistryName("betternether", name));
+            assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.of(plant), name);
+            assertEquals(ChunkSummary.Kind.OPEN, BlockKinds.underground(plant), name);
+            assertEquals(OpenSpace.Cell.OPEN, BlockKinds.cell(plant), name);
+        }
+        IBlockState planks = state(Material.WOOD, new Block(Material.WOOD).setRegistryName("betternether", "stalagnate_planks"));
+        assertEquals(OpenSpace.Cell.OTHER, BlockKinds.cell(planks), "a building's planks stay in the way");
+        IBlockState other = state(Material.WOOD, new Block(Material.WOOD).setRegistryName("another", "smoker"));
+        assertEquals(OpenSpace.Cell.OTHER, BlockKinds.cell(other), "only the plants of that mod");
+    }
+
+
+    @Test
     void aCloudCarriesNothing() {
         // It has the material of ice, as the clouds of the Aether.
         Block cloud = new Block(Material.ICE);

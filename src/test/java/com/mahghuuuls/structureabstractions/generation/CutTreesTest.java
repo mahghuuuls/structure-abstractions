@@ -428,6 +428,25 @@ class CutTreesTest {
         assertEquals(1, r.attached);
     }
 
+    /** A stalagnate of BetterNether grows from the floor to the ceiling: what stands on the floor stays, what hangs from the ceiling goes. */
+    @Test
+    void whatACutLeavesOfAPlantOfBetterNetherIsRemoved() {
+        World w = new World(1000);
+        IBlockState plant = new net.minecraft.block.Block(net.minecraft.block.material.Material.WOOD).setRegistryName("betternether", "stalagnate_middle").getDefaultState();
+        w.put(0, 0, 0, DIRT);
+        for (int y = 1; y <= 9; y++) {
+            w.put(0, y, 0, plant);
+        }
+        w.put(0, 10, 0, DIRT);
+        CutTrees.Result r = CutTrees.remove(w, w.clear(0, 0, 4, 6));
+        assertEquals(plant, w.at(0, 3, 0), "it stands on ground");
+        for (int y = 7; y <= 9; y++) {
+            assertEquals(AIR, w.at(0, y, 0), "loose at " + y);
+        }
+        assertEquals(3, r.wood);
+        assertEquals(DIRT, w.at(0, 10, 0));
+    }
+
     @Test
     void theCapOfACutHugeMushroomIsRemoved() {
         World w = new World(1000);
