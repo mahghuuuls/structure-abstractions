@@ -109,20 +109,32 @@ public final class TemplateView {
 
     /** The third of the extent's columns that lies at the marked front, rounded down but at least one column deep, relative to the anchor. */
     public Box frontThird() {
-        return third(front);
+        return atSide(front, third(front));
     }
 
     /** As {@link #frontThird}, on the opposite side. */
     public Box backThird() {
-        return third((front + 2) % 4);
+        int back = (front + 2) % 4;
+        return atSide(back, third(back));
     }
 
-    private Box third(int side) {
+    /** The extent's columns at the marked front, so many deep or as deep as the extent is, relative to the anchor. */
+    public Box frontColumns(int deep) {
+        return atSide(front, Math.min(deep, depth(front)));
+    }
+
+    private int third(int side) {
+        return Math.max(1, depth(side) / 3);
+    }
+
+    private int depth(int side) {
+        return side == 1 || side == 3 ? extent.sizeX() : extent.sizeZ();
+    }
+
+    private Box atSide(int side, int deep) {
         if (front == Declarations.NO_FRONT) {
             throw new IllegalStateException("the template has no marked front");
         }
-        boolean alongX = side == 1 || side == 3;
-        int deep = Math.max(1, (alongX ? extent.sizeX() : extent.sizeZ()) / 3);
         return Box.between(side == 3 ? extent.maxX() - deep + 1 : extent.minX(), extent.minY(), side == 0 ? extent.maxZ() - deep + 1 : extent.minZ(),
                 side == 1 ? extent.minX() + deep - 1 : extent.maxX(), extent.maxY(), side == 2 ? extent.minZ() + deep - 1 : extent.maxZ());
     }

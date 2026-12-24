@@ -28,7 +28,7 @@ public final class DimensionRule {
     static {
         MODES.put("the_nether", EnumSet.of(PlacementMode.SURFACE, PlacementMode.UNDERGROUND, PlacementMode.CAVE_FLOOR, PlacementMode.CEILING));
         MODES.put("the_end", EnumSet.of(PlacementMode.SURFACE, PlacementMode.UNDERGROUND, PlacementMode.CAVE_FLOOR, PlacementMode.CEILING,
-                PlacementMode.SKY));
+                PlacementMode.SKY, PlacementMode.MOUNTAIN_SIDE));
         // No sea.
         MODES.put("AetherI", EnumSet.complementOf(EnumSet.of(PlacementMode.ISLAND, PlacementMode.SHIP, PlacementMode.COAST)));
     }

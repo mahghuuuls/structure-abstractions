@@ -754,9 +754,15 @@ class DefinitionLoadingTest {
         registry.register(id.apply("ground"), StructureTypeSpec.builder().template(id.apply("plain")).chance(0.1).build());
         registry.register(id.apply("dry"), coast.apply("marked").waterDepth(0, 9).build());
         registry.register(id.apply("set"), coast.apply("marked").waterDepth(3, 3).foundationDepth(3).maxGroundVariation(2).build());
+        registry.register(id.apply("gate"), StructureTypeSpec.builder().template(id.apply("marked")).chance(0.1).mountainSide().foundationDepth(9).build());
+        registry.register(id.apply("open"), StructureTypeSpec.builder().template(id.apply("plain")).chance(0.1).mountainSide().build());
+        registry.register(id.apply("steep"), StructureTypeSpec.builder().template(id.apply("marked")).chance(0.1).mountainSide().maxGroundVariation(9).build());
         registry.register(id.apply("unused"), coast.apply("marked").islandFill(net.minecraft.init.Blocks.DIRT.getDefaultState()).build());
         registry.closeAndLoad(env, env, NO_PACK);
-        for (String good : new String[] {"marked", "ground", "set", "unused"}) {
+        assertTrue(registry.get(id.apply("open")).disabledReasons().toString().contains("cannot be turned out of the mountain"), registry.get(id.apply("open")).disabledReasons().toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:steep is in a mountain side, so its ground variation")), report.warns.toString());
+        assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:gate")), report.warns.toString());
+        for (String good : new String[] {"marked", "ground", "set", "unused", "gate", "steep"}) {
             assertTrue(registry.get(id.apply(good)).enabled(), good + registry.get(id.apply(good)).disabledReasons());
         }
         assertTrue(registry.get(id.apply("marked")).builtInParts());

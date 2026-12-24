@@ -56,7 +56,9 @@ public final class StructureTypeSpec {
         /** Floating in the sea, with its ground layer level with the surface and water below its whole hull. */
         SHIP,
         /** Half in the sea and half on land, turned so that the front its templates mark faces the sea. */
-        COAST
+        COAST,
+        /** In the side of a mountain, turned so that the front its templates mark is open and its back lies in the rock. */
+        MOUNTAIN_SIDE
     }
 
     /** The depth of the sea at the front of a coast type unless it declares otherwise. */
@@ -679,7 +681,7 @@ public final class StructureTypeSpec {
             return this;
         }
 
-        /** Sets the foundation depth; without it the library uses the default for the type's size, or for a coast 20. */
+        /** Sets the foundation depth; without it the library uses the default for the type's size, for a coast 20, for a mountain side 6. */
         public Builder foundationDepth(int blocks) {
             foundationDepth = blocks;
             foundationDepthSet = true;
@@ -892,6 +894,26 @@ public final class StructureTypeSpec {
          */
         public Builder coast() {
             placementMode = PlacementMode.COAST;
+            return this;
+        }
+
+        /**
+         * Lets the type stand in the side of a mountain, as a gate or a cave dwelling: its front open, its back
+         * in the rock. Each template must mark its front ({@code declare <name> front <side>}). The library
+         * turns the structure among the allowed rotations until it fits; a request keeps the rotation it asks for.
+         * <p>
+         * The ground layer lies on the highest ground of the first three columns at the front, whose ground may
+         * not lie more than 6 blocks below it. Of the back third at least 60 percent of the columns must be
+         * natural rock from the floor up to 8 blocks above it. No liquid may lie in the structure's space. A
+         * foundation ({@link #foundationDepth}, 6 unless set) fills below the floor.
+         * <p>
+         * Rock is removed in the template's clear spaces only: declare every room as one, or it stays full of
+         * rock. The front columns and the back third are those of the whole structure with its entrance routes.
+         * Where the mountain is lower than the structure its outer walls can be seen, so build them
+         * complete. Ground variation, hillside excavation and water settings do not apply.
+         */
+        public Builder mountainSide() {
+            placementMode = PlacementMode.MOUNTAIN_SIDE;
             return this;
         }
 

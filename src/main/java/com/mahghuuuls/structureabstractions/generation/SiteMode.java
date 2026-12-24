@@ -47,6 +47,8 @@ abstract class SiteMode {
                 return ShipMode.INSTANCE;
             case COAST:
                 return CoastMode.INSTANCE;
+            case MOUNTAIN_SIDE:
+                return MountainSideMode.INSTANCE;
             case CAVE_FLOOR:
                 return FloorMode.CAVE;
             case CEILING:

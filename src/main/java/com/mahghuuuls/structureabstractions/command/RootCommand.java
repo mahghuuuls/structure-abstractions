@@ -258,6 +258,9 @@ public final class RootCommand extends CommandBase {
             return size + ", coast, sea depth at its front " + (s.waterDepthSet() ? s.minWaterDepth() : StructureTypeSpec.DEFAULT_COAST_DEPTH)
                     + ", ground variation " + type.maxGroundVariation() + ", foundation depth " + type.foundationDepth();
         }
+        if (s.placementMode() == StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE) {
+            return size + ", mountain side, foundation depth " + type.foundationDepth();
+        }
         if (s.placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
             return size + ", underground y " + s.undergroundMinY() + " to " + s.undergroundMaxY() + ", shell " + s.undergroundShell()
                     + ", cover " + s.undergroundCover() + (s.longestCavePath() == 0 ? "" : ", cave path up to " + s.longestCavePath() + " long")

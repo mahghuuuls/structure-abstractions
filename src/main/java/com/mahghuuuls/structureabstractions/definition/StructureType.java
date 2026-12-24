@@ -159,13 +159,17 @@ public final class StructureType {
 
     /** The foundation depth in use: the author's value, or the default for the type's size. */
     public int foundationDepth() {
-        return spec.foundationDepthSet() ? spec.foundationDepth() : spec.placementMode() == StructureTypeSpec.PlacementMode.COAST ? COAST_FOUNDATION_DEPTH : defaultFoundationDepth(largestSide);
+        return spec.foundationDepthSet() ? spec.foundationDepth()
+                : spec.placementMode() == StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE ? MOUNTAIN_FOUNDATION_DEPTH : spec.placementMode() == StructureTypeSpec.PlacementMode.COAST ? COAST_FOUNDATION_DEPTH : defaultFoundationDepth(largestSide);
     }
 
     /** The lowest water depth in use for an island template: the author's value, or the template layers below its ground layer. */
     public int minWaterDepth(Template template) {
         return spec.waterDepthSet() ? spec.minWaterDepth() : Math.max(1, template.declarations().groundLevel());
     }
+
+    /** The foundation depth of a mountain side type of any size whose author set none. */
+    private static final int MOUNTAIN_FOUNDATION_DEPTH = 6;
 
     /** The foundation depth of a coast type of any size whose author set none: the sea floor falls away below the part between the front and the land. */
     private static final int COAST_FOUNDATION_DEPTH = 20;

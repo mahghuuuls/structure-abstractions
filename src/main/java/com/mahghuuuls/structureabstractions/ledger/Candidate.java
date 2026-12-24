@@ -286,6 +286,12 @@ public final class Candidate {
                 requestMarkers, requestHighestCorner);
     }
 
+    /** The same candidate in the side of a mountain. It is always built in parts. */
+    public Candidate mountainSide() {
+        return new Candidate(this, foundation, templateIdentity, StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE, builtInParts, plan, null, null, requestKey,
+                requestMarkers, requestHighestCorner);
+    }
+
     /** The settings a placement made from this candidate keeps. */
     int[] plan() {
         return plan.clone();

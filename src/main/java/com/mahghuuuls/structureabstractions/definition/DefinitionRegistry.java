@@ -601,10 +601,11 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
     }
 
-    /** A type that is turned to the water needs the side that faces it. */
+    /** A type that is turned to the water or out of a mountain needs the side that faces there. */
     private static void checkFront(String name, StructureTypeSpec spec, Template template, List<String> reasons) {
-        if (spec.placementMode() == StructureTypeSpec.PlacementMode.COAST && template.declarations().front() == Declarations.NO_FRONT) {
-            reasons.add(name + " has no marked front, so it cannot be turned to the water");
+        boolean mountain = spec.placementMode() == StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE;
+        if ((mountain || spec.placementMode() == StructureTypeSpec.PlacementMode.COAST) && template.declarations().front() == Declarations.NO_FRONT) {
+            reasons.add(name + " has no marked front, so it cannot be turned " + (mountain ? "out of the mountain" : "to the water"));
         }
     }
 
@@ -733,6 +734,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 : mode == StructureTypeSpec.PlacementMode.CEILING ? "under a ceiling"
                 : mode == StructureTypeSpec.PlacementMode.SKY ? "in the sky"
                 : mode == StructureTypeSpec.PlacementMode.COAST ? "on a coast"
+                : mode == StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE ? "in a mountain side"
                 : mode == StructureTypeSpec.PlacementMode.SHIP ? "a ship" : "an island";
     }
 
@@ -774,7 +776,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (spec.maxGroundVariationSet() && !standsOnGround && mode != StructureTypeSpec.PlacementMode.CEILING) {
             unused.add("ground variation");
         }
-        if (spec.foundationDepthSet() && !standsOnGround) {
+        if (spec.foundationDepthSet() && !standsOnGround && mode != StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE) {
             unused.add("foundation depth");
         }
         if (spec.hillsideExcavation()) {

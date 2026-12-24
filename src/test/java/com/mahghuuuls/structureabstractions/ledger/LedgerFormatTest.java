@@ -496,6 +496,14 @@ class LedgerFormatTest {
         assertEquals(StructureTypeSpec.PlacementMode.COAST, p.mode());
         assertEquals("5 7", p.planGroundVariation() + " " + p.planFoundationDepth());
         assertTrue(p.builtInParts());
+        PlacementLedger hills = ledger();
+        Placement gate = hills.reserve(body(ISLE, 200, 300, 20, 9, OccurrenceLimit.UNLIMITED).withPlanSettings(0, 6, false, false).mountainSide()).placement();
+        saved = LedgerCodec.write(hills);
+        assertEquals(8, saved.getInteger("format"));
+        later = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, later);
+        assertEquals(StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE, later.get(gate.id()).mode());
+        assertEquals(6, later.get(gate.id()).planFoundationDepth());
     }
 
     @Test
