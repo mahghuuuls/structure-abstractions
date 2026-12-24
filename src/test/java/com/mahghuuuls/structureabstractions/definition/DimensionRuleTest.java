@@ -30,6 +30,10 @@ class DimensionRuleTest {
         assertFalse(DimensionRule.allows(crypt().build(), 42, "cavern", false));
     }
 
+    private static boolean end(StructureTypeSpec.Builder spec) {
+        return DimensionRule.allows(spec.allowDimensionTypes("the_end").build(), 1, "the_end", false);
+    }
+
     @Test
     void aDimensionIsNamedByNumberOrByName() {
         assertTrue(nether(crypt().allowDimensions(-1)));
@@ -57,6 +61,11 @@ class DimensionRuleTest {
     void aKindThatDoesNotWorkInADimensionIsNeverPlacedThere() {
         assertFalse(nether(StructureTypeSpec.builder().sky(60, 100).allowDimensions(-1)));
         assertFalse(nether(StructureTypeSpec.builder().island().allowDimensions(-1)));
+        assertTrue(end(StructureTypeSpec.builder()));
+        assertTrue(end(StructureTypeSpec.builder().sky(100, 200)));
+        assertTrue(end(crypt()));
+        assertTrue(end(StructureTypeSpec.builder().caveFloor(10, 60)));
+        assertFalse(end(StructureTypeSpec.builder().island()), "no sea");
         assertTrue(DimensionRule.allows(StructureTypeSpec.builder().sky(100, 200).build(), 4, "AetherI", true));
         assertFalse(DimensionRule.allows(StructureTypeSpec.builder().island().build(), 4, "AetherI", true), "it has no sea");
         assertTrue(DimensionRule.allows(StructureTypeSpec.builder().island().build(), 4, "far", true));

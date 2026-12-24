@@ -25,7 +25,8 @@ import net.minecraft.world.storage.MapStorage;
  * The vanilla structure pieces near an area, read from the records the game keeps in each world's
  * per-world storage (REQ-018). The game records every structure start within 8 chunks of a chunk
  * when that chunk generates, before any chunk near it is populated, so the starts around a
- * candidate are recorded when the planner checks it.
+ * candidate are recorded when the planner checks it. An End city can reach farther from its start,
+ * so in the End the chunks that record it are made known first ({@link TerrainPreview#knowStarts}).
  * <p>
  * Each piece is returned with its counted box: where the piece can write blocks (owner decisions,
  * IMP-013). Villages and every kind of temple data (desert and jungle temples, igloos, witch
@@ -40,7 +41,7 @@ import net.minecraft.world.storage.MapStorage;
  * and {@link #UNDERGROUND_GAP} blocks below that, not at every height; see
  * {@link #below}. Every other piece counts for them as for a surface candidate.
  * <p>
- * No sky candidate stands over a village, a temple, a monument or a mansion, however high it is;
+ * No sky candidate stands over a village, a temple, a monument, a mansion or an End city, however high it is;
  * mineshafts and strongholds do not count for it; see {@link #above}.
  * <p>
  * Server thread only. Parsed starts are kept per record (compared by identity: the game's
@@ -63,6 +64,27 @@ final class VanillaStructureIndex {
 
     /** How far below its floor an igloo's basement can reach: 11 ladder sections of 3 blocks and the 6-block room under them. */
     static final int IGLOO_DEPTH = 39;
+
+    /** The game records a start when it makes a chunk within this many chunks of it. */
+    static final int RECORDED = 8;
+
+    /** The farthest an End city was found to reach from its start, in chunks, with some more: the only structure that reaches past {@link #RECORDED}. */
+    static final int REACH = 14;
+
+    /**
+     * The chunks to make as a scratch chunk so that every start within {@link #REACH} chunks of the
+     * columns is recorded, along one axis: each covers {@link #RECORDED} chunks on both sides.
+     */
+    static int[] recorders(int minChunk, int maxChunk) {
+        int first = minChunk - REACH + RECORDED;
+        int last = maxChunk + REACH - RECORDED;
+        int step = 2 * RECORDED + 1;
+        int[] out = new int[(last - first + step - 1) / step + 1];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = Math.min(first + i * step, last);
+        }
+        return out;
+    }
 
     /** The world heights the game moves village and temple pieces by: its sea level and the provider's average ground level. */
     static final class Levels {
@@ -297,7 +319,7 @@ final class VanillaStructureIndex {
     }
 
     /**
-     * Where a piece counts for a sky candidate: a village, temple, monument or mansion piece over
+     * Where a piece counts for a sky candidate: a village, temple, monument, mansion or End city piece over
      * its columns at every height, a mineshaft or stronghold nowhere (null), any other as {@code counted}.
      */
     @Nullable
@@ -307,6 +329,7 @@ final class VanillaStructureIndex {
             case "Temple":
             case "Monument":
             case "Mansion":
+            case "EndCity":
                 return Box.between(counted.minX(), 0, counted.minZ(), counted.maxX(), Math.max(top, counted.maxY()), counted.maxZ());
             case "Mineshaft":
             case "Stronghold":

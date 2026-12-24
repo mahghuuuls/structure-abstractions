@@ -291,6 +291,11 @@ class PlannedPlacementTest {
         }
 
         @Override
+        public String knowStarts(Box columns) {
+            return null;
+        }
+
+        @Override
         public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, java.util.function.Function<VanillaStructureIndex.Piece, Box> form) {
             List<VanillaStructureIndex.Piece> near = new ArrayList<>();
             for (VanillaStructureIndex.Piece piece : pieces) {
@@ -1110,6 +1115,11 @@ class PlannedPlacementTest {
         @Override
         public int[] spawn() {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String knowStarts(Box columns) {
+            return null;
         }
 
         @Override

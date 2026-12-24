@@ -172,6 +172,11 @@ class SiteModeTest {
         }
 
         @Override
+        public String knowStarts(Box columns) {
+            return null;
+        }
+
+        @Override
         public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, java.util.function.Function<VanillaStructureIndex.Piece, Box> form) {
             return Collections.emptyList();
         }
@@ -264,7 +269,7 @@ class SiteModeTest {
     private static final int NO_LAND = ChunkOutline.EMPTY;
 
     /** Land at one height with one column at another, and a biome of its own when set. */
-    private static final class OneHill extends Land {
+    private static class OneHill extends Land {
         final int ground;
         final int hillX;
         final int hillZ;
@@ -382,5 +387,76 @@ class SiteModeTest {
         assertFalse(kept.contains(7, 33, 7));
         StructureType surface = type(StructureTypeSpec.builder(), 16, Declarations.none());
         assertEquals(space.bounds(), SiteMode.of(surface, OPEN).keptFromVanilla(candidate, 20, spot(surface, true)).bounds());
+    }
+
+    /** Land of stone from one height up to 64, with nothing below it. */
+    private static final class Floating extends Land {
+        private final int from;
+        private final int thinFrom;
+
+        /** @param thinFrom the lowest block of the one column at 3 4 */
+        Floating(int from, int thinFrom) {
+            this.from = from;
+            this.thinFrom = thinFrom;
+        }
+
+        @Override
+        public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
+            return y > 64 || y < (x == 3 && z == 4 ? thinFrom : from) ? ChunkSummary.Kind.OPEN : ChunkSummary.Kind.SOLID;
+        }
+    }
+
+    @Test
+    void floatingLandMustBeThickEnoughUnderTheFloor() {
+        StructureType type = type(StructureTypeSpec.builder(), 16, Declarations.none());
+        assertNull(SiteMode.of(type, OPEN).fit(new Floating(40, 60), spot(type, false)).reason, "4 blocks hold it");
+        SiteMode.Fit thin = SiteMode.of(type, OPEN).fit(new Floating(40, 61), spot(type, false));
+        assertEquals(RejectionReason.TERRAIN, thin.reason);
+        assertTrue(thin.detail.contains("3 4 is less than 4 blocks thick"), thin.detail);
+        Land hollow = new Land() {
+            @Override
+            public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
+                return y == 62 ? ChunkSummary.Kind.OPEN : super.undergroundKind(x, y, z);
+            }
+        };
+        assertNull(SiteMode.of(type, OPEN).fit(hollow, spot(type, false)).reason, "land with a bottom is not asked");
+    }
+
+    @Test
+    void aSkySiteInTheEndLeavesRoomForSmallIslandsAndGateways() {
+        StructureType type = type(sky(102, 102), 16, Declarations.none());
+        StructureType higher = type(sky(103, 103), 16, Declarations.none());
+        class End extends OneHill {
+            End(int height) {
+                super(height, 0, 0, height);
+            }
+
+            @Override
+            public String dimensionType() {
+                return "the_end";
+            }
+        }
+        assertEquals(RejectionReason.TERRAIN, SiteMode.of(type, OPEN).fit(new End(NO_LAND), spot(type, true)).reason, "an island can still come up to y 70");
+        assertNull(SiteMode.of(higher, OPEN).fit(new End(NO_LAND), spot(higher, true)).reason);
+        assertNull(SiteMode.of(higher, OPEN).fit(new End(58), spot(higher, true)).reason);
+        assertEquals(RejectionReason.TERRAIN, SiteMode.of(higher, OPEN).fit(new End(59), spot(higher, true)).reason, "a gateway can stand 12 blocks high on it");
+        assertNull(SiteMode.of(type, OPEN).fit(new End(NO_LAND), spot(type, false)).reason, "finished land gets no higher");
+    }
+
+    @Test
+    void theMiddleOfTheEndStaysFree() {
+        Land end = new Land() {
+            @Override
+            public String dimensionType() {
+                return "the_end";
+            }
+        };
+        assertNull(TheEnd.tooNear(new Land(), Box.between(0, 0, 0, 15, 0, 15), true), "only in the End");
+        assertTrue(TheEnd.tooNear(end, Box.between(-5, 0, -5, 15, 0, 15), false).contains("192"));
+        assertTrue(TheEnd.tooNear(end, Box.between(-1039, 0, -5, -1024, 0, 15), true).contains("1024"));
+        assertNull(TheEnd.tooNear(end, Box.between(-1040, 0, -5, -1025, 0, 15), true));
+        assertNull(TheEnd.tooNear(end, Box.between(193, 0, -5, 200, 0, 15), false), "a request may stand nearer");
+        assertNull(TheEnd.tooNear(end, Box.between(725, 0, 725, 740, 0, 740), true), "the distance is measured to the nearest corner");
+        assertTrue(TheEnd.tooNear(end, Box.between(724, 0, 724, 740, 0, 740), true).contains("1024"));
     }
 }

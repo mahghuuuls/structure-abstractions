@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
+import com.mahghuuuls.structureabstractions.geometry.Box;
 
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.World;
@@ -74,7 +75,7 @@ public final class TerrainPreview {
         @Nullable
         ChunkSummary loaded(int chunkX, int chunkZ);
 
-        /** True when the chunk exists in the save. */
+        /** True when the chunk is loaded or exists in the save; reads no blocks. */
         boolean saved(int chunkX, int chunkZ);
 
         /** A scratch chunk from the world's chunk generator, summarized. */
@@ -163,6 +164,31 @@ public final class TerrainPreview {
             known.put(key, outline);
         }
         return new Result(Kind.PREVIEW, null, outline);
+    }
+
+    /**
+     * Makes the starts of vanilla structures around the columns known, as {@link Terrain#knowStarts}
+     * says: a chunk that exists had its starts recorded when it was made, for any other a scratch
+     * chunk is made here. Null when it is done, or why it could not be.
+     */
+    @Nullable
+    String knowStarts(World world, Box columns) {
+        return knowStarts(world, chunks(world), columns);
+    }
+
+    @Nullable
+    String knowStarts(Object owner, @Nullable Chunks chunks, Box columns) {
+        if (chunks == null || !chunks.onServerThread()) {
+            return "the vanilla structures around the spot are not known here";
+        }
+        for (int cx : VanillaStructureIndex.recorders(columns.minX() >> 4, columns.maxX() >> 4)) {
+            for (int cz : VanillaStructureIndex.recorders(columns.minZ() >> 4, columns.maxZ() >> 4)) {
+                if (!chunks.saved(cx, cz) && summary(owner, chunks, cx, cz).kind == Kind.FAILED) {
+                    return "the vanilla structures around chunk " + cx + " " + cz + " are not known";
+                }
+            }
+        }
+        return null;
     }
 
     private <T> Map<Long, T> bounded() {

@@ -156,7 +156,7 @@ public final class CandidatePlanner {
      * it at once. Building in the same step is what keeps every write inside the population area.
      */
     public void placeIn(World world, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
-        Outcome outcome = evaluate(new WorldTerrain(world, newTerrain, vanilla), ledger, chunkX, chunkZ, type);
+        Outcome outcome = evaluate(new WorldTerrain(world, newTerrain, vanilla, preview), ledger, chunkX, chunkZ, type);
         if (outcome.placement != null) {
             builder.build(world, ledger, outcome.placement, type, outcome.template, outcome.foundation, PlacementBuilder.populationColumns(chunkX, chunkZ));
         }
@@ -334,7 +334,7 @@ public final class CandidatePlanner {
                     Drawn rival = Drawn.of(terrain, other, ox, oz);
                     if (rival == null || !rival.outranks(d) || (best != null && !rival.outranks(best))
                             || !mayConflict(d, rival, mine, theirs)
-                            || dimensionAndBiome(terrain, rival.spot) != null || nearSpawn(terrain, rival.spot) != null) {
+                            || dimensionAndBiome(terrain, rival.spot, Purpose.GENERATION) != null || nearSpawn(terrain, rival.spot) != null) {
                         continue;
                     }
                     Site site = sites.computeIfAbsent(siteKey(other, ox, oz), k -> site(terrain, rival.spot, Purpose.GENERATION));
@@ -409,6 +409,13 @@ public final class CandidatePlanner {
         SiteMode.Fit fit = mode.fit(terrain, spot);
         if (fit.reason != null) {
             return Site.refused(fit);
+        }
+        if (TheEnd.is(terrain)) {
+            // Asked only now: it makes land around a spot that fits, which costs more than the check itself.
+            String unknown = terrain.knowStarts(spot.columns);
+            if (unknown != null) {
+                return Site.refused(fit, RejectionReason.VANILLA, unknown);
+            }
         }
         Candidate candidate = candidate(spot, terrain, fit, purpose);
         VolumeSet kept = mode.keptFromVanilla(candidate, fit.anchorY, spot);
@@ -508,7 +515,7 @@ public final class CandidatePlanner {
      */
     @Nullable
     private static Outcome rulesBeforeGround(Terrain terrain, PlacementLedger ledger, SiteMode.Spot spot, Purpose purpose) {
-        Outcome wrongPlace = dimensionAndBiome(terrain, spot);
+        Outcome wrongPlace = dimensionAndBiome(terrain, spot, purpose);
         if (wrongPlace != null) {
             return wrongPlace;
         }
@@ -558,12 +565,18 @@ public final class CandidatePlanner {
         }
     }
 
-    /** The refusal by the type's dimension and biome rules, or null. */
+    /** The refusal by the type's dimension and biome rules, or in the middle of the End; null when there is none. Every way to place a structure asks it first. */
     @Nullable
-    private static Outcome dimensionAndBiome(Terrain terrain, SiteMode.Spot spot) {
+    private static Outcome dimensionAndBiome(Terrain terrain, SiteMode.Spot spot, Purpose purpose) {
         StructureTypeSpec spec = spot.type.spec();
         if (!DimensionRule.allows(spec, terrain.dimension(), terrain.dimensionType(), terrain.hasSkyLight())) {
             return Outcome.rejected(RejectionReason.DIMENSION);
+        }
+        TemplateView view = spot.view;
+        Box own = view.structureSpace().union(view.terrainChangeSpace()).bounds().offset(spot.anchorX, 0, spot.anchorZ).union(spot.extent);
+        String middle = TheEnd.tooNear(terrain, own, purpose == Purpose.GENERATION);
+        if (middle != null) {
+            return Outcome.rejected(RejectionReason.VANILLA, middle);
         }
         return biomesAllowed(terrain, spec, spot.extent, spot.anchorX, spot.anchorZ) ? null : Outcome.rejected(RejectionReason.BIOME);
     }
@@ -745,7 +758,7 @@ public final class CandidatePlanner {
      */
     public TestPlacement testPlace(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ,
                                    @Nullable Rotation rotation, boolean anySize) {
-        Outcome outcome = evaluateTest(new WorldTerrain(world, newTerrain, vanilla), ledger, type, anchorX, anchorZ, rotation,
+        Outcome outcome = evaluateTest(new WorldTerrain(world, newTerrain, vanilla, preview), ledger, type, anchorX, anchorZ, rotation,
                 anySize ? Purpose.TEST_OF_ANY_SIZE : Purpose.TEST);
         if (outcome.notAttempted != null) {
             return TestPlacement.notAttempted(outcome.notAttempted + (outcome.needed == null ? "" : "; run the command near the spot"));
@@ -807,7 +820,7 @@ public final class CandidatePlanner {
      * candidate of world generation, once its chunks are there.
      */
     Outcome decideRequest(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, Rotation rotation, String key) {
-        return evaluateRequest(new WorldTerrain(world, newTerrain, vanilla), RequestedLand.of(world, visited), ledger, type, anchorX, anchorZ, rotation, key);
+        return evaluateRequest(new WorldTerrain(world, newTerrain, vanilla, preview), RequestedLand.of(world, visited), ledger, type, anchorX, anchorZ, rotation, key);
     }
 
     Outcome evaluateRequest(Terrain terrain, RequestedLand land, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ,
@@ -870,7 +883,7 @@ public final class CandidatePlanner {
      * generation decides it.
      */
     private static Outcome checkAndReserve(Terrain terrain, PlacementLedger ledger, SiteMode.Spot spot, Purpose purpose) {
-        Outcome early = spot.type.builtInParts() ? rulesBeforeGround(terrain, ledger, spot, purpose) : dimensionAndBiome(terrain, spot);
+        Outcome early = spot.type.builtInParts() ? rulesBeforeGround(terrain, ledger, spot, purpose) : dimensionAndBiome(terrain, spot, purpose);
         if (early != null) {
             return early;
         }

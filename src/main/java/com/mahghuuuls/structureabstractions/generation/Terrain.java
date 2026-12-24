@@ -129,6 +129,14 @@ interface Terrain {
     /** The biome's Forge biome dictionary type names, upper case. */
     Set<String> biomeTypes(int x, int z);
 
+    /**
+     * Makes every vanilla structure known to {@link #vanillaPieces} that starts within
+     * {@link VanillaStructureIndex#REACH} chunks of the columns, or tells why it cannot. The game itself
+     * records those within {@link VanillaStructureIndex#RECORDED} chunks of a chunk it makes.
+     */
+    @Nullable
+    String knowStarts(Box columns);
+
     /** The vanilla structure pieces that meet the area with the box the caller counts them with. */
     List<VanillaStructureIndex.Piece> vanillaPieces(Box area, Function<VanillaStructureIndex.Piece, Box> form);
 

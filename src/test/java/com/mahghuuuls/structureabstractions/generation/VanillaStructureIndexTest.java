@@ -67,6 +67,8 @@ class VanillaStructureIndexTest {
         assertEquals(everyHeight, VanillaStructureIndex.counted("Temple", "TeSH", saved, TOP), "a witch hut");
         assertEquals(saved, VanillaStructureIndex.counted("Stronghold", "x", saved, TOP));
         assertEquals(saved, VanillaStructureIndex.counted("EndCity", "x", saved, TOP));
+        assertEquals(Box.between(saved.minX(), 0, saved.minZ(), saved.maxX(), TOP, saved.maxZ()), VanillaStructureIndex.above("EndCity", saved, TOP),
+                "no sky structure shares a column with an End city");
     }
 
     @Test
@@ -77,7 +79,8 @@ class VanillaStructureIndexTest {
         for (String name : VanillaStructureIndex.NAMES) {
             NBTTagCompound features = new NBTTagCompound();
             features.setTag("[0,0]", start(name, piece("x", saved)));
-            boolean building = name.equals("Village") || name.equals("Temple") || name.equals("Monument") || name.equals("Mansion");
+            boolean building = name.equals("Village") || name.equals("Temple") || name.equals("Monument") || name.equals("Mansion")
+                    || name.equals("EndCity");
             List<VanillaStructureIndex.Piece> found = index.near(name, name, features, high, p -> p.above, TOP, VanillaStructureIndex.Levels.DEFAULT);
             assertEquals(building ? 1 : 0, found.size(), name + " under y 150");
             if (building) {
@@ -183,5 +186,20 @@ class VanillaStructureIndexTest {
         assertEquals(2, found.size());
         assertEquals(70 - 8, found.get(0).below.minY());
         assertEquals(64 - 1 - 8 - 8, found.get(1).below.minY());
+    }
+
+    @Test
+    void theRecordingChunksCoverEveryStartWithinReach() {
+        for (int size = 1; size <= 9; size++) {
+            int[] at = VanillaStructureIndex.recorders(-3, -3 + size - 1);
+            assertTrue(at.length <= 3, size + " chunks need " + at.length);
+            for (int c = -3 - VanillaStructureIndex.REACH; c <= -3 + size - 1 + VanillaStructureIndex.REACH; c++) {
+                boolean recorded = false;
+                for (int r : at) {
+                    recorded |= Math.abs(r - c) <= VanillaStructureIndex.RECORDED;
+                }
+                assertTrue(recorded, "chunk " + c + " beside " + size + " chunks");
+            }
+        }
     }
 }

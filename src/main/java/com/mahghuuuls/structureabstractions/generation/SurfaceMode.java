@@ -93,8 +93,38 @@ final class SurfaceMode extends SiteMode {
         if (foundation == null) {
             return Fit.refused(RejectionReason.TERRAIN, -1);
         }
+        String thin = thinLand(terrain, spot, anchorY);
+        if (thin != null) {
+            return Fit.refused(RejectionReason.TERRAIN, thin);
+        }
         return ownEntrancesOpen(terrain, spot.template, spot.view, spot.rotation, spot.anchorX, anchorY, spot.anchorZ) ? Fit.at(anchorY, foundation)
                 : Fit.refused(RejectionReason.TERRAIN, foundation.deepest());
+    }
+
+    /** The solid natural blocks that must hold a floor column where the land floats. */
+    static final int THICKNESS = 4;
+
+    /**
+     * Where nothing lies at the bottom of the world below a floor column, its land floats: why it is too
+     * thin to carry the structure there, or null. In a dimension with a bottom this changes nothing.
+     */
+    @Nullable
+    static String thinLand(Terrain terrain, Spot spot, int anchorY) {
+        for (FloorColumn c : spot.view.floorColumns()) {
+            int x = spot.anchorX + c.x();
+            int z = spot.anchorZ + c.z();
+            if (terrain.cell(x, 0, z) != OpenSpace.Cell.OPEN) {
+                continue;
+            }
+            int ground = terrain.groundBelow(x, anchorY + c.bottomY() - 1, z, spot.type.foundationDepth());
+            for (int y = ground; y > ground - THICKNESS; y--) {
+                OpenSpace.Cell cell = terrain.cell(x, y, z);
+                if (cell != OpenSpace.Cell.ROCK && cell != OpenSpace.Cell.LOOSE) {
+                    return "the floating land at " + x + " " + z + " is less than " + THICKNESS + " blocks thick";
+                }
+            }
+        }
+        return null;
     }
 
     @Override

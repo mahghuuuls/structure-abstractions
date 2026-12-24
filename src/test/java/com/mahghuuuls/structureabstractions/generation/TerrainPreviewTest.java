@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
+import com.mahghuuuls.structureabstractions.geometry.Box;
 
 class TerrainPreviewTest {
 
@@ -47,6 +48,8 @@ class TerrainPreviewTest {
     /** A world stand-in: which chunks are loaded or saved, and what the generator does. */
     private static final class FakeChunks implements TerrainPreview.Chunks {
         boolean serverThread = true;
+        /** How often the blocks of a loaded chunk were read. */
+        int read;
         final Set<Long> loaded = new HashSet<>();
         final Set<Long> saved = new HashSet<>();
         int generated;
@@ -61,6 +64,7 @@ class TerrainPreviewTest {
         @Nullable
         @Override
         public ChunkSummary loaded(int x, int z) {
+            read += loaded.contains(key(x, z)) ? 1 : 0;
             return loaded.contains(key(x, z)) ? ChunkSummaryTest.flat(x, z, 70) : null;
         }
 
@@ -226,5 +230,23 @@ class TerrainPreviewTest {
         assertEquals(0, check.pendingForTests());
         check.reset();
         assertTrue(check.report().get(0).startsWith("preview check: 0 chunk(s) compared"));
+    }
+
+    @Test
+    void structureStartsAreMadeKnownByScratchChunksWhereNoChunkExists() {
+        TerrainPreview p = new TerrainPreview(stats, log, 64);
+        FakeChunks w = new FakeChunks();
+        w.loaded.add(FakeChunks.key(-6, -6));
+        w.saved.add(FakeChunks.key(6, -6));
+        assertNull(p.knowStarts(w, w, Box.between(0, 0, 0, 15, 0, 15)));
+        assertEquals(2, w.generated, "a chunk that exists recorded its starts when it was made");
+        assertEquals(0, w.read, "and its blocks are not needed for them");
+        w.serverThread = false;
+        assertTrue(p.knowStarts(w, w, Box.between(0, 0, 0, 15, 0, 15)).contains("not known here"));
+        w.serverThread = true;
+        assertNull(p.knowStarts(w, w, Box.between(0, 0, 0, 15, 0, 15)));
+        assertEquals(2, w.generated, "once is enough");
+        w.failure = new IllegalStateException("no such land");
+        assertTrue(p.knowStarts(w, w, Box.between(0, 0, 320, 15, 0, 335)).contains("not known"));
     }
 }

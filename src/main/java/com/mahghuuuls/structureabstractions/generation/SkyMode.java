@@ -67,7 +67,7 @@ final class SkyMode extends SiteMode {
         int heights = heights(spec, spot.template);
         int highestAnchor = spec.skyMinY() + heights - 1;
         int needed = spec.skyFreeDistance() + (spot.ahead ? decoration(terrain, spot.columns) : 0);
-        int highest = ChunkOutline.EMPTY;
+        int highest = spot.ahead && TheEnd.is(terrain) ? TheEnd.SMALL_ISLANDS_TOP - TheEnd.GATEWAY : ChunkOutline.EMPTY;
         for (int[] chunk : cornersFirst(spot.columns)) {
             Fit unreadable = unreadable(terrain.surfaceReadable(chunk[0], chunk[1]), chunk[0], chunk[1]);
             if (unreadable != null) {
@@ -103,6 +103,9 @@ final class SkyMode extends SiteMode {
 
     /** How much higher decoration can still make the land under the columns; the game decorates a population area by the biome in its middle. */
     private static int decoration(Terrain terrain, Box columns) {
+        if (TheEnd.is(terrain)) {
+            return TheEnd.GATEWAY;
+        }
         for (int cx = Box.populationAreaChunk(columns.minX() - ICE_SPIKE_REACH); cx <= Box.populationAreaChunk(columns.maxX() + ICE_SPIKE_REACH); cx++) {
             for (int cz = Box.populationAreaChunk(columns.minZ() - ICE_SPIKE_REACH); cz <= Box.populationAreaChunk(columns.maxZ() + ICE_SPIKE_REACH); cz++) {
                 if (ICE_SPIKES_BIOME.equals(terrain.biome((cx << 4) + 16, (cz << 4) + 16))) {

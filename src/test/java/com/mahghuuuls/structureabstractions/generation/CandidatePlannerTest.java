@@ -250,6 +250,16 @@ class CandidatePlannerTest {
             return spawn;
         }
 
+        /** Where the starts of vanilla structures were asked for, and what the answer is. */
+        final List<Box> startsAsked = new ArrayList<>();
+        String startsUnknown;
+
+        @Override
+        public String knowStarts(Box columns) {
+            startsAsked.add(columns);
+            return startsUnknown;
+        }
+
         @Override
         public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, java.util.function.Function<VanillaStructureIndex.Piece, Box> form) {
             List<VanillaStructureIndex.Piece> out = new ArrayList<>();
@@ -1516,5 +1526,26 @@ class CandidatePlannerTest {
                 SpacingRule.of(0, null, Collections.<String>emptySet()), false, com.mahghuuuls.structureabstractions.ledger.OccurrenceLimit.UNLIMITED));
         assertEquals(RejectionReason.VANILLA, planner.evaluateTest(nearVillage, taken, type(always()), 8, 8, Rotation.NONE).reason);
         assertEquals(RejectionReason.RESERVED, planner.evaluateTest(new FakeTerrain(), taken, type(always()), 8, 8, Rotation.NONE).reason);
+    }
+
+    @Test
+    void theMiddleOfTheEndIsFreeAndTheCitiesAroundASpotAreAskedForLast() {
+        FakeTerrain end = new FakeTerrain();
+        end.dimension = 1;
+        end.dimensionType = "the_end";
+        end.sky = false;
+        StructureType house = type(StructureTypeSpec.builder().chance(1).allowDimensionTypes("the_end"));
+        CandidatePlanner.Outcome generated = planner.evaluate(end, new PlacementLedger(1, idsFrom(1), () -> { }), 20, 0, house);
+        assertEquals(RejectionReason.VANILLA, generated.reason, "world generation keeps 1024 blocks free");
+        assertNull(planner.evaluateTest(end, new PlacementLedger(1, idsFrom(1), () -> { }), house, 320, 0, Rotation.NONE).reason, "a test placement may stand there");
+        assertEquals(RejectionReason.VANILLA, planner.evaluateTest(end, new PlacementLedger(1, idsFrom(1), () -> { }), house, 150, 0, Rotation.NONE).reason, "but not at the fight");
+        assertEquals(1, end.startsAsked.size(), "no land is made around a spot that is refused");
+        assertNull(planner.evaluate(end, new PlacementLedger(1, idsFrom(1), () -> { }), 80, 0, house).reason);
+        assertEquals(2, end.startsAsked.size());
+        end.startsUnknown = "not known";
+        assertEquals(RejectionReason.VANILLA, planner.evaluate(end, new PlacementLedger(1, idsFrom(1), () -> { }), 80, 0, house).reason);
+        FakeTerrain overworld = new FakeTerrain();
+        assertNull(planner.evaluate(overworld, ledger(), 80, 0, type(always())).reason);
+        assertTrue(overworld.startsAsked.isEmpty(), "elsewhere the game records far enough");
     }
 }

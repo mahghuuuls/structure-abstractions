@@ -102,7 +102,7 @@ final class PlanTerrain implements Terrain {
     }
 
     static PlanTerrain of(World world, NewTerrainTracker tracker, VanillaStructureIndex vanilla, TerrainPreview preview) {
-        return new PlanTerrain(new WorldTerrain(world, tracker, vanilla), worldChunks(world, tracker, preview));
+        return new PlanTerrain(new WorldTerrain(world, tracker, vanilla, preview), worldChunks(world, tracker, preview));
     }
 
     /** The age of a chunk, read without loading it. */
@@ -347,6 +347,12 @@ final class PlanTerrain implements Terrain {
     @Override
     public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, Function<VanillaStructureIndex.Piece, Box> form) {
         return base.vanillaPieces(area, form);
+    }
+
+    @Nullable
+    @Override
+    public String knowStarts(Box columns) {
+        return base.knowStarts(columns);
     }
 
     @Nullable

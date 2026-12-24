@@ -7,6 +7,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
 
+import javax.annotation.Nullable;
+
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
@@ -31,16 +33,32 @@ final class WorldTerrain implements Terrain {
     private final World world;
     private final NewTerrainTracker tracker;
     private final VanillaStructureIndex vanilla;
+    @Nullable
+    private final TerrainPreview preview;
 
+    /** For a placement that exists already, which asks for no new structure starts. */
     WorldTerrain(World world, NewTerrainTracker tracker, VanillaStructureIndex vanilla) {
+        this(world, tracker, vanilla, null);
+    }
+
+    WorldTerrain(World world, NewTerrainTracker tracker, VanillaStructureIndex vanilla, @Nullable TerrainPreview preview) {
         this.world = world;
         this.tracker = tracker;
         this.vanilla = vanilla;
+        this.preview = preview;
     }
 
     @Override
     public List<VanillaStructureIndex.Piece> vanillaPieces(Box area, Function<VanillaStructureIndex.Piece, Box> form) {
         return vanilla.near(world, area, form);
+    }
+
+    @Override
+    public String knowStarts(Box columns) {
+        if (preview == null) {
+            throw new IllegalStateException("only a new spot asks for the structures around it");
+        }
+        return preview.knowStarts(world, columns);
     }
 
     @Override
