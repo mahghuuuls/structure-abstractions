@@ -41,6 +41,19 @@ public final class BetterNetherHooks {
         return AdapterHook.cancel(world, BetterNetherAdapter.ID, input, request);
     }
 
+    /** The blocks a biome changes in one column to lay its surface: the highest and up to two below it, and one more to be safe. */
+    private static final int SURFACE_DEPTH = 4;
+
+    /** Called for each block that the mod removes to smooth a chunk. Returns true when it is the ground of a placement and must stay. */
+    public static boolean keepBlock(World world, BlockPos pos) {
+        return AdapterHook.keepGround(world, BetterNetherAdapter.ID, pos, 1);
+    }
+
+    /** Called for each column whose surface the mod is about to lay, from its highest block. Returns true when it is the ground of a placement and must stay. */
+    public static boolean keepSurface(World world, BlockPos pos) {
+        return AdapterHook.keepGround(world, BetterNetherAdapter.ID, pos, SURFACE_DEPTH);
+    }
+
     /**
      * Called before the first block of a small building or an altar. Returns true when it must not
      * be built. It is only checked and never recorded, because it takes one spot of many.

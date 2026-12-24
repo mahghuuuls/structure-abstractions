@@ -8,6 +8,7 @@
   "target": "@env(DEFAULT)",
   "mixins": [
     "BigStructureCityMixin",
+    "LandMixin",
     "SmallBuildingMixin"
   ],
   "injectors": {

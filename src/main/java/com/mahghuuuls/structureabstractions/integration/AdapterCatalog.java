@@ -19,6 +19,7 @@ import com.mahghuuuls.structureabstractions.integration.natura.NaturaAdapter;
 import com.mahghuuuls.structureabstractions.integration.netherbackport.NetherBackportAdapter;
 import com.mahghuuuls.structureabstractions.integration.recurrentcomplex.RecurrentComplexAdapter;
 import com.mahghuuuls.structureabstractions.integration.rexs.RexsAdapter;
+import com.mahghuuuls.structureabstractions.integration.rtg.RtgAdapter;
 
 /** Every adapter this release ships, in a fixed order. A new adapter adds one line here. */
 public final class AdapterCatalog {
@@ -36,7 +37,8 @@ public final class AdapterCatalog {
             BetterNetherAdapter.ADAPTER,
             NetherBackportAdapter.ADAPTER,
             EndExpansionAdapter.ADAPTER,
-            DungeonAdditionsAdapter.ADAPTER));
+            DungeonAdditionsAdapter.ADAPTER,
+            RtgAdapter.ADAPTER));
 
     private AdapterCatalog() {
     }

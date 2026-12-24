@@ -12,8 +12,8 @@ public final class BetterNetherAdapter {
 
     public static final Adapter ADAPTER = new Adapter(ID, "BetterNether", "betternether",
             "mixins.structureabstractions.betternether.json", "Prevent", "Avoid",
-            "Cities, and small buildings and altars, which are only checked; bone piles and plants are not covered, "
-                    + "nor is the smoothing of its land, which can leave an underground structure incomplete; a city begun before the adapter was on is finished wherever it stands",
+            "Cities, and small buildings and altars, which are only checked; bone piles and plants are not covered; "
+                    + "its land is shaped around the ground of a placement; a city begun before the adapter was on is finished wherever it stands",
             BUILD_0_1_9_4)
             .withHookClasses(
                     "com.mahghuuuls.structureabstractions.integration.betternether.BetterNetherEnvelope",

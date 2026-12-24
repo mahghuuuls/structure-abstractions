@@ -35,6 +35,7 @@ import com.mahghuuuls.structureabstractions.generation.TerrainPreview;
 import com.mahghuuuls.structureabstractions.generation.DecorationShield;
 import com.mahghuuuls.structureabstractions.generation.VisitedLand;
 import com.mahghuuuls.structureabstractions.generation.VanillaStructureIndex;
+import com.mahghuuuls.structureabstractions.integration.AdapterHook;
 import com.mahghuuuls.structureabstractions.integration.AdapterRegistry;
 import com.mahghuuuls.structureabstractions.ledger.BuildStamps;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
@@ -157,6 +158,8 @@ public class StructureAbstractionsMod {
         PartBuilder parts = new PartBuilder(placed, stats, log, newTerrain, handoff, stamps, clash::completed, known);
         MinecraftForge.EVENT_BUS.register(parts);
         MinecraftForge.TERRAIN_GEN_BUS.register(new FeatureShield(stats));
+        AdapterHook.keepSpringsOutWhere(FeatureShield::shielded);
+        AdapterHook.keepGroundWhere(DecorationShield::holds);
         DecorationShield decoration = new DecorationShield(stats);
         MinecraftForge.TERRAIN_GEN_BUS.register(decoration);
         MinecraftForge.ORE_GEN_BUS.register(decoration);

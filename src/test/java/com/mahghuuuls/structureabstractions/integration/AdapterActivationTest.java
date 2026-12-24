@@ -303,7 +303,7 @@ class AdapterActivationTest {
 
     @Test
     void theShippedCatalogHasItsAdaptersWithTheirPinnedBuilds() {
-        assertEquals(13, AdapterCatalog.all().size());
+        assertEquals(14, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
@@ -407,13 +407,19 @@ class AdapterActivationTest {
         assertEquals("da", additions.targetModId());
         assertTrue(additions.verifiedSha256().contains("5dfc1c4dc3897d716c1251c89455caf55a4d49e768938971e947ea1b55e79c47"));
         assertEquals(additions, AdapterCatalog.byMixinConfig("mixins.structureabstractions.dungeonadditions.json"));
+        Adapter rtg = AdapterCatalog.all().get(13);
+        assertEquals("rtg", rtg.id());
+        assertEquals("rtg", rtg.targetModId());
+        assertTrue(rtg.verifiedSha256().contains("51d35d965c4031a9cf5ddab3c2a3ac849238e124e1b8d230309f1f1f0c6bfa59"));
+        assertEquals(rtg, AdapterCatalog.byMixinConfig("mixins.structureabstractions.rtg.json"));
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
         assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json",
                 "mixins.structureabstractions.ancientwarfare.json", "mixins.structureabstractions.castle.json",
                 "mixins.structureabstractions.chocolatequest.json", "mixins.structureabstractions.doomlike.json",
                 "mixins.structureabstractions.iceandfire.json", "mixins.structureabstractions.natura.json",
                 "mixins.structureabstractions.betternether.json", "mixins.structureabstractions.netherbackport.json",
-                "mixins.structureabstractions.endexpansion.json", "mixins.structureabstractions.dungeonadditions.json"),
+                "mixins.structureabstractions.endexpansion.json", "mixins.structureabstractions.dungeonadditions.json",
+                "mixins.structureabstractions.rtg.json"),
                 new LateMixinLoader().getMixinConfigs());
     }
 

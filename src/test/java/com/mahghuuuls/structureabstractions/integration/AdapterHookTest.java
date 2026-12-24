@@ -185,6 +185,66 @@ class AdapterHookTest {
         assertTrue(asked.isEmpty());
     }
 
+    @Test
+    void aSmallFeatureStaysAwayOnlyWhereTheLibrarySaysSo() {
+        assertTrue(AdapterHook.keepOut("test", () -> "springs", () -> true));
+        assertFalse(AdapterHook.keepOut("test", () -> "springs", () -> false));
+        assertFalse(AdapterHook.keepOut("other", () -> "springs", () -> {
+            throw new AssertionError("an adapter that is off asks nothing");
+        }));
+        assertEquals(0, stats.adapterCancellations(), "springs are no structures");
+        assertFalse(AdapterHook.keepOut("test", () -> "springs of chunk 3 4", () -> {
+            throw new IllegalStateException("no records");
+        }));
+        assertFalse(AdapterRegistry.active("test"));
+        assertTrue(warn.get(0).contains("springs of chunk 3 4"), warn.get(0));
+        assertFalse(AdapterHook.keepOut("test", () -> "springs", () -> true));
+    }
+
+    @Test
+    void theChunkOfASpringIsAskedAsItIs() {
+        assertFalse(AdapterHook.keepSpringsOut(null, "test", 3, 4));
+        assertFalse(AdapterRegistry.active("test"), "without the library's rule the adapter protects nothing, so it is off");
+        try {
+            AdapterHookAccess.activate("test");
+            AdapterHook.keepSpringsOutWhere((world, x, z) -> x == 3 && z == 4);
+            assertTrue(AdapterHook.keepSpringsOut(null, "test", 3, 4));
+            assertFalse(AdapterHook.keepSpringsOut(null, "test", 4, 3));
+            AdapterHookAccess.activate("rtg");
+            assertTrue(com.mahghuuuls.structureabstractions.integration.rtg.RtgHooks.cancelSprings(null, new net.minecraft.util.math.ChunkPos(3, 4)));
+            assertFalse(com.mahghuuuls.structureabstractions.integration.rtg.RtgHooks.cancelSprings(null, new net.minecraft.util.math.ChunkPos(4, 3)));
+        } finally {
+            AdapterHook.keepSpringsOutWhere(null);
+        }
+    }
+
+    @Test
+    void aBlockOfTheGroundIsAskedAsItIs() {
+        net.minecraft.util.math.BlockPos held = new net.minecraft.util.math.BlockPos(3, 4, 5);
+        assertFalse(AdapterHook.keepGround(null, "test", held, 1));
+        assertFalse(AdapterRegistry.active("test"), "without the library's rule the adapter protects nothing, so it is off");
+        assertTrue(warn.get(0).contains("ground at 3 4 5"), warn.get(0));
+        try {
+            Box block = Box.between(3, 4, 5, 3, 4, 5);
+            AdapterHook.keepGroundWhere((world, blocks) -> blocks.intersects(block));
+            AdapterHookAccess.activate("test");
+            assertTrue(AdapterHook.keepGround(null, "test", held, 1));
+            assertFalse(AdapterHook.keepGround(null, "test", held.up(), 1));
+            assertFalse(AdapterHook.keepGround(null, "test", held.down(), 4), "only the blocks below the highest are asked");
+            assertTrue(AdapterHook.keepGround(null, "test", held.up(3), 4));
+            assertFalse(AdapterHook.keepGround(null, "test", held.up(4), 4));
+        } finally {
+            AdapterHook.keepGroundWhere(null);
+        }
+    }
+
+    @Test
+    void theDeveloperSwitchFailsASmallFeatureToo() {
+        System.setProperty(AdapterRegistry.FAIL_PROPERTY, "test");
+        assertFalse(AdapterHook.keepOut("test", () -> "springs", () -> true));
+        assertFalse(AdapterRegistry.active("test"));
+    }
+
     private static ExternalStructureGate.Result result(ExternalStructureGate.Decision decision, boolean first) {
         try {
             java.lang.reflect.Constructor<ExternalStructureGate.Result> c =

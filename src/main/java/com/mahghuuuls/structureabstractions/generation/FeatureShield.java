@@ -24,7 +24,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * near every placement, one built in one step too. The other
  * features kept out of underground placements are {@link DecorationShield}'s. The shield asks
  * the ledger only, loads nothing and holds no state. Generators that do not post the Forge events
- * are not covered.
+ * are not covered; one that posts them and does not heed the answer needs an adapter that asks
+ * {@link #shielded(World, int, int)}.
  */
 public final class FeatureShield {
 
@@ -84,7 +85,7 @@ public final class FeatureShield {
     }
 
     /** True when the reach of the chunk's lakes and springs meets a placement that holds its space: one built in parts, or any below a roof. */
-    static boolean shielded(World world, int chunkX, int chunkZ) {
+    public static boolean shielded(World world, int chunkX, int chunkZ) {
         if (world.isRemote) {
             return false;
         }

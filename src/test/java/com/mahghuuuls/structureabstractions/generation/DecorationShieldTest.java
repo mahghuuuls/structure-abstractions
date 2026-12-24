@@ -131,6 +131,40 @@ class DecorationShieldTest {
     }
 
     @Test
+    void theGroundThatAPlacementCountsOnIsHeld() {
+        PlacementLedger ledger = ledger();
+        ledger.reserve(body(CRYPT, 100, 100).underground(1, 4));
+        Placement camp = ledger.reserve(body(HALL, 200, 100).caveFloor().withPlanSettings(3, 4, false, false)).placement();
+        assertEquals(3, camp.planGroundVariation());
+        assertTrue(DecorationShield.holds(ledger, block(107, 23, 107)), "the space");
+        assertTrue(DecorationShield.holds(ledger, block(99, 23, 107)), "the shell");
+        assertFalse(DecorationShield.holds(ledger, block(98, 23, 107)), "beyond the shell");
+        assertTrue(DecorationShield.holds(ledger, block(107, 31, 107)), "the cover");
+        assertFalse(DecorationShield.holds(ledger, block(107, 32, 107)), "above the cover");
+        int lowest = 19 - camp.planGroundVariation();
+        assertTrue(DecorationShield.holds(ledger, block(207, lowest, 107)), "the lowest ground a camp may stand on");
+        assertFalse(DecorationShield.holds(ledger, block(207, lowest - 1, 107)));
+        assertTrue(DecorationShield.holds(ledger, block(207, 90, 107)), "a ledge from which something could fall into it");
+        assertFalse(DecorationShield.holds(ledger, block(218, 90, 107)), "a ledge beside it");
+        assertTrue(DecorationShield.holds(ledger, Box.between(207, lowest - 3, 107, 207, lowest, 107)), "one of the blocks is enough");
+        Placement nest = ledger.reserve(body(HALL, 300, 100).ceiling(new AirSettings(6, 120, 4)).withPlanSettings(3, 4, false, false)).placement();
+        int highest = 28 + nest.planGroundVariation();
+        assertTrue(DecorationShield.holds(ledger, block(307, highest, 107)), "the rock that a nest hangs from");
+        assertFalse(DecorationShield.holds(ledger, block(307, highest + 1, 107)));
+        assertFalse(DecorationShield.holds(ledger, block(150, 23, 107)));
+    }
+
+    @Test
+    void theOpenCornerOfACampIsHeldToo() {
+        PlacementLedger ledger = ledger();
+        VolumeSet corner = VolumeSet.of(Box.ofSize(100, 20, 100, 120, 8, 8)).union(VolumeSet.of(Box.ofSize(100, 20, 100, 8, 8, 120)));
+        ledger.reserve(new Candidate(CRYPT, CRYPT, 0, 100, 20, 100, Rotation.NONE, corner, VolumeSet.empty(), new ArrayList<Box>(), VolumeSet.empty(),
+                SpacingRule.of(0, null, Collections.<String>emptySet()), false, OccurrenceLimit.UNLIMITED).caveFloor());
+        assertTrue(DecorationShield.holds(ledger, block(219, 20, 219)), "the corner that the template leaves open");
+        assertFalse(DecorationShield.holds(ledger, block(221, 20, 219)));
+    }
+
+    @Test
     void aSkyPlacementIsKeptFromEveryFeature() {
         PlacementLedger ledger = ledger();
         ledger.reserve(body(CRYPT, 100, 100).sky(new AirSettings(20, 30, 1)));

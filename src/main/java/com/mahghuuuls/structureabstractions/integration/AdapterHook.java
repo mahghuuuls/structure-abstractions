@@ -2,6 +2,7 @@ package com.mahghuuuls.structureabstractions.integration;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import javax.annotation.Nullable;
@@ -9,6 +10,7 @@ import javax.annotation.Nullable;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.ledger.ExternalStructureGate;
 
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 /**
@@ -124,6 +126,71 @@ public final class AdapterHook {
      */
     public static void replace(World world, String adapter, Supplier<String> input, Translation translation) {
         run(adapter, input, translation, Call.REPLACE, gate(() -> world));
+    }
+
+    /** Whether the library keeps lakes and springs out of a chunk. */
+    @FunctionalInterface
+    public interface SpringShield {
+        boolean shielded(World world, int chunkX, int chunkZ);
+    }
+
+    private static volatile SpringShield springShield = (world, chunkX, chunkZ) -> {
+        throw new IllegalStateException("the library has not told its rule for springs");
+    };
+
+    /** Tells the adapters what the library asks for the game's own springs. */
+    public static void keepSpringsOutWhere(SpringShield shield) {
+        springShield = shield;
+    }
+
+    /**
+     * Whether a mod's own springs must stay away from a chunk: the question the library asks for
+     * the game's springs, inside the guard of {@link #cancel}. Nothing is recorded, counted or
+     * logged for each chunk; an error turns the adapter off and lets the springs generate.
+     */
+    public static boolean keepSpringsOut(World world, String adapter, int chunkX, int chunkZ) {
+        return keepOut(adapter, () -> "springs of chunk " + chunkX + " " + chunkZ, () -> springShield.shielded(world, chunkX, chunkZ));
+    }
+
+    /** Whether one of these blocks is the ground of a placement, which later generation must leave alone. */
+    @FunctionalInterface
+    public interface GroundShield {
+        boolean holds(World world, Box blocks);
+    }
+
+    private static volatile GroundShield groundShield = (world, blocks) -> {
+        throw new IllegalStateException("the library has not told its rule for the ground of placements");
+    };
+
+    /** Tells the adapters which blocks are the ground of a placement. */
+    public static void keepGroundWhere(GroundShield shield) {
+        groundShield = shield;
+    }
+
+    /**
+     * Whether a mod that shapes its land must leave a block, and those below it down to a depth, as
+     * they are, inside the guard of {@link #cancel}. Nothing is recorded, counted or logged for each
+     * column; an error turns the adapter off and lets the mod go on.
+     *
+     * @param top   the highest of the blocks
+     * @param depth how many blocks, 1 for the highest alone
+     */
+    public static boolean keepGround(World world, String adapter, BlockPos top, int depth) {
+        return keepOut(adapter, () -> "ground at " + top.getX() + " " + top.getY() + " " + top.getZ(),
+                () -> groundShield.holds(world, Box.between(top.getX(), top.getY() - depth + 1, top.getZ(), top.getX(), top.getY(), top.getZ())));
+    }
+
+    static boolean keepOut(String adapter, Supplier<String> input, BooleanSupplier shielded) {
+        if (!AdapterRegistry.active(adapter)) {
+            return false;
+        }
+        try {
+            AdapterRegistry.checkDeveloperFailure(adapter);
+            return shielded.getAsBoolean();
+        } catch (RuntimeException | LinkageError e) {
+            AdapterRegistry.failed(adapter, input.get(), e);
+            return false;
+        }
     }
 
     private static Supplier<Decider> gate(Supplier<World> world) {

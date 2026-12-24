@@ -121,12 +121,56 @@ public final class DecorationShield {
         return false;
     }
 
+    /** How far from its nearest block the rectangle of a structure on a floor is looked for: the widest template, so every open corner is found. */
+    private static final int OPEN_CORNER = 128;
+
+    /**
+     * True when one of the blocks is ground a placement counts on, which a mod that shapes its land
+     * after the decision may not change: what {@link #guards} keeps decoration out of, and for a
+     * structure on a floor or below a ceiling its whole rectangle, as far up and down as its ground
+     * was allowed to differ, because every column of it is asked again before each part. Above a
+     * structure on a floor every height counts: a ledge that turns into gravel would fall on it.
+     */
+    public static boolean holds(World world, Box blocks) {
+        if (world.isRemote) {
+            return false;
+        }
+        PlacementLedger ledger = Ledgers.of(world);
+        return ledger != null && holds(ledger, blocks);
+    }
+
+    static boolean holds(PlacementLedger ledger, Box blocks) {
+        for (Placement p : near(ledger, blocks, OPEN_CORNER)) {
+            if (guards(p, blocks) || (besideRock(p) && rectangle(p).intersects(blocks))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Box rectangle(Placement p) {
+        Box all = p.everything().bounds();
+        int off = p.planGroundVariation() + IN_A_CAVE;
+        int top = p.mode() == StructureTypeSpec.PlacementMode.CEILING ? all.maxY() + off : ChunkSummary.HEIGHT - 1;
+        return Box.between(all.minX() - IN_A_CAVE, all.minY() - off, all.minZ() - IN_A_CAVE, all.maxX() + IN_A_CAVE, top, all.maxZ() + IN_A_CAVE);
+    }
+
+    /** True for a structure in a cave, on a floor below rock or below a ceiling. */
+    private static boolean besideRock(Placement p) {
+        return p.mode() == StructureTypeSpec.PlacementMode.CAVE_FLOOR || p.mode() == StructureTypeSpec.PlacementMode.CEILING
+                || (p.mode() == StructureTypeSpec.PlacementMode.SURFACE && p.noSkyLight());
+    }
+
     /**
      * The placements holding space near the box, asked wide enough and at every height that every
      * underground placement whose shell or cover meets it is among them; {@link #guards} decides.
      */
     static List<Placement> near(PlacementLedger ledger, Box box) {
-        int around = Math.max(ledger.widestShell(), IN_A_CAVE);
+        return near(ledger, box, IN_A_CAVE);
+    }
+
+    private static List<Placement> near(PlacementLedger ledger, Box box, int atLeast) {
+        int around = Math.max(ledger.widestShell(), atLeast);
         return ledger.holdingIn(Box.between(box.minX() - around, 0, box.minZ() - around, box.maxX() + around, ChunkSummary.HEIGHT - 1,
                 box.maxZ() + around));
     }
@@ -140,8 +184,7 @@ public final class DecorationShield {
      * beside it for a structure in a cave or below a roof.
      */
     static boolean guards(Placement p, Box box) {
-        if (p.mode() == StructureTypeSpec.PlacementMode.CAVE_FLOOR || p.mode() == StructureTypeSpec.PlacementMode.CEILING
-                || (p.mode() == StructureTypeSpec.PlacementMode.SURFACE && p.noSkyLight())) {
+        if (besideRock(p)) {
             return p.everything().intersects(Box.between(box.minX() - IN_A_CAVE, box.minY() - IN_A_CAVE, box.minZ() - IN_A_CAVE,
                     box.maxX() + IN_A_CAVE, box.maxY() + IN_A_CAVE, box.maxZ() + IN_A_CAVE));
         }
