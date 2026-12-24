@@ -329,7 +329,7 @@ class HookWiringTest {
                 assertNull(unguarded(c, m, redirected));
             }
         }
-        assertEquals(19, handlers, "17 Mixin handlers and 2 event handlers");
+        assertEquals(23, handlers, "21 Mixin handlers and 2 event handlers");
     }
 
     /** A handler body made of the given instructions, for the checker's own test. */

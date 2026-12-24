@@ -303,7 +303,7 @@ class AdapterActivationTest {
 
     @Test
     void theShippedCatalogHasItsAdaptersWithTheirPinnedBuilds() {
-        assertEquals(9, AdapterCatalog.all().size());
+        assertEquals(11, AdapterCatalog.all().size());
         Adapter rexs = AdapterCatalog.all().get(0);
         assertEquals("rexs", rexs.id());
         assertEquals("additionalstructures", rexs.targetModId());
@@ -387,11 +387,22 @@ class AdapterActivationTest {
         assertEquals(natura, AdapterCatalog.byMixinConfig("mixins.structureabstractions.natura.json"));
         assertEquals("Redwoods only: world generation plants none within about 25 columns of a library placement, also above a deep one; "
                 + "a redwood that grows from a sapling is not stopped", natura.limits());
+        Adapter cities = AdapterCatalog.all().get(9);
+        assertEquals("betternether", cities.id());
+        assertEquals("betternether", cities.targetModId());
+        assertTrue(cities.verifiedSha256().contains("0b89ac61174b8555573b8916159db082881f9da5de2632232a155ee330e4bece"));
+        assertEquals(cities, AdapterCatalog.byMixinConfig("mixins.structureabstractions.betternether.json"));
+        Adapter bastions = AdapterCatalog.all().get(10);
+        assertEquals("netherbackport", bastions.id());
+        assertEquals("nb", bastions.targetModId());
+        assertTrue(bastions.verifiedSha256().contains("0e33279ffe83da7ff18e19c01fa17cf31eb66873f9676a9164a4c0cf58f08490"));
+        assertEquals(bastions, AdapterCatalog.byMixinConfig("mixins.structureabstractions.netherbackport.json"));
         assertNull(AdapterCatalog.byMixinConfig("mixins.other.json"));
         assertEquals(java.util.Arrays.asList("mixins.structureabstractions.rexs.json", "mixins.structureabstractions.dungeons2.json",
                 "mixins.structureabstractions.ancientwarfare.json", "mixins.structureabstractions.castle.json",
                 "mixins.structureabstractions.chocolatequest.json", "mixins.structureabstractions.doomlike.json",
-                "mixins.structureabstractions.iceandfire.json", "mixins.structureabstractions.natura.json"),
+                "mixins.structureabstractions.iceandfire.json", "mixins.structureabstractions.natura.json",
+                "mixins.structureabstractions.betternether.json", "mixins.structureabstractions.netherbackport.json"),
                 new LateMixinLoader().getMixinConfigs());
     }
 

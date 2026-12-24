@@ -77,6 +77,12 @@ dependencies {
     // Natura Legacy 4.6.2, CurseForge project 1116420, file 10132896, SHA-256
     // 912bf41c93bd99f56bbec430e1fcbfa6d363d4d03fa2ede98ca9a5dbb71b3865.
     compileOnly rfg.deobf('curse.maven:natura-legacy-1116420:10132896')
+    // BetterNether RotN Edition 0.1.9.4, CurseForge project 468526, file 3655246, SHA-256
+    // 0b89ac61174b8555573b8916159db082881f9da5de2632232a155ee330e4bece.
+    compileOnly rfg.deobf('curse.maven:betternether-rotn-edition-468526:3655246')
+    // Unseen's Nether Backport 0.9, CurseForge project 1109447, file 9230945, SHA-256
+    // 0e33279ffe83da7ff18e19c01fa17cf31eb66873f9676a9164a4c0cf58f08490.
+    compileOnly rfg.deobf('curse.maven:unseens-nether-backport-1109447:9230945')
 
     // Example - Dependency descriptor:
     // 'com.google.code.gson:gson:2.8.6' << group: com.google.code.gson, name:gson, version:2.8.6
