@@ -49,7 +49,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * <li>a chunk of the area is not new terrain ("old terrain");</li>
  * <li>for an underground placement, a block of its structure space, shell or cover in the area
  * no longer holds: air, a liquid, a fossil or a block that can fall ("ground changed");
- * tree wood in the shell or cover holds as well;</li>
+ * tree wood holds as well;</li>
  * <li>for a placement on a floor below rock, a column has no natural floor in the approved range,
  * something else than open space or rock above it, or a liquid in or beside the structure ("ground
  * changed");</li>

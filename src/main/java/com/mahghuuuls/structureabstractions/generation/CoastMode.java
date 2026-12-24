@@ -1,5 +1,7 @@
 package com.mahghuuuls.structureabstractions.generation;
 
+import java.util.function.IntBinaryOperator;
+
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
@@ -135,11 +137,19 @@ final class CoastMode extends FrontMode {
     /** What holds for each column alone: no lava, and no ground above the height. The first column where it does not, or null. */
     @Nullable
     private static String wrongLand(Terrain terrain, Box columns, int highest) {
+        return wrongLand((x, z) -> terrain.groundHeight(x, z, true), columns, highest, (x, z) -> false);
+    }
+
+    @Nullable
+    private static String wrongLand(IntBinaryOperator land, Box columns, int highest, SurfaceMode.Columns standing) {
         for (int x = columns.minX(); x <= columns.maxX(); x++) {
             for (int z = columns.minZ(); z <= columns.maxZ(); z++) {
-                int ground = terrain.groundHeight(x, z, true);
+                int ground = land.applyAsInt(x, z);
                 if (ground == Terrain.LIQUID) {
                     return "the column at " + x + " " + z + " is topped by lava";
+                }
+                if (ground == Terrain.NONE && standing.includes(x, z)) {
+                    return "there is no ground under the boulder at " + x + " " + z;
                 }
                 if (ground > highest) {
                     return tooHigh(x, z, ground, highest);
@@ -163,9 +173,16 @@ final class CoastMode extends FrontMode {
     /** What holds for each column alone; the shares were counted for the whole and are not asked again. */
     @Override
     PartBuilder.Check check(Terrain terrain, Placement p, Template template, Box columns, Box area) {
-        String wrong = wrongLand(terrain, columns, p.anchorY() + template.declarations().groundLevel() + p.planGroundVariation());
+        TemplateView view = template.view(p.libraryRotation());
+        int floor = p.anchorY() + template.declarations().groundLevel();
+        int highest = floor + p.planGroundVariation();
+        Boulders boulders = new Boulders(terrain, p, view);
+        SurfaceMode.Columns standing = standing(view, p.anchorX(), p.anchorZ());
+        // The search under a boulder goes the depth of a trunk below the height it is given, and here it must end where the foundation does.
+        int lowest = floor - 1 - p.planFoundationDepth() + SurfaceMode.TRUNK;
+        String wrong = wrongLand((x, z) -> boulders.under(x, z, terrain.groundHeight(x, z, true), lowest, highest, true), columns, highest,
+                standing);
         return wrong != null ? PartBuilder.Check.fail("ground changed", wrong)
-                : SurfaceMode.foundationCheck(terrain, p, template, area, standing(template.view(p.libraryRotation()), p.anchorX(), p.anchorZ()),
-                        SurfaceMode.TRUNK);
+                : SurfaceMode.foundationCheck(terrain, p, template, area, standing, SurfaceMode.TRUNK);
     }
 }

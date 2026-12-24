@@ -14,6 +14,7 @@ import java.util.function.IntBinaryOperator;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.AccessVolume;
 import com.mahghuuuls.structureabstractions.definition.Declarations;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
@@ -58,7 +59,22 @@ class CoastTest {
 
         @Override
         public net.minecraft.block.state.IBlockState block(int x, int y, int z) {
+            if (stone(x, y, z)) {
+                return net.minecraft.init.Blocks.COBBLESTONE.getDefaultState();
+            }
             return x == wood[0] && z == wood[1] && y <= wood[2] && y > floor.applyAsInt(x, z) ? net.minecraft.init.Blocks.LOG.getDefaultState() : super.block(x, y, z);
+        }
+
+        /** A boulder in one column: its x, its z, its lowest and its highest block. */
+        int[] boulder = {0, 0, 1, 0};
+
+        private boolean stone(int x, int y, int z) {
+            return x == boulder[0] && z == boulder[1] && y >= boulder[2] && y <= boulder[3];
+        }
+
+        @Override
+        public ChunkSummary.Kind undergroundKind(int x, int y, int z) {
+            return stone(x, y, z) || y <= floor.applyAsInt(x, z) ? ChunkSummary.Kind.SOLID : y <= SURFACE ? ChunkSummary.Kind.WATER : ChunkSummary.Kind.OPEN;
         }
 
         IntBinaryOperator floor;
@@ -72,7 +88,7 @@ class CoastTest {
 
         @Override
         public int groundHeight(int x, int z, boolean allowWater) {
-            int ground = floor.applyAsInt(x, z);
+            int ground = Math.max(floor.applyAsInt(x, z), x == boulder[0] && z == boulder[1] ? boulder[3] : 0);
             return lava.applyAsInt(x, z) == 1 || (ground < SURFACE && !allowWater) ? LIQUID : ground;
         }
 
@@ -88,8 +104,12 @@ class CoastTest {
 
         @Override
         public int groundBelow(int x, int y, int z, int limit) {
-            int ground = Math.min(y, floor.applyAsInt(x, z));
-            return y - ground > limit ? NONE : ground;
+            for (int at = y; at >= y - limit; at--) {
+                if (stone(x, at, z) || at <= floor.applyAsInt(x, z)) {
+                    return at;
+                }
+            }
+            return NONE;
         }
 
         @Override
@@ -366,6 +386,31 @@ class CoastTest {
     }
 
     @Test
+    void aBoulderInARouteOfTheBackIsARiseAtEveryHeight() {
+        for (boolean cleared : new boolean[] {false, true}) {
+            Box route = Box.between(20, GROUND + 2, 40, 20, GROUND + 3, 40);
+            Declarations declared = new Declarations(GROUND, VolumeSet.empty(), Collections.emptyList(), Collections.singletonList(new AccessVolume(route, VolumeSet.empty())),
+                    cleared ? VolumeSet.of(route) : VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty()).withFront(2);
+            Template template = new Template(HARBOR, WIDE, 9, DEEP, harbor().blocks(), declared);
+            StructureType type = new StructureType(HARBOR, spec().maxGroundVariation(5).template(HARBOR).build(), Collections.singletonList(template),
+                    EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
+            PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+            Coast coast = new Coast(CoastTest::plain);
+            CandidatePlanner.Outcome made = PLANNER.evaluateTest(coast, ledger, type, 0, 0, Rotation.NONE);
+            assertNotNull(made.placement, made.reason + " " + made.detail);
+            Placement p = made.placement;
+            int floor = p.anchorY() + GROUND;
+            coast.boulder = new int[] {p.anchorX() + 20, p.anchorZ() + 40, floor + 2, floor + 6};
+            String reason = null;
+            for (Part part : p.parts()) {
+                String now = PartBuilder.check(coast, ledger, p, part, type, template, part.area()).reason;
+                reason = reason == null ? now : reason;
+            }
+            assertEquals(cleared ? null : "ground changed", reason, "cleared " + cleared);
+        }
+    }
+
+    @Test
     void aPartAsksEachColumnAndNeverTheShares() {
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
         StructureType type = type(spec().maxGroundVariation(5).foundationDepth(5), EnumSet.allOf(Rotation.class));
@@ -389,6 +434,31 @@ class CoastTest {
             }
         }
         coast.wood = new int[] {0, 0, -1};
+        coast.floor = CoastTest::plain;
+        for (int z : new int[] {5, 40}) {
+            coast.boulder = new int[] {20, z, 68, 71};
+            assertNull(check(coast, ledger, p, later), "a boulder at " + z);
+        }
+        coast.floor = (x, z) -> x == 20 && z == 40 ? 67 : plain(x, z);
+        assertNull(check(coast, ledger, p, later), "ground at the highest planned one under the boulder");
+        coast.floor = (x, z) -> x == 20 && z == 40 ? 68 : plain(x, z);
+        coast.boulder = new int[] {20, 40, 69, 71};
+        assertEquals("ground changed", check(coast, ledger, p, later), "a rise under a boulder");
+        coast.floor = (x, z) -> x == 20 && z == 40 ? 40 : plain(x, z);
+        assertEquals("ground changed", check(coast, ledger, p, later), "a hole under a boulder");
+        coast.boulder = new int[] {20, 40, 60, 71};
+        assertEquals("ground changed", check(coast, ledger, p, later), "a boulder that hides the hole under it");
+        coast.floor = (x, z) -> x == 20 && z == 40 ? 59 : plain(x, z);
+        assertNull(check(coast, ledger, p, later), "a boulder that rests on the ground");
+        for (int ground = 50; ground <= 59; ground++) {
+            int land = ground;
+            coast.floor = (x, z) -> x == 20 && z == 40 ? land : plain(x, z);
+            assertEquals(ground >= 56 ? null : "ground changed", check(coast, ledger, p, later), "a boulder over ground at " + ground);
+        }
+        coast.floor = (x, z) -> x == 20 && z == 5 ? 20 : plain(x, z);
+        coast.boulder = new int[] {20, 5, 60, 71};
+        assertNull(check(coast, ledger, p, later), "a boulder over the sea in front");
+        coast.boulder = new int[] {0, 0, 1, 0};
         coast.floor = (x, z) -> z < 15 ? 20 : 63;
         assertNull(check(coast, ledger, p, later), "the front third needs no floor");
     }

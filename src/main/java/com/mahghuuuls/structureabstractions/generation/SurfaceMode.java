@@ -163,20 +163,26 @@ final class SurfaceMode extends SiteMode {
                 p.planGroundVariation());
         int low = band[0];
         int high = band[1];
+        Boulders boulders = new Boulders(terrain, p, template.view(p.libraryRotation()));
         for (int x = columns.minX(); x <= columns.maxX(); x++) {
             for (int z = columns.minZ(); z <= columns.maxZ(); z++) {
-                int g = terrain.groundHeight(x, z, p.planAllowWater());
+                int g = boulders.under(x, z, terrain.groundHeight(x, z, p.planAllowWater()), low, high, p.planAllowWater());
                 if (g == Terrain.LIQUID) {
                     return PartBuilder.Check.fail("ground changed", "the column at " + x + " " + z + " is topped by a liquid");
                 }
                 g = groundUnderTree(terrain, x, z, g, low);
                 if (g < low || g > high) {
-                    return PartBuilder.Check.fail("ground changed", "the ground at " + x + " " + z + " is at y " + g + ", outside y " + low + " to " + high
+                    return PartBuilder.Check.fail("ground changed", "the ground at " + x + " " + z + " is " + where(g) + ", outside y " + low + " to " + high
                             + " planned for it");
                 }
             }
         }
         return foundationCheck(terrain, p, template, area);
+    }
+
+    /** The height of a ground in words. */
+    static String where(int ground) {
+        return ground == Terrain.NONE ? "missing" : "at y " + ground;
     }
 
     /**

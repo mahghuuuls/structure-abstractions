@@ -613,6 +613,22 @@ class BridgeTest {
                         "a trunk under an end, " + deep + " deep, up to " + wood);
             }
         }
+        for (int row : new int[] {2, 20}) {
+            CandidatePlannerTest.FakeTerrain rock = gap(type, Rotation.NONE, 0, 0, 12);
+            rock.stones.add("3," + (DECK + 1) + "," + row);
+            rock.stones.add("3," + (DECK + 2) + "," + row);
+            assertNull(check(rock, own, p, type, made.template), "a boulder on an end");
+            rock.ground.put(CandidatePlannerTest.FakeTerrain.key(3, row), DECK - 3);
+            assertEquals("ground changed", check(rock, own, p, type, made.template), "a boulder over ground that is too low");
+            rock.stones.add("3," + DECK + "," + row);
+            assertEquals("ground changed", check(rock, own, p, type, made.template), "a boulder that hides the hole under it");
+            rock.stones.add("3," + (DECK - 1) + "," + row);
+            rock.stones.add("3," + (DECK - 2) + "," + row);
+            assertNull(check(rock, own, p, type, made.template), "a boulder that rests on the ground of the hole");
+        }
+        CandidatePlannerTest.FakeTerrain way = gap(type, Rotation.NONE, 0, 0, 12);
+        way.stones.add("3," + (DECK + 1) + ",9");
+        assertEquals("ground changed", check(way, own, p, type, made.template), "a boulder on the way over the gap");
         CandidatePlannerTest.FakeTerrain wet = gap(type, Rotation.NONE, 0, 0, 12);
         wet.liquid.add(CandidatePlannerTest.FakeTerrain.key(3, 24));
         assertEquals("ground changed", check(wet, own, p, type, made.template));

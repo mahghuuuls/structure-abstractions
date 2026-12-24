@@ -106,6 +106,10 @@ class CandidatePlannerTest {
         final Set<String> plants = new HashSet<>();
         /** Tree wood in columns, from right above their ground up to this height. */
         final Map<Long, Integer> trunks = new HashMap<>();
+        /** Cobblestone above or in place of a column's ground: ground to every rule, a boulder by its block. */
+        final Set<String> stones = new HashSet<>();
+        /** Water or lava at positions; at or below a column's ground they need an entry in {@link #voids} too. */
+        final Map<String, OpenSpace.Cell> liquids = new HashMap<>();
         /** Vanilla structure pieces, as the index would return them. */
         final List<VanillaStructureIndex.Piece> vanilla = new ArrayList<>();
         /** The world spawn point, far away unless a test moves it; null while the game searches for it. */
@@ -156,25 +160,35 @@ class CandidatePlannerTest {
                 return LIQUID;
             }
             Integer g = ground.get(key(x, z));
-            return g == null ? 64 : g;
+            int top = g == null ? 64 : g;
+            for (int y = stones.isEmpty() ? top : 100; y > top; y--) {
+                if (stones.contains(x + "," + y + "," + z)) {
+                    return y;
+                }
+            }
+            return top;
         }
 
         @Override
         public boolean isAir(int x, int y, int z) {
             Integer g = ground.get(key(x, z));
             String at = x + "," + y + "," + z;
-            return !plants.contains(at) && (y > (g == null ? 64 : g) || voids.contains(at));
+            return !plants.contains(at) && !stones.contains(at) && !liquids.containsKey(at) && (y > (g == null ? 64 : g) || voids.contains(at));
         }
 
         @Override
         public net.minecraft.block.state.IBlockState block(int x, int y, int z) {
+            if (stones.contains(x + "," + y + "," + z)) {
+                return net.minecraft.init.Blocks.COBBLESTONE.getDefaultState();
+            }
             Integer top = trunks.get(key(x, z));
             return top != null && y <= top && y > groundHeight(x, z, true) ? net.minecraft.init.Blocks.LOG.getDefaultState() : null;
         }
 
         @Override
         public OpenSpace.Cell cell(int x, int y, int z) {
-            return OpenSpace.Cell.of(undergroundKind(x, y, z), true);
+            OpenSpace.Cell liquid = liquids.get(x + "," + y + "," + z);
+            return liquid != null ? liquid : OpenSpace.Cell.of(undergroundKind(x, y, z), true);
         }
 
         @Override
@@ -192,7 +206,7 @@ class CandidatePlannerTest {
             Integer g = ground.get(key(x, z));
             int top = g == null ? 64 : g;
             for (int at = y; at >= y - limit; at--) {
-                if (at <= top && !voids.contains(x + "," + at + "," + z)) {
+                if (stones.contains(x + "," + at + "," + z) || at <= top && !voids.contains(x + "," + at + "," + z)) {
                     return at;
                 }
             }

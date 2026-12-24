@@ -1204,6 +1204,164 @@ class PlannedPlacementTest {
         }
     }
 
+    /** The planned band is y 58 to 64: what a boulder hides is asked, what else rises above the band is refused. */
+    @Test
+    void aBoulderOnTheGroundIsPassedAndTheGroundUnderItCounts() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        PlacementLedger ledger = ledger();
+        Placement p = planned(type, ledger);
+        Template template = type.templates().get(0);
+        Part part = p.parts().get(p.parts().size() - 1);
+        Box area = part.area();
+        int x = Math.max(area.minX(), p.structureSpace().bounds().minX());
+        int z = Math.max(area.minZ(), p.structureSpace().bounds().minZ());
+        long column = CandidatePlannerTest.FakeTerrain.key(x, z);
+        for (int ground = 56; ground <= 64; ground++) {
+            CandidatePlannerTest.FakeTerrain bare = new CandidatePlannerTest.FakeTerrain();
+            bare.ground.put(column, ground);
+            VolumeSet fill = PartBuilder.check(bare, ledger, p, part, type, template, area).extra;
+            for (int top = 65; top <= 69; top++) {
+                CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
+                land.ground.put(column, ground);
+                for (int y = 65; y <= top; y++) {
+                    land.stones.add(x + "," + y + "," + z);
+                }
+                PartBuilder.Check check = PartBuilder.check(land, ledger, p, part, type, template, area);
+                String which = "ground " + ground + ", boulder up to " + top;
+                if (ground >= 58) {
+                    assertNull(check.reason, which + ": " + check.detail);
+                    assertEquals(fill.boxes(), check.extra.boxes(), which + ": the same foundation as without the boulder");
+                } else {
+                    assertEquals("ground changed", check.reason, which);
+                    assertTrue(check.detail.contains("is at y " + ground + ", outside y 58 to 64"), check.detail);
+                }
+            }
+        }
+        CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
+        land.stones.add(x + ",65," + z);
+        land.stones.add(x + ",68," + z);
+        assertNull(PartBuilder.check(land, ledger, p, part, type, template, area).reason, "open space in a boulder");
+        land.plants.add(x + ",66," + z);
+        assertEquals("ground changed", PartBuilder.check(land, ledger, p, part, type, template, area).reason, "another block in a boulder");
+        CandidatePlannerTest.FakeTerrain hill = new CandidatePlannerTest.FakeTerrain();
+        hill.ground.put(column, 65);
+        assertEquals("ground changed", PartBuilder.check(hill, ledger, p, part, type, template, area).reason, "any other rise");
+        CandidatePlannerTest.FakeTerrain hole = new CandidatePlannerTest.FakeTerrain();
+        hole.ground.put(column, 40);
+        hole.stones.add(x + ",65," + z);
+        PartBuilder.Check missing = PartBuilder.check(hole, ledger, p, part, type, template, area);
+        assertEquals("ground changed", missing.reason);
+        assertTrue(missing.detail.contains("is missing, outside y 58 to 64"), missing.detail);
+        for (boolean water : new boolean[] {false, true}) {
+            StructureType wetter = hall(StructureTypeSpec.builder().chance(1).spacing(0).allowWater(water));
+            PlacementLedger own = ledger();
+            Placement there = planned(wetter, own);
+            for (OpenSpace.Cell liquid : new OpenSpace.Cell[] {OpenSpace.Cell.WATER, OpenSpace.Cell.LAVA}) {
+                for (int y = 61; y <= 65; y++) {
+                    CandidatePlannerTest.FakeTerrain wet = new CandidatePlannerTest.FakeTerrain();
+                    long at = CandidatePlannerTest.FakeTerrain.key(there.anchorX(), there.anchorZ());
+                    wet.ground.put(at, 60);
+                    wet.stones.add(there.anchorX() + ",66," + there.anchorZ());
+                    wet.liquids.put(there.anchorX() + "," + y + "," + there.anchorZ(), liquid);
+                    Part first = there.parts().stream().filter(o -> o.area().contains(there.anchorX(), o.area().minY(), there.anchorZ())).findFirst().get();
+                    assertEquals(water && liquid == OpenSpace.Cell.WATER ? null : "ground changed",
+                            PartBuilder.check(wet, own, there, first, wetter, wetter.templates().get(0), first.area()).reason,
+                            liquid + " at " + y + " under a boulder, water allowed " + water);
+                }
+            }
+        }
+    }
+
+    @Test
+    void aBoulderThatReachesIntoTheBandHidesNoHoleAndNoLiquid() {
+        for (boolean water : new boolean[] {false, true}) {
+            StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0).allowWater(water));
+            PlacementLedger ledger = ledger();
+            Placement p = planned(type, ledger);
+            int x = p.anchorX();
+            int z = p.anchorZ();
+            Part part = p.parts().stream().filter(o -> o.area().contains(x, o.area().minY(), z)).findFirst().get();
+            for (int bottom = 56; bottom <= 65; bottom++) {
+                for (int ground = 48; ground < bottom; ground++) {
+                    for (OpenSpace.Cell between : new OpenSpace.Cell[] {OpenSpace.Cell.OPEN, OpenSpace.Cell.WATER, OpenSpace.Cell.LAVA}) {
+                        CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
+                        land.ground.put(CandidatePlannerTest.FakeTerrain.key(x, z), ground);
+                        for (int y = bottom; y <= 67; y++) {
+                            land.stones.add(x + "," + y + "," + z);
+                        }
+                        if (between != OpenSpace.Cell.OPEN && ground < bottom - 1) {
+                            land.liquids.put(x + "," + (bottom - 1) + "," + z, between);
+                        }
+                        boolean rests = ground == bottom - 1;
+                        boolean dry = between == OpenSpace.Cell.OPEN || water && between == OpenSpace.Cell.WATER;
+                        assertEquals(rests || ground >= 58 && dry ? null : "ground changed",
+                                PartBuilder.check(land, ledger, p, part, type, type.templates().get(0), part.area()).reason,
+                                "boulder y " + bottom + " to 67, ground " + ground + ", " + between + " between, water allowed " + water);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void aBoulderInARouteBelowTheHighestPlannedGroundIsARiseToo() {
+        for (boolean cleared : new boolean[] {false, true}) {
+            Declarations yard = new Declarations(0, VolumeSet.empty(), Collections.emptyList(),
+                    Collections.singletonList(new com.mahghuuuls.structureabstractions.definition.AccessVolume(Box.between(0, 1, 0, 0, 2, 0), VolumeSet.empty())),
+                    cleared ? VolumeSet.of(Box.between(0, 1, 0, 0, 2, 0)) : VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty());
+            Template template = new Template(HALL, 48, 3, 48, floor(48).blocks(), yard);
+            StructureType type = new StructureType(HALL, StructureTypeSpec.builder().template(HALL).chance(1).spacing(0).hillsideExcavation(true).build(),
+                    Collections.singletonList(template), EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
+            PlacementLedger ledger = ledger();
+            Placement p = planned(type, ledger);
+            int highest = SurfaceMode.groundBand(true, p.anchorY(), p.planGroundVariation())[1];
+            assertTrue(highest > p.anchorY() + 2, "the route lies below the highest planned ground");
+            CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
+            for (int y = p.anchorY() + 1; y <= highest + 1; y++) {
+                land.stones.add(p.anchorX() + "," + y + "," + p.anchorZ());
+            }
+            Part part = p.parts().stream().filter(o -> o.area().contains(p.anchorX(), o.area().minY(), p.anchorZ())).findFirst().get();
+            assertEquals(cleared ? null : "ground changed", PartBuilder.check(land, ledger, p, part, type, template, part.area()).reason, "cleared " + cleared);
+        }
+    }
+
+    @Test
+    void aBoulderInAnEntranceRouteThatIsNotClearedIsARise() {
+        for (boolean cleared : new boolean[] {false, true}) {
+            Declarations yard = new Declarations(0, VolumeSet.empty(), Collections.emptyList(),
+                    Collections.singletonList(new com.mahghuuuls.structureabstractions.definition.AccessVolume(Box.between(0, 1, 0, 0, 2, 0), VolumeSet.empty())),
+                    cleared ? VolumeSet.of(Box.between(0, 1, 0, 0, 2, 0)) : VolumeSet.empty(), VolumeSet.empty(), VolumeSet.empty());
+            Template template = new Template(HALL, 48, 3, 48, floor(48).blocks(), yard);
+            StructureType type = new StructureType(HALL, StructureTypeSpec.builder().template(HALL).chance(1).spacing(0).build(),
+                    Collections.singletonList(template), EnumSet.of(Rotation.NONE), Collections.<String>emptyList());
+            PlacementLedger ledger = ledger();
+            Placement p = planned(type, ledger);
+            for (int[] at : new int[][] {{0, 65, 0}, {0, 66, 0}, {0, 67, 1}, {1, 65, 0}}) {
+                CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
+                land.stones.add((p.anchorX() + at[0]) + "," + (at[1] + at[2]) + "," + p.anchorZ());
+                boolean inRoute = at[0] == 0 && at[1] + at[2] <= 66;
+                String reason = null;
+                for (Part part : p.parts()) {
+                    PartBuilder.Check check = PartBuilder.check(land, ledger, p, part, type, template, part.area());
+                    reason = reason == null ? check.reason : reason;
+                }
+                assertEquals(inRoute && !cleared ? "ground changed" : null, reason, "cleared " + cleared + ", boulder at " + java.util.Arrays.toString(at));
+            }
+        }
+    }
+
+    @Test
+    void thePlanCountsABoulderAsGround() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
+        Placement flat = planner.evaluateTest(land, LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE).placement;
+        assertNotNull(flat);
+        land.stones.add(flat.structureSpace().bounds().minX() + ",66," + flat.structureSpace().bounds().minZ());
+        Placement raised = planner.evaluateTest(land, LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE).placement;
+        assertNotNull(raised);
+        assertEquals(flat.anchorY() + 2, raised.anchorY());
+    }
+
     @Test
     void thePlanCountsATrunkInTheGroundAsBefore() {
         StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
