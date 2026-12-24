@@ -93,9 +93,14 @@ public final class StructureTypeSpec {
 
     /** The highest ground of a type that sets no heights: every height the world has. */
     private static final int HIGHEST_GROUND = 255;
+    /** The longest a bridge may be unless its author says otherwise. */
+    public static final int DEFAULT_BRIDGE_LENGTH = 64;
 
     private final List<ResourceLocation> templates;
     private final List<ResourceLocation> packTemplates;
+    private final List<PieceFile> bridgePieces;
+    private final int mostMiddles;
+    private final int longestBridge;
     private final Set<Integer> allowedDimensions;
     private final Set<Integer> deniedDimensions;
     private final Set<String> allowedDimensionTypes;
@@ -150,6 +155,9 @@ public final class StructureTypeSpec {
     private StructureTypeSpec(Builder b) {
         templates = Collections.unmodifiableList(new ArrayList<>(b.templates));
         packTemplates = Collections.unmodifiableList(new ArrayList<>(b.packTemplates));
+        bridgePieces = b.bridgePieces;
+        mostMiddles = b.mostMiddles;
+        longestBridge = b.longestBridge;
         allowedDimensions = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedDimensions));
         deniedDimensions = Collections.unmodifiableSet(new LinkedHashSet<>(b.deniedDimensions));
         allowedDimensionTypes = Collections.unmodifiableSet(new LinkedHashSet<>(b.allowedDimensionTypes));
@@ -214,6 +222,21 @@ public final class StructureTypeSpec {
     /** Templates read from the pack template folder; see {@link Builder#packTemplate}. */
     public List<ResourceLocation> packTemplates() {
         return packTemplates;
+    }
+
+    /** The first end, the middle and the second end of a bridge; empty for a type that is none. See {@link Builder#bridge}. */
+    public List<PieceFile> bridgePieces() {
+        return bridgePieces;
+    }
+
+    /** The most middles a bridge may have, as the author set it. */
+    public int mostMiddles() {
+        return mostMiddles;
+    }
+
+    /** The longest a bridge may be, both ends included, in blocks. */
+    public int longestBridge() {
+        return longestBridge;
     }
 
     public Set<Integer> allowedDimensions() {
@@ -493,6 +516,9 @@ public final class StructureTypeSpec {
 
         private final List<ResourceLocation> templates = new ArrayList<>();
         private final List<ResourceLocation> packTemplates = new ArrayList<>();
+        private List<PieceFile> bridgePieces = Collections.emptyList();
+        private int mostMiddles;
+        private int longestBridge = DEFAULT_BRIDGE_LENGTH;
         private final Set<Integer> allowedDimensions = new LinkedHashSet<>();
         private final Set<Integer> deniedDimensions = new LinkedHashSet<>();
         private final Set<String> allowedDimensionTypes = new LinkedHashSet<>();
@@ -565,6 +591,32 @@ public final class StructureTypeSpec {
          */
         public Builder packTemplate(ResourceLocation template) {
             packTemplates.add(template);
+            return this;
+        }
+
+        /** As {@link #bridge(PieceFile, PieceFile, PieceFile, int)}, with three templates of a mod's jar. */
+        public Builder bridge(ResourceLocation first, ResourceLocation middle, ResourceLocation second, int most) {
+            return bridge(PieceFile.jar(first), PieceFile.jar(middle), PieceFile.jar(second), most);
+        }
+
+        /**
+         * Makes the type a bridge: its first end, one or more copies of its middle, and its second
+         * end, in a straight line. The pieces are joined from north to south as they are captured:
+         * the first end is the northern one, and the south side of each piece meets the north side
+         * of the next. All three need the same width from west to east and the same ground level,
+         * which is the deck. A type has either templates or pieces, never both.
+         *
+         * @param most the most middles; {@link #bridgeLength} can allow fewer
+         */
+        public Builder bridge(PieceFile first, PieceFile middle, PieceFile second, int most) {
+            bridgePieces = Collections.unmodifiableList(Arrays.asList(first, middle, second));
+            mostMiddles = most;
+            return this;
+        }
+
+        /** The longest the whole bridge may be, in blocks, up to 128; {@value StructureTypeSpec#DEFAULT_BRIDGE_LENGTH} unless set. */
+        public Builder bridgeLength(int longest) {
+            longestBridge = longest;
             return this;
         }
 

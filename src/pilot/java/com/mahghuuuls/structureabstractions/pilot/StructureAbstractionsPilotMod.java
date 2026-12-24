@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.pilot;
 
 import com.mahghuuuls.structureabstractions.api.MarkerContext;
+import com.mahghuuuls.structureabstractions.api.PieceFile;
 import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 
@@ -307,14 +308,27 @@ public class StructureAbstractionsPilotMod {
      * type on the ground with a slope is "slope" and may have its ground variation, foundation depth and spacing. An
      * underground type may have its range and then "cave" with the longest cave path, "surf" with the longest surface path, "size" with its
      * width, an x and its height, and the name of its lining; a sky type also has its lowest and highest y and may have its free distance; an island may have its smallest and largest
-     * water depth and then the name of its fill block. Big files stay out of the pilot this way.
+     * water depth and then the name of its fill block. A "bridge" has its most middles, and may have its longest length and its ground variation; its files
+     * are the name with _a, _m and _b for the first end, the middle and the second end. Big files stay out of the pilot this way.
      */
     private static void registerBig(StructureRegistrationEvent event, String[] big) {
         StructureTypeSpec.Builder spec = StructureTypeSpec.builder().chance(Double.parseDouble(big[2]));
         String[] file = big[0].split("=");
         String[] biomes = file[0].split("!");
         String[] at = biomes[0].split("@");
-        spec.packTemplate(id("big/" + (file.length > 1 ? file[1] : at[0])));
+        String from = "big/" + (file.length > 1 ? file[1] : at[0]);
+        if (big[1].equals("bridge")) {
+            spec.bridge(PieceFile.pack(id(from + "_a")), PieceFile.pack(id(from + "_m")), PieceFile.pack(id(from + "_b")), Integer.parseInt(big[3]))
+                    .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest);
+            if (big.length > 4) {
+                spec.bridgeLength(Integer.parseInt(big[4]));
+            }
+            if (big.length > 5) {
+                spec.maxGroundVariation(Integer.parseInt(big[5]));
+            }
+        } else {
+            spec.packTemplate(id(from));
+        }
         if (at[0].startsWith("d") || at[0].startsWith("w")) {
             spec.onMarker("loot", StructureAbstractionsPilotMod::fillLootChest);
         }

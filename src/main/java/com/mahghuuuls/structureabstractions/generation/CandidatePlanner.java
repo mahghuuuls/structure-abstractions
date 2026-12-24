@@ -270,7 +270,7 @@ public final class CandidatePlanner {
         List<Outcome> outcomes = new ArrayList<>();
         List<StructureType> large = new ArrayList<>();
         for (StructureType type : types) {
-            if (type.enabled() && type.builtInParts()) {
+            if (type.enabled() && type.builtInParts() && type.bridge() == null) {
                 large.add(type);
             }
         }
@@ -836,6 +836,9 @@ public final class CandidatePlanner {
     static String notPlaceable(StructureType type, @Nullable Rotation rotation) {
         if (!type.enabled()) {
             return "structure type " + type.id() + " is disabled: " + String.join("; ", type.disabledReasons());
+        }
+        if (type.bridge() != null) {
+            return "structure type " + type.id() + " is a bridge, which only a test placement with middles=<number> builds";
         }
         if (rotation != null && !type.rotations().contains(rotation)) {
             return "rotation " + rotation.label() + " is not allowed for " + type.id() + "; allowed: " + allowedRotations(type);

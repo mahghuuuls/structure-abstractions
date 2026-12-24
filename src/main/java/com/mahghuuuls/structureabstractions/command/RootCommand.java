@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.definition.Assembly;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.DimensionRule;
@@ -215,7 +216,7 @@ public final class RootCommand extends CommandBase {
         for (StructureType type : definitions.types()) {
             if (type.enabled()) {
                 StructureTypeSpec s = type.spec();
-                lines.add(type.id() + ": enabled, " + type.templates().size() + " template(s), " + (s.onlyOnRequest() ? "placed only on request" : "chance " + s.chance())
+                lines.add(type.id() + ": enabled, " + type.contents() + ", " + (s.onlyOnRequest() ? "placed only on request" : "chance " + s.chance())
                         + ", spacing " + s.spacing() + ", rotations " + type.rotations());
                 lines.add("  " + type.id() + " settings: spacing group " + (s.spacingGroup() == null ? "none" : s.spacingGroup())
                         + ", shares columns with " + s.sharesColumnsWith() + ", occurrence limit "
@@ -346,7 +347,11 @@ public final class RootCommand extends CommandBase {
                 + (p.island() == null ? "" : ", " + p.island()) + (p.slope() == 0 ? "" : ", soft slope up to " + p.slope() + " wide")
                 + (p.work().isEmpty() ? "" : ", " + p.work()));
         if (!p.assembly().isPlain()) {
-            lines.add("made of " + p.assembly());
+            List<Assembly.Piece> pieces = p.assembly().pieces();
+            lines.add("made of " + (pieces.size() == 1 ? pieces.toString() : pieces.size() + " pieces"));
+            for (int i = 0; pieces.size() > 1 && i < pieces.size(); i++) {
+                lines.add("piece " + (i + 1) + " " + pieces.get(i));
+            }
         }
         if (p.way() != null) {
             List<Box> dug = p.work().dug();
@@ -385,7 +390,7 @@ public final class RootCommand extends CommandBase {
                         + " facing " + EnumFacing.byHorizontalIndex(m.facingIndex()).getName()
                         + (p.markersHandedOff().contains(m.name()) ? ", handed off"
                                 : p.pendingHandoffs().stream().anyMatch(h -> h.marker().equals(m.name())) ? ", waiting for its chunk to load"
-                                : definitions.get(p.structureType()).spec().markerHandlers().containsKey(m.name()) ? ", not handed off" : ", no handler"));
+                                : definitions.get(p.structureType()).spec().markerHandlers().containsKey(p.markerName(m.name()).name) ? ", not handed off" : ", no handler"));
             }
         }
         return lines;
@@ -741,6 +746,12 @@ public final class RootCommand extends CommandBase {
      * {@code big} at the end builds a structure that is too big for a request, while the server waits.
      */
     private List<String> testPlace(ICommandSender sender, String[] args) throws CommandException {
+        // For developers, until bridges find their own length.
+        int middles = 0;
+        if (args.length > 4 && args[args.length - 1].startsWith("middles=")) {
+            middles = parseInt(args[args.length - 1].substring("middles=".length()), 1);
+            args = java.util.Arrays.copyOf(args, args.length - 1);
+        }
         boolean anySize = args.length > 4 && args[args.length - 1].equals("big");
         int given = anySize ? args.length - 1 : args.length;
         if (given < 4 || given > 5) {
@@ -758,6 +769,12 @@ public final class RootCommand extends CommandBase {
             rotation = parseRotation(args[4]);
         }
         World world = sender.getEntityWorld();
+        if (middles > 0) {
+            if (type.bridge() == null || middles > type.bridge().mostMiddles()) {
+                return Collections.singletonList("Not attempted: " + id + (type.bridge() == null ? " is no bridge." : " has at most " + type.bridge().mostMiddles() + " middles."));
+            }
+            type = type.withMiddles(middles);
+        }
         return testPlaced(type, planner.testPlace(world, ledger(world), type, x, z, rotation, anySize));
     }
 

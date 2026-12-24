@@ -81,7 +81,7 @@ abstract class BlockWriter {
             data.setInteger("y", pos.getY());
             data.setInteger("z", pos.getZ());
             tile.readFromNBT(data);
-            tile.rotate(rotation);
+            tile.rotate(Rotations.toMinecraft(block.dataTurn().then(transform.rotation())));
             tile.markDirty();
         }
     }

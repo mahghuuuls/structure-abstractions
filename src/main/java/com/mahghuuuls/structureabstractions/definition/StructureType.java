@@ -1,8 +1,10 @@
 package com.mahghuuuls.structureabstractions.definition;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -41,23 +43,43 @@ public final class StructureType {
     private final Set<Rotation> rotations;
     private final List<String> disabledReasons;
     private final int largestSide;
+    /** The side that the size defaults follow: the largest, or for a bridge that of its ends. */
+    private final int defaultsSide;
+    @Nullable
+    private final BridgeSet bridge;
 
     /**
      * Normally built by {@link DefinitionRegistry} while loading; public so tools and tests can
      * build a type from already loaded templates.
      */
     public StructureType(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, Set<Rotation> rotations, List<String> disabledReasons) {
+        this(id, spec, templates, null, rotations, disabledReasons);
+    }
+
+    /** A type that is a bridge; its one template is the longest one. */
+    StructureType(ResourceLocation id, StructureTypeSpec spec, BridgeSet bridge, Set<Rotation> rotations) {
+        this(id, spec, Collections.singletonList(bridge.longest()), bridge, rotations, Collections.<String>emptyList());
+    }
+
+    private StructureType(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, @Nullable BridgeSet bridge, Set<Rotation> rotations,
+                          List<String> disabledReasons) {
+        this.bridge = bridge;
         this.id = id;
         this.spec = spec;
         this.templates = Collections.unmodifiableList(templates);
         this.rotations = Collections.unmodifiableSet(rotations.isEmpty() ? EnumSet.noneOf(Rotation.class) : EnumSet.copyOf(rotations));
         this.disabledReasons = Collections.unmodifiableList(disabledReasons);
+        this.largestSide = side(this.templates);
+        this.defaultsSide = bridge == null ? largestSide : side(Arrays.asList(bridge.first(), bridge.second()));
+    }
+
+    private static int side(List<Template> templates) {
         int side = 0;
-        for (Template t : this.templates) {
+        for (Template t : templates) {
             Box extent = t.extent();
             side = Math.max(side, Math.max(extent.sizeX(), extent.sizeZ()));
         }
-        this.largestSide = side;
+        return side;
     }
 
     public ResourceLocation id() {
@@ -68,9 +90,30 @@ public final class StructureType {
         return spec;
     }
 
-    /** Loaded templates; empty when the type is disabled. */
+    /** Loaded templates; empty when the type is disabled. For a bridge the longest one, which covers every shorter one. */
     public List<Template> templates() {
         return templates;
+    }
+
+    /** The bridge this type builds, or null when it is none. */
+    @Nullable
+    public BridgeSet bridge() {
+        return bridge;
+    }
+
+    /** The templates as their files have them, each once: those of the type, or its pieces. */
+    public List<Template> files() {
+        return bridge == null ? templates : new ArrayList<>(new LinkedHashSet<>(bridge.pieces()));
+    }
+
+    /** This bridge type with only the bridge of so many middles, as a type of one template. */
+    public StructureType withMiddles(int middles) {
+        return new StructureType(id, spec, Collections.singletonList(bridge.template(middles)), rotations, disabledReasons);
+    }
+
+    /** What the type is built from, as text for people. */
+    public String contents() {
+        return bridge != null ? bridge.toString() : templates.size() + " template" + (templates.size() == 1 ? "" : "s");
     }
 
     /** The type's template with doors of it opened, or null when it has no door of one of the names. */
@@ -81,7 +124,7 @@ public final class StructureType {
                 return null;
             }
         }
-        return Assembly.opened(new Assembly.Piece(template.id(), source(spec, template.id()), template.identity(), doors)).join(template);
+        return Assembly.opened(new Assembly.Piece(template.id(), source(spec, template.id()), template.identity(), doors)).join(p -> template);
     }
 
     /** Where the file of a template that the type lists lies; a type never lists one name in both places. */
@@ -124,7 +167,7 @@ public final class StructureType {
      * type that does not stand on the ground surface. Other types are planned and built in one step.
      */
     public boolean builtInParts() {
-        return large() || slopeWidth() > 0 || spec.placementMode() != StructureTypeSpec.PlacementMode.SURFACE;
+        return large() || slopeWidth() > 0 || bridge != null || spec.placementMode() != StructureTypeSpec.PlacementMode.SURFACE;
     }
 
     /** How many columns wide the soft slope around a placement can be; 0 for a type without one. */
@@ -133,9 +176,14 @@ public final class StructureType {
                 ? Math.max(0, Math.min(MOST_SLOPE, maxGroundVariation() - 1)) : 0;
     }
 
-    /** Which templates are too big for a request at every spot, with their size and the limit; null when none is. */
+    /** Which templates are too big for a request at every spot, with their size and the limit; null when none is. For a bridge, whether the shortest is. */
     @Nullable
     public String tooBigForRequest() {
+        if (bridge != null) {
+            long least = bridge.first().blocksToWrite() + bridge.middle().blocksToWrite() + bridge.second().blocksToWrite();
+            return least <= MAX_REQUEST_BLOCKS ? null : String.format(Locale.ROOT, "its shortest bridge writes %,d blocks; the most for a request is %,d",
+                    least, MAX_REQUEST_BLOCKS);
+        }
         List<String> found = new ArrayList<>();
         for (Template t : templates) {
             String big = tooBigForRequest(t, 0);
@@ -160,13 +208,13 @@ public final class StructureType {
 
     /** The ground-height variation in use: the author's value, or the default for the type's size. */
     public int maxGroundVariation() {
-        return spec.maxGroundVariationSet() ? spec.maxGroundVariation() : defaultGroundVariation(largestSide);
+        return spec.maxGroundVariationSet() ? spec.maxGroundVariation() : defaultGroundVariation(defaultsSide);
     }
 
     /** The foundation depth in use: the author's value, or the default for the type's size. */
     public int foundationDepth() {
         return spec.foundationDepthSet() ? spec.foundationDepth()
-                : spec.placementMode() == StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE ? MOUNTAIN_FOUNDATION_DEPTH : spec.placementMode() == StructureTypeSpec.PlacementMode.COAST ? COAST_FOUNDATION_DEPTH : defaultFoundationDepth(largestSide);
+                : spec.placementMode() == StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE ? MOUNTAIN_FOUNDATION_DEPTH : spec.placementMode() == StructureTypeSpec.PlacementMode.COAST ? COAST_FOUNDATION_DEPTH : defaultFoundationDepth(defaultsSide);
     }
 
     /** The widest soft slope, in columns. */

@@ -63,7 +63,8 @@ public final class StructureAbstractionsApi {
     /**
      * The markers of a structure type, for each of its templates by name; a template without markers
      * has an empty list. Positions and facings are those in the template as built, not turned and
-     * not in a world: 0 0 0 is its lowest corner. Needs no world. Empty when the type is not
+     * not in a world: 0 0 0 is its lowest corner. For a type made of pieces, those of each piece;
+     * a template in a mod's jar and a pack template of the same name share one list. Needs no world. Empty when the type is not
      * registered or disabled.
      */
     public static Map<ResourceLocation, List<MarkerPosition>> templateMarkers(ResourceLocation type) {

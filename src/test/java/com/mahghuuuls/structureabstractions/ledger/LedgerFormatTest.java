@@ -471,6 +471,18 @@ class LedgerFormatTest {
     }
 
     @Test
+    void thePlaceAndTheTurnOfEveryPieceAreReadBack() throws Exception {
+        List<String> shut = Arrays.asList();
+        Assembly made = Assembly.of(Arrays.asList(new Assembly.Piece(HALL, Assembly.Source.JAR, 7L, shut, 1, 2, 3, Rotation.CLOCKWISE_90, true),
+                new Assembly.Piece(HALL, Assembly.Source.JAR, 7L, Arrays.asList("front"), 40, 5, 60, Rotation.CLOCKWISE_180, false)));
+        PlacementLedger ledger = ledger();
+        Placement hall = ledger.reserve(body(HALL, 0, 0, 9, 9, OccurrenceLimit.UNLIMITED).withAssembly(made)).placement();
+        PlacementLedger loaded = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(LedgerCodec.write(ledger), loaded);
+        assertEquals(made, loaded.get(hall.id()).assembly());
+    }
+
+    @Test
     void aShipIsReadBackWithItsWaterDepthAndNeedsTheNewestFormat() throws Exception {
         PlacementLedger ledger = ledger();
         Placement ship = ledger.reserve(body(ISLE, 200, 300, 20, 9, OccurrenceLimit.UNLIMITED).ship(7)).placement();

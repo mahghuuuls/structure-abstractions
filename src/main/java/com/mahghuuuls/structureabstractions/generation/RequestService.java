@@ -15,6 +15,7 @@ import com.mahghuuuls.structureabstractions.api.PlacementView;
 import com.mahghuuuls.structureabstractions.api.RequiredChunks;
 import com.mahghuuuls.structureabstractions.api.StructureAbstractionsApi;
 import com.mahghuuuls.structureabstractions.api.TypeStatus;
+import com.mahghuuuls.structureabstractions.definition.Assembly;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.Rotations;
@@ -74,17 +75,18 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
     public TypeStatus typeStatus(ResourceLocation type) {
         StructureType known = type == null ? null : definitions.get(type);
         return known == null ? TypeStatus.notRegistered() : TypeStatus.registered(known.disabledReasons(),
-                known.spec().placementMode(), known.tooBigForRequest());
+                known.spec().placementMode(), known.tooBigForRequest(), known.largestSide());
     }
 
     @Override
     public Map<ResourceLocation, List<MarkerPosition>> templateMarkers(ResourceLocation type) {
         StructureType known = type == null ? null : definitions.get(type);
         Map<ResourceLocation, List<MarkerPosition>> out = new LinkedHashMap<>();
-        for (Template template : known == null ? Collections.<Template>emptyList() : known.templates()) {
-            List<MarkerPosition> markers = new ArrayList<>();
+        for (Template template : known == null ? Collections.<Template>emptyList() : known.files()) {
+            // One name can stand for a file in a jar and one of a pack maker.
+            List<MarkerPosition> markers = out.containsKey(template.id()) ? new ArrayList<>(out.get(template.id())) : new ArrayList<>();
             for (Marker m : template.declarations().markers()) {
-                markers.add(new MarkerPosition(m.name(), new BlockPos(m.x(), m.y(), m.z()), EnumFacing.byHorizontalIndex(m.facingIndex())));
+                markers.add(new MarkerPosition(m.name(), new BlockPos(m.x(), m.y(), m.z()), EnumFacing.byHorizontalIndex(m.facingIndex()), template.id(), 0));
             }
             out.put(template.id(), Collections.unmodifiableList(markers));
         }
@@ -199,7 +201,8 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
         if (p.completed() && record.sure()) {
             List<MarkerPosition> markers = new ArrayList<>();
             for (Marker m : record.markers()) {
-                markers.add(new MarkerPosition(m.name(), new BlockPos(m.x(), m.y(), m.z()), EnumFacing.byHorizontalIndex(m.facingIndex())));
+                Assembly.MarkerName marker = p.markerName(m.name());
+                markers.add(new MarkerPosition(marker.name, new BlockPos(m.x(), m.y(), m.z()), EnumFacing.byHorizontalIndex(m.facingIndex()), marker.piece, marker.copy));
             }
             return PlacementAnswer.about(Status.COMPLETED, name, facts, markers);
         }

@@ -547,7 +547,7 @@ public final class PlacementBuilder {
             stats.completed(p.dimension(), p.id());
         }
         for (Marker m : markers) {
-            MarkerHandler handler = job.type.spec().markerHandlers().get(m.name());
+            MarkerHandler handler = job.type.spec().markerHandlers().get(p.markerName(m.name()).name);
             // The ledger hands each marker off once: the claim is recorded before the handler runs.
             if (handler == null || !job.ledger.claimMarker(p, m.name())) {
                 continue;
@@ -557,7 +557,7 @@ public final class PlacementBuilder {
             }
             BlockPos at = new BlockPos(m.x(), m.y(), m.z());
             try {
-                handler.onMarker(new MarkerContext(job.world, at, EnumFacing.byHorizontalIndex(m.facingIndex()), m.name(), job.type.id(), p.id()));
+                handler.onMarker(MarkerHandoff.context(job.world, p, m));
                 log.markerHandedOff(p.id(), job.type.id(), m.name(), at.getX(), at.getY(), at.getZ());
             } catch (RuntimeException | LinkageError e) {
                 log.markerFailed(p.id(), job.type.id(), m.name(), e);

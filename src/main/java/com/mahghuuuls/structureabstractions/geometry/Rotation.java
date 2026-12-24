@@ -84,6 +84,11 @@ public enum Rotation {
         return values()[Math.floorMod(turns, 4)];
     }
 
+    /** This turn and then the other one, as one turn. */
+    public Rotation then(Rotation next) {
+        return byQuarterTurns(quarterTurns + next.quarterTurns);
+    }
+
     /** Width (X) of a template footprint after rotation. */
     public int rotatedSizeX(int sizeX, int sizeZ) {
         return quarterTurns % 2 == 0 ? sizeX : sizeZ;

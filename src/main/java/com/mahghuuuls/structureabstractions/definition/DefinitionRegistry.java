@@ -14,9 +14,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.api.PieceFile;
 import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.geometry.Box;
@@ -91,8 +93,14 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             StructureType type;
             try {
                 type = load(entry.getKey(), entry.getValue(), report);
-                for (Template t : type.templates()) {
-                    listed.computeIfAbsent(StructureType.source(type.spec(), t.id()), s -> new HashMap<>()).put(t.id(), t);
+                if (type.bridge() != null) {
+                    for (int i = 0; i < type.bridge().files().size(); i++) {
+                        list(BridgeSet.source(type.bridge().files().get(i)), type.bridge().pieces().get(i));
+                    }
+                } else {
+                    for (Template t : type.templates()) {
+                        list(StructureType.source(type.spec(), t.id()), t);
+                    }
                 }
             } catch (RuntimeException | LinkageError e) {
                 // Another mod's block code can fail in unexpected ways; that disables only this type.
@@ -105,6 +113,10 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
         }
         report.info(summary());
+    }
+
+    private void list(Assembly.Source source, Template template) {
+        listed.computeIfAbsent(source, s -> new HashMap<>()).put(template.id(), template);
     }
 
     /**
@@ -331,6 +343,15 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             rotations.add(Rotations.fromMinecraft(r));
         }
 
+        if (!spec.bridgePieces().isEmpty()) {
+            BridgeSet bridge = bridge(id, spec, reasons, report);
+            if (reasons.isEmpty()) {
+                StructureType type = new StructureType(id, spec, bridge, rotations);
+                warnLoaded(type, report);
+                return type;
+            }
+            return new StructureType(id, spec, Collections.<Template>emptyList(), rotations, reasons);
+        }
         List<Template> templates = new ArrayList<>();
         for (ResourceLocation template : spec.templates()) {
             loadTemplate(id, spec, template, jars, templates, reasons, report);
@@ -346,16 +367,83 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 loadTemplate(id, spec, template, packs, templates, reasons, report);
             }
         }
-        if (reasons.isEmpty()) {
-            warnMarkerHandlers(id, spec, templates, report);
-            warnUnusedSettings(id, spec, report);
-            if (spec.chance() == 0 && !spec.onlyOnRequest()) {
-                report.info("Structure type " + id + " has chance 0, so world generation never places it; only a request of a mod or a test placement does.");
-            }
-        }
         StructureType type = new StructureType(id, spec, reasons.isEmpty() ? templates : Collections.<Template>emptyList(), rotations, reasons);
+        if (reasons.isEmpty()) {
+            warnLoaded(type, report);
+        }
         String tooWide = slopeTooWide(type);
         return tooWide == null ? type : new StructureType(id, spec, Collections.<Template>emptyList(), rotations, Collections.singletonList(tooWide));
+    }
+
+    /** What the author of a type that can be built should know. */
+    private static void warnLoaded(StructureType type, Report report) {
+        warnMarkerHandlers(type.id(), type.spec(), type.files(), report);
+        warnUnusedSettings(type.id(), type.spec(), report);
+        if (type.spec().chance() == 0 && !type.spec().onlyOnRequest()) {
+            report.info("Structure type " + type.id() + " has chance 0, so world generation never places it; only a request of a mod or a test placement does.");
+        }
+    }
+
+    /** Loads and checks the pieces of a bridge; null when a reason was added. */
+    @Nullable
+    private BridgeSet bridge(ResourceLocation type, StructureTypeSpec spec, List<String> reasons, Report report) {
+        if (!spec.templates().isEmpty() || !spec.packTemplates().isEmpty()) {
+            reasons.add("it has both templates and the pieces of a bridge; a type has either templates or pieces");
+        }
+        if (spec.mostMiddles() < 1) {
+            reasons.add("a bridge of at most " + spec.mostMiddles() + " middles is not possible; it needs 1 or more");
+        }
+        if (spec.longestBridge() < 1 || spec.longestBridge() > StructureType.MAX_SIZE) {
+            reasons.add("longest bridge " + spec.longestBridge() + " is outside 1 to " + StructureType.MAX_SIZE);
+        }
+        Map<PieceFile, Template> loaded = new HashMap<>();
+        for (PieceFile file : new LinkedHashSet<>(spec.bridgePieces())) {
+            String wrong = file.isPack() ? PackTemplates.nameProblem(file.template()) : null;
+            if (wrong != null) {
+                reasons.add(wrong);
+                continue;
+            }
+            TemplateCheck check = checkTemplate(file.template(), file.isPack() ? packs : jars, env);
+            reasons.addAll(check.problems);
+            for (String note : check.notes) {
+                report.warn("Structure type " + type + ": " + note);
+            }
+            loaded.put(file, check.template);
+        }
+        if (!reasons.isEmpty()) {
+            return null;
+        }
+        List<Template> pieces = new ArrayList<>();
+        for (PieceFile file : spec.bridgePieces()) {
+            pieces.add(loaded.get(file));
+        }
+        same("width", "wide", spec.bridgePieces(), pieces, Template::sizeX, reasons);
+        same("ground level", "at level", spec.bridgePieces(), pieces, t -> t.declarations().groundLevel(), reasons);
+        int ends = pieces.get(0).sizeZ() + pieces.get(2).sizeZ();
+        int room = (spec.longestBridge() - ends) / pieces.get(1).sizeZ();
+        if (spec.longestBridge() < ends + pieces.get(1).sizeZ()) {
+            reasons.add("its shortest bridge is " + (ends + pieces.get(1).sizeZ()) + " blocks long; the longest allowed is " + spec.longestBridge());
+        }
+        if (!reasons.isEmpty()) {
+            return null;
+        }
+        BridgeSet bridge = new BridgeSet(spec.bridgePieces(), pieces, Math.min(spec.mostMiddles(), room));
+        checkSize("its longest bridge", bridge.longest(), reasons);
+        return bridge;
+    }
+
+    /** Adds a reason when the pieces of a bridge do not agree in the number. */
+    private static void same(String what, String unit, List<PieceFile> files, List<Template> pieces, ToIntFunction<Template> number, List<String> reasons) {
+        List<String> each = new ArrayList<>();
+        Set<Integer> found = new HashSet<>();
+        for (int i = 0; i < pieces.size(); i++) {
+            int n = number.applyAsInt(pieces.get(i));
+            found.add(n);
+            each.add(files.get(i) + " is " + unit + " " + n);
+        }
+        if (found.size() > 1) {
+            reasons.add("the pieces of a bridge need the same " + what + ", but " + String.join(", ", each));
+        }
     }
 
     /** Why the type is too wide with its slope, or null. */
@@ -386,7 +474,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     }
 
     private static void checkSpec(StructureTypeSpec spec, List<String> reasons) {
-        if (spec.templates().isEmpty() && spec.packTemplates().isEmpty()) {
+        if (spec.templates().isEmpty() && spec.packTemplates().isEmpty() && spec.bridgePieces().isEmpty()) {
             reasons.add("no template given");
         }
         if (!(spec.chance() >= 0 && spec.chance() <= 1)) {
@@ -832,7 +920,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
         List<String> parts = new ArrayList<>();
         for (StructureType type : types.values()) {
-            parts.add(type.id() + " (" + (type.enabled() ? type.templates().size() + " template" + (type.templates().size() == 1 ? "" : "s") : "disabled") + ")");
+            parts.add(type.id() + " (" + (type.enabled() ? type.contents() : "disabled") + ")");
         }
         return "Structure types: " + String.join(", ", parts);
     }

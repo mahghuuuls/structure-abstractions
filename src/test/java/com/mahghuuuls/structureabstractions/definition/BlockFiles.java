@@ -64,6 +64,20 @@ public final class BlockFiles implements DefinitionEnvironment, TemplateFiles {
                         data.setString("id", "minecraft:chest");
                         entry.setTag("nbt", data);
                     }
+                    if (block.startsWith("skull")) {
+                        NBTTagCompound data = new NBTTagCompound();
+                        data.setString("id", "minecraft:skull");
+                        data.setByte("Rot", (byte) 3);
+                        entry.setTag("nbt", data);
+                    }
+                    if (block.startsWith("standing_sign")) {
+                        NBTTagCompound data = new NBTTagCompound();
+                        data.setString("id", "minecraft:sign");
+                        for (int line = 1; line <= 4; line++) {
+                            data.setString("Text" + line, "{\"text\":\"line " + line + "\"}");
+                        }
+                        entry.setTag("nbt", data);
+                    }
                     blocks.appendTag(entry);
                 }
             }

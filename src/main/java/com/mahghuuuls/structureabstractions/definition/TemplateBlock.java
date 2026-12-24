@@ -2,6 +2,8 @@ package com.mahghuuuls.structureabstractions.definition;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
+
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.NBTTagCompound;
 
@@ -14,12 +16,19 @@ public final class TemplateBlock {
     private final IBlockState state;
     private final NBTTagCompound tileData;
     private final boolean air;
+    private final Rotation dataTurn;
 
     /**
      * @param air whether the block is air; captured air is kept in the template file but never
      *            written, since the world's own blocks are preserved there unless a clear space says otherwise
      */
     public TemplateBlock(int x, int y, int z, IBlockState state, @Nullable NBTTagCompound tileData, boolean air) {
+        this(x, y, z, state, tileData, air, Rotation.NONE);
+    }
+
+    /** @param dataTurn see {@link #dataTurn()} */
+    TemplateBlock(int x, int y, int z, IBlockState state, @Nullable NBTTagCompound tileData, boolean air, Rotation dataTurn) {
+        this.dataTurn = dataTurn;
         this.x = x;
         this.y = y;
         this.z = z;
@@ -52,5 +61,13 @@ public final class TemplateBlock {
     @Nullable
     public NBTTagCompound tileData() {
         return tileData == null ? null : tileData.copy();
+    }
+
+    /**
+     * How far the block was turned already without its data. The game turns the data of a block only
+     * when the block stands in a world, so whoever puts it there turns the data by this too.
+     */
+    public Rotation dataTurn() {
+        return dataTurn;
     }
 }

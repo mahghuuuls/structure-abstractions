@@ -11,6 +11,7 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.MarkerContext;
 import com.mahghuuuls.structureabstractions.api.MarkerHandler;
+import com.mahghuuuls.structureabstractions.definition.Assembly;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
@@ -60,7 +61,7 @@ public final class MarkerHandoff {
     void completed(World world, PlacementLedger ledger, Placement placement, StructureType type, Template template) {
         boolean counted = !placement.test();
         for (Marker m : markersAt(template, placement)) {
-            MarkerHandler handler = type.spec().markerHandlers().get(m.name());
+            MarkerHandler handler = type.spec().markerHandlers().get(placement.markerName(m.name()).name);
             if (handler == null || placement.markersHandedOff().contains(m.name())) {
                 continue;
             }
@@ -137,7 +138,7 @@ public final class MarkerHandoff {
         for (PendingHandoff h : here) {
             Template template = h.placed() != null ? null : templates.template(p);
             Marker m = h.placed() != null ? h.placed() : template == null ? null : marker(template, p, h.marker());
-            MarkerHandler handler = type == null || m == null ? null : type.spec().markerHandlers().get(h.marker());
+            MarkerHandler handler = type == null || m == null ? null : type.spec().markerHandlers().get(p.markerName(h.marker()).name);
             if (handler == null) {
                 // The type, template or handler went away: the marker stays queued until it is back.
                 continue;
@@ -163,11 +164,18 @@ public final class MarkerHandoff {
         }
         BlockPos at = new BlockPos(m.x(), m.y(), m.z());
         try {
-            handler.onMarker(new MarkerContext(world, at, EnumFacing.byHorizontalIndex(m.facingIndex()), m.name(), type.id(), p.id()));
+            handler.onMarker(context(world, p, m));
             log.markerHandedOff(p.id(), type.id(), m.name(), at.getX(), at.getY(), at.getZ());
         } catch (RuntimeException | LinkageError e) {
             log.markerFailed(p.id(), type.id(), m.name(), e);
         }
+    }
+
+    /** What a handler is told about a marker, given in world positions. */
+    static MarkerContext context(World world, Placement p, Marker m) {
+        Assembly.MarkerName name = p.markerName(m.name());
+        return new MarkerContext(world, new BlockPos(m.x(), m.y(), m.z()), EnumFacing.byHorizontalIndex(m.facingIndex()), name.name, p.structureType(), p.id(),
+                name.piece, name.copy);
     }
 
     /** The template's markers turned and moved to the placement's anchor, in world positions. */

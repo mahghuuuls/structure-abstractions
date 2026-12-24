@@ -88,11 +88,11 @@ public final class PlacedTemplates {
                     return new Found(null, CHANGED, "its " + definitions.pieceFile(piece) + " is not the one it was planned with");
                 }
             }
-            template = p.assembly().join(definitions.piece(p.assembly().pieces().get(0)));
+            template = p.assembly().join(definitions::piece);
             keep(p.assembly(), template);
         }
         return p.templateIdentity() == template.identity() ? new Found(template, null, "")
-                : new Found(null, CHANGED, "its template " + template.id() + " with opened doors is not the one it was planned with");
+                : new Found(null, CHANGED, "its template " + template.id() + ", made from its files again, is not the one it was planned with");
     }
 
     private void keep(Assembly assembly, Template template) {

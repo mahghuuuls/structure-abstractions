@@ -288,6 +288,11 @@ public final class Placement {
         return assembly;
     }
 
+    /** What the author calls a marker of this placement, by its name in the template and in the saved records. */
+    public Assembly.MarkerName markerName(String saved) {
+        return assembly.markerName(saved, template());
+    }
+
     void setAssembly(Assembly made) {
         assembly = made;
     }

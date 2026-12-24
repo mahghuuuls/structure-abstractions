@@ -1,11 +1,14 @@
 package com.mahghuuuls.structureabstractions.definition;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 import javax.annotation.Nullable;
@@ -44,10 +47,11 @@ public final class Template {
      * @param blocks the template's blocks; at least one must be something other than air
      */
     public Template(ResourceLocation id, int sizeX, int sizeY, int sizeZ, TemplateBlocks blocks, Declarations declarations) {
-        this(id, sizeX, sizeY, sizeZ, blocks, declarations, Assembly.PLAIN);
+        this(id, sizeX, sizeY, sizeZ, blocks, declarations, Assembly.PLAIN, Collections.<Box>emptyList());
     }
 
-    private Template(ResourceLocation id, int sizeX, int sizeY, int sizeZ, TemplateBlocks blocks, Declarations declarations, Assembly assembly) {
+    private Template(ResourceLocation id, int sizeX, int sizeY, int sizeZ, TemplateBlocks blocks, Declarations declarations, Assembly assembly,
+                     List<Box> hanging) {
         this.assembly = assembly;
         this.id = id;
         this.sizeX = sizeX;
@@ -75,7 +79,7 @@ public final class Template {
         }
         this.extent = all.bounds();
         this.identity = assembly.isPlain() ? identityOf(sizeX, sizeY, sizeZ, blocks, declarations) : assembly.identity();
-        this.lowestBlocks = lowestBlocks(blocks);
+        this.lowestBlocks = lowestBlocks(blocks, hanging);
         for (TemplateBlock b : blocks) {
             if (!b.air() && b.y() == bounds.maxY()) {
                 highestLayer.add(b);
@@ -132,7 +136,17 @@ public final class Template {
             closed.remove(door);
             d = d.withSpace(Declarations.Space.CLEAR, door.cells());
         }
-        return new Template(id, sizeX, sizeY, sizeZ, blocks.without(cells), d.withDoors(closed), assembly);
+        return new Template(id, sizeX, sizeY, sizeZ, blocks.without(cells), d.withDoors(closed), assembly, Collections.<Box>emptyList());
+    }
+
+    /**
+     * A template made of several.
+     *
+     * @param whole   the box of all of them
+     * @param hanging the boxes of those that do not stand on the ground: their columns count as overhangs
+     */
+    static Template joined(ResourceLocation id, Box whole, TemplateBlocks blocks, Declarations declarations, Assembly assembly, List<Box> hanging) {
+        return new Template(id, whole.sizeX(), whole.sizeY(), whole.sizeZ(), blocks, declarations, assembly, hanging);
     }
 
     /** What this template was made of. */
@@ -189,20 +203,35 @@ public final class Template {
         }
     }
 
-    /** The lowest block other than air of each column that has one, in the order the file first names the columns. */
-    private static List<TemplateBlock> lowestBlocks(TemplateBlocks blocks) {
+    /** The lowest block other than air of each column that has one and does not hang, in the order the file first names the columns. */
+    private static List<TemplateBlock> lowestBlocks(TemplateBlocks blocks, List<Box> hanging) {
         Map<Long, TemplateBlock> lowest = new LinkedHashMap<>();
+        Set<Long> over = new HashSet<>();
+        for (Box h : hanging) {
+            for (int x = h.minX(); x <= h.maxX(); x++) {
+                for (int z = h.minZ(); z <= h.maxZ(); z++) {
+                    over.add(column(x, z));
+                }
+            }
+        }
         for (TemplateBlock b : blocks) {
             if (b.air()) {
                 continue;
             }
-            long key = ((long) b.x() << 32) ^ (b.z() & 0xFFFFFFFFL);
+            long key = column(b.x(), b.z());
             TemplateBlock seen = lowest.get(key);
+            if (seen == null && over.contains(key)) {
+                continue;
+            }
             if (seen == null || b.y() < seen.y()) {
                 lowest.put(key, b);
             }
         }
         return new ArrayList<>(lowest.values());
+    }
+
+    private static long column(int x, int z) {
+        return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
     }
 
     /**
@@ -252,7 +281,7 @@ public final class Template {
         return blocks;
     }
 
-    /** The lowest block other than air of each column, in template positions. */
+    /** The lowest block other than air of each column, in template positions; none for the columns of a piece that hangs. */
     List<TemplateBlock> lowestBlocks() {
         return lowestBlocks;
     }

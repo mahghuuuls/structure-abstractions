@@ -12,6 +12,7 @@ public interface PlacementView {
 
     ResourceLocation structureType();
 
+    /** The template it was built from; for a structure made of pieces, that of its first piece. */
     ResourceLocation template();
 
     int dimension();

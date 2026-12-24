@@ -233,6 +233,11 @@ final class LedgerCodec {
                     open.appendTag(new NBTTagString(door));
                 }
                 one.setTag("open", open);
+                if (p.assembly().pieces().size() > 1) {
+                    one.setIntArray("at", new int[] {piece.x(), piece.y(), piece.z()});
+                    one.setInteger("turn", piece.turn().quarterTurns());
+                    one.setBoolean("stands", piece.stands());
+                }
                 pieces.appendTag(one);
             }
             t.setTag("pieces", pieces);
@@ -431,10 +436,17 @@ final class LedgerCodec {
     }
 
     private static Assembly assembly(NBTTagList list, long id) throws UnreadableLedgerException {
-        if (list.tagCount() != 1) {
-            throw new UnreadableLedgerException("placement " + id + " has " + list.tagCount() + " pieces; this version reads one");
+        if (list.tagCount() == 0) {
+            throw new UnreadableLedgerException("placement " + id + " has an empty list of pieces");
         }
-        NBTTagCompound t = list.getCompoundTagAt(0);
+        List<Assembly.Piece> pieces = new ArrayList<>();
+        for (int i = 0; i < list.tagCount(); i++) {
+            pieces.add(piece(list.getCompoundTagAt(i), list.tagCount() == 1, id));
+        }
+        return Assembly.of(pieces);
+    }
+
+    private static Assembly.Piece piece(NBTTagCompound t, boolean only, long id) throws UnreadableLedgerException {
         Assembly.Source source;
         try {
             source = Assembly.Source.valueOf(t.getString("source"));
@@ -449,7 +461,15 @@ final class LedgerCodec {
         for (int i = 0; i < doors.tagCount(); i++) {
             open.add(doors.getStringTagAt(i));
         }
-        return Assembly.opened(new Assembly.Piece(new ResourceLocation(t.getString("template")), source, t.getLong("identity"), open));
+        ResourceLocation template = new ResourceLocation(t.getString("template"));
+        if (only) {
+            return new Assembly.Piece(template, source, t.getLong("identity"), open);
+        }
+        int[] at = t.getIntArray("at");
+        if (at.length != 3) {
+            throw new UnreadableLedgerException("placement " + id + " has a piece " + template + " without its place");
+        }
+        return new Assembly.Piece(template, source, t.getLong("identity"), open, at[0], at[1], at[2], Rotation.byQuarterTurns(t.getInteger("turn")), t.getBoolean("stands"));
     }
 
     /** A lining whose block is not registered now is left out: the rest of the way is built without it. */

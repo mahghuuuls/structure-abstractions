@@ -24,8 +24,10 @@ public final class TypeStatus {
     private final StructureTypeSpec.PlacementMode kind;
     @Nullable
     private final String tooBigForRequest;
+    private final int largestSize;
 
-    private TypeStatus(State state, List<String> reasons, @Nullable StructureTypeSpec.PlacementMode kind, @Nullable String tooBigForRequest) {
+    private TypeStatus(State state, List<String> reasons, @Nullable StructureTypeSpec.PlacementMode kind, @Nullable String tooBigForRequest, int largestSize) {
+        this.largestSize = largestSize;
         this.kind = kind;
         this.state = state;
         this.tooBigForRequest = tooBigForRequest;
@@ -34,7 +36,7 @@ public final class TypeStatus {
 
     /** Made by the library. */
     public static TypeStatus notRegistered() {
-        return new TypeStatus(State.NOT_REGISTERED, Collections.<String>emptyList(), null, null);
+        return new TypeStatus(State.NOT_REGISTERED, Collections.<String>emptyList(), null, null, 0);
     }
 
     /** As {@link #registered(List, StructureTypeSpec.PlacementMode, String)}, without a placement mode. */
@@ -42,9 +44,14 @@ public final class TypeStatus {
         return registered(problems, null, tooBigForRequest);
     }
 
-    /** Made by the library, from the problems it found, the type's placement mode and what is too big for a request. */
+    /** As {@link #registered(List, StructureTypeSpec.PlacementMode, String, int)}, without a size. */
     public static TypeStatus registered(List<String> problems, @Nullable StructureTypeSpec.PlacementMode kind, @Nullable String tooBigForRequest) {
-        return new TypeStatus(problems.isEmpty() ? State.ENABLED : State.DISABLED, problems, kind, tooBigForRequest);
+        return registered(problems, kind, tooBigForRequest, 0);
+    }
+
+    /** Made by the library, from the problems it found, the type's placement mode, what is too big for a request and its largest size. */
+    public static TypeStatus registered(List<String> problems, @Nullable StructureTypeSpec.PlacementMode kind, @Nullable String tooBigForRequest, int largestSize) {
+        return new TypeStatus(problems.isEmpty() ? State.ENABLED : State.DISABLED, problems, kind, tooBigForRequest, largestSize);
     }
 
     public State state() {
@@ -68,10 +75,19 @@ public final class TypeStatus {
      * is rejected with {@link RejectionReason#TOO_BIG}; world generation places it as any other.
      * A template named here is too big at every spot. Another one can still be too big at a spot
      * that needs a deep foundation, or a deep fill below an island, because those blocks count too.
+     * For a type made of pieces this is said only when the smallest structure it can make is too big.
      */
     @Nullable
     public String tooBigForRequest() {
         return tooBigForRequest;
+    }
+
+    /**
+     * The longer side of the largest structure the type can make, in columns, with everything its
+     * templates change or protect; without a way in and without a soft slope. 0 when the type is not enabled.
+     */
+    public int largestSize() {
+        return largestSize;
     }
 
     @Override

@@ -12,6 +12,8 @@ import java.util.NoSuchElementException;
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
 
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.NBTTagCompound;
@@ -38,6 +40,8 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
     private final boolean[] air;
     /** The tile entity data of the blocks that have some, by their place in the file. */
     private final Map<Integer, NBTTagCompound> tileData;
+    /** How far those blocks were turned without their data, by their place in the file; none for one that was not. */
+    private final Map<Integer, Rotation> dataTurns;
     /** The places in the file of the blocks of each area, area after area, and where each area starts. */
     private final int[] byArea;
     private final int[] areaStart;
@@ -47,7 +51,8 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
     private final Box solidBounds;
     private final int solid;
 
-    private TemplateBlocks(int[] positions, int[] kinds, IBlockState[] states, boolean[] air, Map<Integer, NBTTagCompound> tileData) {
+    private TemplateBlocks(int[] positions, int[] kinds, IBlockState[] states, boolean[] air, Map<Integer, NBTTagCompound> tileData, Map<Integer, Rotation> dataTurns) {
+        this.dataTurns = dataTurns;
         this.positions = positions;
         this.kinds = kinds;
         this.states = states;
@@ -108,7 +113,7 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
         }
         Builder out = new Builder(states, air, all.size());
         for (TemplateBlock b : all) {
-            out.add(b.x(), b.y(), b.z(), (b.air() ? airKinds : solidKinds).get(b.state()), b.tileData());
+            out.add(b.x(), b.y(), b.z(), (b.air() ? airKinds : solidKinds).get(b.state()), b.tileData(), b.dataTurn());
         }
         return out.build();
     }
@@ -118,23 +123,88 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
         int[] keptPositions = new int[size()];
         int[] keptKinds = new int[size()];
         Map<Integer, NBTTagCompound> keptData = new HashMap<>();
+        Map<Integer, Rotation> keptTurns = new HashMap<>();
         int count = 0;
         for (int i = 0; i < size(); i++) {
-            boolean out = false;
-            for (Box b : boxes) {
-                out |= b.contains(x(i), y(i), z(i));
-            }
-            if (out) {
+            if (inside(boxes, x(i), y(i), z(i))) {
                 continue;
             }
             keptPositions[count] = positions[i];
             keptKinds[count] = kinds[i];
             if (tileData.containsKey(i)) {
                 keptData.put(count, tileData.get(i));
+                keptTurns.put(count, dataTurn(i));
             }
             count++;
         }
-        return new TemplateBlocks(Arrays.copyOf(keptPositions, count), Arrays.copyOf(keptKinds, count), states, air, keptData);
+        return new TemplateBlocks(Arrays.copyOf(keptPositions, count), Arrays.copyOf(keptKinds, count), states, air, keptData, keptTurns);
+    }
+
+    /** Some blocks at their place and in their turn among others. */
+    static final class Moved {
+        private final TemplateBlocks blocks;
+        private final TemplateTransform to;
+        private final List<Box> leftOut;
+
+        /**
+         * @param to      where the blocks go
+         * @param leftOut boxes of the blocks' own positions whose blocks are left out
+         */
+        Moved(TemplateBlocks blocks, TemplateTransform to, List<Box> leftOut) {
+            this.blocks = blocks;
+            this.to = to;
+            this.leftOut = leftOut;
+        }
+    }
+
+    /** All the blocks as one list, those of each part in their order, one part after the other. */
+    static TemplateBlocks joined(List<Moved> parts) {
+        List<IBlockState> states = new ArrayList<>();
+        List<Boolean> air = new ArrayList<>();
+        Map<IBlockState, Integer> known = new IdentityHashMap<>();
+        int most = 0;
+        List<int[]> kindsOf = new ArrayList<>();
+        for (Moved part : parts) {
+            most += part.blocks.size();
+            IBlockState[] own = part.blocks.states;
+            int[] kinds = new int[own.length];
+            for (int k = 0; k < own.length; k++) {
+                // Air stays as it is; one state is never both air and not.
+                IBlockState turned = part.blocks.air[k] ? own[k] : own[k].withRotation(Rotations.toMinecraft(part.to.rotation()));
+                Integer before = known.putIfAbsent(turned, states.size());
+                if (before == null) {
+                    states.add(turned);
+                    air.add(part.blocks.air[k]);
+                }
+                kinds[k] = known.get(turned);
+            }
+            kindsOf.add(kinds);
+        }
+        Builder out = new Builder(states, air, most);
+        for (int p = 0; p < parts.size(); p++) {
+            Moved part = parts.get(p);
+            TemplateBlocks b = part.blocks;
+            for (int i = 0; i < b.size(); i++) {
+                if (!inside(part.leftOut, b.x(i), b.y(i), b.z(i))) {
+                    out.add(part.to.worldX(b.x(i), b.z(i)), part.to.worldY(b.y(i)), part.to.worldZ(b.x(i), b.z(i)), kindsOf.get(p)[b.kinds[i]], b.tileData.get(i),
+                            b.dataTurn(i).then(part.to.rotation()));
+                }
+            }
+        }
+        return out.build();
+    }
+
+    private static boolean inside(List<Box> boxes, int x, int y, int z) {
+        for (Box b : boxes) {
+            if (b.contains(x, y, z)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Rotation dataTurn(int i) {
+        return dataTurns.getOrDefault(i, Rotation.NONE);
     }
 
     /** Collects the blocks of one template, in order. */
@@ -144,6 +214,7 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
         private final int[] positions;
         private final int[] kinds;
         private final Map<Integer, NBTTagCompound> tileData = new HashMap<>();
+        private final Map<Integer, Rotation> dataTurns = new HashMap<>();
         private int count;
 
         /**
@@ -162,6 +233,11 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
         }
 
         void add(int x, int y, int z, int kind, @Nullable NBTTagCompound tile) {
+            add(x, y, z, kind, tile, Rotation.NONE);
+        }
+
+        /** @param dataTurn see {@link TemplateBlock#dataTurn()} */
+        void add(int x, int y, int z, int kind, @Nullable NBTTagCompound tile, Rotation dataTurn) {
             if (x < 0 || x >= MAX_SIDE || y < 0 || y >= MAX_HEIGHT || z < 0 || z >= MAX_SIDE) {
                 throw new IllegalArgumentException("a template cannot hold a block at " + x + "," + y + "," + z);
             }
@@ -169,13 +245,16 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
             kinds[count] = kind;
             if (tile != null) {
                 tileData.put(count, tile);
+                if (dataTurn != Rotation.NONE) {
+                    dataTurns.put(count, dataTurn);
+                }
             }
             count++;
         }
 
         TemplateBlocks build() {
             return new TemplateBlocks(count == positions.length ? positions : Arrays.copyOf(positions, count),
-                    count == kinds.length ? kinds : Arrays.copyOf(kinds, count), states, air, tileData);
+                    count == kinds.length ? kinds : Arrays.copyOf(kinds, count), states, air, tileData, dataTurns);
         }
     }
 
@@ -243,7 +322,7 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
     }
 
     private TemplateBlock block(int i) {
-        return new TemplateBlock(x(i), y(i), z(i), states[kinds[i]], tileData.get(i), air[kinds[i]]);
+        return new TemplateBlock(x(i), y(i), z(i), states[kinds[i]], tileData.get(i), air[kinds[i]], dataTurn(i));
     }
 
     private int x(int i) {
