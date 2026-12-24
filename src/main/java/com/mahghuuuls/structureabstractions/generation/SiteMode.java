@@ -77,8 +77,10 @@ abstract class SiteMode {
         final boolean ahead;
         /** The columns the template covers. */
         final Box extent;
-        /** The columns that must be new terrain, see {@link SiteMode#columns}; for an open spot those of every turn. */
+        /** The columns whose land the mode's rules read, see {@link SiteMode#columns}; for an open spot those of every turn. */
         final Box columns;
+        /** The {@link #columns} and those that a slope beside the structure can lie in: all that must be new terrain. */
+        final Box land;
         /**
          * For an open spot, one whose turn the mode finds from the land, the spot in each turn it may take, in the
          * order they are tried; empty for any other. {@link FoundSpot#used} is the one that was taken.
@@ -97,6 +99,7 @@ abstract class SiteMode {
             this.ahead = ahead;
             this.extent = view.extent().offset(anchorX, 0, anchorZ);
             this.columns = mode.columns(type.spec(), view, anchorX, anchorZ);
+            this.land = SoftSlope.columns(type, view, anchorX, anchorZ, columns);
             this.turns = Collections.emptyList();
         }
 
@@ -119,6 +122,7 @@ abstract class SiteMode {
             }
             this.extent = extents;
             this.columns = all;
+            this.land = all;
             this.turns = Collections.unmodifiableList(turns);
         }
 

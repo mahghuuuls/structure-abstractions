@@ -84,7 +84,8 @@ final class NeededChunks {
     private static RequiredChunks read(StructureType type, int anchorX, int anchorZ, Rotation rotation, @Nullable SiteMode mode) {
         Box read = null;
         for (Template template : type.templates()) {
-            Box columns = columns(type, template.view(rotation), anchorX, anchorZ, mode);
+            TemplateView view = template.view(rotation);
+            Box columns = SoftSlope.columns(type, view, anchorX, anchorZ, columns(type, view, anchorX, anchorZ, mode));
             read = read == null ? columns : read.union(columns);
         }
         if (read == null) {

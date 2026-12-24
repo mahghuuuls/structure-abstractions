@@ -507,6 +507,26 @@ class LedgerFormatTest {
     }
 
     @Test
+    void aSlopeIsReadBackAndNeedsTheNewestFormat() throws Exception {
+        PlacementLedger ledger = ledger();
+        Placement inn = ledger.reserve(body(ISLE, 200, 300, 20, 9, OccurrenceLimit.UNLIMITED).withPlanSettings(5, 7, false, false).inParts().withSlope(4)).placement();
+        Placement plain = ledger.reserve(body(ISLE, 600, 300, 20, 9, OccurrenceLimit.UNLIMITED).inParts()).placement();
+        NBTTagCompound saved = LedgerCodec.write(ledger);
+        assertEquals(8, saved.getInteger("format"), "also while nothing was added yet");
+        PlacementLedger later = new PlacementLedger(0, ids(), () -> { });
+        LedgerCodec.read(saved, later);
+        assertEquals("4 0", later.get(inn.id()).slope() + " " + later.get(plain.id()).slope());
+        for (int wrong : new int[] {-1, 33}) {
+            NBTTagCompound broken = saved.copy();
+            broken.getTagList("placements", 10).getCompoundTagAt(0).setInteger("slope", wrong);
+            assertThrows(LedgerCodec.UnreadableLedgerException.class, () -> LedgerCodec.read(broken, new PlacementLedger(0, ids(), () -> { })));
+        }
+        NBTTagCompound old = saved.copy();
+        old.setInteger("format", 7);
+        assertThrows(LedgerCodec.UnreadableLedgerException.class, () -> LedgerCodec.read(old, new PlacementLedger(0, ids(), () -> { })));
+    }
+
+    @Test
     void anIslandIsReadBackWithItsSeaFloor() throws Exception {
         PlacementLedger ledger = ledger();
         IslandRecord record = new IslandRecord(5, 40, new ResourceLocation("minecraft:planks"), 4, Box.ofSize(200, 0, 300, 20, 1, 9));

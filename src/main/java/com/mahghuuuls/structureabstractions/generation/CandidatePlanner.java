@@ -218,7 +218,7 @@ public final class CandidatePlanner {
         final SiteMode.Spot spot;
         /** Its structure space, at height 0: the spacing rule looks at columns only. */
         final VolumeSet space;
-        /** The columns it is decided in: its extent and what its placement mode reads around it. */
+        /** The columns it is decided in: its extent, what its placement mode reads around it and its slope. */
         final Box decidingColumns;
 
         private Drawn(SiteMode mode, StructureType type, int originX, int originZ, double roll, Choice choice) {
@@ -232,7 +232,7 @@ public final class CandidatePlanner {
             // The turn of an open spot is not known yet, so it could take up any of its columns.
             this.space = spot.isOpen() ? VolumeSet.of(spot.columns) : spot.view.structureSpace().offset(choice.anchorX, 0, choice.anchorZ);
             // It is decided where these first meet a populating area, and they must all be new terrain.
-            this.decidingColumns = spot.columns;
+            this.decidingColumns = spot.land;
         }
 
         /** True when this candidate ranks above the other: the lower roll, then the type id, then the chunk. */
@@ -281,7 +281,7 @@ public final class CandidatePlanner {
         for (StructureType type : large) {
             // A type is decided where the columns it needs first meet a populating area; those can
             // reach past its extent on every side.
-            int around = SiteMode.of(type, terrain).reach(type.spec());
+            int around = Math.max(SiteMode.of(type, terrain).reach(type.spec()), type.slopeWidth());
             int reach = (type.largestSide() + around + Box.POPULATION_AREA_SIZE - 2) / Box.POPULATION_AREA_SIZE;
             int beyond = (around + Box.POPULATION_AREA_SIZE - 1) / Box.POPULATION_AREA_SIZE;
             for (int ox = areaX - reach; ox <= areaX + beyond; ox++) {
@@ -323,7 +323,8 @@ public final class CandidatePlanner {
             SpacingRule theirs = spacingRule(other.spec());
             // The chunks whose candidates could come that close: within the larger clearance of
             // the columns this one needs, or over what the other type needs around it.
-            int reach = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1 + SiteMode.of(other, terrain).reach(other.spec());
+            int reach = Math.max(d.type.spec().spacing(), other.spec().spacing()) + 1
+                    + Math.max(SiteMode.of(other, terrain).reach(other.spec()), other.slopeWidth());
             Box near = d.decidingColumns;
             int lowest = Box.populationAreaChunk(near.minX() - reach - other.largestSide() + 1);
             int highest = Box.populationAreaChunk(near.maxX() + reach);
@@ -405,7 +406,7 @@ public final class CandidatePlanner {
 
     /**
      * The site checks of a candidate at a spot, the ones that read ground: the rules of its
-     * placement mode, which give the height, then every vanilla piece at that height. A mode that picks
+     * placement mode, which give the height, then its slope, then every vanilla piece at that height. A mode that picks
      * a course through the land is told what the ledger and the vanilla pieces hold there.
      */
     private static Site site(Terrain terrain, PlacementLedger ledger, SiteMode.Spot spot, Purpose purpose) {
@@ -417,12 +418,15 @@ public final class CandidatePlanner {
             }
             return taken;
         });
+        if (fit.reason == null) {
+            fit = SoftSlope.beside(terrain, spot, fit);
+        }
         if (fit.reason != null) {
             return Site.refused(fit);
         }
         if (TheEnd.is(terrain)) {
             // Asked only now: it makes land around a spot that fits, which costs more than the check itself.
-            String unknown = terrain.knowStarts(spot.columns);
+            String unknown = terrain.knowStarts(spot.land);
             if (unknown != null) {
                 return Site.refused(fit, RejectionReason.VANILLA, unknown);
             }
@@ -591,7 +595,7 @@ public final class CandidatePlanner {
             return Outcome.rejected(RejectionReason.DIMENSION);
         }
         TemplateView view = spot.view;
-        Box own = view.structureSpace().union(view.terrainChangeSpace()).bounds().offset(spot.anchorX, 0, spot.anchorZ).union(spot.columns);
+        Box own = view.structureSpace().union(view.terrainChangeSpace()).bounds().offset(spot.anchorX, 0, spot.anchorZ).union(spot.land);
         String middle = TheEnd.tooNear(terrain, own, purpose == Purpose.GENERATION);
         if (middle != null) {
             return Outcome.rejected(RejectionReason.VANILLA, middle);
@@ -672,7 +676,7 @@ public final class CandidatePlanner {
         if (!terrain.hasSkyLight()) {
             candidate = candidate.withoutSkyLight();
         }
-        return spot.mode.withSettings(candidate.withWork(fit.work, fit.way).withAssembly(template.assembly()), spot.type, fit);
+        return spot.mode.withSettings(candidate.withWork(fit.work, fit.way).withSlope(spot.type.slopeWidth()).withAssembly(template.assembly()), spot.type, fit);
     }
 
     Outcome evaluate(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
@@ -927,10 +931,10 @@ public final class CandidatePlanner {
         if (early != null) {
             return early;
         }
-        if (!allNewTerrain(terrain, spot.columns)) {
+        if (!allNewTerrain(terrain, spot.land)) {
             return Outcome.rejected(RejectionReason.OLD_TERRAIN);
         }
-        String unfinished = unfinishedBeside(terrain, spot.columns);
+        String unfinished = unfinishedBeside(terrain, spot.land);
         if (unfinished != null) {
             return Outcome.rejected(RejectionReason.OLD_TERRAIN, unfinished);
         }

@@ -94,6 +94,15 @@ final class FoundSpot {
         return new FoundSpot(anchorY, Foundation.NONE, null, work, reserved, null, null, null, way, made, null);
     }
 
+    /**
+     * This answer with a slope beside the structure.
+     *
+     * @param most the most that the slope can need, once the real land is known
+     */
+    FoundSpot withSlope(SiteWork slope, VolumeSet most) {
+        return new FoundSpot(anchorY, foundation, island, slope, reserved.union(most), foundationNeeded, reason, detail, way, made, turned);
+    }
+
     /** This answer, found for one of the turns of an open spot. */
     FoundSpot of(SiteMode.Spot turn) {
         return new FoundSpot(anchorY, foundation, island, work, reserved, foundationNeeded, reason, detail, way, made, turn);

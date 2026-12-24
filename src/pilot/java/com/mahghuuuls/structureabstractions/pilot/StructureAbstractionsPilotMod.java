@@ -304,6 +304,7 @@ public class StructureAbstractionsPilotMod {
      * dimensions after an @, as numbers and type names joined by +, or "any" for a type without a list;
      * without them it is for the overworld. After a ! come the biomes it allows, joined by +, as
      * namespace/name or as a kind of biome; after a = the file it lists when that is not its name. An
+     * type on the ground with a slope is "slope" and may have its ground variation, foundation depth and spacing. An
      * underground type may have its range and then "cave" with the longest cave path, "surf" with the longest surface path, "size" with its
      * width, an x and its height, and the name of its lining; a sky type also has its lowest and highest y and may have its free distance; an island may have its smallest and largest
      * water depth and then the name of its fill block. Big files stay out of the pilot this way.
@@ -350,6 +351,17 @@ public class StructureAbstractionsPilotMod {
             spec.ceiling(Integer.parseInt(big[3]), Integer.parseInt(big[4]));
             if (big.length > 5) {
                 spec.ceilingFreeDistance(Integer.parseInt(big[5]));
+            }
+        } else if (big[1].equals("slope")) {
+            spec.softSlope();
+            if (big.length > 3) {
+                spec.maxGroundVariation(Integer.parseInt(big[3]));
+            }
+            if (big.length > 4) {
+                spec.foundationDepth(Integer.parseInt(big[4]));
+            }
+            if (big.length > 5) {
+                spec.spacing(Integer.parseInt(big[5]));
             }
         } else if (big[1].equals("ground") && big.length > 4) {
             spec.groundHeights(Integer.parseInt(big[3]), Integer.parseInt(big[4]));

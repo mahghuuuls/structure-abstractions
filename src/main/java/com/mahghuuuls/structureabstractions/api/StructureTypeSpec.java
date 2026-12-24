@@ -143,6 +143,7 @@ public final class StructureTypeSpec {
     private final int wayHeight;
     private final IBlockState wayLining;
     private final boolean hillsideExcavation;
+    private final boolean softSlope;
     private final boolean allowWater;
     private final Map<String, MarkerHandler> markerHandlers;
 
@@ -196,6 +197,7 @@ public final class StructureTypeSpec {
         wayHeight = b.wayHeight;
         wayLining = b.wayLining;
         hillsideExcavation = b.hillsideExcavation;
+        softSlope = b.softSlope;
         allowWater = b.allowWater;
         markerHandlers = Collections.unmodifiableMap(new LinkedHashMap<>(b.markerHandlers));
     }
@@ -471,6 +473,11 @@ public final class StructureTypeSpec {
         return hillsideExcavation;
     }
 
+    /** Whether the ground beside the structure is raised to a slope; see {@link Builder#softSlope()}. Off by default. */
+    public boolean softSlope() {
+        return softSlope;
+    }
+
     /** Whether footprint columns topped with water are acceptable. Never permits lava. */
     public boolean allowWater() {
         return allowWater;
@@ -533,6 +540,7 @@ public final class StructureTypeSpec {
         private IBlockState islandFill;
         private boolean islandFillSet;
         private boolean hillsideExcavation;
+        private boolean softSlope;
         private boolean allowWater;
         private final Map<String, MarkerHandler> markerHandlers = new LinkedHashMap<>();
 
@@ -937,6 +945,23 @@ public final class StructureTypeSpec {
         public Builder islandFill(IBlockState block) {
             islandFill = block;
             islandFillSet = true;
+            return this;
+        }
+
+        /**
+         * Raises the ground beside a ground-surface structure to a slope where its floor stands higher than the
+         * land: one block below the floor in the first column outside, one lower in each column farther out.
+         * It is at most as wide as the ground variation less 1, and at most 7 columns, so it needs a ground
+         * variation of 2 or more. Where the land falls farther, a smaller step stays.
+         * <p>
+         * The slope is made of the blocks of the land it lies on. It only adds blocks. It leaves out liquids, ice,
+         * trees, huge mushrooms, blocks that are no natural ground, and the columns of the template's entrance
+         * routes, entrance supports and preserve spaces; where the ground lies deeper than the foundation
+         * depth it ends. The space of the widest slope is reserved with the structure and counts for its largest
+         * size of 128. The biome and the spacing are not asked for it.
+         */
+        public Builder softSlope() {
+            softSlope = true;
             return this;
         }
 

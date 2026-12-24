@@ -59,6 +59,8 @@ public final class Candidate {
     private WayIn way;
     /** What its template was made of; set once, by {@link #withAssembly}. */
     private Assembly assembly = Assembly.PLAIN;
+    /** See {@link Placement#slope()}; set once, by {@link #withSlope}. */
+    private int slope;
     /** See {@link Placement#noSkyLight()}; set once, by {@link #withoutSkyLight}. */
     private boolean noSkyLight;
     /** The key of the mod's request this candidate answers, or null. */
@@ -145,6 +147,7 @@ public final class Candidate {
         this.builtInParts = builtInParts || mode != StructureTypeSpec.PlacementMode.SURFACE;
         this.plan = plan.clone();
         this.noSkyLight = c.noSkyLight;
+        this.slope = c.slope;
         this.work = c.work;
         this.way = c.way;
         this.assembly = c.assembly;
@@ -192,6 +195,17 @@ public final class Candidate {
 
     SiteWork work() {
         return work;
+    }
+
+    /** The same candidate with a slope so many columns wide beside it; 0 for none. */
+    public Candidate withSlope(int width) {
+        Candidate same = new Candidate(this, foundation, templateIdentity, mode, builtInParts);
+        same.slope = width;
+        return same;
+    }
+
+    int slope() {
+        return slope;
     }
 
     boolean noSkyLight() {

@@ -1737,6 +1737,39 @@ class PlannedPlacementTest {
         return Math.sin(x / 21.0) + Math.sin(z / 23.0) > 0;
     }
 
+    /** Two kinds of inns with a slope and no spacing, on steps of one block: the slope of one never lies over the other. */
+    @Test
+    void slopesAreTheSameFromEitherDirectionAndNeverLieOverAnotherStructure() {
+        List<Set<String>> found = new ArrayList<>();
+        for (boolean reverse : new boolean[] {false, true}) {
+            List<StructureType> types = new ArrayList<>();
+            for (int side : new int[] {20, 28}) {
+                ResourceLocation id = new ResourceLocation("test:inn" + side);
+                Template inn = new Template(id, side, 3, side, floor(side).blocks(), Declarations.none());
+                types.add(new StructureType(id, StructureTypeSpec.builder().chance(0.4).spacing(0).maxGroundVariation(5).foundationDepth(8).softSlope().template(id).build(),
+                        Collections.singletonList(inn), EnumSet.allOf(Rotation.class), Collections.<String>emptyList()));
+            }
+            World world = new World();
+            world.previewAll = (cx, cz) -> ChunkSummaryTest.chunk(cx, cz, 70, (x, y, z) -> y <= 62 + Math.floorMod(((cx << 4) + x) / 7, 4) ? null : ChunkSummary.Kind.OPEN);
+            Set<String> anchors = new TreeSet<>();
+            List<Placement> all = exploreUnderground(types, world, ledger(), reverse, false);
+            for (Placement p : all) {
+                anchors.add(p.structureType() + " " + p.anchorX() + " " + p.anchorZ() + " " + p.libraryRotation());
+                assertTrue(p.slope() > 0);
+                for (Placement q : all) {
+                    assertTrue(p == q || !p.terrainChangeSpace().sharesColumnsWith(q.structureSpace()), "a slope over another structure");
+                }
+            }
+            assertTrue(anchors.size() > 5, anchors.toString());
+            found.add(anchors);
+            // On flat land each area is populated as the world does it: no slope may be decided after its first area.
+            World flat = new World();
+            flat.previewAll = (cx, cz) -> ChunkSummaryTest.chunk(cx, cz, 70, (x, y, z) -> y <= 64 ? null : ChunkSummary.Kind.OPEN);
+            assertTrue(exploreUnderground(types, flat, ledger(), reverse, true).size() > 5);
+        }
+        assertEquals(found.get(0), found.get(1));
+    }
+
     @Test
     void coastsAreTheSameFromEitherDirectionAndTwoTypesNeverMeet() {
         List<StructureType> types = Arrays.asList(harbor("small", 20, StructureTypeSpec.builder().chance(1).spacing(0).coast()),

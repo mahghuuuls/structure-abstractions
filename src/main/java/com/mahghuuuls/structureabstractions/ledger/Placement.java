@@ -48,6 +48,7 @@ public final class Placement {
     /** The terrain settings it was approved with, for a placement built in parts: variation, depth, hillside (1), water (1). */
     private int[] plan = new int[PLAN_SIZE];
     private boolean noSkyLight;
+    private int slope;
     @Nullable
     private AirSettings air;
     @Nullable
@@ -298,6 +299,15 @@ public final class Placement {
      */
     public boolean noSkyLight() {
         return noSkyLight;
+    }
+
+    /** How many columns wide the slope beside it may be; 0 for a placement without one. What it adds is part of {@link #work()}. */
+    public int slope() {
+        return slope;
+    }
+
+    void setSlope(int width) {
+        slope = width;
     }
 
     void setNoSkyLight(boolean without) {

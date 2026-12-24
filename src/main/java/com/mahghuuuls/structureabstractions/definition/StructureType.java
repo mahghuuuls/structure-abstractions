@@ -120,11 +120,17 @@ public final class StructureType {
     }
 
     /**
-     * True when the type's placements are planned once and built in parts: a large type, or any
+     * True when the type's placements are planned once and built in parts: a large type, one with a slope, or any
      * type that does not stand on the ground surface. Other types are planned and built in one step.
      */
     public boolean builtInParts() {
-        return large() || spec.placementMode() != StructureTypeSpec.PlacementMode.SURFACE;
+        return large() || slopeWidth() > 0 || spec.placementMode() != StructureTypeSpec.PlacementMode.SURFACE;
+    }
+
+    /** How many columns wide the soft slope around a placement can be; 0 for a type without one. */
+    public int slopeWidth() {
+        return spec.softSlope() && spec.placementMode() == StructureTypeSpec.PlacementMode.SURFACE
+                ? Math.max(0, Math.min(MOST_SLOPE, maxGroundVariation() - 1)) : 0;
     }
 
     /** Which templates are too big for a request at every spot, with their size and the limit; null when none is. */
@@ -162,6 +168,9 @@ public final class StructureType {
         return spec.foundationDepthSet() ? spec.foundationDepth()
                 : spec.placementMode() == StructureTypeSpec.PlacementMode.MOUNTAIN_SIDE ? MOUNTAIN_FOUNDATION_DEPTH : spec.placementMode() == StructureTypeSpec.PlacementMode.COAST ? COAST_FOUNDATION_DEPTH : defaultFoundationDepth(largestSide);
     }
+
+    /** The widest soft slope, in columns. */
+    private static final int MOST_SLOPE = 7;
 
     /** The lowest water depth in use for an island template: the author's value, or the template layers below its ground layer. */
     public int minWaterDepth(Template template) {

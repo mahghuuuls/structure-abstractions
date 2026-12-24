@@ -155,13 +155,10 @@ public final class PartBuilder {
      * false is returned.
      */
     boolean recordGround(PlacementLedger ledger, Placement p, Part part, Check check) {
-        if (check.work != null) {
-            Box outside = ledger.recordWork(p, part.area(), check.work);
-            if (outside != null) {
-                suspend(ledger, p, part, "ground changed", "it would have to add blocks outside its reserved space, at " + outside);
-                return false;
-            }
-            return true;
+        Box outside = check.work == null ? null : ledger.recordWork(p, part.area(), check.work);
+        if (outside != null) {
+            suspend(ledger, p, part, "ground changed", "it would have to add blocks outside its reserved space, at " + outside);
+            return false;
         }
         String inTheWay = check.island != null ? ledger.recordSeaFloor(p, check.island, check.extra)
                 : check.extra.isEmpty() ? null : ledger.extendFoundation(p, check.extra);
@@ -514,6 +511,11 @@ public final class PartBuilder {
             return new Check(null, "", Foundation.NONE, VolumeSet.empty(), null, real);
         }
 
+        /** The same with this added beside the template. */
+        Check with(SiteWork real) {
+            return new Check(reason, detail, foundation, extra, island, real);
+        }
+
         static Check fail(String reason, String detail) {
             return new Check(reason, detail, Foundation.NONE, VolumeSet.empty());
         }
@@ -530,9 +532,24 @@ public final class PartBuilder {
         }
         // Where only what the mode reads around the extent meets the area, that is checked too.
         SiteMode mode = SiteMode.of(p.mode(), terrain);
-        Box columns = mode.columns(p, template.view(p.libraryRotation())).withinColumns(area);
+        TemplateView view = template.view(p.libraryRotation());
+        Box columns = mode.columns(p, view).withinColumns(area);
+        Box slope = p.slope() == 0 ? null : SoftSlope.columns(p, view).withinColumns(area);
+        Check old = oldTerrain(terrain, columns);
+        old = old == null ? oldTerrain(terrain, slope) : old;
+        if (old != null) {
+            return old;
+        }
+        Check found = columns == null ? Check.pass() : mode.check(terrain, p, template, columns, area);
+        // The rules of the mode never see the land beside the structure: whatever lies there, the slope leaves it out.
+        return found.reason != null || slope == null ? found : found.with(SoftSlope.work(terrain, p, template, slope));
+    }
+
+    /** The failure when a chunk under the columns is not new terrain, or null. */
+    @Nullable
+    private static Check oldTerrain(Terrain terrain, @Nullable Box columns) {
         if (columns == null) {
-            return Check.pass();
+            return null;
         }
         for (int cx = columns.minX() >> 4; cx <= columns.maxX() >> 4; cx++) {
             for (int cz = columns.minZ() >> 4; cz <= columns.maxZ() >> 4; cz++) {
@@ -541,7 +558,7 @@ public final class PartBuilder {
                 }
             }
         }
-        return mode.check(terrain, p, template, columns, area);
+        return null;
     }
 
     /** What a part may write: the placement's structure and terrain-change space inside the area's columns. */

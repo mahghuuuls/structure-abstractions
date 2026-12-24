@@ -64,11 +64,14 @@ final class LedgerCodec {
         }
     }
 
+    /** No slope is as wide as this in any version that writes this format; a wider one is a broken record. */
+    private static final int MOST_SLOPE = 32;
+
     /** The format of a file that holds these placements, whatever their states: the lowest that has room for all of them. */
     static int formatFor(Iterable<Placement> placements) {
         int format = FORMAT_GROUND_ONLY;
         for (Placement p : placements) {
-            format = Math.max(format, p.work().isEmpty() && p.assembly().isPlain() ? formatFor(p.mode(), p.noSkyLight()) : FORMAT);
+            format = Math.max(format, p.work().isEmpty() && p.slope() == 0 && p.assembly().isPlain() ? formatFor(p.mode(), p.noSkyLight()) : FORMAT);
         }
         return format;
     }
@@ -174,6 +177,9 @@ final class LedgerCodec {
         }
         if (p.noSkyLight()) {
             t.setBoolean("noSkyLight", true);
+        }
+        if (p.slope() > 0) {
+            t.setInteger("slope", p.slope());
         }
         if (p.air() != null) {
             t.setIntArray("sky", new int[] {p.air().minY(), p.air().maxY(), p.air().freeDistance()});
@@ -393,6 +399,10 @@ final class LedgerCodec {
         if (placement.noSkyLight() && format < FORMAT) {
             throw new UnreadableLedgerException("placement " + t.getLong("id") + " is in a dimension without sky light, which format " + format
                     + " does not have");
+        }
+        placement.setSlope(t.getInteger("slope"));
+        if (placement.slope() != 0 && (format < FORMAT || !inParts || placement.slope() < 0 || placement.slope() > MOST_SLOPE)) {
+            throw new UnreadableLedgerException("placement " + t.getLong("id") + " has a slope " + placement.slope() + " wide, which it cannot have in format " + format);
         }
         if (mode == StructureTypeSpec.PlacementMode.SKY || mode == StructureTypeSpec.PlacementMode.CEILING) {
             // The name is that of format 7, which has no ceilings.

@@ -250,6 +250,7 @@ public final class PlacementLedger {
         placement.setBuildRecord(candidate.foundation, candidate.templateIdentity);
         placement.setPlan(candidate.plan());
         placement.setNoSkyLight(candidate.noSkyLight());
+        placement.setSlope(candidate.slope());
         placement.setAir(candidate.air);
         placement.setIsland(candidate.island == null ? null : candidate.island.copy());
         placement.setWork(candidate.work().copy());

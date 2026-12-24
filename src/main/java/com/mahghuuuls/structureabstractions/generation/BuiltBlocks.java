@@ -21,6 +21,7 @@ import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.SiteWork;
 
 import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.Rotation;
 import net.minecraft.util.math.BlockPos;
@@ -85,7 +86,7 @@ public final class BuiltBlocks implements ChunkBlocks.Source {
         }
         if (withFoundation) {
             added(placement, template, chunk, (column, state) -> {
-                for (int y = column.minY(); y <= column.maxY() && state != null; y++) {
+                for (int y = column.minY(); y <= column.maxY() && state != null && state.getMaterial() != Material.AIR; y++) {
                     out.put(column.minX(), y, column.minZ(), state);
                 }
             });

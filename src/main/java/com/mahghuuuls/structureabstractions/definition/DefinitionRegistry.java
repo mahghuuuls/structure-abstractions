@@ -157,12 +157,13 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     /**
      * The side of the widest land that one placement of an enabled type is decided on, in columns: its
-     * structure and the longest way in out of any side; 0 when none is enabled.
+     * structure with its slope and the longest way in out of any side; 0 when none is enabled.
      */
     public int widestLand() {
         int side = 0;
         for (StructureType type : types()) {
-            side = type.enabled() ? Math.max(side, type.largestSide() + 2 * Math.max(type.spec().longestCavePath(), type.spec().longestSurfacePath())) : side;
+            side = type.enabled() ? Math.max(side, type.largestSide() + 2 * type.slopeWidth()
+                    + 2 * Math.max(type.spec().longestCavePath(), type.spec().longestSurfacePath())) : side;
         }
         return side;
     }
@@ -352,7 +353,17 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 report.info("Structure type " + id + " has chance 0, so world generation never places it; only a request of a mod or a test placement does.");
             }
         }
-        return new StructureType(id, spec, reasons.isEmpty() ? templates : Collections.<Template>emptyList(), rotations, reasons);
+        StructureType type = new StructureType(id, spec, reasons.isEmpty() ? templates : Collections.<Template>emptyList(), rotations, reasons);
+        String tooWide = slopeTooWide(type);
+        return tooWide == null ? type : new StructureType(id, spec, Collections.<Template>emptyList(), rotations, Collections.singletonList(tooWide));
+    }
+
+    /** Why the type is too wide with its slope, or null. */
+    @Nullable
+    private static String slopeTooWide(StructureType type) {
+        int side = type.largestSide() + 2 * type.slopeWidth();
+        return type.slopeWidth() == 0 || side <= StructureType.MAX_SIZE ? null : "its largest template is " + type.largestSide() + " columns wide, with a soft slope of "
+                + type.slopeWidth() + " columns around it " + side + "; the limit is " + StructureType.MAX_SIZE;
     }
 
     private void loadTemplate(ResourceLocation type, StructureTypeSpec spec, ResourceLocation id, TemplateFiles files, List<Template> templates,
@@ -766,7 +777,13 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             report.warn("Structure type " + id + " is " + where + ", so its water depth and island fill settings have no effect.");
         }
         if (mode == StructureTypeSpec.PlacementMode.SURFACE) {
+            if (spec.softSlope() && spec.maxGroundVariationSet() && spec.maxGroundVariation() < 2) {
+                report.warn("Structure type " + id + " allows a ground variation of " + spec.maxGroundVariation() + ", so its soft slope has no effect; it needs 2 or more.");
+            }
             return;
+        }
+        if (spec.softSlope()) {
+            report.warn("Structure type " + id + " is " + where + ", so its soft slope setting has no effect.");
         }
         List<String> unused = new ArrayList<>();
         if (spec.groundHeightsSet()) {

@@ -276,7 +276,7 @@ public final class RootCommand extends CommandBase {
                     + ", ceiling variation " + type.maxGroundVariation();
         }
         return size + ", ground surface, ground variation " + type.maxGroundVariation() + ", foundation depth " + type.foundationDepth()
-                + ", hillside excavation " + (s.hillsideExcavation() ? "on" : "off") + ", water " + (s.allowWater() ? "allowed" : "refused")
+                + (type.slopeWidth() == 0 ? "" : ", soft slope up to " + type.slopeWidth() + " wide") + ", hillside excavation " + (s.hillsideExcavation() ? "on" : "off") + ", water " + (s.allowWater() ? "allowed" : "refused")
                 + (s.groundHeightsSet() ? ", below a roof ground y " + s.groundMinY() + " to " + s.groundMaxY() : "");
     }
 
@@ -343,7 +343,8 @@ public final class RootCommand extends CommandBase {
         lines.add("anchor " + xyz(p.anchorX(), p.anchorY(), p.anchorZ()) + " rotation " + p.libraryRotation().label() + " dimension " + p.dimension()
                 + " (" + world.provider.getDimensionType().getName() + ")");
         lines.add("placement mode " + p.mode().name().toLowerCase(java.util.Locale.ROOT) + (p.air() == null ? "" : ", " + p.airText())
-                + (p.island() == null ? "" : ", " + p.island()) + (p.work().isEmpty() ? "" : ", " + p.work()));
+                + (p.island() == null ? "" : ", " + p.island()) + (p.slope() == 0 ? "" : ", soft slope up to " + p.slope() + " wide")
+                + (p.work().isEmpty() ? "" : ", " + p.work()));
         if (!p.assembly().isPlain()) {
             lines.add("made of " + p.assembly());
         }

@@ -379,6 +379,33 @@ class DefinitionLoadingTest {
     }
 
     @Test
+    void aSlopeCountsForTheLargestSizeAndNeedsUnevenGround() {
+        FakeEnvironment env = new FakeEnvironment();
+        for (int side : new int[] {114, 115, 9}) {
+            env.template("test:side" + side, structure(9, 1, side, new String[] {"minecraft:stonebrick"}, new int[][] {{0, 0, 0, 0}, {8, 0, side - 1, 0}}));
+        }
+        RecordingReport report = new RecordingReport();
+        DefinitionRegistry registry = new DefinitionRegistry(report);
+        java.util.function.BiFunction<String, Integer, StructureTypeSpec.Builder> slope = (name, variation) -> StructureTypeSpec.builder()
+                .template(new ResourceLocation("test:" + name)).chance(0.1).maxGroundVariation(variation).softSlope();
+        registry.register(new ResourceLocation("test:fits"), slope.apply("side114", 8).build());
+        registry.register(new ResourceLocation("test:narrow"), slope.apply("side115", 7).build());
+        registry.register(new ResourceLocation("test:wide"), slope.apply("side115", 8).build());
+        registry.register(new ResourceLocation("test:flat"), slope.apply("side9", 1).build());
+        registry.register(new ResourceLocation("test:deep"), slope.apply("side9", 5).underground(6, 40).build());
+        registry.closeAndLoad(env, env, NO_PACK);
+        assertTrue(registry.get(new ResourceLocation("test:fits")).enabled(), registry.get(new ResourceLocation("test:fits")).disabledReasons().toString());
+        assertTrue(registry.get(new ResourceLocation("test:narrow")).enabled());
+        assertEquals(128, registry.widestLand(), "the land for the slope is read too");
+        StructureType wide = registry.get(new ResourceLocation("test:wide"));
+        assertFalse(wide.enabled());
+        assertTrue(wide.disabledReasons().get(0).contains("around it 129"), wide.disabledReasons().toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:flat allows a ground variation of 1, so its soft slope has no effect")), report.warns.toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:deep is underground, so its soft slope setting has no effect")), report.warns.toString());
+        assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:fits") || w.contains("test:narrow")), report.warns.toString());
+    }
+
+    @Test
     void shippedSpecDefaults() {
         StructureTypeSpec spec = StructureTypeSpec.builder().build();
         assertEquals(32, spec.spacing());
