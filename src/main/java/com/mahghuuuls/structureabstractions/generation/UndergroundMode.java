@@ -42,7 +42,7 @@ final class UndergroundMode extends SiteMode {
     /** One step behind the longest way is read too, where it comes out. */
     @Override
     int reach(StructureTypeSpec spec) {
-        return WaySearch.wanted(spec) ? Math.max(around(spec), spec.longestCavePath() + 1) : around(spec);
+        return WaySearch.wanted(spec) ? Math.max(around(spec), WaySearch.longest(spec) + 1) : around(spec);
     }
 
     @Override
@@ -170,7 +170,7 @@ final class UndergroundMode extends SiteMode {
         if (way == null || !WayDigging.in(way, dug, area)) {
             return PartBuilder.Check.pass();
         }
-        String wrong = WayDigging.wrong(terrain, dug, area);
+        String wrong = WayDigging.wrong(terrain, way.kind(), dug, area);
         return wrong == null ? PartBuilder.Check.work(WayDigging.work(terrain, way, dug, area)) : PartBuilder.Check.fail("ground changed", wrong);
     }
 

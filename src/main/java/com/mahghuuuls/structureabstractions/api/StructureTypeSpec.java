@@ -74,6 +74,8 @@ public final class StructureTypeSpec {
     public static final int DEFAULT_CEILING_FREE_DISTANCE = 4;
     /** The longest path to a cave without {@link Builder#cavePath(int)}'s own length, in blocks forward. */
     public static final int DEFAULT_CAVE_PATH = 32;
+    /** The longest path to the surface without {@link Builder#surfacePath(int)}'s own length, in blocks forward. */
+    public static final int DEFAULT_SURFACE_PATH = 64;
     /** The inner width and height of a way in without {@link Builder#waySize}. */
     public static final int DEFAULT_WAY_SIZE = 3;
 
@@ -127,6 +129,7 @@ public final class StructureTypeSpec {
     private final IBlockState islandFill;
     private final boolean islandFillSet;
     private final int longestCavePath;
+    private final int longestSurfacePath;
     private final int wayWidth;
     private final int wayHeight;
     private final IBlockState wayLining;
@@ -179,6 +182,7 @@ public final class StructureTypeSpec {
         islandFill = b.islandFill;
         islandFillSet = b.islandFillSet;
         longestCavePath = b.longestCavePath;
+        longestSurfacePath = b.longestSurfacePath;
         wayWidth = b.wayWidth;
         wayHeight = b.wayHeight;
         wayLining = b.wayLining;
@@ -382,6 +386,11 @@ public final class StructureTypeSpec {
         return longestCavePath;
     }
 
+    /** The longest path to the surface in blocks forward, 0 when the type asks for none. */
+    public int longestSurfacePath() {
+        return longestSurfacePath;
+    }
+
     public int wayWidth() {
         return wayWidth;
     }
@@ -507,6 +516,7 @@ public final class StructureTypeSpec {
         private int maxWaterDepth = ANY_WATER_DEPTH;
         private boolean waterDepthSet;
         private int longestCavePath;
+        private int longestSurfacePath;
         private int wayWidth = DEFAULT_WAY_SIZE;
         private int wayHeight = DEFAULT_WAY_SIZE;
         private IBlockState wayLining;
@@ -708,10 +718,27 @@ public final class StructureTypeSpec {
          * block. It keeps away from water, lava and every known structure. The library takes the shortest one
          * of all doors and heights where the type fits first, and opens that door only. A place without such
          * a way is refused, so every structure of the type has one. The type needs at least one such door in
-         * each template, and its largest side with the longest way outside every door may be 128 blocks.
+         * each template, and its largest side with the longest way outside a door may be 128 blocks.
          */
         public Builder cavePath(int longest) {
             longestCavePath = longest;
+            return this;
+        }
+
+        /** As {@link #surfacePath(int)}, at most {@value StructureTypeSpec#DEFAULT_SURFACE_PATH} blocks long. */
+        public Builder surfacePath() {
+            return surfacePath(DEFAULT_SURFACE_PATH);
+        }
+
+        /**
+         * Gives an underground type a way in from the surface, by the rules of {@link #cavePath(int)}: the
+         * tunnel comes out in the open air on natural ground that is not under water, at most {@code longest}
+         * blocks away, 4 to 64. With a cave path allowed too, the shorter of both is used, and the cave path when
+         * they are equally long. A dimension with a roof, such as the Nether, has no surface. A tree that the
+         * game grows right in front of the end later stays there.
+         */
+        public Builder surfacePath(int longest) {
+            longestSurfacePath = longest;
             return this;
         }
 

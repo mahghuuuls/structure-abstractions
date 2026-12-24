@@ -25,7 +25,8 @@ import net.minecraft.util.math.ChunkPos;
 /**
  * Finds the way into an underground structure at a height: from one of the template's doors for a
  * way in straight out into the rock, level or with one block up or down for each block forward,
- * until it comes out in a cave. The shortest way wins, then the door that is declared first.
+ * until it comes out in a cave or on the surface, whichever the type allows. The shortest way wins, then
+ * the one to a cave, then the door that is declared first.
  * <p>
  * The land in front of a door is read once and used for every height that is asked. A search goes
  * forward step by step and keeps every floor height it can have reached there, so no course is
@@ -35,7 +36,7 @@ final class WaySearch {
 
     /** An open space smaller than this many blocks of air is no cave. */
     static final int CAVE_AIR = 64;
-    /** A cave with a liquid this near to the end of a way is not used: the liquid could run into the structure. */
+    /** An end of a way with a liquid this near is not used: the liquid could run into the structure. */
     static final int DRY = 8;
     /** A step may have its ground this many blocks deeper than its floor; the library puts a block there. */
     private static final int DEEPEST_GAP = 3;
@@ -83,6 +84,8 @@ final class WaySearch {
     private final StructureTypeSpec spec;
     private final int anchorY0;
     private final int anchorY1;
+    /** The longest way to the surface; 0 when the type allows none or the dimension has a roof. */
+    private final int longestToSurface;
     private final List<Lane> lanes = new ArrayList<>();
     /** The chunks whose blocks may be read: those of the lanes; a cave is only followed in these. */
     private final Set<Long> known = new HashSet<>();
@@ -96,6 +99,7 @@ final class WaySearch {
     WaySearch(Terrain terrain, SiteMode.Spot spot, Taken taken, int lowest, int highest) {
         this.terrain = terrain;
         this.spec = spot.type.spec();
+        this.longestToSurface = terrain.roofed() ? 0 : spec.longestSurfacePath();
         this.anchorY0 = lowest;
         this.anchorY1 = highest;
         Box whole = spot.view.whole();
@@ -128,7 +132,12 @@ final class WaySearch {
 
     /** Whether the type allows a way in. */
     static boolean wanted(StructureTypeSpec spec) {
-        return spec.longestCavePath() > 0;
+        return longest(spec) > 0;
+    }
+
+    /** The longest way in the type allows, of any kind; 0 when it allows none. */
+    static int longest(StructureTypeSpec spec) {
+        return Math.max(spec.longestCavePath(), spec.longestSurfacePath());
     }
 
     /** The columns that the ways out of the doors of a turned template can read, relative to its anchor; empty for a type without ways. */
@@ -140,7 +149,7 @@ final class WaySearch {
         int beside = beside(spec.wayLining() != null);
         for (Door door : view.doors()) {
             if (door.kind().equals(Door.WAY_IN)) {
-                Box lane = door.lane(view.whole(), spec.wayWidth(), spec.longestCavePath() + 1);
+                Box lane = door.lane(view.whole(), spec.wayWidth(), longest(spec) + 1);
                 EnumFacing side = EnumFacing.byHorizontalIndex(door.side(view.whole()));
                 all.add(sideways(lane, side, beside).offset(0, -lane.minY(), 0));
             }
@@ -156,8 +165,7 @@ final class WaySearch {
             return null;
         }
         for (Lane lane : lanes) {
-            int longest = best == null ? spec.longestCavePath() : best.dug.size() - 1;
-            Way way = lane.search(anchorY, longest);
+            Way way = lane.search(anchorY, best);
             if (way != null) {
                 best = way;
             }
@@ -200,13 +208,15 @@ final class WaySearch {
         final int floor0;
         final int width = spec.wayWidth();
         final int height = spec.wayHeight();
-        final int longest = spec.longestCavePath();
+        final int longest = longest(spec);
         final Slab[] slabs = new Slab[longest + 2];
         final Taken taken;
         @Nullable
         BitSet[] blocked;
         /** Whether a way ends in a cave behind a step, by step and floor height: the same for every anchor height. */
         final Map<Integer, Boolean> caves = new HashMap<>();
+        /** The same for the surface. */
+        final Map<Integer, Boolean> mouths = new HashMap<>();
 
         Lane(Door door, Box whole, int anchorX, int anchorZ, Taken taken) {
             this.door = door;
@@ -296,7 +306,32 @@ final class WaySearch {
                 }
             }
             Slab here = slab(step);
-            return here.stands.get(floor) && here.highestRock >= floor + height;
+            // A way that may only end in a cave stays under rock; one to the surface is open to the sky where it comes out.
+            return here.stands.get(floor) && (longestToSurface > 0 || here.highestRock >= floor + height);
+        }
+
+        /** Whether a player walks in there from outside, from the natural ground behind this step, at most one step up. */
+        private boolean ground(int x, int floor, int z) {
+            return holds(x, floor - 1, z) || terrain.isAir(x, floor - 1, z) && holds(x, floor - 2, z);
+        }
+
+        /** Whether the way comes out behind this step on the surface: nothing solid is above the ground there, and no liquid can run in. */
+        boolean comesUp(int step, int floor) {
+            return mouths.computeIfAbsent(step << 9 | floor, k -> endsOutside(step, floor));
+        }
+
+        private boolean endsOutside(int step, int floor) {
+            Slab next = slab(step + 1);
+            int x = x(step + 1, middle());
+            int z = z(step + 1, middle());
+            return next.highestRock < floor && passable(x, floor, z) && passable(x, floor + 1, z) && ground(x, floor, z) && naturalGround(x, floor, z)
+                    && dry(air(new BlockPos(x, floor, z), direction, DRY, Integer.MAX_VALUE), floor);
+        }
+
+        /** Whether that ground is not something built, such as a road or a roof. */
+        private boolean naturalGround(int x, int floor, int z) {
+            OpenSpace.Cell below = terrain.cell(x, floor - 1, z);
+            return natural(below == OpenSpace.Cell.OPEN ? terrain.cell(x, floor - 2, z) : below);
         }
 
         /** Whether the way comes out in a cave behind this step. */
@@ -311,13 +346,16 @@ final class WaySearch {
             if (next.highestRock < floor + 2 || !terrain.isAir(x, floor, z) || !terrain.isAir(x, floor + 1, z)) {
                 return false;
             }
-            // A player walks in from the ground of the cave, at most one step up.
-            boolean ground = holds(x, floor - 1, z) || terrain.isAir(x, floor - 1, z) && holds(x, floor - 2, z);
-            return ground && cave(new BlockPos(x, floor, z), direction);
+            return ground(x, floor, z) && cave(new BlockPos(x, floor, z), direction);
         }
 
+        /** The shortest way out of this door that is better than the best of the doors before, or null. */
         @Nullable
-        Way search(int anchorY, int most) {
+        Way search(int anchorY, @Nullable Way best) {
+            int shorter = best == null ? Integer.MAX_VALUE : best.dug.size() - 1;
+            int toCave = Math.min(spec.longestCavePath(), best == null || best.record.kind() == WayIn.Kind.CAVE ? shorter : shorter + 1);
+            int toSurface = Math.min(longestToSurface, shorter);
+            int most = Math.max(toCave, toSurface);
             int floor = anchorY + floor0;
             if (most < 1 || !fits(1, floor)) {
                 return null;
@@ -327,15 +365,24 @@ final class WaySearch {
             reached[1][most] = Reached.LEVEL;
             for (int step = 1; step <= most; step++) {
                 boolean any = false;
-                for (int away = 0; away < step; away++) {
-                    for (int up = away; up >= -away; up -= Math.max(1, 2 * away)) {
+                WayIn.Kind end = null;
+                int at = 0;
+                for (int away = 0; away < step && (end != WayIn.Kind.CAVE); away++) {
+                    for (int up = away; up >= -away && end != WayIn.Kind.CAVE; up -= Math.max(1, 2 * away)) {
                         if (reached[step][most + up] != null) {
                             any = true;
-                            if (comesOut(step, floor + up)) {
-                                return new Way(new WayIn(WayIn.Kind.CAVE, door.name(), direction, spec.wayLining()), dug(reached, step, up, most, floor));
+                            if (step <= toCave && comesOut(step, floor + up)) {
+                                end = WayIn.Kind.CAVE;
+                                at = up;
+                            } else if (end == null && step <= toSurface && comesUp(step, floor + up)) {
+                                end = WayIn.Kind.SURFACE;
+                                at = up;
                             }
                         }
                     }
+                }
+                if (end != null) {
+                    return new Way(new WayIn(end, door.name(), direction, spec.wayLining()), dug(reached, step, at, most, floor));
                 }
                 if (!any || step == most) {
                     return null;
@@ -460,12 +507,17 @@ final class WaySearch {
      */
     private boolean cave(BlockPos end, EnumFacing out) {
         Set<BlockPos> near = air(end, out, DRY, Integer.MAX_VALUE);
-        for (BlockPos at : near) {
-            if (floods(at, end.getY())) {
+        return dry(near, end.getY()) && (near.size() >= CAVE_AIR || air(end, out, Integer.MAX_VALUE, CAVE_AIR).size() >= CAVE_AIR);
+    }
+
+    /** Whether no liquid can run in through any of these blocks of air. */
+    private boolean dry(Set<BlockPos> air, int floor) {
+        for (BlockPos at : air) {
+            if (floods(at, floor)) {
                 return false;
             }
         }
-        return near.size() >= CAVE_AIR || air(end, out, Integer.MAX_VALUE, CAVE_AIR).size() >= CAVE_AIR;
+        return true;
     }
 
     /** Whether a liquid beside a block of air, not lower than the floor, can run in there; or one above it, held up by sand or gravel only. */
@@ -481,6 +533,11 @@ final class WaySearch {
             above = above.up();
         }
         return liquid(above);
+    }
+
+    /** Whether a player walks through: air, or a plant or a layer of snow. */
+    private boolean passable(int x, int y, int z) {
+        return terrain.isAir(x, y, z) || terrain.cell(x, y, z) == OpenSpace.Cell.OPEN && !terrain.block(x, y, z).getMaterial().blocksMovement();
     }
 
     private boolean liquid(BlockPos at) {

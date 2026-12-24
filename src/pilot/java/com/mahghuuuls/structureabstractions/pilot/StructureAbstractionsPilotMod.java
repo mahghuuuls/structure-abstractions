@@ -304,7 +304,7 @@ public class StructureAbstractionsPilotMod {
      * dimensions after an @, as numbers and type names joined by +, or "any" for a type without a list;
      * without them it is for the overworld. After a ! come the biomes it allows, joined by +, as
      * namespace/name or as a kind of biome; after a = the file it lists when that is not its name. An
-     * underground type may have its range and then "cave" with the longest cave path, "size" with its
+     * underground type may have its range and then "cave" with the longest cave path, "surf" with the longest surface path, "size" with its
      * width, an x and its height, and the name of its lining; a sky type also has its lowest and highest y and may have its free distance; an island may have its smallest and largest
      * water depth and then the name of its fill block. Big files stay out of the pilot this way.
      */
@@ -336,6 +336,8 @@ public class StructureAbstractionsPilotMod {
             for (int i = 5; i < big.length; i++) {
                 if (big[i].startsWith("cave")) {
                     spec.cavePath(Integer.parseInt(big[i].substring(4)));
+                } else if (big[i].startsWith("surf")) {
+                    spec.surfacePath(Integer.parseInt(big[i].substring(4)));
                 } else if (big[i].startsWith("size")) {
                     spec.waySize(Integer.parseInt(big[i].substring(4, 5)), Integer.parseInt(big[i].substring(6)));
                 } else {

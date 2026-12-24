@@ -17,7 +17,9 @@ public final class WayIn {
     /** What a way leads to. */
     public enum Kind {
         /** An open space below the land. */
-        CAVE
+        CAVE,
+        /** The open air above the land. */
+        SURFACE
     }
 
     private final Kind kind;

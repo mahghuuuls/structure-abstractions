@@ -253,8 +253,9 @@ public final class RootCommand extends CommandBase {
         }
         if (s.placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
             return size + ", underground y " + s.undergroundMinY() + " to " + s.undergroundMaxY() + ", shell " + s.undergroundShell()
-                    + ", cover " + s.undergroundCover() + (s.longestCavePath() == 0 ? "" : ", cave path up to " + s.longestCavePath() + " long, "
-                    + s.wayWidth() + " wide, " + s.wayHeight() + " high" + (s.wayLining() == null ? "" : ", lined with " + s.wayLining()));
+                    + ", cover " + s.undergroundCover() + (s.longestCavePath() == 0 ? "" : ", cave path up to " + s.longestCavePath() + " long")
+                    + (s.longestSurfacePath() == 0 ? "" : ", surface path up to " + s.longestSurfacePath() + " long")
+                    + (s.longestCavePath() == 0 && s.longestSurfacePath() == 0 ? "" : ", way in " + s.wayWidth() + " wide, " + s.wayHeight() + " high" + (s.wayLining() == null ? "" : ", lined with " + s.wayLining()));
         }
         if (s.placementMode() == StructureTypeSpec.PlacementMode.CAVE_FLOOR) {
             return size + ", cave floor y " + s.caveFloorMinY() + " to " + s.caveFloorMaxY() + ", ground variation " + type.maxGroundVariation()

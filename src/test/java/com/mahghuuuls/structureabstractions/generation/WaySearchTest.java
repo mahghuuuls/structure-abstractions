@@ -50,7 +50,7 @@ import net.minecraft.init.Bootstrap;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 
-/** Ways from the doors of an underground structure to a cave, on land made for the test. */
+/** Ways from the doors of an underground structure to a cave or to the surface, on land made for the test. */
 class WaySearchTest {
 
     private static final ResourceLocation CRYPT = new ResourceLocation("test:crypt");
@@ -227,6 +227,88 @@ class WaySearchTest {
         assertEquals(RejectionReason.NO_WAY_IN, place(slit, type, ledger()).reason, "a way does not cross land that is open to the sky");
     }
 
+    /** Land open to the sky from this floor height up, from z {@code near} away. */
+    private static Rock valley(int floor, int near) {
+        return new Rock().fill(60, floor, 60, 140, 64, near, Blocks.AIR);
+    }
+
+    private static final String NORTH = "surface path from door north to the north";
+
+    @Test
+    void aSurfacePathComesOutInTheOpenAirOnNaturalGround() {
+        StructureType type = type(spec().surfacePath());
+        Placement p = place(valley(21, 93), type, ledger()).placement;
+        assertEquals(NORTH, p.way().toString());
+        assertEquals("[21, 21, 21, 21, 21, 21]", floors(p).toString());
+        // Without a valley it climbs, one block for each step, from y 21 to the top of the land at y 64.
+        List<Integer> up = floors(place(new Rock(), type, ledger()).placement);
+        assertTrue(up.size() == 45 && up.get(44) == 65, up.toString());
+        assertEquals(RejectionReason.NO_WAY_IN, place(new Rock(), type(spec().surfacePath(44)), ledger()).reason, "too deep for this length");
+        assertEquals(RejectionReason.NO_WAY_IN, place(cave(21, 93), type(spec().surfacePath(20)), ledger()).reason, "a cave is no surface");
+        // On a floor that somebody built, or below trees and plants.
+        assertEquals(RejectionReason.NO_WAY_IN, place(valley(21, 93).fill(60, 15, 60, 140, 20, 93, Blocks.PLANKS), type(spec().surfacePath(20)), ledger()).reason);
+        assertNotNull(place(valley(21, 93).fill(60, 30, 60, 140, 33, 93, Blocks.LEAVES), type, ledger()).placement, "leaves are open air");
+        assertEquals(6, place(valley(21, 93).fill(60, 21, 60, 140, 21, 93, Blocks.SNOW_LAYER), type, ledger()).placement.work().dug().size(), "through snow");
+        assertTrue(place(valley(21, 93).fill(60, 21, 93, 140, 25, 93, Blocks.LOG), type, ledger()).placement.work().dug().size() > 6, "not into a tree");
+    }
+
+    @Test
+    void aSurfacePathDoesNotEndUnderOrBesideWater() {
+        StructureType type = type(spec().surfacePath(8));
+        assertNotNull(place(valley(21, 93), type, ledger()).placement);
+        assertEquals(RejectionReason.NO_WAY_IN, place(valley(21, 93).fill(60, 21, 60, 140, 30, 93, Blocks.WATER), type, ledger()).reason, "under water");
+        assertEquals(RejectionReason.NO_WAY_IN, place(valley(21, 93).fill(60, 21, 60, 140, 30, 88, Blocks.WATER), type, ledger()).reason, "a lake beside the mouth");
+        assertNotNull(place(valley(21, 93).fill(60, 20, 60, 140, 20, 91, Blocks.WATER), type, ledger()).placement, "a river below");
+    }
+
+    @Test
+    void theShorterKindWinsAndTheCaveWhenBothAreEquallyLong() {
+        StructureType both = type(spec().cavePath().surfacePath());
+        // The surface to the north, a cave to the south, whose lane starts at z 107.
+        for (int[] c : new int[][] {{93, 113, 6}, {93, 112, 5}, {93, 114, 6}, {92, 113, 6}}) {
+            Placement p = place(valley(21, c[0]).fill(95, 21, c[1], 112, 26, c[1] + 9, Blocks.AIR), both, ledger()).placement;
+            boolean surface = 99 - c[0] < c[1] - 107;
+            assertEquals(surface ? NORTH : "cave path from door south to the south", p.way().toString(), c[0] + " " + c[1]);
+            assertEquals(c[2], p.work().dug().size());
+        }
+        // Both behind the same door, a cave whose floor is higher.
+        Rock one = new Rock().fill(95, 21, 60, 112, 23, 93, Blocks.AIR).fill(80, 21, 60, 130, 70, 92, Blocks.AIR);
+        assertEquals("cave path from door north to the north", place(one, both, ledger()).placement.way().toString(), "under an edge of rock");
+        assertEquals(NORTH, place(one, type(spec().surfacePath()), ledger()).placement.way().toString());
+        // A cave below the open land, both six steps away: level to the surface, down to the cave.
+        Rock above = valley(21, 93).fill(95, 16, 60, 112, 18, 93, Blocks.AIR);
+        Placement down = place(above, both, ledger()).placement;
+        assertEquals("cave path from door north to the north", down.way().toString());
+        assertEquals(6, down.work().dug().size());
+        Placement level = place(above, type(spec().surfacePath()), ledger()).placement;
+        assertEquals(NORTH, level.way().toString());
+        assertEquals(6, level.work().dug().size());
+        // The surface on both sides, equally far.
+        assertEquals(NORTH, place(valley(21, 93).fill(60, 21, 113, 140, 64, 150, Blocks.AIR), both, ledger()).placement.way().toString());
+        assertEquals("surface path from door south to the south", place(valley(21, 93).fill(60, 21, 112, 140, 64, 150, Blocks.AIR), both, ledger()).placement.way().toString());
+        assertEquals(8, place(cave(21, 91), type(spec().cavePath(8).surfacePath(4)), ledger()).placement.work().dug().size());
+        assertEquals(RejectionReason.NO_WAY_IN, place(cave(21, 90), type(spec().cavePath(8).surfacePath(20)), ledger()).reason, "each kind has its own length");
+        assertEquals(RejectionReason.NO_WAY_IN, place(valley(21, 90), type(spec().cavePath(20).surfacePath(8)), ledger()).reason);
+    }
+
+    @Test
+    void thereIsNoSurfaceBelowARoof() {
+        Rock land = valley(21, 93);
+        land.roofed = true;
+        assertEquals(RejectionReason.NO_WAY_IN, place(land, type(spec().surfacePath()), ledger()).reason);
+    }
+
+    @Test
+    void aRequestAsksForSeenLandWhereItsWayRunsOnly() {
+        StructureType type = type(spec().surfacePath());
+        // The crypt with its shell covers chunk 6 6 only; the way north runs through chunks 6 5 to z 94.
+        for (int[] c : new int[][] {{6, 6, 1}, {6, 5, 1}, {6, 4, 0}, {6, 7, 0}, {5, 5, 0}, {6, 9, 0}}) {
+            RequestedLand seen = CandidatePlannerTest.land(Collections.singleton(CandidatePlannerTest.FakeTerrain.key(c[0], c[1])), null);
+            CandidatePlanner.Outcome o = planner.evaluateRequest(valley(21, 93), seen, ledger(), type, 100, 100, Rotation.NONE, "a");
+            assertEquals(c[2] == 1 ? RejectionReason.VISITED : null, o.reason, "chunk " + c[0] + " " + c[1] + " " + o.detail);
+        }
+    }
+
     @Test
     void aRequestMayStandBesideSeenLandThatOnlyItsShellTouches() {
         StructureType type = type(spec());
@@ -385,6 +467,22 @@ class WaySearchTest {
     }
 
     @Test
+    void aBoulderInTheMouthOfASurfacePathIsDugAway() {
+        for (boolean surface : new boolean[] {true, false}) {
+            StructureType type = type(surface ? spec().surfacePath() : spec().cavePath());
+            PlacementLedger ledger = ledger();
+            Placement p = place(surface ? valley(21, 90) : cave(21, 90), type, ledger).placement;
+            Part near = p.part(5, 5);
+            Template template = type.opened(type.templates().get(0), Collections.singletonList("north"));
+            for (Block block : new Block[] {Blocks.MOSSY_COBBLESTONE, Blocks.COBBLESTONE, Blocks.PLANKS}) {
+                Rock land = (surface ? valley(21, 90) : cave(21, 90)).fill(103, 22, 91, 103, 22, 91, block);
+                PartBuilder.Check check = PartBuilder.check(land, ledger, p, near, type, template, near.area());
+                assertEquals(surface && block != Blocks.PLANKS ? null : "ground changed", check.reason, block + " " + check.detail);
+            }
+        }
+    }
+
+    @Test
     void dirtAboveAWayBecomesRockBecauseTheGameMayTurnItToSandLater() {
         StructureType type = type(spec().cavePath());
         PlacementLedger ledger = ledger();
@@ -431,9 +529,9 @@ class WaySearchTest {
         // The lava came into the place of the wall after the way beside it was dug.
         BlockPos at = new BlockPos(side, 22, 97);
         Rock lava = cave(21, 95).fill(at.getX(), at.getY(), at.getZ(), at.getX(), at.getY(), at.getZ(), Blocks.LAVA);
-        assertTrue(WayDigging.wrong(lava, p.work().dug(), wall).contains("lava"));
-        assertNull(WayDigging.wrong(cave(21, 95), p.work().dug(), wall));
-        assertNull(WayDigging.wrong(lava, p.work().dug(), wall.offset(1, 0, 0)), "an area without a block of the lining");
+        assertTrue(WayDigging.wrong(lava, p.way().kind(), p.work().dug(), wall).contains("lava"));
+        assertNull(WayDigging.wrong(cave(21, 95), p.way().kind(), p.work().dug(), wall));
+        assertNull(WayDigging.wrong(lava, p.way().kind(), p.work().dug(), wall.offset(1, 0, 0)), "an area without a block of the lining");
         Placement bare = place(cave(21, 95), type(spec().cavePath().waySize(1, 2)), ledger()).placement;
         assertFalse(WayDigging.in(bare.way(), bare.work().dug(), wall));
         Rock built = cave(21, 95).fill(102, 21, 98, 102, 21, 98, Blocks.PLANKS);
@@ -532,7 +630,7 @@ class WaySearchTest {
                 uneven += step.minY() == way.dug.get(0).minY() ? 0 : 1;
             }
             assertWalkable(land, way, where);
-            assertNull(WayDigging.wrong(land, way.dug, Box.between(0, 0, 0, 200, 0, 200)), where);
+            assertNull(WayDigging.wrong(land, way.record.kind(), way.dug, Box.between(0, 0, 0, 200, 0, 200)), where);
         }
         assertTrue(found > 60 && none > 60 && uneven > 30, "the land has both: " + found + " " + none + " " + uneven);
     }

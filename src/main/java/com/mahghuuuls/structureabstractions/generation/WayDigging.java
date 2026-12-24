@@ -145,9 +145,12 @@ final class WayDigging {
         return most;
     }
 
-    /** Why the way cannot be dug in the area any more, or null: something in its cells is no natural ground, or a liquid lies in it or beside it. */
+    /**
+     * Why the way cannot be dug in the area any more, or null: something in its cells is no natural ground, or a liquid lies in it or beside it.
+     * A boulder that the game or a land mod put at the mouth of a surface path since it was planned is dug away.
+     */
     @Nullable
-    static String wrong(Terrain terrain, List<Box> dug, Box area) {
+    static String wrong(Terrain terrain, WayIn.Kind kind, List<Box> dug, Box area) {
         for (Box step : dug) {
             // The cells of the area with the columns around them, and the columns of the area beside a step of the next part, where a lining is set.
             Box here = step.withinColumns(area);
@@ -159,7 +162,7 @@ final class WayDigging {
                     for (int y = step.minY() - 1; y <= step.maxY() + 1; y++) {
                         OpenSpace.Cell cell = terrain.cell(x, y, z);
                         boolean liquid = cell == OpenSpace.Cell.WATER || cell == OpenSpace.Cell.LAVA;
-                        if (liquid || here != null && here.contains(x, y, z) && !WaySearch.natural(cell)) {
+                        if (liquid || here != null && here.contains(x, y, z) && !WaySearch.natural(cell) && !(kind == WayIn.Kind.SURFACE && boulder(terrain.block(x, y, z)))) {
                             return "the block at " + x + " " + y + " " + z + (liquid ? " in or beside" : " in") + " the way in is "
                                     + cell.name().toLowerCase(Locale.ROOT);
                         }
@@ -168,6 +171,10 @@ final class WayDigging {
             }
         }
         return null;
+    }
+
+    private static boolean boulder(@Nullable IBlockState state) {
+        return state != null && (state.getBlock() == Blocks.MOSSY_COBBLESTONE || state.getBlock() == Blocks.COBBLESTONE);
     }
 
     private static boolean over(Box b, int x, int z, int beside) {

@@ -46,16 +46,21 @@ public final class DimensionRule {
         }
         boolean chosen = namesNone(spec) ? hasSkyLight
                 : spec.allowedDimensions().contains(dimension) || spec.allowedDimensionTypes().contains(dimensionType);
-        return chosen && works(spec.placementMode(), dimensionType);
+        return chosen && works(spec, dimensionType);
     }
 
     private static boolean namesNone(StructureTypeSpec spec) {
         return spec.allowedDimensions().isEmpty() && spec.allowedDimensionTypes().isEmpty();
     }
 
-    private static boolean works(PlacementMode mode, String dimensionType) {
+    private static boolean works(StructureTypeSpec spec, String dimensionType) {
         Set<PlacementMode> modes = MODES.get(dimensionType);
-        return modes == null || modes.contains(mode);
+        return (modes == null || modes.contains(spec.placementMode())) && !(dimensionType.equals("the_nether") && onlyFromTheSurface(spec));
+    }
+
+    /** An underground type that allows a way in from the surface and none from a cave: there is no surface below a roof. */
+    private static boolean onlyFromTheSurface(StructureTypeSpec spec) {
+        return spec.placementMode() == PlacementMode.UNDERGROUND && spec.longestSurfacePath() != 0 && spec.longestCavePath() == 0;
     }
 
     /** What an author should know about the dimensions the type names, once every dimension is registered. */
@@ -71,18 +76,18 @@ public final class DimensionRule {
         Set<String> without = new LinkedHashSet<>();
         for (int dimension : spec.allowedDimensions()) {
             String type = env.dimensionType(dimension);
-            if (type != null && !spec.deniedDimensions().contains(dimension) && !works(spec.placementMode(), type)) {
+            if (type != null && !spec.deniedDimensions().contains(dimension) && !works(spec, type)) {
                 without.add(type);
             }
         }
         for (String type : spec.allowedDimensionTypes()) {
-            if (env.dimensionTypeExists(type) && !works(spec.placementMode(), type)) {
+            if (env.dimensionTypeExists(type) && !works(spec, type)) {
                 without.add(type);
             }
         }
         without.removeAll(spec.deniedDimensionTypes());
         for (String type : without) {
-            out.add("Structure type " + id + " is " + DefinitionRegistry.where(spec.placementMode()) + " and allows dimension " + type
+            out.add("Structure type " + id + " is " + DefinitionRegistry.where(spec.placementMode()) + (onlyFromTheSurface(spec) ? " with a way in from the surface only," : "") + " and allows dimension " + type
                     + ", where that kind of structure does not work; it is never placed there.");
         }
         return out;
@@ -103,7 +108,7 @@ public final class DimensionRule {
             }
         }
         for (String type : spec.allowedDimensionTypes()) {
-            if (env.dimensionTypeExists(type) && !spec.deniedDimensionTypes().contains(type) && works(spec.placementMode(), type)) {
+            if (env.dimensionTypeExists(type) && !spec.deniedDimensionTypes().contains(type) && works(spec, type)) {
                 out.add(type);
             }
         }

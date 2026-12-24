@@ -686,7 +686,8 @@ class DefinitionLoadingTest {
         registry.register(id.apply("edge"), spec.apply("long").cavePath(28).build());
         String[][] bad = {{"rooms", "has no door of kind way_in"}, {"short", "outside 4 to 64"}, {"far", "outside 4 to 64"}, {"wide", "outside 1 to 5 wide"},
                 {"low", "outside 1 to 5 wide"}, {"torch", "torch"}, {"gravel", "falls down"}, {"pool", "has water or lava at 1 4 0, beside its door a"}, {"side", "has water or lava at 6 1 0, beside its door a"},
-                {"big", "takes 7 by 129 columns"}, {"twice", "takes 7 by 129 columns"}};
+                {"big", "takes 7 by 129 columns"}, {"deep", "takes 7 by 164 columns"}, {"low_sky", "longest surface path 3 is outside 4 to 64"},
+                {"high_sky", "longest surface path 65"}};
         registry.register(id.apply("rooms"), spec.apply("rooms").cavePath().build());
         registry.register(id.apply("short"), spec.apply("crypt").cavePath(3).build());
         registry.register(id.apply("far"), spec.apply("crypt").cavePath(65).build());
@@ -699,11 +700,17 @@ class DefinitionLoadingTest {
         registry.register(id.apply("side"), spec.apply("side").cavePath().build());
         registry.register(id.apply("far_side"), spec.apply("far_side").cavePath().build());
         registry.register(id.apply("big"), spec.apply("long").cavePath(29).build());
-        registry.register(id.apply("twice"), spec.apply("both").cavePath(61).build());
+        registry.register(id.apply("deep"), spec.apply("long").cavePath(28).surfacePath().build());
+        registry.register(id.apply("low_sky"), spec.apply("crypt").cavePath().surfacePath(3).build());
+        registry.register(id.apply("high_sky"), spec.apply("crypt").surfacePath(65).build());
+        // One door gets a way, so two doors on opposite sides do not count twice.
+        registry.register(id.apply("twice"), spec.apply("both").cavePath(8).surfacePath(64).build());
+        registry.register(id.apply("nether"), spec.apply("crypt").surfacePath().allowDimensions(-1, 0).build());
+        registry.register(id.apply("nether_both"), spec.apply("crypt").surfacePath().cavePath().allowDimensions(-1, 0).build());
         registry.register(id.apply("ground"), StructureTypeSpec.builder().template(id.apply("rooms")).chance(0.1).cavePath().build());
         registry.register(id.apply("unused"), spec.apply("crypt").waySize(2, 2).build());
         registry.closeAndLoad(files, files, NO_PACK);
-        for (String good : new String[] {"ok", "far_pool", "far_side", "full", "edge", "ground", "unused"}) {
+        for (String good : new String[] {"ok", "far_pool", "far_side", "full", "edge", "ground", "unused", "twice", "nether", "nether_both"}) {
             assertTrue(registry.get(id.apply(good)).enabled(), good + registry.get(id.apply(good)).disabledReasons());
         }
         for (String[] b : bad) {
@@ -711,10 +718,20 @@ class DefinitionLoadingTest {
             assertTrue(reasons.size() == 1 && reasons.get(0).contains(b[1]), b[0] + reasons);
             assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:" + b[0])), b[0] + report.warns);
         }
-        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:ground is on the ground surface, so its cave path")), report.warns.toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:ground is on the ground surface, so its cave path and surface path")), report.warns.toString());
+        StructureTypeSpec nether = registry.get(id.apply("nether")).spec();
+        assertEquals(java.util.Collections.singletonList("Structure type test:nether is underground with a way in from the surface only, and allows dimension the_nether,"
+                + " where that kind of structure does not work; it is never placed there."), DimensionRule.warnings(id.apply("nether"), nether, new FakeEnvironment()));
+        assertEquals("0 (overworld)", DimensionRule.describe(nether, new FakeEnvironment()));
+        assertTrue(DimensionRule.warnings(id.apply("nether_both"), registry.get(id.apply("nether_both")).spec(), new FakeEnvironment()).isEmpty());
+        assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:nether_both") && w.contains("no effect")), report.warns.toString());
         assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused asks for no way in")), report.warns.toString());
         assertFalse(report.warns.stream().anyMatch(w -> w.contains("no effect") && (w.contains("test:ok") || w.contains("test:full"))), report.warns.toString());
         assertEquals(100 + 2 * 28, registry.widestLand(), "the longest way in on either side of the longest crypt");
+        registry = new DefinitionRegistry(new RecordingReport());
+        registry.register(id.apply("up"), spec.apply("crypt").cavePath(8).surfacePath(40).build());
+        registry.closeAndLoad(files, files, NO_PACK);
+        assertEquals(7 + 2 * 40, registry.widestLand());
     }
 
     @Test

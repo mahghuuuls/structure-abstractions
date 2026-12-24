@@ -38,6 +38,9 @@ class DimensionRuleTest {
     void aDimensionIsNamedByNumberOrByName() {
         assertTrue(nether(crypt().allowDimensions(-1)));
         assertTrue(nether(crypt().allowDimensionTypes("the_nether")));
+        assertFalse(nether(crypt().surfacePath().allowDimensionTypes("the_nether")), "no surface there");
+        assertTrue(nether(crypt().surfacePath().cavePath().allowDimensionTypes("the_nether")));
+        assertTrue(overworld(crypt().surfacePath().allowDimensionTypes("the_nether").allowDimensions(0)));
         assertFalse(overworld(crypt().allowDimensionTypes("the_nether")));
         assertFalse(overworld(crypt().allowDimensions(-1)));
         assertTrue(overworld(crypt().allowDimensions(0).allowDimensionTypes("the_nether")), "the two lists count together");

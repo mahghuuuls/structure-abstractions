@@ -101,7 +101,7 @@ final class UndergroundFit {
             }
         }
         if (held > 0) {
-            return new Result(0, RejectionReason.NO_WAY_IN, "the rock holds at " + held + " height(s), and no way from a door leads to a cave at any of them");
+            return new Result(0, RejectionReason.NO_WAY_IN, "the rock holds at " + held + " height(s), and no way from a door leads out at any of them");
         }
         String what = null;
         String wetWhat = null;

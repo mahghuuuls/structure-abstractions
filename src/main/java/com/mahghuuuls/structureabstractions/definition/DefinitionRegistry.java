@@ -162,7 +162,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     public int widestLand() {
         int side = 0;
         for (StructureType type : types()) {
-            side = type.enabled() ? Math.max(side, type.largestSide() + 2 * type.spec().longestCavePath()) : side;
+            side = type.enabled() ? Math.max(side, type.largestSide() + 2 * Math.max(type.spec().longestCavePath(), type.spec().longestSurfacePath())) : side;
         }
         return side;
     }
@@ -524,8 +524,11 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (!asksForWay(spec)) {
             return;
         }
-        if (!soundLength(spec)) {
+        if (!soundLength(spec.longestCavePath())) {
             reasons.add("longest cave path " + spec.longestCavePath() + " is outside " + SHORTEST_WAY + " to " + LONGEST_WAY);
+        }
+        if (!soundLength(spec.longestSurfacePath())) {
+            reasons.add("longest surface path " + spec.longestSurfacePath() + " is outside " + SHORTEST_WAY + " to " + LONGEST_WAY);
         }
         if (spec.wayWidth() < 1 || spec.wayWidth() > WIDEST_WAY || spec.wayHeight() < LOWEST_WAY || spec.wayHeight() > HIGHEST_WAY) {
             reasons.add("a way in of " + spec.wayWidth() + " wide and " + spec.wayHeight() + " high is outside 1 to " + WIDEST_WAY + " wide and "
@@ -539,11 +542,12 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     }
 
     private static boolean asksForWay(StructureTypeSpec spec) {
-        return spec.longestCavePath() != 0;
+        return spec.longestCavePath() != 0 || spec.longestSurfacePath() != 0;
     }
 
-    private static boolean soundLength(StructureTypeSpec spec) {
-        return spec.longestCavePath() >= SHORTEST_WAY && spec.longestCavePath() <= LONGEST_WAY;
+    /** Whether the longest way of a kind is in its range, or 0 for a kind that is not allowed. */
+    private static boolean soundLength(int longest) {
+        return longest == 0 || longest >= SHORTEST_WAY && longest <= LONGEST_WAY;
     }
 
     /** The template's own water or lava beside the door would run into the way. */
@@ -564,27 +568,30 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     /**
      * A type that asks for a way in needs a door for it in each template, and the template with the
-     * longest way outside every such door must keep the size limit. Settings out of their range are
+     * longest way outside any one such door must keep the size limit, since one door gets a way. Settings out of their range are
      * refused by the spec check, so they are not checked again here.
      */
     private static void checkWays(String name, StructureTypeSpec spec, Template template, List<String> reasons) {
-        if (spec.placementMode() != StructureTypeSpec.PlacementMode.UNDERGROUND || !asksForWay(spec) || !soundLength(spec)) {
+        if (spec.placementMode() != StructureTypeSpec.PlacementMode.UNDERGROUND || !asksForWay(spec)
+                || !soundLength(spec.longestCavePath()) || !soundLength(spec.longestSurfacePath())) {
             return;
         }
         Box whole = Box.ofSize(0, 0, 0, template.sizeX(), template.sizeY(), template.sizeZ());
-        Box all = template.extent();
+        int longest = Math.max(spec.longestCavePath(), spec.longestSurfacePath());
+        Box largest = template.extent();
         boolean any = false;
         for (Door door : template.declarations().doors()) {
             if (door.kind().equals(Door.WAY_IN)) {
                 any = true;
                 checkDry(name, spec, template, door, whole, reasons);
-                all = all.union(door.lane(whole, Math.max(1, spec.wayWidth()), spec.longestCavePath()));
+                Box all = template.extent().union(door.lane(whole, Math.max(1, spec.wayWidth()), longest));
+                largest = Math.max(all.sizeX(), all.sizeZ()) > Math.max(largest.sizeX(), largest.sizeZ()) ? all : largest;
             }
         }
         if (!any) {
             reasons.add(name + " has no door of kind " + Door.WAY_IN + ", so no way can lead in");
-        } else if (all.sizeX() > StructureType.MAX_SIZE || all.sizeZ() > StructureType.MAX_SIZE) {
-            reasons.add(name + " with a way in of " + spec.longestCavePath() + " blocks outside its doors takes " + all.sizeX() + " by " + all.sizeZ()
+        } else if (largest.sizeX() > StructureType.MAX_SIZE || largest.sizeZ() > StructureType.MAX_SIZE) {
+            reasons.add(name + " with a way in of " + longest + " blocks outside its door takes " + largest.sizeX() + " by " + largest.sizeZ()
                     + " columns; the limit is " + StructureType.MAX_SIZE + " by " + StructureType.MAX_SIZE);
         }
     }
@@ -723,7 +730,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             report.warn("Structure type " + id + " is " + where + ", so its underground shell and cover settings have no effect.");
         }
         if (mode != StructureTypeSpec.PlacementMode.UNDERGROUND && asksForWay(spec)) {
-            report.warn("Structure type " + id + " is " + where + ", so its cave path setting has no effect.");
+            report.warn("Structure type " + id + " is " + where + ", so its cave path and surface path settings have no effect.");
         } else if (!asksForWay(spec) && (spec.wayLining() != null || spec.wayWidth() != StructureTypeSpec.DEFAULT_WAY_SIZE
                 || spec.wayHeight() != StructureTypeSpec.DEFAULT_WAY_SIZE)) {
             report.warn("Structure type " + id + " asks for no way in, so its way size and lining settings have no effect.");
