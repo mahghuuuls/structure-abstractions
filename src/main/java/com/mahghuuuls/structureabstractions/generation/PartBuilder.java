@@ -55,7 +55,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * <li>for a sky placement, a column has less than the approved free distance below it ("ground
  * changed");</li>
  * <li>a column's ground is a liquid, or lies outside the ground variation from the planned floor,
- * or needs a foundation deeper than the type allows, or a foundation the plan did not record that
+ * or needs a foundation deeper than the type allows (a trunk set into the ground aside), or a foundation the plan did not record that
  * would reach the space of another placement ("ground
  * changed");</li>
  * <li>an external structure was recorded where the part would write while it was pending: one

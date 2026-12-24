@@ -94,7 +94,7 @@ final class CoastMode extends FrontMode {
             return FoundSpot.refused(RejectionReason.TERRAIN, turn(spot) + wrong);
         }
         Foundation foundation = SurfaceMode.foundation(terrain, spot.view, spot.anchorX, anchorY, spot.anchorZ, spot.type.foundationDepth(),
-                standing(spot.view, spot.anchorX, spot.anchorZ));
+                standing(spot.view, spot.anchorX, spot.anchorZ), 0);
         if (foundation == null) {
             return FoundSpot.refused(RejectionReason.TERRAIN, turn(spot) + "a floor column behind its front third has no ground within the foundation depth of "
                     + spot.type.foundationDepth(), -1);
@@ -165,6 +165,7 @@ final class CoastMode extends FrontMode {
     PartBuilder.Check check(Terrain terrain, Placement p, Template template, Box columns, Box area) {
         String wrong = wrongLand(terrain, columns, p.anchorY() + template.declarations().groundLevel() + p.planGroundVariation());
         return wrong != null ? PartBuilder.Check.fail("ground changed", wrong)
-                : SurfaceMode.foundationCheck(terrain, p, template, area, standing(template.view(p.libraryRotation()), p.anchorX(), p.anchorZ()));
+                : SurfaceMode.foundationCheck(terrain, p, template, area, standing(template.view(p.libraryRotation()), p.anchorX(), p.anchorZ()),
+                        SurfaceMode.TRUNK);
     }
 }

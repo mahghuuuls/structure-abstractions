@@ -604,6 +604,15 @@ class BridgeTest {
         assertEquals("ground changed", check(land(type, Rotation.NONE, 0, 0, (i, row) -> row == 9 ? DECK + 1 : row >= 6 && row < 18 ? LOW : DECK), own, p, type, made.template));
         assertEquals("ground changed", check(land(type, Rotation.NONE, 0, 0, (i, row) -> row == 20 ? DECK + 1 : row >= 6 && row < 18 ? LOW : DECK), own, p, type, made.template));
         assertEquals("ground changed", check(land(type, Rotation.NONE, 0, 0, (i, row) -> row == 2 ? DECK - 3 : row >= 6 && row < 18 ? LOW : DECK), own, p, type, made.template));
+        for (int deep = 3; deep <= 6; deep++) {
+            for (int wood = DECK - deep; wood <= DECK + 1; wood++) {
+                CandidatePlannerTest.FakeTerrain tree = gap(type, Rotation.NONE, 0, 0, 12);
+                tree.ground.put(CandidatePlannerTest.FakeTerrain.key(3, 2), DECK - deep);
+                tree.trunks.put(CandidatePlannerTest.FakeTerrain.key(3, 2), wood);
+                assertEquals(deep <= 5 && wood >= DECK - 2 ? null : "ground changed", check(tree, own, p, type, made.template),
+                        "a trunk under an end, " + deep + " deep, up to " + wood);
+            }
+        }
         CandidatePlannerTest.FakeTerrain wet = gap(type, Rotation.NONE, 0, 0, 12);
         wet.liquid.add(CandidatePlannerTest.FakeTerrain.key(3, 24));
         assertEquals("ground changed", check(wet, own, p, type, made.template));

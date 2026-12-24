@@ -104,6 +104,8 @@ class CandidatePlannerTest {
         final Set<String> voids = new HashSet<>();
         /** Non-air positions above a column's ground that the ground rule passes over, such as tall grass. */
         final Set<String> plants = new HashSet<>();
+        /** Tree wood in columns, from right above their ground up to this height. */
+        final Map<Long, Integer> trunks = new HashMap<>();
         /** Vanilla structure pieces, as the index would return them. */
         final List<VanillaStructureIndex.Piece> vanilla = new ArrayList<>();
         /** The world spawn point, far away unless a test moves it; null while the game searches for it. */
@@ -162,6 +164,12 @@ class CandidatePlannerTest {
             Integer g = ground.get(key(x, z));
             String at = x + "," + y + "," + z;
             return !plants.contains(at) && (y > (g == null ? 64 : g) || voids.contains(at));
+        }
+
+        @Override
+        public net.minecraft.block.state.IBlockState block(int x, int y, int z) {
+            Integer top = trunks.get(key(x, z));
+            return top != null && y <= top && y > groundHeight(x, z, true) ? net.minecraft.init.Blocks.LOG.getDefaultState() : null;
         }
 
         @Override

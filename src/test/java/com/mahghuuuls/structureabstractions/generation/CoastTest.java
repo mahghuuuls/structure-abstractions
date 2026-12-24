@@ -53,6 +53,14 @@ class CoastTest {
 
     /** Land and sea by the height of the ground; the columns with a sea floor lie in an ocean, the others on a beach. */
     static class Coast extends SiteModeTest.Land {
+        /** Tree wood of one column: its x, its z, and the height up to which it stands right above the ground. */
+        int[] wood = {0, 0, -1};
+
+        @Override
+        public net.minecraft.block.state.IBlockState block(int x, int y, int z) {
+            return x == wood[0] && z == wood[1] && y <= wood[2] && y > floor.applyAsInt(x, z) ? net.minecraft.init.Blocks.LOG.getDefaultState() : super.block(x, y, z);
+        }
+
         IntBinaryOperator floor;
         IntBinaryOperator lava = (x, z) -> 0;
         /** 0 for a sea biome, 1 for a beach, 2 for a swamp. */
@@ -371,6 +379,16 @@ class CoastTest {
         assertEquals("ground changed", check(coast, ledger, p, later));
         coast.floor = (x, z) -> x == 20 && z == 40 ? 55 : plain(x, z);
         assertNotNull(check(coast, ledger, p, later), "a hole deeper than the foundation");
+        int lowest = 56;
+        for (int ground = lowest - 1; ground >= lowest - 4; ground--) {
+            int bottom = ground;
+            coast.floor = (x, z) -> x == 20 && z == 40 ? bottom : plain(x, z);
+            for (int top = bottom; top <= 60; top++) {
+                coast.wood = new int[] {20, 40, top};
+                assertEquals(ground >= lowest - 3 && top >= lowest ? null : "ground changed", check(coast, ledger, p, later), "ground " + ground + ", wood up to " + top);
+            }
+        }
+        coast.wood = new int[] {0, 0, -1};
         coast.floor = (x, z) -> z < 15 ? 20 : 63;
         assertNull(check(coast, ledger, p, later), "the front third needs no floor");
     }

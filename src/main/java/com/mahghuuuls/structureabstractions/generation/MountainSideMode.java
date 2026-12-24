@@ -207,7 +207,8 @@ final class MountainSideMode extends FrontMode {
     PartBuilder.Check check(Terrain terrain, Placement p, Template template, Box columns, Box area) {
         TemplateView view = template.view(p.libraryRotation());
         Box front = view.frontColumns(FRONT).offset(p.anchorX(), 0, p.anchorZ()).withinColumns(columns);
-        String wrong = front == null ? null : tooDeep(front, (x, z) -> terrain.groundHeight(x, z, false), p.anchorY() + template.declarations().groundLevel());
+        int floor = p.anchorY() + template.declarations().groundLevel();
+        String wrong = front == null ? null : tooDeep(front, (x, z) -> SurfaceMode.groundUnderTree(terrain, x, z, terrain.groundHeight(x, z, false), floor - DROP), floor);
         if (wrong == null) {
             wrong = liquid(terrain, p.structureSpace(), columns);
         }

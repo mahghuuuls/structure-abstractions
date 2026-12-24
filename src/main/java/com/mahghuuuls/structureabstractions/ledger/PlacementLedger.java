@@ -888,7 +888,7 @@ public final class PlacementLedger {
 
     /**
      * Adds foundation cells to a placement built in parts, when the real ground under a part is
-     * lower than planned but within the type's foundation depth: they join its foundation and
+     * lower than planned but within the type's foundation depth, or under a trunk set into it: they join its foundation and
      * terrain-change space, so later candidates keep out of them. Refused, changing nothing, when
      * the cells meet another placement that holds space by the rules of {@link #between(Claim,
      * Claim)} that need a meeting (what it occupies, changes, protects or keeps solid

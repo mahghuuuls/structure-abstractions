@@ -56,6 +56,14 @@ class MountainSideTest {
 
     /** Rock up to the height of each column, but for the cells a test changes. */
     private static class Mountain extends SiteModeTest.Land {
+        /** Tree wood of one column: its x, its z, and the height up to which it stands right above the ground. */
+        int[] wood = {0, 0, -1};
+
+        @Override
+        public net.minecraft.block.state.IBlockState block(int x, int y, int z) {
+            return x == wood[0] && z == wood[1] && y <= wood[2] && y > ground.applyAsInt(x, z) ? net.minecraft.init.Blocks.LOG.getDefaultState() : super.block(x, y, z);
+        }
+
         IntBinaryOperator ground;
         Cells changed = (x, y, z) -> null;
 
@@ -310,6 +318,15 @@ class MountainSideTest {
         assertEquals("ground changed", check(land, ledger, p, type));
         land.ground = (x, z) -> x == 5 && z == 2 ? LOW - 7 : cliff(x, z);
         assertEquals("ground changed", check(land, ledger, p, type));
+        for (int deep = 7; deep <= 10; deep++) {
+            int bottom = LOW - deep;
+            land.ground = (x, z) -> x == 5 && z == 2 ? bottom : cliff(x, z);
+            for (int top = bottom; top <= LOW; top++) {
+                land.wood = new int[] {5, 2, top};
+                assertEquals(deep <= 9 && top >= LOW - 6 ? null : "ground changed", check(land, ledger, p, type), "ground at " + deep + " below the floor, wood up to " + top);
+            }
+        }
+        land.wood = new int[] {0, 0, -1};
         land.ground = MountainSideTest::cliff;
         land.changed = (x, y, z) -> x == 7 && y == LOW + 5 && z == 12 ? OpenSpace.Cell.WATER : null;
         assertEquals("ground changed", check(land, ledger, p, type));

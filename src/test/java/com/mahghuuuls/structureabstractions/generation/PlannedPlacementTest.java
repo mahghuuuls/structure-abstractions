@@ -1150,6 +1150,61 @@ class PlannedPlacementTest {
         return o.placement;
     }
 
+    /** The planned band is y 58 to 64: a trunk that fills up to 3 blocks right below it is a tree, everything else a hole. */
+    @Test
+    void aTrunkSetIntoTheGroundIsATreeAndNotAHole() {
+        trunksUnder(hall(StructureTypeSpec.builder().chance(1).spacing(0)));
+        // The foundation of this one reaches the lowest planned ground and no deeper.
+        trunksUnder(hall(StructureTypeSpec.builder().chance(1).spacing(0).foundationDepth(5)));
+    }
+
+    private void trunksUnder(StructureType type) {
+        PlacementLedger ledger = ledger();
+        Placement p = planned(type, ledger);
+        Template template = type.templates().get(0);
+        Part part = p.parts().get(p.parts().size() - 1);
+        Box area = part.area();
+        int x = Math.max(area.minX(), p.structureSpace().bounds().minX());
+        int z = Math.max(area.minZ(), p.structureSpace().bounds().minZ());
+        long column = CandidatePlannerTest.FakeTerrain.key(x, z);
+        for (int ground = 57; ground >= 53; ground--) {
+            for (int wood = ground; wood <= 60; wood++) {
+                CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
+                land.ground.put(column, ground);
+                land.trunks.put(column, wood);
+                PartBuilder.Check check = PartBuilder.check(land, ledger, p, part, type, template, area);
+                String which = "ground " + ground + ", wood up to " + wood;
+                if (ground >= 55 && wood >= 58) {
+                    assertNull(check.reason, which + ": " + check.detail);
+                    for (int y = ground + 1; y < 64; y++) {
+                        assertTrue(check.extra.contains(x, y, z), which + ": the foundation takes the place of the wood at " + y);
+                    }
+                    assertFalse(check.extra.contains(x, ground, z), which);
+                } else {
+                    assertEquals("ground changed", check.reason, which);
+                    assertTrue(check.detail.contains("is at y " + ground + ", outside y 58 to 64"), check.detail);
+                }
+            }
+        }
+    }
+
+    @Test
+    void thePlanCountsATrunkInTheGroundAsBefore() {
+        StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
+        for (boolean wood : new boolean[] {false, true}) {
+            CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
+            CandidatePlanner.Outcome flat = planner.evaluateTest(land, LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE);
+            assertNotNull(flat.placement, flat.reason + " " + flat.detail);
+            Box space = flat.placement.structureSpace().bounds();
+            long column = CandidatePlannerTest.FakeTerrain.key(space.minX(), space.minZ());
+            land.ground.put(column, 57);
+            if (wood) {
+                land.trunks.put(column, 60);
+            }
+            assertEquals(RejectionReason.TERRAIN, planner.evaluateTest(land, LedgerTestAccess.ledgerForRequests(0), type, 0, 0, Rotation.NONE).reason, "wood " + wood);
+        }
+    }
+
     @Test
     void thePartCheckSuspendsOnChangesAndGroundOutsideThePlan() {
         StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));

@@ -169,6 +169,7 @@ final class SurfaceMode extends SiteMode {
                 if (g == Terrain.LIQUID) {
                     return PartBuilder.Check.fail("ground changed", "the column at " + x + " " + z + " is topped by a liquid");
                 }
+                g = groundUnderTree(terrain, x, z, g, low);
                 if (g < low || g > high) {
                     return PartBuilder.Check.fail("ground changed", "the ground at " + x + " " + z + " is at y " + g + ", outside y " + low + " to " + high
                             + " planned for it");
@@ -178,15 +179,44 @@ final class SurfaceMode extends SiteMode {
         return foundationCheck(terrain, p, template, area);
     }
 
-    /** The foundation a part needs on the land as it is, or why it cannot get one. */
-    static PartBuilder.Check foundationCheck(Terrain terrain, Placement p, Template template, Box area) {
-        return foundationCheck(terrain, p, template, area, (x, z) -> true);
+    /**
+     * How deep a tree may have put its trunk into the ground, in blocks. Some mods set the lowest
+     * logs of a tree in place of the grass and the soil below it, after the plan was made.
+     */
+    static final int TRUNK = 3;
+
+    /**
+     * The ground of a column as the plan could know it: {@code ground}, or {@code lowest} when the
+     * ground is less than that only because a trunk replaced its top blocks. A real hole, or a trunk
+     * that reaches deeper than {@link #TRUNK}, changes nothing.
+     */
+    static int groundUnderTree(Terrain terrain, int x, int z, int ground, int lowest) {
+        return ground >= 0 && ground < lowest && lowest - ground <= TRUNK && trunk(terrain, x, z, ground + 1, lowest) ? lowest : ground;
     }
 
-    /** As {@link #foundationCheck(Terrain, Placement, Template, Box)}, for a structure that stands on the ground only in some columns. */
-    static PartBuilder.Check foundationCheck(Terrain terrain, Placement p, Template template, Box area, Columns standing) {
+    /** Whether every block of the column between the heights, both included, is tree wood. */
+    private static boolean trunk(Terrain terrain, int x, int z, int from, int to) {
+        for (int y = from; y <= to; y++) {
+            if (!BlockKinds.treeWood(terrain.block(x, y, z))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The foundation a part needs on the land as it is, or why it cannot get one. */
+    static PartBuilder.Check foundationCheck(Terrain terrain, Placement p, Template template, Box area) {
+        return foundationCheck(terrain, p, template, area, (x, z) -> true, TRUNK);
+    }
+
+    /**
+     * As {@link #foundationCheck(Terrain, Placement, Template, Box)}, for a structure that stands on the ground only in some columns.
+     *
+     * @param trunk how many blocks of a tree's trunk below the foundation depth it may replace: {@link #TRUNK}, or 0 on a floor under a roof
+     */
+    static PartBuilder.Check foundationCheck(Terrain terrain, Placement p, Template template, Box area, Columns standing, int trunk) {
         Foundation foundation = foundation(terrain, template.view(p.libraryRotation()), p.anchorX(), p.anchorY(), p.anchorZ(), p.planFoundationDepth(),
-                (x, z) -> x >= area.minX() && x <= area.maxX() && z >= area.minZ() && z <= area.maxZ() && standing.includes(x, z));
+                (x, z) -> x >= area.minX() && x <= area.maxX() && z >= area.minZ() && z <= area.maxZ() && standing.includes(x, z), trunk);
         if (foundation == null) {
             return PartBuilder.Check.fail("ground changed", "a floor column has no ground within the foundation depth of " + p.planFoundationDepth());
         }
@@ -273,7 +303,7 @@ final class SurfaceMode extends SiteMode {
      */
     @Nullable
     static Foundation foundation(Terrain terrain, TemplateView view, int anchorX, int anchorY, int anchorZ, int depth) {
-        return foundation(terrain, view, anchorX, anchorY, anchorZ, depth, (x, z) -> true);
+        return foundation(terrain, view, anchorX, anchorY, anchorZ, depth, (x, z) -> true, 0);
     }
 
     /** Which world columns a foundation is worked out for. */
@@ -281,9 +311,14 @@ final class SurfaceMode extends SiteMode {
         boolean includes(int x, int z);
     }
 
-    /** {@link #foundation(Terrain, TemplateView, int, int, int, int)} for the floor columns the filter includes only. */
+    /**
+     * {@link #foundation(Terrain, TemplateView, int, int, int, int)} for the floor columns the filter includes only.
+     *
+     * @param trunk how many blocks below {@code depth} the ground may lie where a tree's trunk fills all of them
+     */
     @Nullable
-    static Foundation foundation(Terrain terrain, TemplateView view, int anchorX, int anchorY, int anchorZ, int depth, Columns columns) {
+    static Foundation foundation(Terrain terrain, TemplateView view, int anchorX, int anchorY, int anchorZ, int depth, Columns columns,
+                                 int trunk) {
         VolumeSet clear = view.clear().offset(anchorX, anchorY, anchorZ);
         VolumeSet keep = view.preserve().offset(anchorX, anchorY, anchorZ).union(clear);
         List<Foundation.Fill> fills = new ArrayList<>();
@@ -296,6 +331,10 @@ final class SurfaceMode extends SiteMode {
             }
             int top = anchorY + c.bottomY() - 1;
             int g = terrain.groundBelow(x, top, z, depth);
+            if (g == Terrain.NONE && trunk > 0) {
+                int under = terrain.groundBelow(x, top - depth - 1, z, trunk - 1);
+                g = under != Terrain.NONE && trunk(terrain, x, z, under + 1, top - depth) ? under : Terrain.NONE;
+            }
             // A block inside a clear space is removed when the placement is built, so it holds nothing up.
             while (g != Terrain.NONE && clear.contains(x, g, z)) {
                 int rest = depth - (top - g) - 1;

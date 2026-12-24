@@ -327,6 +327,7 @@ final class BridgeMode extends OpenMode {
                 if (ground == Terrain.LIQUID) {
                     return PartBuilder.Check.fail("ground changed", "the column at " + x + " " + z + " under an end is topped by a liquid");
                 }
+                ground = SurfaceMode.groundUnderTree(terrain, x, z, ground, deck - p.planGroundVariation());
                 if (ground > deck || ground < deck - p.planGroundVariation()) {
                     return PartBuilder.Check.fail("ground changed", "the ground at " + x + " " + z + " under an end is at y " + ground + ", outside y "
                             + (deck - p.planGroundVariation()) + " to " + deck + " planned for it");
