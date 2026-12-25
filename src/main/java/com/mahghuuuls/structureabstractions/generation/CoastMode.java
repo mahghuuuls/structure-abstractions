@@ -96,7 +96,7 @@ final class CoastMode extends FrontMode {
             return FoundSpot.refused(RejectionReason.TERRAIN, turn(spot) + wrong);
         }
         Foundation foundation = SurfaceMode.foundation(terrain, spot.view, spot.anchorX, anchorY, spot.anchorZ, spot.type.foundationDepth(),
-                standing(spot.view, spot.anchorX, spot.anchorZ), 0);
+                standing(spot.view, spot.anchorX, spot.anchorZ), 0, null);
         if (foundation == null) {
             return FoundSpot.refused(RejectionReason.TERRAIN, turn(spot) + "a floor column behind its front third has no ground within the foundation depth of "
                     + spot.type.foundationDepth(), -1);
@@ -137,19 +137,16 @@ final class CoastMode extends FrontMode {
     /** What holds for each column alone: no lava, and no ground above the height. The first column where it does not, or null. */
     @Nullable
     private static String wrongLand(Terrain terrain, Box columns, int highest) {
-        return wrongLand((x, z) -> terrain.groundHeight(x, z, true), columns, highest, (x, z) -> false);
+        return wrongLand((x, z) -> terrain.groundHeight(x, z, true), columns, highest);
     }
 
     @Nullable
-    private static String wrongLand(IntBinaryOperator land, Box columns, int highest, SurfaceMode.Columns standing) {
+    private static String wrongLand(IntBinaryOperator land, Box columns, int highest) {
         for (int x = columns.minX(); x <= columns.maxX(); x++) {
             for (int z = columns.minZ(); z <= columns.maxZ(); z++) {
                 int ground = land.applyAsInt(x, z);
                 if (ground == Terrain.LIQUID) {
                     return "the column at " + x + " " + z + " is topped by lava";
-                }
-                if (ground == Terrain.NONE && standing.includes(x, z)) {
-                    return "there is no ground under the boulder at " + x + " " + z;
                 }
                 if (ground > highest) {
                     return tooHigh(x, z, ground, highest);
@@ -178,11 +175,17 @@ final class CoastMode extends FrontMode {
         int highest = floor + p.planGroundVariation();
         Boulders boulders = new Boulders(terrain, p, view);
         SurfaceMode.Columns standing = standing(view, p.anchorX(), p.anchorZ());
-        // The search under a boulder goes the depth of a trunk below the height it is given, and here it must end where the foundation does.
+        LostGround lost = new LostGround(p.foundation());
+        // The search for ground under a boulder goes the depth of a trunk below the height it is given, and here it must end where the foundation does.
         int lowest = floor - 1 - p.planFoundationDepth() + SurfaceMode.TRUNK;
-        String wrong = wrongLand((x, z) -> boulders.under(x, z, terrain.groundHeight(x, z, true), lowest, highest, true), columns, highest,
-                standing);
+        String wrong = wrongLand((x, z) -> {
+            int ground = boulders.under(x, z, terrain.groundHeight(x, z, true), lowest, highest, true);
+            if (ground == Terrain.NONE && standing.includes(x, z)) {
+                lost.add(x, z);
+            }
+            return ground;
+        }, columns, highest);
         return wrong != null ? PartBuilder.Check.fail("ground changed", wrong)
-                : SurfaceMode.foundationCheck(terrain, p, template, area, standing, SurfaceMode.TRUNK);
+                : SurfaceMode.foundationCheck(terrain, p, template, area, standing, lost);
     }
 }

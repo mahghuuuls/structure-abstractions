@@ -594,6 +594,28 @@ class BridgeTest {
     }
 
     @Test
+    void anEndIsBuiltOverAFewColumnsThatLostTheirGround() {
+        files.put("test:end", 12, 4, 6, LEVEL).put("test:middle", 12, 2, 4, LAMP).put("test:far", 12, 5, 7, LEVEL);
+        StructureType type = start(spec()).get(BRIDGE);
+        PlacementLedger own = LedgerTestAccess.ledgerForRequests(0);
+        CandidatePlanner.Outcome made = planner().evaluateTest(gap(type, Rotation.NONE, 8, 0, 12), own, type, 8, 0, Rotation.NONE);
+        assertNotNull(made.placement, made.reason + " " + made.detail);
+        for (int lost : new int[] {64, 65}) {
+            for (int low : new int[] {LOW, DECK - 3}) {
+                CandidatePlannerTest.FakeTerrain hole = land(type, Rotation.NONE, 8, 0,
+                        (i, row) -> row >= 6 && row < 18 ? LOW : row * 12 + i < lost ? low : DECK);
+                assertEquals(lost > 64 ? "ground changed" : null, check(hole, own, made.placement, type, made.template), lost + " columns at " + low);
+            }
+            CandidatePlannerTest.FakeTerrain wood = gap(type, Rotation.NONE, 8, 0, 12);
+            for (int i = 0; i < lost; i++) {
+                wood.ground.put(CandidatePlannerTest.FakeTerrain.key(8 + i % 12, i / 12), DECK - 4);
+                wood.trunks.put(CandidatePlannerTest.FakeTerrain.key(8 + i % 12, i / 12), DECK);
+            }
+            assertNull(check(wood, own, made.placement, type, made.template), lost + " trunks");
+        }
+    }
+
+    @Test
     void aPartAsksItsEndsAndTheWayOverTheDeckAndNotTheGap() {
         StructureType type = start(spec()).get(BRIDGE);
         PlacementLedger own = LedgerTestAccess.ledgerForRequests(0);
@@ -603,13 +625,13 @@ class BridgeTest {
         assertNull(check(land(type, Rotation.NONE, 0, 0, (i, row) -> row >= 6 && row < 18 ? DECK : DECK), own, p, type, made.template), "the gap was filled");
         assertEquals("ground changed", check(land(type, Rotation.NONE, 0, 0, (i, row) -> row == 9 ? DECK + 1 : row >= 6 && row < 18 ? LOW : DECK), own, p, type, made.template));
         assertEquals("ground changed", check(land(type, Rotation.NONE, 0, 0, (i, row) -> row == 20 ? DECK + 1 : row >= 6 && row < 18 ? LOW : DECK), own, p, type, made.template));
-        assertEquals("ground changed", check(land(type, Rotation.NONE, 0, 0, (i, row) -> row == 2 ? DECK - 3 : row >= 6 && row < 18 ? LOW : DECK), own, p, type, made.template));
+        assertNull(check(land(type, Rotation.NONE, 0, 0, (i, row) -> row == 2 ? DECK - 3 : row >= 6 && row < 18 ? LOW : DECK), own, p, type, made.template), "a hole under an end");
         for (int deep = 3; deep <= 6; deep++) {
             for (int wood = DECK - deep; wood <= DECK + 1; wood++) {
                 CandidatePlannerTest.FakeTerrain tree = gap(type, Rotation.NONE, 0, 0, 12);
                 tree.ground.put(CandidatePlannerTest.FakeTerrain.key(3, 2), DECK - deep);
                 tree.trunks.put(CandidatePlannerTest.FakeTerrain.key(3, 2), wood);
-                assertEquals(deep <= 5 && wood >= DECK - 2 ? null : "ground changed", check(tree, own, p, type, made.template),
+                assertNull(check(tree, own, p, type, made.template),
                         "a trunk under an end, " + deep + " deep, up to " + wood);
             }
         }
@@ -619,9 +641,9 @@ class BridgeTest {
             rock.stones.add("3," + (DECK + 2) + "," + row);
             assertNull(check(rock, own, p, type, made.template), "a boulder on an end");
             rock.ground.put(CandidatePlannerTest.FakeTerrain.key(3, row), DECK - 3);
-            assertEquals("ground changed", check(rock, own, p, type, made.template), "a boulder over ground that is too low");
+            assertNull(check(rock, own, p, type, made.template), "a boulder over ground that is too low");
             rock.stones.add("3," + DECK + "," + row);
-            assertEquals("ground changed", check(rock, own, p, type, made.template), "a boulder that hides the hole under it");
+            assertNull(check(rock, own, p, type, made.template), "a boulder that hides the hole under it");
             rock.stones.add("3," + (DECK - 1) + "," + row);
             rock.stones.add("3," + (DECK - 2) + "," + row);
             assertNull(check(rock, own, p, type, made.template), "a boulder that rests on the ground of the hole");

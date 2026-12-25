@@ -27,8 +27,8 @@ final class Boulders {
      * and otherwise the ground at or below the highest planned one, see {@link #carrying}. A boulder
      * in a cell of an entrance route that the placement does not clear counts as a rise at every
      * height of such a column: it would stay there, and the last step would find the entrance blocked.
-     * {@link Terrain#LIQUID} for a liquid between the highest planned ground and the ground found,
-     * {@link Terrain#NONE} for no ground within the depth of a trunk below the lowest planned one.
+     * {@link Terrain#LIQUID} for a liquid between the highest planned ground and the ground found, or on
+     * top of what lies deeper; {@link Terrain#NONE} for no ground within the depth of a trunk below the lowest planned one.
      *
      * @param water whether the type may stand in water, which then is no liquid
      */
@@ -46,11 +46,19 @@ final class Boulders {
         int under = carrying(x, z, highest, deepest);
         for (int y = Math.max(under + 1, deepest); y <= highest; y++) {
             OpenSpace.Cell cell = terrain.cell(x, y, z);
-            if (cell == OpenSpace.Cell.LAVA || cell == OpenSpace.Cell.WATER && !water) {
+            if (liquid(cell, water)) {
                 return Terrain.LIQUID;
             }
         }
-        return under;
+        int y = deepest;
+        while (under == Terrain.NONE && y > 0 && (terrain.cell(x, y, z) == OpenSpace.Cell.OPEN || boulder(x, y, z))) {
+            y--;
+        }
+        return under == Terrain.NONE && liquid(terrain.cell(x, y, z), water) ? Terrain.LIQUID : under;
+    }
+
+    private static boolean liquid(OpenSpace.Cell cell, boolean water) {
+        return cell == OpenSpace.Cell.LAVA || cell == OpenSpace.Cell.WATER && !water;
     }
 
     /**

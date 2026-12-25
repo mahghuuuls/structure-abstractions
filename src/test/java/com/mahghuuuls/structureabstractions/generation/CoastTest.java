@@ -423,14 +423,16 @@ class CoastTest {
         coast.floor = (x, z) -> x == 20 && z == 40 ? 68 : plain(x, z);
         assertEquals("ground changed", check(coast, ledger, p, later));
         coast.floor = (x, z) -> x == 20 && z == 40 ? 55 : plain(x, z);
-        assertNotNull(check(coast, ledger, p, later), "a hole deeper than the foundation");
+        assertNull(check(coast, ledger, p, later), "a hole deeper than the foundation");
+        coast.floor = (x, z) -> z >= 15 ? 55 : plain(x, z);
+        assertEquals("ground changed", check(coast, ledger, p, later), "no ground under the back");
         int lowest = 56;
         for (int ground = lowest - 1; ground >= lowest - 4; ground--) {
             int bottom = ground;
             coast.floor = (x, z) -> x == 20 && z == 40 ? bottom : plain(x, z);
             for (int top = bottom; top <= 60; top++) {
                 coast.wood = new int[] {20, 40, top};
-                assertEquals(ground >= lowest - 3 && top >= lowest ? null : "ground changed", check(coast, ledger, p, later), "ground " + ground + ", wood up to " + top);
+                assertNull(check(coast, ledger, p, later), "ground " + ground + ", wood up to " + top);
             }
         }
         coast.wood = new int[] {0, 0, -1};
@@ -445,19 +447,34 @@ class CoastTest {
         coast.boulder = new int[] {20, 40, 69, 71};
         assertEquals("ground changed", check(coast, ledger, p, later), "a rise under a boulder");
         coast.floor = (x, z) -> x == 20 && z == 40 ? 40 : plain(x, z);
-        assertEquals("ground changed", check(coast, ledger, p, later), "a hole under a boulder");
+        assertNull(check(coast, ledger, p, later), "a hole under a boulder");
         coast.boulder = new int[] {20, 40, 60, 71};
-        assertEquals("ground changed", check(coast, ledger, p, later), "a boulder that hides the hole under it");
+        assertNull(check(coast, ledger, p, later), "a boulder that hides the hole under it");
+        for (int lost : new int[] {63, 64}) {
+            coast.boulder = new int[] {20, 30, 60, 71};
+            coast.floor = (x, z) -> x == 20 && z == 30 || x >= 8 && x < 24 && z >= 24 && z < 30 && (z - 24) * 16 + x - 8 < lost ? 20 : plain(x, z);
+            assertEquals(lost > 63 ? "ground changed" : null, check(coast, ledger, p, later), "a boulder that hides a hole, and " + lost + " more columns");
+        }
+        // The land under a boulder counts as deep as the foundation reaches, and no deeper.
+        int reach = p.anchorY() + later.templates().get(0).declarations().groundLevel() - 1 - p.planFoundationDepth();
+        for (int under : new int[] {reach, reach - 1}) {
+            coast.floor = (x, z) -> x == 20 && z == 30 ? under : x >= 8 && x < 24 && z >= 24 && z < 28 ? 20 : plain(x, z);
+            assertEquals(under < reach ? "ground changed" : null, check(coast, ledger, p, later), "a boulder over ground at " + under + " and 64 lost columns");
+        }
+        coast.boulder = new int[] {20, 40, 60, 71};
         coast.floor = (x, z) -> x == 20 && z == 40 ? 59 : plain(x, z);
         assertNull(check(coast, ledger, p, later), "a boulder that rests on the ground");
         for (int ground = 50; ground <= 59; ground++) {
             int land = ground;
             coast.floor = (x, z) -> x == 20 && z == 40 ? land : plain(x, z);
-            assertEquals(ground >= 56 ? null : "ground changed", check(coast, ledger, p, later), "a boulder over ground at " + ground);
+            assertNull(check(coast, ledger, p, later), "a boulder over ground at " + ground);
         }
         coast.floor = (x, z) -> x == 20 && z == 5 ? 20 : plain(x, z);
         coast.boulder = new int[] {20, 5, 60, 71};
         assertNull(check(coast, ledger, p, later), "a boulder over the sea in front");
+        coast.floor = (x, z) -> x == 20 && z == 10 || x >= 8 && x < 24 && z >= 18 && z < 22 ? 20 : plain(x, z);
+        coast.boulder = new int[] {20, 10, 60, 71};
+        assertNull(check(coast, ledger, p, later), "a boulder over the sea in front, and 64 lost columns behind it");
         coast.boulder = new int[] {0, 0, 1, 0};
         coast.floor = (x, z) -> z < 15 ? 20 : 63;
         assertNull(check(coast, ledger, p, later), "the front third needs no floor");

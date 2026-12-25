@@ -309,6 +309,7 @@ final class BridgeMode extends OpenMode {
         TemplateView view = template.view(p.libraryRotation());
         VolumeSet clear = view.clear().offset(p.anchorX(), p.anchorY(), p.anchorZ());
         Boulders boulders = new Boulders(terrain, p, view);
+        LostGround lost = new LostGround(p.foundation());
         TemplateTransform t = template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
         for (int x = columns.minX(); x <= columns.maxX(); x++) {
             for (int z = columns.minZ(); z <= columns.maxZ(); z++) {
@@ -329,12 +330,15 @@ final class BridgeMode extends OpenMode {
                     return PartBuilder.Check.fail("ground changed", "the column at " + x + " " + z + " under an end is topped by a liquid");
                 }
                 ground = SurfaceMode.groundUnderTree(terrain, x, z, ground, deck - p.planGroundVariation());
-                if (ground > deck || ground < deck - p.planGroundVariation()) {
-                    return PartBuilder.Check.fail("ground changed", "the ground at " + x + " " + z + " under an end is " + SurfaceMode.where(ground) + ", outside y "
-                            + (deck - p.planGroundVariation()) + " to " + deck + " planned for it");
+                if (ground > deck) {
+                    return PartBuilder.Check.fail("ground changed", "the ground at " + x + " " + z + " under an end is at y " + ground + ", above y " + deck
+                            + ", the highest planned for it");
+                }
+                if (ground < deck - p.planGroundVariation()) {
+                    lost.add(x, z);
                 }
             }
         }
-        return SurfaceMode.foundationCheck(terrain, p, template, area);
+        return SurfaceMode.foundationCheck(terrain, p, template, area, lost);
     }
 }

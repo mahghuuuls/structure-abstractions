@@ -1166,7 +1166,7 @@ class PlannedPlacementTest {
         return o.placement;
     }
 
-    /** The planned band is y 58 to 64: a trunk that fills up to 3 blocks right below it is a tree, everything else a hole. */
+    /** The planned band is y 58 to 64: a trunk that fills up to 3 blocks right below it is a tree, everything else a hole that is built over. */
     @Test
     void aTrunkSetIntoTheGroundIsATreeAndNotAHole() {
         trunksUnder(hall(StructureTypeSpec.builder().chance(1).spacing(0)));
@@ -1190,17 +1190,103 @@ class PlannedPlacementTest {
                 land.trunks.put(column, wood);
                 PartBuilder.Check check = PartBuilder.check(land, ledger, p, part, type, template, area);
                 String which = "ground " + ground + ", wood up to " + wood;
+                assertNull(check.reason, which + ": " + check.detail);
                 if (ground >= 55 && wood >= 58) {
-                    assertNull(check.reason, which + ": " + check.detail);
                     for (int y = ground + 1; y < 64; y++) {
                         assertTrue(check.extra.contains(x, y, z), which + ": the foundation takes the place of the wood at " + y);
                     }
                     assertFalse(check.extra.contains(x, ground, z), which);
                 } else {
-                    assertEquals("ground changed", check.reason, which);
-                    assertTrue(check.detail.contains("is at y " + ground + ", outside y 58 to 64"), check.detail);
+                    assertTrue(check.extra.isEmpty(), which + ": built as planned, with nothing below the floor");
                 }
             }
+        }
+    }
+
+    /** The planned foundation of two columns comes again where their ground is gone, and nothing below it. */
+    @Test
+    void aFewColumnsThatLostTheirGroundAreBuiltAsPlanned() {
+        for (int depth : new int[] {5, 16}) {
+            StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0).foundationDepth(depth));
+            Template template = type.templates().get(0);
+            PlacementLedger ledger = ledger();
+            CandidatePlannerTest.FakeTerrain plan = new CandidatePlannerTest.FakeTerrain();
+            for (int x = -100; x < 100; x++) {
+                for (int z = -100; z < 100; z++) {
+                    plan.ground.put(CandidatePlannerTest.FakeTerrain.key(x, z), x % 2 == 0 ? 60 : 64);
+                }
+            }
+            Placement p = new CandidatePlanner(new GenerationStats(), log, null, null, null, null, null, null).evaluateTest(plan, ledger, type, 0, 0, Rotation.NONE).placement;
+            assertNotNull(p);
+            Part part = p.parts().stream().filter(o -> Box.between(o.area().minX(), 0, o.area().minZ(), o.area().maxX(), 0, o.area().maxZ())
+                    .equals(Box.between(8, 0, 8, 23, 0, 23))).findFirst().get();
+            assertEquals(64, p.anchorY());
+            for (int lost : new int[] {1, 64, 65}) {
+                CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
+                land.ground.putAll(plan.ground);
+                for (int i = 0; i < lost; i++) {
+                    land.ground.put(CandidatePlannerTest.FakeTerrain.key(8 + i % 16, 8 + i / 16), 20);
+                }
+                PartBuilder.Check check = PartBuilder.check(land, ledger, p, part, type, template, part.area());
+                if (lost > 64) {
+                    assertEquals("ground changed", check.reason);
+                    assertEquals("65 columns lost their ground, the first at 8 8; at most 64 of a part may", check.detail);
+                    continue;
+                }
+                assertNull(check.reason, lost + " columns: " + check.detail);
+                assertTrue(check.extra.isEmpty(), "nothing the plan did not record");
+                Map<String, Integer> filled = new HashMap<>();
+                for (Foundation.Fill fill : check.foundation.fills()) {
+                    assertEquals(63, fill.box.maxY());
+                    filled.put(fill.box.minX() + " " + fill.box.minZ(), fill.box.minY());
+                }
+                for (int x = 8; x < 24; x++) {
+                    for (int z = 8; z < 24; z++) {
+                        assertEquals(x % 2 == 0 ? Integer.valueOf(61) : null, filled.get(x + " " + z), lost + " columns, at " + x + " " + z);
+                    }
+                }
+            }
+            // The land may lie in its band and still hold nothing up, such as gravel over a cave.
+            for (int lost : new int[] {64, 65}) {
+                CandidatePlannerTest.FakeTerrain gravel = new CandidatePlannerTest.FakeTerrain() {
+                    @Override
+                    public int groundBelow(int x, int y, int z, int limit) {
+                        return x >= 8 && x < 24 && (z - 8) * 16 + x - 8 < lost && z >= 8 ? NONE : super.groundBelow(x, y, z, limit);
+                    }
+                };
+                gravel.ground.putAll(plan.ground);
+                PartBuilder.Check check = PartBuilder.check(gravel, ledger, p, part, type, template, part.area());
+                assertEquals(lost > 64 ? "ground changed" : null, check.reason, lost + " columns");
+                // Both kinds of loss count together, and a column with both counts once.
+                for (int low : new int[] {63, 64, 255}) {
+                    gravel.ground.put(CandidatePlannerTest.FakeTerrain.key(8 + low % 16, 8 + low / 16), 20);
+                    assertEquals(lost > 64 || low > 63 ? "ground changed" : null,
+                            PartBuilder.check(gravel, ledger, p, part, type, template, part.area()).reason, lost + " columns, and the one with number " + low);
+                    gravel.ground.put(CandidatePlannerTest.FakeTerrain.key(8 + low % 16, 8 + low / 16), low % 2 == 0 ? 60 : 64);
+                }
+            }
+            // Trunks are no lost ground, however many there are.
+            CandidatePlannerTest.FakeTerrain wood = new CandidatePlannerTest.FakeTerrain();
+            wood.ground.putAll(plan.ground);
+            for (int i = 0; i < 100; i++) {
+                long column = CandidatePlannerTest.FakeTerrain.key(8 + i % 16, 8 + i / 16);
+                wood.ground.put(column, 56);
+                wood.trunks.put(column, 60);
+            }
+            assertNull(PartBuilder.check(wood, ledger, p, part, type, template, part.area()).reason, "100 trunks");
+            // Neither is a boulder that rests on land below the band, beside as many lost columns as a part may have.
+            CandidatePlannerTest.FakeTerrain rests = new CandidatePlannerTest.FakeTerrain();
+            rests.ground.putAll(plan.ground);
+            for (int i = 0; i < 64; i++) {
+                rests.ground.put(CandidatePlannerTest.FakeTerrain.key(8 + i % 16, 8 + i / 16), 20);
+            }
+            rests.ground.put(CandidatePlannerTest.FakeTerrain.key(8, 12), 57);
+            for (int y = 58; y <= 66; y++) {
+                rests.stones.add("8," + y + ",12");
+            }
+            assertNull(PartBuilder.check(rests, ledger, p, part, type, template, part.area()).reason, "a boulder on land and 64 lost columns");
+            rests.stones.remove("8,58,12");
+            assertEquals("ground changed", PartBuilder.check(rests, ledger, p, part, type, template, part.area()).reason, "a boulder over a gap and 64 lost columns");
         }
     }
 
@@ -1228,13 +1314,8 @@ class PlannedPlacementTest {
                 }
                 PartBuilder.Check check = PartBuilder.check(land, ledger, p, part, type, template, area);
                 String which = "ground " + ground + ", boulder up to " + top;
-                if (ground >= 58) {
-                    assertNull(check.reason, which + ": " + check.detail);
-                    assertEquals(fill.boxes(), check.extra.boxes(), which + ": the same foundation as without the boulder");
-                } else {
-                    assertEquals("ground changed", check.reason, which);
-                    assertTrue(check.detail.contains("is at y " + ground + ", outside y 58 to 64"), check.detail);
-                }
+                assertNull(check.reason, which + ": " + check.detail);
+                assertEquals(fill.boxes(), check.extra.boxes(), which + ": the same foundation as without the boulder");
             }
         }
         CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
@@ -1250,8 +1331,15 @@ class PlannedPlacementTest {
         hole.ground.put(column, 40);
         hole.stones.add(x + ",65," + z);
         PartBuilder.Check missing = PartBuilder.check(hole, ledger, p, part, type, template, area);
-        assertEquals("ground changed", missing.reason);
-        assertTrue(missing.detail.contains("is missing, outside y 58 to 64"), missing.detail);
+        assertNull(missing.reason, missing.detail);
+        assertTrue(missing.extra.isEmpty(), "built over the hole as planned");
+        for (OpenSpace.Cell liquid : new OpenSpace.Cell[] {OpenSpace.Cell.WATER, OpenSpace.Cell.LAVA}) {
+            for (int y : new int[] {41, 50, 54}) {
+                hole.liquids.clear();
+                hole.liquids.put(x + "," + y + "," + z, liquid);
+                assertEquals("ground changed", PartBuilder.check(hole, ledger, p, part, type, template, area).reason, liquid + " at " + y + " deep under a boulder");
+            }
+        }
         for (boolean water : new boolean[] {false, true}) {
             StructureType wetter = hall(StructureTypeSpec.builder().chance(1).spacing(0).allowWater(water));
             PlacementLedger own = ledger();
@@ -1273,7 +1361,7 @@ class PlannedPlacementTest {
     }
 
     @Test
-    void aBoulderThatReachesIntoTheBandHidesNoHoleAndNoLiquid() {
+    void aBoulderThatReachesIntoTheBandHidesNoLiquid() {
         for (boolean water : new boolean[] {false, true}) {
             StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0).allowWater(water));
             PlacementLedger ledger = ledger();
@@ -1281,8 +1369,8 @@ class PlannedPlacementTest {
             int x = p.anchorX();
             int z = p.anchorZ();
             Part part = p.parts().stream().filter(o -> o.area().contains(x, o.area().minY(), z)).findFirst().get();
-            for (int bottom = 56; bottom <= 65; bottom++) {
-                for (int ground = 48; ground < bottom; ground++) {
+            for (int bottom = 50; bottom <= 65; bottom++) {
+                for (int ground = 44; ground < bottom; ground++) {
                     for (OpenSpace.Cell between : new OpenSpace.Cell[] {OpenSpace.Cell.OPEN, OpenSpace.Cell.WATER, OpenSpace.Cell.LAVA}) {
                         CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
                         land.ground.put(CandidatePlannerTest.FakeTerrain.key(x, z), ground);
@@ -1294,7 +1382,7 @@ class PlannedPlacementTest {
                         }
                         boolean rests = ground == bottom - 1;
                         boolean dry = between == OpenSpace.Cell.OPEN || water && between == OpenSpace.Cell.WATER;
-                        assertEquals(rests || ground >= 58 && dry ? null : "ground changed",
+                        assertEquals(rests || dry ? null : "ground changed",
                                 PartBuilder.check(land, ledger, p, part, type, type.templates().get(0), part.area()).reason,
                                 "boulder y " + bottom + " to 67, ground " + ground + ", " + between + " between, water allowed " + water);
                     }
@@ -1398,7 +1486,7 @@ class PlannedPlacementTest {
         assertTrue(PartBuilder.check(new Ground(62), ledger, p, part, type, template, area).extra.isEmpty(), "and not asked for again");
         PartBuilder.Check far = PartBuilder.check(new Ground(57), ledger, p, part, type, template, area);
         assertEquals("ground changed", far.reason);
-        assertTrue(far.detail.contains("outside y 58 to 64"), "7 lower is outside the variation of 6 for a 48 wide type: " + far.detail);
+        assertTrue(far.detail.contains("columns lost their ground, the first at "), "7 lower is outside the variation of 6 for a 48 wide type: " + far.detail);
         assertEquals("ground changed", PartBuilder.check(new Ground(65), ledger, p, part, type, template, area).reason, "above the floor does not");
         Ground wet = new Ground(64);
         wet.liquid = true;
@@ -1708,7 +1796,7 @@ class PlannedPlacementTest {
         Chunks chunks = new Chunks();
         chunks.populated.add(Chunks.key(stopped.chunkX(), stopped.chunkZ()));
 
-        PartBuilder.Retry still = PartBuilder.planRetry(new Ground(57), chunks, ledger, p, type, template);
+        PartBuilder.Retry still = PartBuilder.planRetry(new Ground(65), chunks, ledger, p, type, template);
         assertEquals(stopped, still.failed, "the cause is still there");
         assertEquals("ground changed", still.failure.reason);
         assertTrue(still.parts.isEmpty(), "nothing to write");

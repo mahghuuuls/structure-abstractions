@@ -209,12 +209,20 @@ final class MountainSideMode extends FrontMode {
         Box front = view.frontColumns(FRONT).offset(p.anchorX(), 0, p.anchorZ()).withinColumns(columns);
         int floor = p.anchorY() + template.declarations().groundLevel();
         Boulders boulders = new Boulders(terrain, p, view);
+        LostGround lost = new LostGround(p.foundation());
         String wrong = front == null ? null
-                : tooDeep(front, (x, z) -> SurfaceMode.groundUnderTree(terrain, x, z,
-                        boulders.under(x, z, terrain.groundHeight(x, z, false), floor - DROP, floor, false), floor - DROP), floor);
+                : tooDeep(front, (x, z) -> {
+                    int g = SurfaceMode.groundUnderTree(terrain, x, z,
+                            boulders.under(x, z, terrain.groundHeight(x, z, false), floor - DROP, floor, false), floor - DROP);
+                    if (g == Terrain.LIQUID || g >= floor - DROP) {
+                        return g;
+                    }
+                    lost.add(x, z);
+                    return floor - DROP;
+                }, floor);
         if (wrong == null) {
             wrong = liquid(terrain, p.structureSpace(), columns);
         }
-        return wrong != null ? PartBuilder.Check.fail("ground changed", wrong) : SurfaceMode.foundationCheck(terrain, p, template, area);
+        return wrong != null ? PartBuilder.Check.fail("ground changed", wrong) : SurfaceMode.foundationCheck(terrain, p, template, area, lost);
     }
 }

@@ -376,6 +376,24 @@ class FloorModeTest {
     }
 
     @Test
+    void noColumnOfAFloorBelowARoofMayLoseItsGround() {
+        Map<Integer, OpenSpace.Cell> changed = new HashMap<>();
+        Made land = new Made(true, (x, y, z) -> x == 5 && z == 5 && changed.containsKey(y) ? changed.get(y) : hall(y, 40, 60));
+        StructureType type = type(StructureTypeSpec.builder().caveFloor(20, 60).maxGroundVariation(3).foundationDepth(1), 8);
+        PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
+        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
+        Placement p = planner.evaluateTest(land, ledger, type, 0, 0, Rotation.NONE).placement;
+        assertNotNull(p);
+        Part part = p.parts().get(0);
+        for (int y = 40; y > 37; y--) {
+            changed.put(y, OpenSpace.Cell.OPEN);
+            PartBuilder.Check check = PartBuilder.check(land, ledger, p, part, type, type.templates().get(0), part.area());
+            // Within the ground variation at every height, and deeper than the foundation from the third block on.
+            assertEquals(y > 38 ? "" : "a floor column has no ground within the foundation depth of 1", check.detail, "open down to " + y);
+        }
+    }
+
+    @Test
     void groundBelowARoofIsAskedAgainForItsFreeSpace() {
         Map<Integer, OpenSpace.Cell> changed = new HashMap<>();
         Made land = new Made(true, (x, y, z) -> x == 5 && z == 5 && changed.containsKey(y) ? changed.get(y) : hall(y, 40, 60));

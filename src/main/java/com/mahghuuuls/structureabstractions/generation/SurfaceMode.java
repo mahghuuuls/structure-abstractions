@@ -155,7 +155,8 @@ final class SurfaceMode extends SiteMode {
 
     /**
      * Every column's ground is no liquid and within the ground variation from the planned floor,
-     * and each floor column has ground within the foundation depth.
+     * and each floor column has ground within the foundation depth, but for a few columns that
+     * lost their ground after the plan was made, see {@link LostGround}.
      */
     @Override
     PartBuilder.Check check(Terrain terrain, Placement p, Template template, Box columns, Box area) {
@@ -164,6 +165,7 @@ final class SurfaceMode extends SiteMode {
         int low = band[0];
         int high = band[1];
         Boulders boulders = new Boulders(terrain, p, template.view(p.libraryRotation()));
+        LostGround lost = new LostGround(p.foundation());
         for (int x = columns.minX(); x <= columns.maxX(); x++) {
             for (int z = columns.minZ(); z <= columns.maxZ(); z++) {
                 int g = boulders.under(x, z, terrain.groundHeight(x, z, p.planAllowWater()), low, high, p.planAllowWater());
@@ -171,18 +173,15 @@ final class SurfaceMode extends SiteMode {
                     return PartBuilder.Check.fail("ground changed", "the column at " + x + " " + z + " is topped by a liquid");
                 }
                 g = groundUnderTree(terrain, x, z, g, low);
-                if (g < low || g > high) {
-                    return PartBuilder.Check.fail("ground changed", "the ground at " + x + " " + z + " is " + where(g) + ", outside y " + low + " to " + high
-                            + " planned for it");
+                if (g > high) {
+                    return PartBuilder.Check.fail("ground changed", "the ground at " + x + " " + z + " is at y " + g + ", above y " + high + ", the highest planned for it");
+                }
+                if (g < low) {
+                    lost.add(x, z);
                 }
             }
         }
-        return foundationCheck(terrain, p, template, area);
-    }
-
-    /** The height of a ground in words. */
-    static String where(int ground) {
-        return ground == Terrain.NONE ? "missing" : "at y " + ground;
+        return foundationCheck(terrain, p, template, area, lost);
     }
 
     /**
@@ -211,20 +210,25 @@ final class SurfaceMode extends SiteMode {
     }
 
     /** The foundation a part needs on the land as it is, or why it cannot get one. */
-    static PartBuilder.Check foundationCheck(Terrain terrain, Placement p, Template template, Box area) {
-        return foundationCheck(terrain, p, template, area, (x, z) -> true, TRUNK);
+    static PartBuilder.Check foundationCheck(Terrain terrain, Placement p, Template template, Box area, LostGround lost) {
+        return foundationCheck(terrain, p, template, area, (x, z) -> true, lost);
     }
 
     /**
-     * As {@link #foundationCheck(Terrain, Placement, Template, Box)}, for a structure that stands on the ground only in some columns.
+     * As {@link #foundationCheck(Terrain, Placement, Template, Box, LostGround)}, for a structure that stands on the ground only in some columns.
      *
-     * @param trunk how many blocks of a tree's trunk below the foundation depth it may replace: {@link #TRUNK}, or 0 on a floor under a roof
+     * @param lost the columns the mode found without their planned ground, joined by the floor columns that have none here; null on a
+     *             floor under a roof, where none may lack it and no trunk may lie below the foundation depth ({@link #TRUNK})
      */
-    static PartBuilder.Check foundationCheck(Terrain terrain, Placement p, Template template, Box area, Columns standing, int trunk) {
+    static PartBuilder.Check foundationCheck(Terrain terrain, Placement p, Template template, Box area, Columns standing,
+                                             @Nullable LostGround lost) {
         Foundation foundation = foundation(terrain, template.view(p.libraryRotation()), p.anchorX(), p.anchorY(), p.anchorZ(), p.planFoundationDepth(),
-                (x, z) -> x >= area.minX() && x <= area.maxX() && z >= area.minZ() && z <= area.maxZ() && standing.includes(x, z), trunk);
+                (x, z) -> x >= area.minX() && x <= area.maxX() && z >= area.minZ() && z <= area.maxZ() && standing.includes(x, z), lost == null ? 0 : TRUNK, lost);
         if (foundation == null) {
             return PartBuilder.Check.fail("ground changed", "a floor column has no ground within the foundation depth of " + p.planFoundationDepth());
+        }
+        if (lost != null && lost.tooMuch()) {
+            return PartBuilder.Check.fail("ground changed", lost + "; at most " + LostGround.MOST + " of a part may");
         }
         List<Box> extra = new ArrayList<>();
         for (Foundation.Fill fill : foundation.fills()) {
@@ -309,7 +313,7 @@ final class SurfaceMode extends SiteMode {
      */
     @Nullable
     static Foundation foundation(Terrain terrain, TemplateView view, int anchorX, int anchorY, int anchorZ, int depth) {
-        return foundation(terrain, view, anchorX, anchorY, anchorZ, depth, (x, z) -> true, 0);
+        return foundation(terrain, view, anchorX, anchorY, anchorZ, depth, (x, z) -> true, 0, null);
     }
 
     /** Which world columns a foundation is worked out for. */
@@ -320,11 +324,12 @@ final class SurfaceMode extends SiteMode {
     /**
      * {@link #foundation(Terrain, TemplateView, int, int, int, int)} for the floor columns the filter includes only.
      *
-     * @param trunk how many blocks below {@code depth} the ground may lie where a tree's trunk fills all of them
+     * @param trunk   how many blocks below {@code depth} the ground may lie where a tree's trunk fills all of them
+     * @param lost    the columns that get the foundation of the plan again; one without ground is added to them. Null when none may lack it
      */
     @Nullable
     static Foundation foundation(Terrain terrain, TemplateView view, int anchorX, int anchorY, int anchorZ, int depth, Columns columns,
-                                 int trunk) {
+                                 int trunk, @Nullable LostGround lost) {
         VolumeSet clear = view.clear().offset(anchorX, anchorY, anchorZ);
         VolumeSet keep = view.preserve().offset(anchorX, anchorY, anchorZ).union(clear);
         List<Foundation.Fill> fills = new ArrayList<>();
@@ -347,7 +352,13 @@ final class SurfaceMode extends SiteMode {
                 g = rest < 0 ? Terrain.NONE : terrain.groundBelow(x, g - 1, z, rest);
             }
             if (g == Terrain.NONE) {
-                return null;
+                if (lost == null) {
+                    return null;
+                }
+                lost.add(x, z);
+            }
+            if (lost != null && lost.contains(x, z)) {
+                g = lost.plannedGround(x, top, z, depth + trunk);
             }
             deepest = Math.max(deepest, top - g);
             int start = Integer.MIN_VALUE;

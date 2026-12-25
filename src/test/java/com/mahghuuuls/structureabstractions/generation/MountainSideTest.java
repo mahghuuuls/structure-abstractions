@@ -329,14 +329,32 @@ class MountainSideTest {
         assertNull(check(land, ledger, p, type), "the mountain is not counted again");
         land.ground = (x, z) -> x == 5 && z == 2 ? LOW + 1 : cliff(x, z);
         assertEquals("ground changed", check(land, ledger, p, type));
-        land.ground = (x, z) -> x == 5 && z == 2 ? LOW - 7 : cliff(x, z);
-        assertEquals("ground changed", check(land, ledger, p, type));
+        for (int bottom : new int[] {LOW - 7, 20}) {
+            land.ground = (x, z) -> x == 5 && z == 2 ? bottom : cliff(x, z);
+            assertNull(check(land, ledger, p, type), "a hole before the gate, down to " + bottom);
+            land.ground = (x, z) -> bottom;
+            assertEquals(bottom == 20 ? "ground changed" : null, check(land, ledger, p, type), "ground everywhere at " + bottom);
+        }
+        for (int lost : new int[] {64, 65}) {
+            // Three rows before the gate and rows of its floor, all in one part.
+            land.ground = (x, z) -> x >= 8 && z >= 0 && z * 12 + x - 8 < lost ? 20 : cliff(x, z);
+            assertEquals(lost > 64 ? "ground changed" : null, check(land, ledger, p, type), lost + " columns before the gate and under it");
+            land.ground = (x, z) -> x >= 8 && z >= 0 && z * 12 + x - 8 < lost ? z < 3 ? LOW - 7 : 20 : cliff(x, z);
+            assertEquals(lost > 64 ? "ground changed" : null, check(land, ledger, p, type), lost + " columns, those before the gate within the foundation");
+        }
+        for (int top : new int[] {LOW, -1}) {
+            // One of 65 low columns has a trunk in its ground, or none has.
+            land.ground = (x, z) -> x >= 8 && z >= 0 && z * 12 + x - 8 < 65 ? x == 19 && z == 2 ? LOW - 8 : 20 : cliff(x, z);
+            land.wood = new int[] {19, 2, top};
+            assertEquals(top < 0 ? "ground changed" : null, check(land, ledger, p, type), "wood up to " + top + " beside 64 lost columns");
+        }
+        land.wood = new int[] {0, 0, -1};
         for (int deep = 7; deep <= 10; deep++) {
             int bottom = LOW - deep;
             land.ground = (x, z) -> x == 5 && z == 2 ? bottom : cliff(x, z);
             for (int top = bottom; top <= LOW; top++) {
                 land.wood = new int[] {5, 2, top};
-                assertEquals(deep <= 9 && top >= LOW - 6 ? null : "ground changed", check(land, ledger, p, type), "ground at " + deep + " below the floor, wood up to " + top);
+                assertNull(check(land, ledger, p, type), "ground at " + deep + " below the floor, wood up to " + top);
             }
         }
         land.wood = new int[] {0, 0, -1};
@@ -349,7 +367,7 @@ class MountainSideTest {
         assertEquals("ground changed", check(land, ledger, p, type), "soil under the boulder lies above the floor");
         land.ground = (x, z) -> x == 5 && z == 2 ? LOW - 7 : cliff(x, z);
         land.stone = (x, y, z) -> y > LOW ? boulder.at(x, y, z) : null;
-        assertEquals("ground changed", check(land, ledger, p, type), "a boulder over a hole");
+        assertNull(check(land, ledger, p, type), "a boulder over a hole");
         // Floor and ground are apart here, with a liquid between them that the boulder covers.
         land.stone = (x, y, z) -> y > LOW ? boulder.at(x, y, z) : null;
         land.ground = (x, z) -> x == 5 && z == 2 ? LOW - 3 : cliff(x, z);
@@ -371,7 +389,7 @@ class MountainSideTest {
         land.changed = (x, y, z) -> x == 7 && y == LOW + 5 && z == 12 ? OpenSpace.Cell.WATER : null;
         assertEquals("ground changed", check(land, ledger, p, type));
         land.changed = (x, y, z) -> x == 4 && z == 12 && y >= LOW - 7 && y < LOW ? OpenSpace.Cell.OPEN : null;
-        assertEquals("ground changed", check(land, ledger, p, type));
+        assertNull(check(land, ledger, p, type), "a hole under its floor");
     }
 
     @Test

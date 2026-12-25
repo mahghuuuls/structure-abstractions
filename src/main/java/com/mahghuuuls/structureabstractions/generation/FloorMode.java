@@ -298,7 +298,7 @@ final class FloorMode extends SiteMode {
                 }
             }
         }
-        PartBuilder.Check foundation = SurfaceMode.foundationCheck(terrain, p, template, area, (x, z) -> true, 0);
+        PartBuilder.Check foundation = SurfaceMode.foundationCheck(terrain, p, template, area, (x, z) -> true, null);
         if (foundation.reason != null) {
             return foundation;
         }
