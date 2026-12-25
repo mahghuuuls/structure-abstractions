@@ -265,9 +265,12 @@ public class StructureAbstractionsMod {
         commands.checkAfterStart(FMLCommonHandler.instance().getMinecraftServerInstance());
     }
 
+    /** Also called when the game stops before this library is set up, for example because another mod failed or the port is taken. */
     @Mod.EventHandler
     public void serverStopped(FMLServerStoppedEvent event) {
-        placed.reset();
+        if (placed != null) {
+            placed.reset();
+        }
     }
 
     @Mod.EventHandler
