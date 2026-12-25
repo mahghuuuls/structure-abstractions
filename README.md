@@ -8,7 +8,7 @@ A Minecraft 1.12.2 library that places other mods' structures on new terrain wit
 
 ## Identity and installation
 
-- Mod ID `structureabstractions`, version 1.3.0, Java 8 bytecode, Forge 1.12.2 artifact.
+- Mod ID `structureabstractions`, version 1.4.0, Java 8 bytecode, Forge 1.12.2 artifact.
 - Tested on [Cleanroom](https://github.com/CleanroomMC/Cleanroom) 0.7.21-alpha dedicated servers, and briefly in a single-player world. On standard Forge, only a short dedicated server start without MixinBooter was tested: structures were placed, and the adapters stayed off.
 - Server side only. The library registers no blocks, items or packets, so clients without it can join (`acceptableRemoteVersions = "*"`), also clients without Forge. A mod that uses the library may still need its own client install for its own blocks or items.
 - No required dependencies. The adapters for the supported mods, except Recurrent Complex, need [MixinBooter](https://www.curseforge.com/minecraft/mc-mods/mixin-booter), which Cleanroom includes. Without it, those adapters report `off: Mixin runtime missing` and the rest of the library works.
@@ -18,7 +18,7 @@ A Minecraft 1.12.2 library that places other mods' structures on new terrain wit
 
 Everything in the package `com.mahghuuuls.structureabstractions.api` is the public API. Other packages are internal and can change. It has three parts: register structure types, get a call for each marker, and [place a structure on request](#place-a-structure-on-request).
 
-There is no Maven repository. Compile against the release jar, for example through [CurseMaven](https://www.cursemaven.com/) (`curse.maven:<slug>-<project id>:<file id>`) with your build's deobfuscation step (`rfg.deobf` on RetroFuturaGradle, `deobfCompile` on ForgeGradle 2.3). The `required-after` dependency makes the library load first and be present at runtime. The 1.1.0, 1.2.0 and 1.3.0 APIs only add to the API before them. A type wider than 16 columns, or one that calls `underground`, needs 1.1.0: declare `required-after:structureabstractions@[1.1.0,)`. Requests and pack templates (`StructureAbstractionsApi`, `onlyOnRequest`, `packTemplate`) need 1.2.0. Sky and island types, and types wider than 64 columns, need 1.3.0: declare `required-after:structureabstractions@[1.3.0,)`.
+There is no Maven repository. Compile against the release jar, for example through [CurseMaven](https://www.cursemaven.com/) (`curse.maven:<slug>-<project id>:<file id>`) with your build's deobfuscation step (`rfg.deobf` on RetroFuturaGradle, `deobfCompile` on ForgeGradle 2.3). The `required-after` dependency makes the library load first and be present at runtime. The APIs of 1.1.0 to 1.4.0 only add to the API before them. A type wider than 16 columns, or one that calls `underground`, needs 1.1.0: declare `required-after:structureabstractions@[1.1.0,)`. Requests and pack templates (`StructureAbstractionsApi`, `onlyOnRequest`, `packTemplate`) need 1.2.0. Sky and island types, and types wider than 64 columns, need 1.3.0: declare `required-after:structureabstractions@[1.3.0,)`. Everything under [Where a type can stand](#where-a-type-can-stand) that is marked 1.4.0, bridges, random rooms, ways in, the soft slope, and structures in the Nether and the End need 1.4.0.
 
 ### Register a structure type
 
@@ -66,7 +66,8 @@ All are methods of `StructureTypeSpec.builder()`.
 | `packTemplate(ResourceLocation)` | Adds a template variant that the pack maker provides as a file, see [Pack templates](#pack-templates). | none |
 | `chance(double)` | Chance from 0 to 1 that an eligible chunk gets a candidate. 0 means world generation never places the type. | 0 |
 | `onlyOnRequest()` | World generation never places the type, whatever its chance. Only a request or a test placement does. | off |
-| `allowDimensions(Integer...)`, `denyDimensions(Integer...)` | Dimension whitelist and blacklist. The blacklist wins. Dimensions without sky light are never eligible. | all dimensions with sky light |
+| `allowDimensions(Integer...)`, `denyDimensions(Integer...)` | Dimension whitelist and blacklist, by number. The blacklist wins. A dimension without sky light, such as the Nether (-1) and the End (1), gets a type only when the type names it. | all dimensions with sky light |
+| `allowDimensionTypes(String...)`, `denyDimensionTypes(...)` | The same by the name of the dimension type, such as `the_nether`, `the_end` or `AetherI`. A pack can give a mod's dimension another number, but not another name. Capital letters count. | none |
 | `allowBiomes(ResourceLocation...)`, `denyBiomes(...)` | Biome registry names. Deny lists win, and a biome must pass every allow list that is not empty, so a name list and a type list together must both accept it. | all biomes |
 | `allowBiomeTypes(String...)`, `denyBiomeTypes(...)` | Forge `BiomeDictionary` type names, such as `PLAINS`. | all types |
 | `biomeCheck(StructureTypeSpec.BiomeCheck)` | `FOOTPRINT` checks every footprint column; `ANCHOR` checks only the anchor column. | `FOOTPRINT` |
@@ -75,7 +76,8 @@ All are methods of `StructureTypeSpec.builder()`.
 | `rotations(Rotation...)` | Allowed rotations: `NONE` (north), `CLOCKWISE_90` (east), `CLOCKWISE_180` (south), `COUNTERCLOCKWISE_90` (west). | all four |
 | `occurrenceLimit(int, StructureTypeSpec.LimitScope)` | Upper bound per save (`SAVE`) or per dimension (`DIMENSION`). 0 means no limit. A slot is never freed by looting or breaking the structure. Test placements do not count. | no limit |
 | `maxGroundVariation(int)` | Largest ground height difference across the footprint. | 2; 4 for a type wider than 16 columns, 6 above 32, 8 above 64 |
-| `foundationDepth(int)` | Deepest foundation the library may build under floor columns. It fills air, liquids, plants, leaves, logs, snow, and sand or gravel that would fall. 0 means none. | 4; 6 for a type wider than 16 columns, 8 above 32, 10 above 64 |
+| `softSlope()` | Raises the land beside a ground structure to a slope, one block lower in each column farther out, where the floor stands higher than the land. It is as wide as `maxGroundVariation` less 1, at most 7 columns, and only adds blocks. Its space is reserved with the structure. | off |
+| `foundationDepth(int)` | Deepest foundation the library may build under floor columns. It fills air, liquids, plants, leaves, logs, snow, and sand or gravel that would fall. 0 means none. | 4; 6 for a type wider than 16 columns, 8 above 32, 10 above 64; coast 20; mountain side 6 |
 | `hillsideExcavation(boolean)` | Off: the ground layer sits on the highest ground and no ground above it is removed. On: it sits on the lowest ground and clear spaces may cut into the slope, within the ground variation limit. | off |
 | `allowWater(boolean)` | Accepts footprint columns topped with water. Lava is never accepted. | off |
 | `onMarker(String, MarkerHandler)` | Calls the handler once for each marker of that name in each completed placement. | none |
@@ -85,20 +87,33 @@ All are methods of `StructureTypeSpec.builder()`.
 | `sky(int minY, int maxY)` | Places the type in the air: the lowest layer of the template gets a height from `minY` to `maxY`. The whole template must end at y 255 or below. Ground variation, foundation, hillside excavation and water do not apply. | on the surface |
 | `skyFreeDistance(int)` | Free blocks between a sky structure and the ground or water below every column, at least 1. | 32 |
 | `island()` | Places the type in the sea: the `ground_level` layer of the template is level with the top water block, y 62 in a normal world. Ground variation, foundation, hillside excavation and water do not apply. | on the surface |
-| `waterDepth(int min, int max)` | The depths the water may have under an island, from the surface to the floor, the surface block counted. | `min`: the template layers below `ground_level`, at least 1; no `max` |
+| `waterDepth(int min, int max)` | The depths the water may have under an island, a ship, or the front third of a coast type, from the surface to the floor, the surface block counted. For a ship and a coast only `min` counts. | `min`: for an island the template layers below `ground_level`, at least 1; for a ship 2 more than those layers, also when you set less; for a coast 2. No `max` |
+| `groundHeights(int minY, int maxY)` | The heights of the ground for a ground type in a dimension with a roof, such as the Nether. No effect under an open sky. | every height |
+| `caveFloor(int minY, int maxY)` | Places the type on the floor of a cave, with rock above every column. At least half of its columns must be free. Rock in the others is removed only in `clear` boxes. | on the surface |
+| `ceiling(int minY, int maxY)` | Hangs the type from the rock ceiling of a cave. The library fills the gap between its highest layer and the rock, up to `maxGroundVariation`. | on the surface |
+| `ceilingFreeDistance(int)` | Free blocks between a ceiling type and the ground or liquid below, at least 1. | 4 |
+| `ship()` | Lets the type float in the sea. `ground_level` is its water line. Nothing is written below it. | on the surface |
+| `coast()` | Places the type half in the sea and half on land, turned until its `front` faces the sea. | on the surface |
+| `mountainSide()` | Places the type into the side of a mountain, turned until its `front` is open and its back is in rock. | on the surface |
+| `cavePath()`, `cavePath(int)` | Gives an underground type a tunnel to a cave, at most this many blocks long, 4 to 64. | none; 32 blocks |
+| `surfacePath()`, `surfacePath(int)` | Gives an underground type a tunnel up to the surface, at most this many blocks long, 4 to 64. | none; 64 blocks |
+| `waySize(int width, int height)` | The free space inside a tunnel, 1 to 5 wide and 2 to 5 high. | 3 by 3 |
+| `wayLining(IBlockState)` | A block for the floor, walls and roof of a tunnel. | natural rock stays |
+| `bridge(first, middle, second, int most)`, `bridgeLength(int)` | Makes the type a [bridge](#bridges-and-random-rooms) from three pieces. The length is that of the whole bridge, both ends included, up to 128. | none; 64 blocks long |
+| `randomRooms(RoomSet)` | Makes the type a dungeon of [random rooms](#bridges-and-random-rooms). | none |
 | `islandFill(IBlockState)` | The block between an island and the sea floor. It must be a full solid block without saved data. | stone |
 
-A template's structure space, terrain-change space and access protection must fit inside 128 by 128 columns in every rotation. Library structures also keep 4 blocks away from vanilla structures and from structures that the supported mods recorded.
+A template's structure space, terrain-change space and access protection must fit inside 128 by 128 columns in every rotation, with the widest slope and the longest tunnel where the type has them. Library structures also keep 4 blocks away from vanilla structures and from structures that the supported mods recorded.
 
 ### Types built in parts
 
-A surface type up to 16 columns wide is placed in one step, as in 1.0.0. A wider type, and every underground, sky and island type, is planned once and built in parts:
+A surface type up to 16 columns wide without `softSlope()` is placed in one step, as in 1.0.0. A wider type, one with a soft slope, and every type of another kind, is planned once and built in parts:
 
 - The candidate is decided once, when the first chunk its spaces can reach populates. The ground of chunks not generated yet is read from a preview of the world's own generator; no chunk is generated or loaded for it. A candidate that reaches an explored chunk that is not loaded is refused with `old terrain`.
 - When it is approved, its whole space and its occurrence slot are reserved at once. It is then built one part per population area (the 16 by 16 columns one chunk's population writes into), as each area populates. It keeps its reservation and slot while parts wait.
 - Each part is checked before it is written. A player's or an explosion's change in its space, a supported mod's structure recorded there since the plan, ground outside the type's limits, or an opening in an underground part's ground, suspends the placement. `resolve retry` checks it again on the real blocks.
 - Markers are handed off once, when the last part is built, or when the marker's chunk next loads.
-- While such a placement exists, the game's lakes and springs are kept out of the chunks around it. Around an underground, sky or island placement the game's dungeons, fossils and gravel veins are also kept out; the other ores are not.
+- While such a placement exists, the game's lakes and springs are kept out of the chunks around it. This is not done for a structure that is built in one step, so a later lake can cut a corner of a small one; the server log then says so. Other world generation can break the thin roof of a cave under a planned structure on the ground, for example a tree or a patch of gravel from a land mod such as [Novam Terram](https://www.curseforge.com/minecraft/mc-mods/novam-terram-continuation). The library then builds over the hole as planned and does not fill the hole. When more than 64 columns of one part lost their ground, the structure stays half built. Around a placement of every kind but the ground, and in the Nether around those on the ground too, the game's dungeons, fossils and gravel veins are also kept out; the other ores are not.
 
 An underground candidate tries every height of its range, from a seeded start, and is never moved sideways. A height fits when the structure space, shell and cover are all solid ground: air, liquids, caves and blocks that can fall do not count, and neither do cobblestone, mossy cobblestone, bone blocks and spawners, which dungeons and fossils are made of. Bedrock counts. When no height fits, the candidate is refused with `liquid` or `cave`. Underground placements keep 8 blocks below villages and temples.
 
@@ -142,13 +157,106 @@ event.register(island, StructureTypeSpec.builder()
 - Only columns whose lowest block is at or below `ground_level` are filled down to the sea floor. The water under a pier stays.
 - Template air below the surface keeps the water. Put a `clear` box around a cellar to keep it dry; an entrance route below the surface needs one too. The log says how many air cells stay under water.
 
-As for the other types, dimensions without sky light, such as the Nether and the End, get none.
+### Where a type can stand
+
+Each type has one kind. The kinds marked 1.4.0 are new in that version.
+
+| Kind | Overworld | Nether | End | Spots whose land passed in the tests |
+| --- | --- | --- | --- | --- |
+| Ground | yes | 1.4.0 | 1.4.0 | With a soft slope, 32 by 32 passes in 3 to 18 of 100 tries in the overworld. Nether: 16 by 16 in 3 of 100, 32 by 32 almost never. End: 16 by 16 in 5 of 100, 32 by 32 in 2. |
+| `underground` | yes | 1.4.0 | 1.4.0 | Overworld: caves are in the way, so large ones are rare. Nether: 32 by 32 in 32 of 100 tries, 64 by 64 in 9. End: 32 by 32 in 5 of 100, 64 by 64 in 1. |
+| `sky` | yes | no | 1.4.0 | Overworld: 128 by 128 in about 93 of 100 tries. End and Aether: 128 by 128 in every try. |
+| `island` | yes | no | no | 128 by 128 in about 32 of 100 tries in a large ocean. |
+| `caveFloor` | 1.4.0 | 1.4.0 | 1.4.0 | Overworld caves are narrow: 8 by 8 passes in 3 to 14 of 100 tries, 16 by 16 in 1 to 3, larger ones almost never. In the Nether 16 by 16 passes in 13 to 16. |
+| `ceiling` | 1.4.0 | 1.4.0 | 1.4.0 | Nether: 16 by 16 in 14 of 100 tries, 32 by 32 in 4. In overworld caves only small ones, and rarely. |
+| `ship` | 1.4.0 | no | no | Needs a wide sea. |
+| `coast` | 1.4.0 | no | no | 32 by 32 passes in 1 to 3 of 100 tries in a coast region. |
+| `mountainSide` | 1.4.0 | no | 1.4.0 | 32 by 32 passes in 2 to 7 of 100 tries in mountains, and almost never in the End. |
+| `bridge` | 1.4.0 | no | 1.4.0 | About 1 of 1,000 tries in the overworld, more in uneven land. Give a bridge a high chance. |
+| `randomRooms` | 1.4.0 | 1.4.0 | 1.4.0 | Overworld: 32 by 32 passes in 96 of 100 tries, 64 by 64 in at least 18, 128 by 128 in at least 4. Up to 64 by 64: Nether 38 of 100, End 16. |
+
+Dimensions of other mods with sky light work as the overworld. [The Aether](https://www.curseforge.com/minecraft/mc-mods/aether) 1.5.4.1 was tested. A type that names a dimension in which its kind cannot stand is named in the log when the server starts.
+
+**The Nether.** The ground there is natural ground with free space above it. No lava lies in a structure or beside it. Magma blocks that were there before can stay in the rock around an underground structure. A structure that is built in parts is not placed beside land that the game is still decorating, because hidden lava can still come there; so fewer spots pass when a player walks to the west or the north than to the east or the south. The natural fire of the Nether can burn wood of a structure; use stone or nether brick.
+
+**The End.** Nothing is placed by world generation within 1,024 blocks of the middle, and nothing by request within 192. The game's gateways and small floating islands ask nobody, and one can damage a structure.
+
+**Biomes.** The biome lists work with biomes of other mods, by name or by `BiomeDictionary` type. That includes the biomes that mods add to the Nether and the End through [Nether API](https://www.curseforge.com/minecraft/mc-mods/nether-api).
+
+**Ships**
+
+- At least one block of water stays below the hull. Air in the template at or below the water line keeps the water, so put a `clear` box around a hold.
+- Redstone that changes some time after it was placed (repeaters, comparators, clocks, buttons, plates) can let the sea into a hold while the ship is not finished, and that water stays. Keep it 3 blocks away from the hull.
+- In a dark hold mushrooms can grow, as in any dark place. Light it.
+
+**Coasts and mountain sides**
+
+- Declare the `front` of the template. For a coast it is the side in the sea, for a mountain side the open side.
+- A coast needs sea in 70 of 100 columns of its front third and land in 70 of 100 of its back third. Rivers and lakes do not count. No land may be higher above the sea than `maxGroundVariation`. The biome lists are asked only for the back third. Below the floor behind the front third the library builds a foundation up to 20 blocks deep, so a harbor over deep water can stand on a high wall. Build the piles below the front yourself.
+- A mountain side needs rock in 60 of 100 columns of its back third, 8 blocks high. Declare every room as `clear`, or it stays full of rock.
+
+**Ways in**
+
+- `cavePath` and `surfacePath` lead from a door of the kind `way_in` of the template to a cave or to the open land. A spot without such a way is refused, so every structure of the type has one. With both, the shorter one is built. In the Nether there is no surface, so a type with only `surfacePath` never stands there.
+- A tunnel is straight. It goes up or down at most one block for each block forward, so players walk it without digging. It keeps away from water, lava and every known structure.
+- A tree or a boulder can come in front of the end later. In the tests this happened at about 3 of 50 ends on the surface.
+
+### Bridges and random rooms
+
+A bridge has two ends and a middle. The library repeats the middle until the second end stands on the other side.
+
+```java
+event.register(bridge, StructureTypeSpec.builder()
+        .bridge(new ResourceLocation("examplemod", "bridge_north"),
+                new ResourceLocation("examplemod", "bridge_middle"),
+                new ResourceLocation("examplemod", "bridge_south"), 12)
+        .allowDimensions(0)
+        .chance(0.01)
+        .build());
+```
+
+- Capture the pieces so that they join from north to south. All three need the same width and the same `ground_level`, which is the deck.
+- The gap must be at least 5 blocks wide and 4 deep, or hold water, lava or nothing. It must begin within the length of one middle from the first end. The deck and 3 blocks above it stay free. Nothing is built below a middle.
+
+Random rooms give another dungeon at every place. You build the rooms; the library picks, turns and joins them.
+
+```java
+RoomSet rooms = RoomSet.builder(new ResourceLocation("examplemod", "rooms/start"))
+        .room(new ResourceLocation("examplemod", "rooms/hall"), 3, 0, RoomSet.NO_LIMIT) // weight, least, most
+        .room(new ResourceLocation("examplemod", "rooms/stairs"), 1, 0, 2)
+        .room(new ResourceLocation("examplemod", "rooms/treasure"), 1, 1, 1)
+        .rooms(6, 14)
+        .build();
+event.register(dungeon, StructureTypeSpec.builder()
+        .randomRooms(rooms)
+        .underground(12, 50)
+        .surfacePath()
+        .allowDimensions(0)
+        .chance(0.01)
+        .build());
+```
+
+- Capture each room with its doors closed, and declare each door: `declare <name> door <door> <x1> <y1> <z1> <x2> <y2> <z2> [kind]`. Doors of the same size and kind join. A door that has no neighbor at its place stays wall. A door that no door of another room in the set could ever join turns the type off.
+- `cavePath` and `surfacePath` start in the start room, as in the example. That room needs a door of the kind `way_in`. Such a door never joins another room.
+- Rooms stand underground only. A room with doors at two heights leads to another level. A structure has up to 60 rooms and is up to 64 blocks wide, or up to 128 with `size(width, height)` of the `RoomSet` builder; a height of 0 means no limit but that of the type. With a way in, this width and the longest tunnel together may be at most 128: for a width of 100, use `surfacePath(28)` or less. Otherwise the type is off.
+- `PieceFile.pack(name)` names a room or a bridge piece that the pack maker provides, `PieceFile.jar(name)` one from your jar.
+- In a marker handler, `piece()` names the room or bridge piece the marker lies in, and `copy()` which copy of it, from 0.
+- For a request, the anchor of a bridge is that of the longest one the type can make. For random rooms it is the lowest corner of the whole structure.
+- `TypeStatus.kind()` and `largestSize()` tell your code the kind of a type and how wide it can become, without its tunnel and soft slope; 0 when the type is off.
+- When the game starts, the library tries the set with 200 seeds. A set that never works turns the type off, and a set that fails for more than half of the seeds is named in the log.
+- The same world seed gives the same rooms at the same place, as long as the set, its files, the settings of the type and the version of the library stay the same. A structure that has begun keeps its rooms.
 
 ### Large types
 
-- Use a low chance for types wider than 64 columns: 0.02 or less. On the test computer, a type of 128 by 128 with a chance of 0.01 to 0.02 stopped the server for 0.35 seconds at most while a player explored. With a chance of 1 it can stop for seconds.
-- Do not expect types of 128 by 128 on natural land or underground. The test runs found no room for one. Use them in the sky, in the sea, or by request.
-- One decision about an underground type of 128 by 128 can take 0.6 seconds in a world without caves. With another land generator, a decision about a large sky or island type can take about 0.5 seconds.
+- Use a low chance for types wider than 64 columns: 0.02 or less. With a chance of 1 the server can stop for seconds.
+- Do not expect types of 128 by 128 on the ground, underground in one piece, or in caves. The test runs found almost no room for one. Use them in the sky, in the sea, or by request.
+- These are the slowest single decisions of the test runs with a chance of 0.02. The server stops for that time. Most decisions are much faster; in an overworld made by RTG, half of those for 128 by 128 underground or in the sky took more than 0.35 seconds.
+  - Up to 64 by 64: 0.25 seconds or less. Exceptions: an underground type with four doors took 0.4 seconds at 32 by 32 and 0.5 seconds at 64 by 64. In an overworld made by RTG, a type with a soft slope took 0.6 seconds, and types on the ground, in a mountain side, in the sky, and underground with four doors took 0.3 to 0.35 seconds.
+  - 128 by 128 in the sky: 0.45 seconds in the normal overworld, 0.4 seconds in the End, 0.65 seconds in the Aether, and 2.2 seconds in an overworld made by RTG.
+  - 128 by 128 underground: 0.8 seconds in an overworld made by RTG, and 0.6 seconds in a world without caves.
+  - 128 by 128 of the other kinds: 0.35 seconds or less.
+- With a high chance the slowest decisions take longer, because the server tries many more places. Bridges need a high chance; nearly all decisions for a bridge took less than a millisecond, the slowest one 0.7 seconds. The slowest one of all types up to 64 by 64 took 1.4 seconds. On a busy computer the slowest took 2.2 seconds, and 5 seconds in an overworld made by RTG.
+- The types of all mods add up. With 18 types in the overworld and chances between 0.05 and 1, the server stopped for up to 2.6 seconds while two players explored, and it fell a minute behind. A dedicated server that falls that far behind can be stopped by the game. With a chance of 0.02 for every one of these types, the longest stop was 0.5 seconds, apart from saving the world.
 - Capturing a very large area needs much free memory. Give the game more than usual for it.
 
 ### Templates and sidecar files
@@ -159,7 +267,7 @@ An optional sidecar `assets/<namespace>/structures/<path>.sa.json` declares the 
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `format` | Sidecar format. This version reads 1. | 1 |
+| `format` | Sidecar format. This version reads 1 and 2; `doors` and `front` need 2. | 1 |
 | `ground_level` | The template layer placed at the height of the top ground block, replacing it. Blocks such as plants, leaves, snow and tree trunks do not count as ground. | 0 |
 | `structure_space` | Boxes other placements must not disrupt. | the box around the non-air blocks |
 | `markers` | `{"name": ..., "pos": [x,y,z], "facing": ...}` entries for your marker handlers. `facing` defaults to `north`. | none |
@@ -167,6 +275,8 @@ An optional sidecar `assets/<namespace>/structures/<path>.sa.json` declares the 
 | `clear` | Boxes where existing blocks are removed to make the intended empty space. | none |
 | `preserve` | Boxes where the library writes and removes nothing. A cut tree part that rests on one stays. The game's own leaf decay can still remove loose leaves there after a tree nearby is cut. | none |
 | `terrain_change` | Extra boxes the placement may change. Foundations are added on their own. | none |
+| `doors` | `{"name": ..., "cells": box, "kind": ...}` entries at an outside wall, one block thick. `kind` is `way_in` for a tunnel, or a word of your own for rooms. | none |
+| `front` | `north`, `south`, `east` or `west`: the open side of a coast or mountain type. | none |
 
 ```json
 {
@@ -178,7 +288,7 @@ An optional sidecar `assets/<namespace>/structures/<path>.sa.json` declares the 
 }
 ```
 
-To make a template from blocks in a world: `capture <name> <x1> <y1> <z1> <x2> <y2> <z2>` saves `<name>.nbt`, `<name>.sa.json` and `<name>.capture.json` to `structureabstractions/exports/` in the server folder, with containers emptied unless you add `contents`. It empties containers that save their items as vanilla does, the chests of Colossal Chests, and the crafting grid of the Storage Request Table and the Controller of Simple Storage Network. Other blocks of mods can keep items, such as the upgrades in a storage cable; the command then names their positions. `declare <name> marker|access|clear|preserve|terrain_change|structure_space|ground_level ...` adds declarations using world positions, and `validate export <name>` runs the registration checks on it. `validate template <id>` and `validate type <id>` check a template or a registered type that your mod ships. Copy the `.nbt` and `.sa.json` files into `assets/<namespace>/structures/` in your mod; the `.capture.json` file only records where it was captured.
+To make a template from blocks in a world: `capture <name> <x1> <y1> <z1> <x2> <y2> <z2>` saves `<name>.nbt`, `<name>.sa.json` and `<name>.capture.json` to `structureabstractions/exports/` in the server folder, with containers emptied unless you add `contents`. It empties containers that save their items as vanilla does, the chests of Colossal Chests, and the crafting grid of the Storage Request Table and the Controller of Simple Storage Network. Other blocks of mods can keep items, such as the upgrades in a storage cable; the command then names their positions. `declare <name> marker|door|front|access|clear|preserve|terrain_change|structure_space|ground_level ...` adds declarations using world positions, and `validate export <name>` runs the registration checks on it. `validate template <id>` and `validate type <id>` check a template or a registered type that your mod ships. Copy the `.nbt` and `.sa.json` files into `assets/<namespace>/structures/` in your mod; the `.capture.json` file only records where it was captured.
 
 ### Pack templates
 
@@ -287,7 +397,7 @@ Rails choose their own direction when they are placed, as with the game's own st
 
 ### Markers
 
-`MarkerHandler.onMarker(MarkerContext)` runs once per marker of each completed placement, after every block is built and the entrances are checked. The context gives the world, the position, the facing after rotation, the marker name, the structure type and the placement id. It is valid only during the call.
+`MarkerHandler.onMarker(MarkerContext)` runs once per marker of each completed placement, after every block is built and the entrances are checked. The context gives the world, the position, the facing after rotation, the marker name, the structure type and the placement id. It is valid only during the call. The library saves the chunk of the marker after the call. A handler that fills a container in another chunk must call `markDirty()` on that chunk itself, because setting a loot table does not do it.
 
 A handler is not called again after a reload or a normal restart. After a crash or a forced stop, a call can be repeated or missed. A handler that throws counts as called. When an entrance is blocked, or a container at a marker already holds items or a loot table, the placement is suspended and no marker is handed off. A template whose marker container already holds items or a loot table is refused at load, which disables its type.
 
@@ -302,7 +412,7 @@ A handler is not called again after a reload or a normal restart. After a crash 
 - `stats`: counts since the server started, rejections per reason, and check and build times. Each structure's first outcome since the server started, completed or suspended, is counted once, also after a retry; markers handed off count every hand-off, a retry's too; build times count world generation and the recovery of an interrupted build when its world loads, not a retry.
 - `adapters`: each adapter's state and what it promises.
 - `externals [radius]`: structures from supported mods recorded or cancelled near you.
-- `testplace <type> <x> <z> [rotation] [big]`: places a structure at a chosen spot under every placement rule. It is marked as a test and takes no occurrence slot. It has the size limit of a request; `big` at the end builds a larger one anyway, and the server can stop for some seconds.
+- `testplace <type> <x> <z> [rotation] [seed=<number>] [big]`: places a structure at a chosen spot under every placement rule. It is marked as a test and takes no occurrence slot. It has the size limit of a request; `seed=` arranges the rooms of a type with random rooms in another way, and `big` at the end builds a larger one anyway, and the server can stop for some seconds.
 - `suspended`, `resolve <release|retry> <id>`: list suspended placements, with the stopped part and the reason, then free their space or retry them. A structure built in parts is retried when the chunks of its parts are loaded.
 - `clashes`: placements that later world generation changed.
 - `capture`, `declare`, `validate`: make and check a template from an area of a world. Files go to `structureabstractions/exports/` in the server folder.
@@ -315,6 +425,7 @@ A handler is not called again after a reload or a normal restart. After a crash 
 - `general.clashReports` (default `true`): log a warning when other generation changes a finished library structure.
 - `general.detailedLogging` (default `false`): log one line per structure candidate, and one per request of a mod that is answered "not ready". Other answers to requests are always logged.
 - `general.developerPausePoints` (default `false`): for testing the library itself; leave it off.
+- `general.avoidStructures` (default `SilverDungeon` and `GoldDungeon`, of the Aether): structures of other mods that the library keeps clear of, one name on each line. A name is the file name in the `data` folder of the dimension, without `.dat`; capital letters count. It works for structures that a mod records as the game records its own.
 - `adapters.<id>` (default `true` each): one switch per supported mod.
 
 Structure types have no config entries. Their values come from the mod that registers them.
@@ -335,6 +446,15 @@ For every adapter, when a library placement was decided first, the other mod's s
 | `doomlike` | [Doomlike Dungeons](https://www.curseforge.com/minecraft/mc-mods/project-74246) 1.14.17 | A dungeon planned again after a restart is decided again, and its parts built under the earlier plan stay. A rare chain of breaking plants or liquid cascade can pass the recorded space. |
 | `recurrentcomplex` | [Recurrent Complex](https://www.curseforge.com/minecraft/mc-mods/recurrent-complex) 1.4.8.7 | Static and child structures cannot be cancelled; they are recorded, and reported when they hit a library placement. Its replacement trees, big mushrooms and cacti are cancelled only where they would meet a library placement. Parts its world scripts build without a name are not seen. |
 | `iceandfire` | [Ice and Fire: RotN Edition](https://www.curseforge.com/minecraft/mc-mods/ice-and-fire-rotn-edition) 2.1.0 | Dragon dens and myrmex hives are decided on their largest possible size, so many are cancelled near library placements. Its structure locator can still point at a cancelled den, hive or pixie village. Dragons breaking blocks later is not covered. |
+| `natura` | [Natura Legacy](https://www.curseforge.com/minecraft/mc-mods/natura-legacy) 4.6.2 | Redwoods of world generation only. None grows within about 25 blocks of a library placement, also above a deep one. Trees that players plant are not touched. A redwood that stood first keeps structures on and above the ground away; an underground one can stand between its roots. |
+| `betternether` | [BetterNether: RotN Edition](https://www.curseforge.com/minecraft/mc-mods/betternether-rotn-edition) 0.1.9.4 | Cities, small buildings and altars. Its smoothing and its gravel leave the ground of a placement alone. Bone piles and plants are not covered. Its command can still name a cancelled city. |
+| `netherbackport` | [Unseen's Nether Backport](https://www.curseforge.com/minecraft/mc-mods/unseens-nether-backport) 0.9 | Bastions and the ruined portals of the Nether. Not its ruined portals of the overworld, its plants and its basalt deltas: one can put lava or basalt into the floor below a planned structure in a cave and leave it half built. Its command can still name a cancelled bastion. |
+| `endexpansion` | [End Expansion](https://www.curseforge.com/minecraft/mc-mods/end-expansion-the-lamented-islands) 1.3 | Its fortress, islands, vaults, towers, mines and crypts. Not its caves, camps, small ruins, trees and hills of ash. In the Ash Wastelands such a hill can cover a finished structure, and a cave or a hill can leave a structure half built. |
+| `dungeonadditions` | [Unseen's Dungeon Additions](https://www.curseforge.com/minecraft/mc-mods/unseens-dungeon-additions) 1.7.5 | All its large structures. Small things are not covered. |
+| `rtg` | [Realistic Terrain Generation Plus](https://www.curseforge.com/minecraft/mc-mods/realistic-terrain-generation-plus) 9.0.4 | Its springs, and the ponds it digs in overworlds of other world types: they stay away from structures that are built in parts. Its trees and boulders can replace a few blocks of a structure. |
+| `biomesoplenty` | [Biomes O' Plenty](https://www.curseforge.com/minecraft/mc-mods/biomes-o-plenty) 7.0.1.2445 | Its lakes only, of water, quicksand and other liquids: they stay away from structures that are built in parts. The lava flows of its volcanic island, its trees, plants and other features are not covered. |
+
+The dungeons of [the Aether](https://www.curseforge.com/minecraft/mc-mods/aether) need no adapter: the library keeps clear of the silver and the gold dungeon by name (`avoidStructures`). It cannot know its bronze dungeon, or the platinum dungeon of [Lost Aether Content](https://www.curseforge.com/minecraft/mc-mods/aether-lost-content), before they are built, so these can cut into a structure.
 
 `/structureabstractions adapters` prints the full known-limits text of each adapter. Adapters act only for library placements. They do not stop clashes between two other mods or with vanilla. Other generators are not prevented; when one changes a finished library structure, the server log says so, without naming the mod.
 
@@ -345,6 +465,8 @@ For every adapter, when a library placement was decided first, the other mod's s
 - `data/structureabstractions_requests.dat` in the world folder: the structures that mods requested, with their keys. It is saved before the first block of each build.
 - Each chunk generated with the library carries the tag `StructureAbstractionsNewTerrain`, a chunk that was in a player's view `StructureAbstractionsVisited`, and a chunk with a finished requested structure `StructureAbstractionsBuilds`.
 
+After a server crash or a forced stop, land that the game had not saved is made again, and a structure or a part of one that stood there is then missing. The library does not build it again.
+
 An unreadable data file is copied aside as `<file>.unreadable` and never overwritten. Until the server starts with readable data, placement stays off: in that dimension for a ledger file, in every dimension for a file in the world folder.
 
 1.1.0 saves the ledger in a new format. Worlds saved by 1.0.0 load unchanged. A world saved by 1.1.0 cannot be opened again with 1.0.0: 1.0.0 refuses the newer ledger and places nothing in that dimension.
@@ -352,6 +474,8 @@ An unreadable data file is copied aside as `<file>.unreadable` and never overwri
 1.2.0 keeps that format and adds the file of requested structures. Worlds saved by 1.0.0 and 1.1.0 load unchanged. 1.0.0 cannot open a world saved by 1.2.0 either. Do not open a world with requested structures in 1.1.0 again: 1.1.0 does not know them, so it does not keep other structures away from them.
 
 1.3.0 loads worlds saved by 1.0.0, 1.1.0 and 1.2.0 unchanged. As long as a dimension has no sky structure and no island, 1.2.0 can open it again. After that, older versions refuse its ledger and place nothing there.
+
+1.4.0 loads worlds saved by 1.0.0 to 1.3.0 unchanged. 1.3.0 can open a dimension again as long as it has none of the new things: a new kind, a tunnel, a slope, a bridge, random rooms, or any structure in the Nether or the End. After that, 1.3.0 refuses its ledger and places nothing there. One requested structure of a new kind makes 1.3.0 refuse the whole file of requests, and then it places nothing in any dimension.
 
 ## Building
 

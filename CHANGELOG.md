@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.4.0
+
+### Added
+
+- Structures in the Nether and the End, for types that name them: `allowDimensions(-1)` or the new `allowDimensionTypes("the_nether")`. Existing types without a list stay out.
+- Tested in [the Aether](https://www.curseforge.com/minecraft/mc-mods/aether) 1.5.4.1. New setting `avoidStructures` for structures of other mods by name; it holds the Aether's silver and gold dungeons.
+- New kinds: cave floor (`caveFloor`), ceiling (`ceiling`), ship (`ship`), coast (`coast`) and mountain side (`mountainSide`).
+- Ways into underground structures: `cavePath` and `surfacePath`, with `waySize` and `wayLining`.
+- Bridges (`bridge`) that take the length of the gap, and dungeons of random rooms (`randomRooms`).
+- `softSlope()`: a slope beside a ground structure where its floor stands higher than the land.
+- Doors and a front in the sidecar file, format 2: `declare <name> door` and `declare <name> front`.
+- Adapters for [Natura Legacy](https://www.curseforge.com/minecraft/mc-mods/natura-legacy) (redwoods), [BetterNether: RotN Edition](https://www.curseforge.com/minecraft/mc-mods/betternether-rotn-edition), [Unseen's Nether Backport](https://www.curseforge.com/minecraft/mc-mods/unseens-nether-backport), [End Expansion](https://www.curseforge.com/minecraft/mc-mods/end-expansion-the-lamented-islands), [Unseen's Dungeon Additions](https://www.curseforge.com/minecraft/mc-mods/unseens-dungeon-additions), [Realistic Terrain Generation Plus](https://www.curseforge.com/minecraft/mc-mods/realistic-terrain-generation-plus) (springs and ponds) and [Biomes O' Plenty](https://www.curseforge.com/minecraft/mc-mods/biomes-o-plenty) (lakes and quicksand).
+
+### Changed
+
+- Clouds of the Aether and very thin floating land no longer count as ground, so types can take other spots there than in 1.3.0.
+
+### Fixed
+
+- On land of Realistic Terrain Generation Plus, a spring could stop an underground structure half built. In a test with 1.3.0 this happened to 5 of 33.
+- A chest that a mod fills at a marker could stay empty when the world was saved before a large structure was finished, for example at a server stop. Chests that are already empty in a world stay empty.
+- A lake or quicksand pit of [Biomes O' Plenty](https://www.curseforge.com/minecraft/mc-mods/biomes-o-plenty) could stop a structure on the ground half built. The same could happen with a pond of Realistic Terrain Generation Plus in a world of another type.
+- A branch of a tree whose logs have a block class of their own, such as those of Natura Legacy, counted as ground and could stop a building half built.
+- A tree that another mod sets with its trunk into the ground no longer leaves a structure half built. With Realistic Terrain Generation Plus in an overworld of another world type, this happened to 6 of 35 structures of 32 by 32 in the test worlds. The same holds for a tree above an underground structure.
+- A boulder that another mod sets on the ground after the spot is chosen no longer leaves a structure half built when the land under it is good. Part of the boulder can stay inside the structure where the template does not clear the space.
+- A tree or a patch of gravel that breaks the thin roof of a cave under a structure on the ground no longer leaves it half built. The library builds over the hole.
+
+### Compatibility
+
+- Tested on Cleanroom 0.7.21-alpha, with the same builds of the older supported mods as 1.3.0.
+- The API only adds to that of 1.3.0. A mod that switches over `PlacementMode` or `RejectionReason` can meet the new values.
+- Worlds saved by 1.0.0 to 1.3.0 load unchanged. 1.3.0 can open a dimension again as long as it has none of the new things. If a mod requested one of them, 1.3.0 places nothing in any dimension.
+
+### Known Issues
+
+- In the End, a gateway or a small floating island of the game can damage a structure.
+- The Aether's bronze dungeon, and the platinum dungeon of [Lost Aether Content](https://www.curseforge.com/minecraft/mc-mods/aether-lost-content), can cut into a structure.
+- A tree or a boulder can come in front of a tunnel or a gate in a mountain side after the spot is chosen.
+- Trees and boulders of Realistic Terrain Generation Plus can replace a few blocks of a structure that is already built.
+- The fire that burns by itself in the Nether can burn wood of a structure.
+- Slow redstone in a ship, or in rooms of a coast below the water, can let the sea in while the structure is not finished.
+- The README states how long one decision can take for each size, also in the End, in the Aether and with RTG. The old number for RTG was too low.
+- The known issues of 1.3.0 are still there.
+
 ## 1.3.0
 
 ### Added
