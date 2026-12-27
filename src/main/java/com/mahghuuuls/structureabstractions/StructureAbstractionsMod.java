@@ -11,6 +11,7 @@ import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
 import com.mahghuuuls.structureabstractions.clash.ClashMonitor;
 import com.mahghuuuls.structureabstractions.command.CommandRegistration;
 import com.mahghuuuls.structureabstractions.config.LibraryConfig;
+import com.mahghuuuls.structureabstractions.creatures.CreaturePlaces;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.ForgeDefinitionEnvironment;
 import com.mahghuuuls.structureabstractions.definition.JarTemplates;
@@ -35,12 +36,17 @@ import com.mahghuuuls.structureabstractions.generation.TerrainPreview;
 import com.mahghuuuls.structureabstractions.generation.DecorationShield;
 import com.mahghuuuls.structureabstractions.generation.VisitedLand;
 import com.mahghuuuls.structureabstractions.generation.VanillaStructureIndex;
+import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.integration.AdapterHook;
 import com.mahghuuuls.structureabstractions.integration.AdapterRegistry;
 import com.mahghuuuls.structureabstractions.ledger.BuildStamps;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
+import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 
+import javax.annotation.Nullable;
+
+import net.minecraft.world.World;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Mod;
@@ -78,6 +84,7 @@ public class StructureAbstractionsMod {
     private RecoveryService recovery;
     private PlacedTemplates placed;
     private ClashMonitor clash;
+    private CreaturePlaces creatures;
     private final GenerationStats stats = new GenerationStats();
     private LibraryConfig config;
     private AvoidedNames avoided;
@@ -149,13 +156,26 @@ public class StructureAbstractionsMod {
         });
         BuildStamps stamps = new BuildStamps();
         MinecraftForge.EVENT_BUS.register(stamps);
-        PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, stamps, clash::completed);
+        creatures = new CreaturePlaces(definitions::get, Ledgers::of, log);
+        MinecraftForge.EVENT_BUS.register(creatures);
+        PlacementBuilder.Listener listener = new PlacementBuilder.Listener() {
+            @Override
+            public void written(World world, Placement placement, Template template, @Nullable Box columns) {
+                creatures.written(world, placement, template, columns);
+            }
+
+            @Override
+            public void completed(World world, PlacementLedger ledger, Placement placement) {
+                clash.completed(world, ledger, placement);
+            }
+        };
+        PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, stamps, listener);
         TerrainPreview preview = new TerrainPreview(stats, log, definitions.widestLand());
         handoff = new MarkerHandoff(placed, stats, log);
         MinecraftForge.EVENT_BUS.register(handoff);
         avoided = new AvoidedNames(config.avoidStructures(), LibraryConfig.DEFAULT_AVOID_STRUCTURES, log::failure);
         VanillaStructureIndex known = new VanillaStructureIndex(avoided);
-        PartBuilder parts = new PartBuilder(placed, stats, log, newTerrain, handoff, stamps, clash::completed, known);
+        PartBuilder parts = new PartBuilder(placed, stats, log, newTerrain, handoff, stamps, listener, known);
         MinecraftForge.EVENT_BUS.register(parts);
         MinecraftForge.TERRAIN_GEN_BUS.register(new FeatureShield(stats));
         AdapterHook.keepLiquidOutWhere(FeatureShield::shielded);
@@ -231,6 +251,7 @@ public class StructureAbstractionsMod {
             planner.builder().resumeRequested();
             handoff.tick();
             planner.parts().tick();
+            creatures.tick();
             clash.tick(Arrays.asList(FMLCommonHandler.instance().getMinecraftServerInstance().worlds));
         }
     }
@@ -247,6 +268,7 @@ public class StructureAbstractionsMod {
         recovery.reset();
         placed.reset();
         clash.reset();
+        creatures.reset();
         previews.reset();
         avoided.reset();
         requestsNotSaved = false;
@@ -270,6 +292,9 @@ public class StructureAbstractionsMod {
     public void serverStopped(FMLServerStoppedEvent event) {
         if (placed != null) {
             placed.reset();
+        }
+        if (creatures != null) {
+            creatures.reset();
         }
     }
 

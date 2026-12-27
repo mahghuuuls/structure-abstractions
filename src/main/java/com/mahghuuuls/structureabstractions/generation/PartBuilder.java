@@ -85,18 +85,18 @@ public final class PartBuilder {
     private final NewTerrainTracker newTerrain;
     private final MarkerHandoff handoff;
     private final BuildStamps stamps;
-    private final PlacementBuilder.Completion completion;
+    private final PlacementBuilder.Listener listener;
     private final VanillaStructureIndex vanilla;
 
     public PartBuilder(PlacedTemplates templates, GenerationStats stats, DiagnosticLog log, NewTerrainTracker newTerrain, MarkerHandoff handoff,
-                       BuildStamps stamps, PlacementBuilder.Completion completion, VanillaStructureIndex vanilla) {
+                       BuildStamps stamps, PlacementBuilder.Listener listener, VanillaStructureIndex vanilla) {
         this.templates = templates;
         this.stats = stats;
         this.log = log;
         this.newTerrain = newTerrain;
         this.handoff = handoff;
         this.stamps = stamps;
-        this.completion = completion;
+        this.listener = listener;
         this.vanilla = vanilla;
     }
 
@@ -206,6 +206,7 @@ public final class PartBuilder {
      * last part.
      */
     private void finishPart(World world, PlacementLedger ledger, Placement p, Part part, StructureType type, Template template, Box area) {
+        listener.written(world, p, template, area);
         ledger.setPartState(p, part, PartState.BUILT);
         if (p.state() == PlacementState.APPROVED) {
             ledger.setState(p, PlacementState.UNDER_CONSTRUCTION, "");
@@ -708,7 +709,7 @@ public final class PartBuilder {
             stats.completed(p.dimension(), p.id());
         }
         handoff.completed(world, ledger, p, type, template);
-        completion.completed(world, ledger, p);
+        listener.completed(world, ledger, p);
     }
 
     /** Suspends the placement; the part that failed its check, when there is one, is recorded failed. */

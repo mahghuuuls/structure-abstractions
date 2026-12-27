@@ -45,8 +45,8 @@ public final class BuildStamps {
     /** Saved-data key on each stamped chunk. Owned here; nothing else reads it. */
     static final String TAG = "StructureAbstractionsBuilds";
 
-    /** How old a stamp must be to be saved by another thread than the server's. */
-    static final long SETTLED_NANOS = TimeUnit.SECONDS.toNanos(10);
+    /** Far longer than the game needs to copy one chunk for its save. What was set so long ago is whole in a copy that another thread than the server's makes. */
+    public static final long SETTLED_NANOS = TimeUnit.SECONDS.toNanos(10);
 
     private static final class Stamp {
         final long token;

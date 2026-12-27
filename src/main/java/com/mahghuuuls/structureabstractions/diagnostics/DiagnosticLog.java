@@ -54,6 +54,7 @@ public final class DiagnosticLog {
     private final Sink sink;
     private final Set<ResourceLocation> reportedFailures = new HashSet<>();
     private final Set<ResourceLocation> reportedMarkerFailures = new HashSet<>();
+    private final Set<String> reportedCreatureFailures = new HashSet<>();
     private boolean detailed;
 
     public DiagnosticLog(Sink sink, boolean detailed) {
@@ -65,6 +66,7 @@ public final class DiagnosticLog {
     public void reset() {
         reportedFailures.clear();
         reportedMarkerFailures.clear();
+        reportedCreatureFailures.clear();
     }
 
     public boolean detailed() {
@@ -145,6 +147,26 @@ public final class DiagnosticLog {
     public void clashWatchEnded(long placementId, ResourceLocation type, String why) {
         if (detailed) {
             sink.info("clash watch of placement #" + placementId + " of " + type + " ended clean: " + why);
+        }
+    }
+
+    /** A creature that a place let arrive; logged with detailed logging only. */
+    public void creatureArrived(long placementId, ResourceLocation type, String place, ResourceLocation creature, double x, double y, double z) {
+        if (detailed) {
+            sink.info("place " + place + " of placement #" + placementId + " of " + type + " let " + creature + " arrive at "
+                    + String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f", x, y, z));
+        }
+    }
+
+    /**
+     * A creature whose making or joining failed. Logged once per structure type and place in a server run.
+     *
+     * @param there whether it is in the world all the same
+     */
+    public void creatureFailed(long placementId, ResourceLocation type, String place, ResourceLocation creature, boolean there, Throwable cause) {
+        if (reportedCreatureFailures.add(type + " " + place)) {
+            sink.warn("Creature " + creature + " of place " + place + " of placement #" + placementId + " of " + type + " failed, "
+                    + (there ? "but it is in the world and counts as arrived" : "and the place tries again later") + "; later failures of this place are not logged", cause);
         }
     }
 

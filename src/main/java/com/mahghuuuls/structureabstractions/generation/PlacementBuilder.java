@@ -130,22 +130,30 @@ public final class PlacementBuilder {
     /**
      * @param pausePoints whether the developer pause points are on; read at each step
      * @param stamps      completes a placement
-     * @param completion  told about each placement once it is complete and its markers are handed off
+     * @param listener    told about each written part and each completed placement
      */
-    public PlacementBuilder(GenerationStats stats, DiagnosticLog log, BooleanSupplier pausePoints, BuildStamps stamps, Completion completion) {
+    public PlacementBuilder(GenerationStats stats, DiagnosticLog log, BooleanSupplier pausePoints, BuildStamps stamps, Listener listener) {
         this.stats = stats;
         this.log = log;
         this.pausePoints = pausePoints;
         this.stamps = stamps;
-        this.completion = completion;
+        this.listener = listener;
     }
 
-    /** Told about each placement once it is complete and its markers are handed off (the clash monitor). */
-    public interface Completion {
+    /** What the rest of the library hears of a placement's build. */
+    public interface Listener {
+        /**
+         * The blocks of a part were just written and its chunks are loaded. It can be told of the same part again after a crash.
+         *
+         * @param columns the columns of the part, or null for the whole placement
+         */
+        void written(World world, Placement placement, Template template, @Nullable Box columns);
+
+        /** The placement is complete and its markers are handed off. */
         void completed(World world, PlacementLedger ledger, Placement placement);
     }
 
-    private final Completion completion;
+    private final Listener listener;
 
     /**
      * Builds and finishes the placement, or with pause points on, builds it up to its first stop.
@@ -532,6 +540,8 @@ public final class PlacementBuilder {
     /** The access recheck and the content check, then completion and the marker handoff. */
     private void finish(Job job) {
         Placement p = job.placement;
+        // Before the checks: a placement they suspend can be completed later without being written again.
+        listener.written(job.world, p, job.template, null);
         BlockPos obstruction = obstruction(job.world, p, job.template, null);
         if (obstruction != null) {
             suspend(job, "access obstructed", "a block that the template does not place lies in an entrance route at "
@@ -568,7 +578,7 @@ public final class PlacementBuilder {
                 log.markerFailed(p.id(), job.type.id(), m.name(), e);
             }
         }
-        completion.completed(job.world, job.ledger, p);
+        listener.completed(job.world, job.ledger, p);
     }
 
     /**
