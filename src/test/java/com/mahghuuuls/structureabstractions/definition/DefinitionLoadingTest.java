@@ -89,7 +89,7 @@ class DefinitionLoadingTest {
         assertProblem("{\"markers\": {}}", "must be a list");
         assertProblem("{\"access\": [{\"support\": []}]}", "\"route\" box");
         assertProblem("{\"access\": [{\"route\": [[0,0,0],[1,1,1]], \"door\": 1}]}", "access entry has unknown key");
-        assertProblem("{\"format\": 3}", "newer version");
+        assertProblem("{\"format\": 4}", "newer version");
         assertProblem("{\"format\": 0}", "1 or higher");
         assertProblem("{\"format\": \"one\"}", "\"format\" must be a whole number");
         assertProblem("{\"markers\": [{\"name\": \"loot\", \"pos\": [1,2.5,3]}]}", "position values must be whole numbers");
@@ -1741,6 +1741,13 @@ class DefinitionLoadingTest {
         @Override
         public boolean dimensionTypeExists(String name) {
             return Arrays.asList("overworld", "the_nether", "the_end", "far").contains(name);
+        }
+
+        /** The game's creatures are there, those of "gone" are not. */
+        @Override
+        public CreatureKind creatureKind(ResourceLocation id) {
+            return !id.getNamespace().equals("minecraft") ? CreatureKind.UNKNOWN
+                    : id.getPath().equals("armor_stand") || id.getPath().equals("item_frame") ? CreatureKind.OTHER : CreatureKind.CREATURE;
         }
     }
 }

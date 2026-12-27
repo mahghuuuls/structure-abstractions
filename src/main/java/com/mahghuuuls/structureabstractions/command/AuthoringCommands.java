@@ -6,6 +6,7 @@ import java.util.List;
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.definition.AccessVolume;
+import com.mahghuuuls.structureabstractions.definition.CreaturePlace;
 import com.mahghuuuls.structureabstractions.definition.Declarations;
 import com.mahghuuuls.structureabstractions.definition.DefinitionEnvironment;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
@@ -215,7 +216,7 @@ final class AuthoringCommands {
                 return checkExport(exports(server), name(args[2]));
             case "template": {
                 ResourceLocation id = new ResourceLocation(args[2]);
-                List<String> lines = describe(id.toString(), DefinitionRegistry.checkTemplate(id, new JarTemplates(), game), null);
+                List<String> lines = describe(id.toString(), DefinitionRegistry.checkFile(id, new JarTemplates(), game), null);
                 lines.add("Only templates in mod jars are checked here; for a pack template use validate type, for an export validate export.");
                 return lines;
             }
@@ -231,6 +232,9 @@ final class AuthoringCommands {
                         : check.problems.size() + " problem(s); it would be disabled") + ". It is " + (loaded.enabled() ? "enabled" : "disabled")
                         + " now, as loaded at server start. Nothing was placed or registered.");
                 lines.add("placed in " + definitions.dimensions(loaded));
+                if (!check.creaturePlaces.isEmpty()) {
+                    lines.add("creature places " + check.creaturePlaces);
+                }
                 for (String p : check.problems) {
                     lines.add("problem: " + p);
                 }
@@ -254,7 +258,7 @@ final class AuthoringCommands {
         } catch (Exports.ExportException e) {
             sidecar = null;
         }
-        return describe(Exports.id(name).toString(), DefinitionRegistry.checkTemplate(Exports.id(name), exports.files(), game), sidecar);
+        return describe(Exports.id(name).toString(), DefinitionRegistry.checkFile(Exports.id(name), exports.files(), game), sidecar);
     }
 
     /**
@@ -271,6 +275,9 @@ final class AuthoringCommands {
             lines.add("ground level " + d.groundLevel());
             for (Marker m : d.markers()) {
                 lines.add("marker " + m.name() + " at " + m.x() + "," + m.y() + "," + m.z() + " facing " + m.facingName());
+            }
+            for (CreaturePlace p : d.creatures()) {
+                lines.add("creature place " + p);
             }
             for (int i = 0; i < d.access().size(); i++) {
                 AccessVolume a = d.access().get(i);

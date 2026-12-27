@@ -69,7 +69,7 @@ public final class Template {
             throw new IllegalArgumentException(preserveProblems.get(0));
         }
         this.blockBounds = bounds;
-        this.structureSpace = declarations.structureSpace().isEmpty() ? VolumeSet.of(bounds) : declarations.structureSpace();
+        this.structureSpace = structureSpace(declarations, bounds);
         this.terrainChangeSpace = declarations.clear().union(declarations.terrainChange());
         VolumeSet all = structureSpace.union(VolumeSet.of(bounds)).union(terrainChangeSpace);
         for (AccessVolume a : declarations.access()) {
@@ -172,7 +172,8 @@ public final class Template {
     /**
      * A number that changes when the template's size, blocks, block data or declarations change,
      * and stays the same when the same files are loaded again. Recorded with each placement, so an
-     * unfinished build is never finished with a different template under the same name. For a
+     * unfinished build is never finished with a different template under the same name. Creature
+     * places do not count: another creature does not make it another building. For a
      * template made from others it is {@link Assembly#identity()}.
      */
     public long identity() {
@@ -313,6 +314,11 @@ public final class Template {
     /** The whole template as a box of template positions. */
     public Box bounds() {
         return Box.ofSize(0, 0, 0, sizeX, sizeY, sizeZ);
+    }
+
+    /** The declared structure space, or without one the box of all blocks but air. */
+    static VolumeSet structureSpace(Declarations declarations, Box blockBounds) {
+        return declarations.structureSpace().isEmpty() ? VolumeSet.of(blockBounds) : declarations.structureSpace();
     }
 
     /**

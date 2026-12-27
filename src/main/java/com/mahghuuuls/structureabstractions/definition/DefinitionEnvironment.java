@@ -9,7 +9,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 
 /**
- * What loading definitions needs from the running game: the block and biome registries and the
+ * What loading definitions needs from the running game: the block, biome and creature registries and the
  * save-format updater. Separated so loading can be tested without a game. Template files come from
  * {@link TemplateFiles}.
  */
@@ -46,4 +46,16 @@ public interface DefinitionEnvironment {
     String dimensionType(int dimension);
 
     boolean dimensionTypeExists(String name);
+
+    /** What an id names among the entities of the game and its mods. */
+    enum CreatureKind {
+        /** A living creature with its own behavior. */
+        CREATURE,
+        /** Something else, such as an item frame or a boat. */
+        OTHER,
+        /** Nothing: no mod registers it. */
+        UNKNOWN
+    }
+
+    CreatureKind creatureKind(ResourceLocation id);
 }

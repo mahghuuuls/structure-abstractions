@@ -10,6 +10,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.properties.IProperty;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.datafix.FixTypes;
@@ -17,6 +18,7 @@ import net.minecraft.world.DimensionType;
 import net.minecraftforge.common.BiomeDictionary;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.fml.common.FMLCommonHandler;
+import net.minecraftforge.fml.common.registry.EntityEntry;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
 /** The running game's registries and save-format updater. */
@@ -93,5 +95,11 @@ public final class ForgeDefinitionEnvironment implements DefinitionEnvironment {
             }
         }
         return false;
+    }
+
+    @Override
+    public CreatureKind creatureKind(ResourceLocation id) {
+        EntityEntry entry = ForgeRegistries.ENTITIES.getValue(id);
+        return entry == null ? CreatureKind.UNKNOWN : EntityLiving.class.isAssignableFrom(entry.getEntityClass()) ? CreatureKind.CREATURE : CreatureKind.OTHER;
     }
 }

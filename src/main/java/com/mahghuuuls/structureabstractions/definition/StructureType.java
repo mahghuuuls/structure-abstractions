@@ -4,13 +4,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.api.PieceFile;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
@@ -50,27 +52,34 @@ public final class StructureType {
     private final BridgeSet bridge;
     @Nullable
     private final LoadedRooms rooms;
+    private final CreatureContents creatures;
 
     /**
      * Normally built by {@link DefinitionRegistry} while loading; public so tools and tests can
      * build a type from already loaded templates.
      */
     public StructureType(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, Set<Rotation> rotations, List<String> disabledReasons) {
-        this(id, spec, templates, null, null, rotations, disabledReasons);
+        this(id, spec, templates, null, null, rotations, disabledReasons, CreatureContents.NONE);
     }
 
     /** A type of random rooms; it has a template only for a seed. */
     StructureType(ResourceLocation id, StructureTypeSpec spec, LoadedRooms rooms, Set<Rotation> rotations) {
-        this(id, spec, Collections.<Template>emptyList(), null, rooms, rotations, Collections.<String>emptyList());
+        this(id, spec, Collections.<Template>emptyList(), null, rooms, rotations, Collections.<String>emptyList(), CreatureContents.NONE);
     }
 
     /** A type that is a bridge; its one template is the longest one. */
     StructureType(ResourceLocation id, StructureTypeSpec spec, BridgeSet bridge, Set<Rotation> rotations) {
-        this(id, spec, Collections.singletonList(bridge.longest()), bridge, null, rotations, Collections.<String>emptyList());
+        this(id, spec, Collections.singletonList(bridge.longest()), bridge, null, rotations, Collections.<String>emptyList(), CreatureContents.NONE);
+    }
+
+    /** This type with these contents of its creature places. */
+    StructureType withCreatures(CreatureContents contents) {
+        return new StructureType(id, spec, templates, bridge, rooms, rotations, disabledReasons, contents);
     }
 
     private StructureType(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, @Nullable BridgeSet bridge, @Nullable LoadedRooms rooms,
-                          Set<Rotation> rotations, List<String> disabledReasons) {
+                          Set<Rotation> rotations, List<String> disabledReasons, CreatureContents creatures) {
+        this.creatures = creatures;
         this.bridge = bridge;
         this.rooms = rooms;
         this.id = id;
@@ -126,7 +135,42 @@ public final class StructureType {
 
     /** The templates as their files have them, each once: those of the type, or its pieces. */
     public List<Template> files() {
-        return rooms != null ? new ArrayList<>(rooms.files().values()) : bridge == null ? templates : new ArrayList<>(new LinkedHashSet<>(bridge.pieces()));
+        return new ArrayList<>(sources().values());
+    }
+
+    /** As {@link #files}, by where each file lies. */
+    Map<PieceFile, Template> sources() {
+        if (rooms != null) {
+            return rooms.files();
+        }
+        Map<PieceFile, Template> all = new LinkedHashMap<>();
+        if (bridge != null) {
+            for (int i = 0; i < bridge.files().size(); i++) {
+                all.put(bridge.files().get(i), bridge.pieces().get(i));
+            }
+            return all;
+        }
+        for (Template t : templates) {
+            all.put(source(spec, t.id()) == Assembly.Source.PACK ? PieceFile.pack(t.id()) : PieceFile.jar(t.id()), t);
+        }
+        return all;
+    }
+
+    /** What arrives at the type's creature places. */
+    public CreatureContents creatures() {
+        return creatures;
+    }
+
+    /** The most creatures of its places that can live at the same time in one structure, riders included. */
+    long mostCreatures() {
+        if (rooms != null) {
+            return rooms.mostOf(creatures::mostLiving);
+        }
+        if (bridge != null) {
+            List<PieceFile> files = bridge.files();
+            return creatures.mostLiving(files.get(0)) + bridge.mostMiddles() * creatures.mostLiving(files.get(1)) + creatures.mostLiving(files.get(2));
+        }
+        return sources().keySet().stream().mapToLong(creatures::mostLiving).max().orElse(0);
     }
 
     /** What the type is built from, as text for people. */

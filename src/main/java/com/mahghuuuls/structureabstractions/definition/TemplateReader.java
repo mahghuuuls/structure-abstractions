@@ -17,6 +17,7 @@ import java.util.Set;
 import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.NBTTagCompound;
@@ -111,9 +112,10 @@ final class TemplateReader {
             problems.add(name + " has no blocks other than air");
         }
         if (file.rest().getTagList("entities", Constants.NBT.TAG_COMPOUND).tagCount() > 0) {
-            notes.add(name + " contains entities; they are ignored, place them through markers");
+            notes.add(name + " contains entities; they are ignored, declare creature places instead");
         }
         checkDeclarations(sidecar, declarations, bounds, problems);
+        checkCreatures(sidecar, declarations, blocks, bounds, problems);
         problems.addAll(Template.preserveProblems(files.name(id, TemplateFiles.STRUCTURE, TemplateFiles.SIDECAR), declarations, blocks));
         checkMarkerContainers(name, declarations, blocks, problems);
         DoorRules.check(sidecar, declarations, blocks, bounds, problems, notes);
@@ -221,6 +223,28 @@ final class TemplateReader {
             }
             if (!names.add(m.name())) {
                 problems.add(sidecar + " declares marker " + m.name() + " more than once");
+            }
+        }
+    }
+
+    /**
+     * Creatures arrive only inside the structure space, so a place outside it would never do
+     * anything. What arrives there is not checked here: an unfinished building whose file no type
+     * lists any more is finished without it.
+     */
+    private static void checkCreatures(String sidecar, Declarations d, TemplateBlocks blocks, Box bounds, List<String> problems) {
+        Box solid = blocks.solidBounds();
+        VolumeSet space = solid == null ? VolumeSet.empty() : Template.structureSpace(d, solid);
+        Set<String> names = new HashSet<>();
+        for (CreaturePlace p : d.creatures()) {
+            String what = sidecar + " creature place " + p.name();
+            if (!bounds.contains(p.x(), p.y(), p.z())) {
+                problems.add(what + " is outside the template at " + p.x() + "," + p.y() + "," + p.z());
+            } else if (!space.isEmpty() && !space.contains(p.x(), p.y(), p.z())) {
+                problems.add(what + " is outside the structure space at " + p.x() + "," + p.y() + "," + p.z() + "; creatures arrive only inside it");
+            }
+            if (!names.add(p.name())) {
+                problems.add(what + " is declared more than once");
             }
         }
     }

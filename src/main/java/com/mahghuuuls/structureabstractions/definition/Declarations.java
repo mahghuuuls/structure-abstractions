@@ -13,7 +13,8 @@ import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 /**
  * What a template's author declares besides its blocks, in template positions: markers, entrance
  * routes, spaces to clear or preserve, extra terrain-change space, the structure space, the
- * template layer that sits on the ground surface, and doors that can be opened. Read from the template's sidecar file. Immutable.
+ * template layer that sits on the ground surface, doors that can be opened, and places where
+ * creatures arrive. Read from the template's sidecar file. Immutable.
  */
 public final class Declarations {
 
@@ -25,6 +26,7 @@ public final class Declarations {
     private final VolumeSet preserve;
     private final VolumeSet terrainChange;
     private final List<Door> doors;
+    private final List<CreaturePlace> creatures;
     /** The side that faces the water or the open air, as a horizontal facing index, or {@link #NO_FRONT}. */
     private final int front;
 
@@ -37,11 +39,11 @@ public final class Declarations {
      */
     public Declarations(int groundLevel, VolumeSet structureSpace, List<Marker> markers, List<AccessVolume> access,
                         VolumeSet clear, VolumeSet preserve, VolumeSet terrainChange) {
-        this(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, Collections.<Door>emptyList(), NO_FRONT);
+        this(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, Collections.<Door>emptyList(), NO_FRONT, Collections.<CreaturePlace>emptyList());
     }
 
     private Declarations(int groundLevel, VolumeSet structureSpace, List<Marker> markers, List<AccessVolume> access,
-                         VolumeSet clear, VolumeSet preserve, VolumeSet terrainChange, List<Door> doors, int front) {
+                         VolumeSet clear, VolumeSet preserve, VolumeSet terrainChange, List<Door> doors, int front, List<CreaturePlace> creatures) {
         this.groundLevel = groundLevel;
         this.structureSpace = structureSpace;
         this.markers = Collections.unmodifiableList(markers);
@@ -51,6 +53,7 @@ public final class Declarations {
         this.terrainChange = terrainChange;
         this.doors = Collections.unmodifiableList(doors);
         this.front = front;
+        this.creatures = Collections.unmodifiableList(creatures);
     }
 
     /** Declarations of a template without a sidecar file. */
@@ -106,7 +109,7 @@ public final class Declarations {
 
     /** These declarations with exactly these doors. */
     public Declarations withDoors(List<Door> all) {
-        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, new ArrayList<>(all), front);
+        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, new ArrayList<>(all), front, creatures);
     }
 
     /** These declarations with the door added, or replacing the door of the same name in its place. */
@@ -171,7 +174,7 @@ public final class Declarations {
     /** These declarations with that kind of space replaced. */
     private Declarations withSpaceSet(Space kind, VolumeSet set) {
         return new Declarations(groundLevel, kind == Space.STRUCTURE_SPACE ? set : structureSpace, markers, access,
-                kind == Space.CLEAR ? set : clear, kind == Space.PRESERVE ? set : preserve, kind == Space.TERRAIN_CHANGE ? set : terrainChange, doors, front);
+                kind == Space.CLEAR ? set : clear, kind == Space.PRESERVE ? set : preserve, kind == Space.TERRAIN_CHANGE ? set : terrainChange, doors, front, creatures);
     }
 
     /** These declarations with one more box of that kind of space, listed last. */
@@ -202,7 +205,7 @@ public final class Declarations {
         } else {
             list.add(marker);
         }
-        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange, doors, front);
+        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange, doors, front, creatures);
     }
 
     /** These declarations without the marker of that name, or null when there is none. */
@@ -214,7 +217,7 @@ public final class Declarations {
         }
         List<Marker> list = new ArrayList<>(markers);
         list.remove(at);
-        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange, doors, front);
+        return new Declarations(groundLevel, structureSpace, list, access, clear, preserve, terrainChange, doors, front, creatures);
     }
 
     /** Whether a marker of that name is declared. */
@@ -235,7 +238,7 @@ public final class Declarations {
     public Declarations withAccess(AccessVolume volume) {
         List<AccessVolume> list = new ArrayList<>(access);
         list.add(volume);
-        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange, doors, front);
+        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange, doors, front, creatures);
     }
 
     /** These declarations without the access volume at that position in the list (from 0), or null when there is none. */
@@ -246,11 +249,11 @@ public final class Declarations {
         }
         List<AccessVolume> list = new ArrayList<>(access);
         list.remove(index);
-        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange, doors, front);
+        return new Declarations(groundLevel, structureSpace, markers, list, clear, preserve, terrainChange, doors, front, creatures);
     }
 
     public Declarations withGroundLevel(int level) {
-        return new Declarations(level, structureSpace, markers, access, clear, preserve, terrainChange, doors, front);
+        return new Declarations(level, structureSpace, markers, access, clear, preserve, terrainChange, doors, front, creatures);
     }
 
     /** The side marked as the front, in Minecraft's order of facings (south 0, west 1, north 2, east 3), or {@link #NO_FRONT}. */
@@ -260,6 +263,16 @@ public final class Declarations {
 
     /** These declarations with that side as the front, or with none for {@link #NO_FRONT}. */
     public Declarations withFront(int side) {
-        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, doors, side);
+        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, doors, side, creatures);
+    }
+
+    /** The places where creatures arrive, in the order of the file. They are no part of {@link Template#identity()}. */
+    public List<CreaturePlace> creatures() {
+        return creatures;
+    }
+
+    /** These declarations with exactly these creature places. */
+    public Declarations withCreatures(List<CreaturePlace> all) {
+        return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, doors, front, new ArrayList<>(all));
     }
 }

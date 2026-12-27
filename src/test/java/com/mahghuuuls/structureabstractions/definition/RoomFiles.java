@@ -91,7 +91,7 @@ public final class RoomFiles {
                 open.add("0," + j + "," + k + " air");
             }
         }
-        files.put("test:" + name, x, y, z, "{\"format\": 2, \"markers\": [{\"name\": \"loot\", \"pos\": [" + x / 2 + ",1," + z / 2 + "], \"facing\": \"north\"}]"
+        files.put("test:" + name, x, y, z, "{\"format\": " + (more.contains("creatures") ? 3 : 2) + ", \"markers\": [{\"name\": \"loot\", \"pos\": [" + x / 2 + ",1," + z / 2 + "], \"facing\": \"north\"}]"
                 + (more.contains("clear") ? more : more + ", \"clear\": [[[1,1,1],[" + (x - 2) + "," + (y - 2) + "," + (z - 2) + "]]]") + ", \"doors\": [" + String.join(", ", entries) + "]}", open.toArray(new String[0]));
     }
 

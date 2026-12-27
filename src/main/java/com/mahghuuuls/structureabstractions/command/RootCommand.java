@@ -226,7 +226,7 @@ public final class RootCommand extends CommandBase {
                         + DimensionRule.listed(s.deniedDimensions(), s.deniedDimensionTypes()) + ", placed in " + definitions.dimensions(type)
                         + ", biome check " + s.biomeCheck().name().toLowerCase(java.util.Locale.ROOT) + ", biomes allowed " + s.allowedBiomes()
                         + " biome types allowed " + s.allowedBiomeTypes() + " biomes denied " + s.deniedBiomes() + " biome types denied "
-                        + s.deniedBiomeTypes() + ", markers " + s.markerHandlers().keySet());
+                        + s.deniedBiomeTypes() + ", markers " + s.markerHandlers().keySet() + ", creature places " + type.creatures().names());
                 String tooBig = type.tooBigForRequest();
                 if (tooBig != null) {
                     lines.add("  " + type.id() + " is too big for a placement request: " + tooBig);

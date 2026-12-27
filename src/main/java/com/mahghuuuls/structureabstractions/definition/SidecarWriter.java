@@ -19,7 +19,8 @@ final class SidecarWriter {
 
     static String write(Declarations d) {
         JsonObject json = new JsonObject();
-        json.addProperty("format", d.doors().isEmpty() && d.front() == Declarations.NO_FRONT ? SidecarReader.FORMAT_WITHOUT_DOORS : SidecarReader.FORMAT);
+        json.addProperty("format", !d.creatures().isEmpty() ? SidecarReader.FORMAT : d.doors().isEmpty() && d.front() == Declarations.NO_FRONT
+                ? SidecarReader.FORMAT_WITHOUT_DOORS : SidecarReader.FORMAT_WITHOUT_CREATURES);
         if (d.groundLevel() != 0) {
             json.addProperty("ground_level", d.groundLevel());
         }
@@ -64,7 +65,10 @@ final class SidecarWriter {
         if (d.front() != Declarations.NO_FRONT) {
             json.addProperty("front", Marker.FACING_NAMES.get(d.front()));
         }
-        return new GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n";
+        if (!d.creatures().isEmpty()) {
+            json.add(CreatureJson.KEY, CreatureJson.write(d.creatures()));
+        }
+        return new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create().toJson(json) + "\n";
     }
 
     private static void boxes(JsonObject json, String key, VolumeSet set) {
@@ -85,7 +89,7 @@ final class SidecarWriter {
         return a;
     }
 
-    private static JsonArray position(int x, int y, int z) {
+    static JsonArray position(int x, int y, int z) {
         JsonArray a = new JsonArray();
         a.add(new JsonPrimitive(x));
         a.add(new JsonPrimitive(y));

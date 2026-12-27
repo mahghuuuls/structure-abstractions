@@ -11,9 +11,11 @@ import java.lang.ref.SoftReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToLongFunction;
 
 /** The files of a room set as they were loaded, and the templates that seeds make of them. */
 public final class LoadedRooms {
@@ -252,6 +254,24 @@ public final class LoadedRooms {
             smallest = Math.min(smallest, own);
         }
         return blocks + Math.max(0, set.leastRooms() - count) * smallest;
+    }
+
+    /** The largest sum that the rooms of one structure can have of a number that each room file has. */
+    long mostOf(ToLongFunction<PieceFile> number) {
+        long sum = number.applyAsLong(set.start());
+        int free = set.mostRooms() - 1;
+        List<RoomSet.Room> rooms = new ArrayList<>(set.rooms());
+        for (RoomSet.Room room : rooms) {
+            sum += number.applyAsLong(room.file()) * room.least();
+            free -= room.least();
+        }
+        rooms.sort(Comparator.comparingLong((RoomSet.Room room) -> number.applyAsLong(room.file())).reversed());
+        for (RoomSet.Room room : rooms) {
+            int more = Math.min(free, room.most() - room.least());
+            sum += number.applyAsLong(room.file()) * more;
+            free -= more;
+        }
+        return sum;
     }
 
     /** The set, as text for people. */

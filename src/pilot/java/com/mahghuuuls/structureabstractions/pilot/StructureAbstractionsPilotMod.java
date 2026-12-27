@@ -154,6 +154,13 @@ public class StructureAbstractionsPilotMod {
                     ? StructureTypeSpec.LimitScope.DIMENSION : StructureTypeSpec.LimitScope.SAVE);
         }
         event.register(id("ruin"), ruin.build());
+        // Test only: types that take their template and its declarations from the pack template folder, by name.
+        for (String pack : System.getProperty("structureabstractions.pilot.pack", "").split(",")) {
+            if (!pack.isEmpty()) {
+                event.register(id(pack), StructureTypeSpec.builder().packTemplate(id(pack)).allowDimensions(0).chance(0).spacing(0)
+                        .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
+            }
+        }
         String hall = System.getProperty("structureabstractions.pilot.hall");
         if (hall != null) {
             // Test-only: a 48 by 48 hall, built in parts. Its dimensions default to the overworld.

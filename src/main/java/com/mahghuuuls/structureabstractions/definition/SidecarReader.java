@@ -8,11 +8,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import javax.annotation.Nullable;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
@@ -32,24 +35,28 @@ import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
  *   "preserve": [box, ...],
  *   "terrain_change": [box, ...],
  *   "doors": [{"name": "gate", "cells": box, "kind": "way_in"}],
- *   "front": "north"
+ *   "front": "north",
+ *   "creatures": [place, ...]
  * }
  * </pre>
+ * {@link CreatureJson} knows the form of a creature place.
  * Unknown keys and malformed values are reported, so a typing mistake cannot pass silently. When
  * a key appears twice in one object, the last one counts, as the JSON reader does.
- * {@code format} defaults to 1, which has no doors and no front; a value above {@value #FORMAT} is reported as
+ * {@code format} defaults to 1, which has no doors and no front, 2 has no creatures; a value above {@value #FORMAT} is reported as
  * written for a newer library.
  */
 final class SidecarReader {
 
     private static final Set<String> KEYS = new HashSet<>(Arrays.asList(
             "format", "ground_level", Declarations.Space.STRUCTURE_SPACE.key(), "markers", "access", Declarations.Space.CLEAR.key(),
-            Declarations.Space.PRESERVE.key(), Declarations.Space.TERRAIN_CHANGE.key(), "doors", "front"));
+            Declarations.Space.PRESERVE.key(), Declarations.Space.TERRAIN_CHANGE.key(), "doors", "front", CreatureJson.KEY));
 
     /** The sidecar format this library reads. A higher number was written for a newer library. */
-    static final int FORMAT = 2;
+    static final int FORMAT = 3;
     /** The format of a sidecar without doors and a front, which every version of the library reads. */
     static final int FORMAT_WITHOUT_DOORS = 1;
+    /** The format of a sidecar without creature places. */
+    static final int FORMAT_WITHOUT_CREATURES = 2;
 
     private SidecarReader() {
     }
@@ -93,11 +100,14 @@ final class SidecarReader {
         VolumeSet terrainChange = boxes(json, "terrain_change", problems);
         for (String key : new String[] {"doors", "front"}) {
             if (json.has(key) && format != null && format == FORMAT_WITHOUT_DOORS) {
-                problems.add("\"" + key + "\" needs \"format\": " + FORMAT);
+                problems.add("\"" + key + "\" needs \"format\": " + FORMAT_WITHOUT_CREATURES);
             }
         }
+        if (json.has(CreatureJson.KEY) && format != null && format < FORMAT) {
+            problems.add("\"" + CreatureJson.KEY + "\" needs \"format\": " + FORMAT);
+        }
         return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange).withDoors(doors(json, problems))
-                .withFront(front(json, problems));
+                .withFront(front(json, problems)).withCreatures(CreatureJson.read(json, problems));
     }
 
     private static int front(JsonObject json, List<String> problems) {
@@ -148,8 +158,9 @@ final class SidecarReader {
         return result;
     }
 
-    /** The text of an element that can name a door or a kind, or null. */
-    private static String word(JsonElement element) {
+    /** The text of an element that can name a door, a kind or a creature place, or null. */
+    @Nullable
+    static String word(JsonElement element) {
         return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString() && Door.validWord(element.getAsString())
                 ? element.getAsString() : null;
     }
@@ -181,25 +192,26 @@ final class SidecarReader {
             }
             String name = m.get("name").getAsString();
             int[] pos = position(m.get("pos"), "marker " + name + " pos", problems);
-            String facing = "north";
-            if (m.has("facing")) {
-                JsonElement f = m.get("facing");
-                if (!f.isJsonPrimitive() || !f.getAsJsonPrimitive().isString()) {
-                    problems.add("marker " + name + " facing must be north, south, east or west");
-                    continue;
-                }
-                facing = f.getAsString();
-            }
-            int facingIndex = Marker.facingIndexOf(facing);
-            if (facingIndex < 0) {
-                problems.add("marker " + name + " has facing \"" + facing + "\"; use north, south, east or west");
-                continue;
-            }
-            if (pos != null) {
-                result.add(new Marker(name, pos[0], pos[1], pos[2], facingIndex));
+            int facing = facing(m, "marker " + name, problems);
+            if (pos != null && facing >= 0) {
+                result.add(new Marker(name, pos[0], pos[1], pos[2], facing));
             }
         }
         return result;
+    }
+
+    /** The facing index of an object's {@code facing}, north when it has none, or -1 when a problem was added. */
+    static int facing(JsonObject o, String what, List<String> problems) {
+        JsonElement f = o.has("facing") ? o.get("facing") : new JsonPrimitive("north");
+        if (!f.isJsonPrimitive() || !f.getAsJsonPrimitive().isString()) {
+            problems.add(what + " facing must be north, south, east or west");
+            return -1;
+        }
+        int facing = Marker.facingIndexOf(f.getAsString());
+        if (facing < 0) {
+            problems.add(what + " has facing \"" + f.getAsString() + "\"; use north, south, east or west");
+        }
+        return facing;
     }
 
     private static List<AccessVolume> access(JsonObject json, List<String> problems) {
@@ -263,7 +275,8 @@ final class SidecarReader {
         return Box.between(a[0], a[1], a[2], b[0], b[1], b[2]);
     }
 
-    private static int[] position(JsonElement element, String what, List<String> problems) {
+    @Nullable
+    static int[] position(JsonElement element, String what, List<String> problems) {
         if (element == null || !element.isJsonArray() || element.getAsJsonArray().size() != 3) {
             problems.add(what + ": a position must be [x, y, z]");
             return null;
@@ -280,7 +293,8 @@ final class SidecarReader {
         return result;
     }
 
-    private static JsonArray array(JsonElement element, String key, List<String> problems) {
+    @Nullable
+    static JsonArray array(JsonElement element, String key, List<String> problems) {
         if (!element.isJsonArray()) {
             problems.add("\"" + key + "\" must be a list");
             return null;
@@ -297,7 +311,8 @@ final class SidecarReader {
         return value;
     }
 
-    private static Integer integerOrNull(JsonElement element) {
+    @Nullable
+    static Integer integerOrNull(JsonElement element) {
         if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
             return null;
         }

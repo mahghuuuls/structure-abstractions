@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 
+import javax.annotation.Nullable;
+
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.TemplateTransform;
@@ -17,7 +19,7 @@ import net.minecraft.util.ResourceLocation;
  * What a placed template was made of, when it is not simply the file: which files, where each lies
  * and how it is turned, and which of their doors were opened. It names its files with the number
  * each had, so the same template can be made again after a restart, or a change of a file be
- * noticed. It also owns how markers and doors of several pieces are told apart: in the joined
+ * noticed. It also owns how markers, doors and creature places of several pieces are told apart: in the joined
  * template and in the saved records their names begin with the number of their piece. Immutable;
  * equal when it makes the same.
  */
@@ -172,51 +174,56 @@ public final class Assembly {
         return pieces;
     }
 
-    /** What the author calls a marker, and the piece it lies in. */
+    /** What the author calls a marker or a creature place, and the piece it lies in. */
     public static final class MarkerName {
         /** The name in the piece's own declarations. */
         public final String name;
         /** The template of the piece. */
         public final ResourceLocation piece;
+        /** Where the file of the piece lies, or null for the template of a file as it is. */
+        @Nullable
+        public final Source source;
         /** Which of the pieces with that template it is, from 0. */
         public final int copy;
 
-        private MarkerName(String name, ResourceLocation piece, int copy) {
+        private MarkerName(String name, ResourceLocation piece, @Nullable Source source, int copy) {
             this.name = name;
             this.piece = piece;
+            this.source = source;
             this.copy = copy;
         }
     }
 
     /**
-     * What a marker of the placed template is to its author.
+     * What a marker or a creature place of the placed template is to its author.
      *
      * @param saved    its name in the placed template and in the saved records
      * @param template the name of the placed template
      */
     public MarkerName markerName(String saved, ResourceLocation template) {
+        Source only = pieces.size() == 1 ? pieces.get(0).source : null;
         int slash = saved.indexOf('/');
         if (pieces.size() < 2 || slash < 1) {
-            return new MarkerName(saved, template, 0);
+            return new MarkerName(saved, template, only, 0);
         }
         int number;
         try {
             number = Integer.parseInt(saved.substring(0, slash));
         } catch (NumberFormatException e) {
-            return new MarkerName(saved, template, 0);
+            return new MarkerName(saved, template, only, 0);
         }
         if (number < 1 || number > pieces.size()) {
-            return new MarkerName(saved, template, 0);
+            return new MarkerName(saved, template, only, 0);
         }
         ResourceLocation piece = pieces.get(number - 1).template;
         int copy = 0;
         for (Piece before : pieces.subList(0, number - 1)) {
             copy += before.template.equals(piece) ? 1 : 0;
         }
-        return new MarkerName(saved.substring(slash + 1), piece, copy);
+        return new MarkerName(saved.substring(slash + 1), piece, pieces.get(number - 1).source, copy);
     }
 
-    /** The name of a marker or a door of a piece in the joined template. */
+    /** The name of a marker, a door or a creature place of a piece in the joined template. */
     private static String numbered(int piece, String name) {
         return (piece + 1) + "/" + name;
     }
@@ -258,6 +265,7 @@ public final class Assembly {
         List<Marker> markers = new ArrayList<>();
         List<AccessVolume> access = new ArrayList<>();
         List<Door> doors = new ArrayList<>();
+        List<CreaturePlace> creatures = new ArrayList<>();
         List<Box> hanging = new ArrayList<>();
         Box whole = null;
         Template first = null;
@@ -290,6 +298,9 @@ public final class Assembly {
             for (Marker m : d.markers()) {
                 markers.add(new Marker(numbered(i, m.name()), to.worldX(m.x(), m.z()), to.worldY(m.y()), to.worldZ(m.x(), m.z()), to.facing(m.facingIndex())));
             }
+            for (CreaturePlace p : d.creatures()) {
+                creatures.add(p.moved(numbered(i, p.name()), to));
+            }
             for (AccessVolume a : d.access()) {
                 access.add(new AccessVolume(to.toWorld(a.route()), to.toWorld(a.support())));
             }
@@ -298,7 +309,7 @@ public final class Assembly {
             throw new IllegalArgumentException("the pieces do not begin at 0 0 0: " + pieces);
         }
         Declarations all = new Declarations(pieces.get(0).y + first.declarations().groundLevel(), VolumeSet.of(structure), markers, access,
-                VolumeSet.of(clear), VolumeSet.of(preserve), VolumeSet.of(change)).withDoors(doors);
+                VolumeSet.of(clear), VolumeSet.of(preserve), VolumeSet.of(change)).withDoors(doors).withCreatures(creatures);
         return Template.joined(first.id(), whole, TemplateBlocks.joined(blocks), all, this, hanging);
     }
 

@@ -28,6 +28,7 @@ public final class TemplateView {
     private final VolumeSet accessSupport;
     private final List<Marker> markers;
     private final List<Door> doors;
+    private final List<CreaturePlace> creatures;
     private final int front;
     private final List<FloorColumn> floorColumns;
     private final List<HighestColumn> highestLayer;
@@ -59,6 +60,11 @@ public final class TemplateView {
             turnedDoors.add(door.moved(door.name(), t));
         }
         this.doors = Collections.unmodifiableList(turnedDoors);
+        List<CreaturePlace> turnedCreatures = new ArrayList<>();
+        for (CreaturePlace p : d.creatures()) {
+            turnedCreatures.add(p.moved(p.name(), t));
+        }
+        this.creatures = Collections.unmodifiableList(turnedCreatures);
         this.front = d.front() == Declarations.NO_FRONT ? Declarations.NO_FRONT : t.facing(d.front());
         List<FloorColumn> floor = new ArrayList<>();
         for (TemplateBlock b : template.lowestBlocks()) {
@@ -95,6 +101,11 @@ public final class TemplateView {
             this.z = z;
             this.block = block;
         }
+    }
+
+    /** The creature places, turned, relative to the anchor. */
+    public List<CreaturePlace> creatures() {
+        return creatures;
     }
 
     /** Every column with a block in the highest layer that has one. */

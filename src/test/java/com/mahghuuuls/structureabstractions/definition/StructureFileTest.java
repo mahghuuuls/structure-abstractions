@@ -119,6 +119,13 @@ class StructureFileTest {
         public boolean dimensionTypeExists(String name) {
             return true;
         }
+
+        /** The game's creatures are there, those of "gone" are not. */
+        @Override
+        public CreatureKind creatureKind(ResourceLocation id) {
+            return !id.getNamespace().equals("minecraft") ? CreatureKind.UNKNOWN
+                    : id.getPath().equals("armor_stand") || id.getPath().equals("item_frame") ? CreatureKind.OTHER : CreatureKind.CREATURE;
+        }
     }
 
     /**

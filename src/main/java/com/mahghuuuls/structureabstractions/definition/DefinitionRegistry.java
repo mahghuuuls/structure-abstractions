@@ -94,17 +94,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             StructureType type;
             try {
                 type = load(entry.getKey(), entry.getValue(), report);
-                if (type.bridge() != null) {
-                    for (int i = 0; i < type.bridge().files().size(); i++) {
-                        list(BridgeSet.source(type.bridge().files().get(i)), type.bridge().pieces().get(i));
-                    }
-                } else if (type.rooms() != null) {
-                    type.rooms().files().forEach((file, template) -> list(BridgeSet.source(file), template));
-                } else {
-                    for (Template t : type.templates()) {
-                        list(StructureType.source(type.spec(), t.id()), t);
-                    }
-                }
+                type.sources().forEach((file, template) -> list(BridgeSet.source(file), template));
             } catch (RuntimeException | LinkageError e) {
                 // Another mod's block code can fail in unexpected ways; that disables only this type.
                 type = new StructureType(entry.getKey(), entry.getValue(), Collections.<Template>emptyList(),
@@ -267,7 +257,8 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     /**
      * Loads and checks one template exactly as registration does, the size limit included,
-     * without registering anything. Registration itself uses this check.
+     * without registering anything. Registration itself uses this check. What arrives at its
+     * creature places is not part of it; {@link #checkFile} looks at that too.
      */
     public static TemplateCheck checkTemplate(ResourceLocation id, TemplateFiles files, DefinitionEnvironment env) {
         String name = files.name(id, TemplateFiles.STRUCTURE);
@@ -285,12 +276,33 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         return new TemplateCheck(problems.isEmpty() ? result.template : null, problems, result.notes);
     }
 
+    /** As {@link #checkTemplate}, with the creatures that the file itself gives to its places. */
+    public static TemplateCheck checkFile(ResourceLocation id, TemplateFiles files, DefinitionEnvironment env) {
+        TemplateCheck check = checkTemplate(id, files, env);
+        if (check.template == null) {
+            return check;
+        }
+        List<String> problems = new ArrayList<>();
+        List<String> notes = new ArrayList<>(check.notes);
+        for (CreaturePlace p : check.template.declarations().creatures()) {
+            if (p.declared() == null) {
+                notes.add("creature place " + p.name() + " has no creatures in its file; a structure type can use it only when the code of its mod gives them");
+            } else {
+                CreatureContents.check("creature place " + p.name(), p.declared(), env, problems, notes::add, notes::add);
+            }
+        }
+        return new TemplateCheck(problems.isEmpty() ? check.template : null, problems, notes);
+    }
+
     /** What checking a registered structure type again found: its problems and its warnings. */
     public static final class TypeCheck {
         public final List<String> problems;
         public final List<String> warnings;
+        /** The names of its creature places. */
+        public final Set<String> creaturePlaces;
 
-        TypeCheck(List<String> problems, List<String> warnings) {
+        TypeCheck(List<String> problems, List<String> warnings, Set<String> creaturePlaces) {
+            this.creaturePlaces = creaturePlaces;
             this.problems = problems;
             this.warnings = warnings;
         }
@@ -327,17 +339,22 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
         };
         List<String> problems;
+        Set<String> creaturePlaces = Collections.emptySet();
         try {
-            problems = load(id, spec, collect).disabledReasons();
+            StructureType type = load(id, spec, collect);
+            problems = type.disabledReasons();
+            creaturePlaces = type.creatures().names();
         } catch (RuntimeException | LinkageError e) {
             problems = Collections.singletonList("loading failed: " + e);
         }
         warnings.addAll(DimensionRule.warnings(id, spec, env));
-        return new TypeCheck(problems, warnings);
+        return new TypeCheck(problems, warnings, creaturePlaces);
     }
 
     private StructureType load(ResourceLocation id, StructureTypeSpec spec, Report report) {
         List<String> reasons = new ArrayList<>();
+        CreatureContents.Loading creatures = new CreatureContents.Loading(env, reasons, line -> report.warn("Structure type " + id + ": " + line),
+                line -> report.info("Structure type " + id + ": " + line));
         checkSpec(spec, reasons);
         warnUnknownNames(id, spec, env, report);
 
@@ -347,26 +364,22 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
 
         if (!spec.bridgePieces().isEmpty()) {
-            BridgeSet bridge = bridge(id, spec, reasons, report);
+            BridgeSet bridge = bridge(id, spec, reasons, creatures, report);
             if (reasons.isEmpty()) {
-                StructureType type = new StructureType(id, spec, bridge, rotations);
-                warnLoaded(type, report);
-                return type;
+                return withCreatures(new StructureType(id, spec, bridge, rotations), creatures, report);
             }
             return new StructureType(id, spec, Collections.<Template>emptyList(), rotations, reasons);
         }
         if (spec.randomRooms() != null) {
-            LoadedRooms rooms = rooms(id, spec, spec.randomRooms(), reasons, report);
+            LoadedRooms rooms = rooms(id, spec, spec.randomRooms(), reasons, creatures, report);
             if (reasons.isEmpty()) {
-                StructureType type = new StructureType(id, spec, rooms, rotations);
-                warnLoaded(type, report);
-                return type;
+                return withCreatures(new StructureType(id, spec, rooms, rotations), creatures, report);
             }
             return new StructureType(id, spec, Collections.<Template>emptyList(), rotations, reasons);
         }
         List<Template> templates = new ArrayList<>();
         for (ResourceLocation template : spec.templates()) {
-            loadTemplate(id, spec, template, jars, templates, reasons, report);
+            loadTemplate(id, spec, template, jars, templates, reasons, creatures, report);
         }
         for (ResourceLocation template : spec.packTemplates()) {
             String wrong = PackTemplates.nameProblem(template);
@@ -376,19 +389,33 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 // Placements are recorded with the template's name, which must mean one file.
                 reasons.add("template " + template + " is given both as a template in a jar and as a pack template");
             } else {
-                loadTemplate(id, spec, template, packs, templates, reasons, report);
+                loadTemplate(id, spec, template, packs, templates, reasons, creatures, report);
             }
         }
-        StructureType type = new StructureType(id, spec, reasons.isEmpty() ? templates : Collections.<Template>emptyList(), rotations, reasons);
-        if (reasons.isEmpty()) {
-            warnLoaded(type, report);
+        if (!reasons.isEmpty()) {
+            return new StructureType(id, spec, Collections.<Template>emptyList(), rotations, reasons);
         }
+        StructureType type = withCreatures(new StructureType(id, spec, templates, rotations, reasons), creatures, report);
         String tooWide = slopeTooWide(type);
         return tooWide == null ? type : new StructureType(id, spec, Collections.<Template>emptyList(), rotations, Collections.singletonList(tooWide));
     }
 
+    /** With more living creatures than this in one structure its author is warned. */
+    private static final int MANY_CREATURES = 100;
+
+    /** The last step for a sound type: the contents of its creature places, and what its author should know. */
+    private static StructureType withCreatures(StructureType type, CreatureContents.Loading creatures, Report report) {
+        StructureType whole = type.withCreatures(creatures.done());
+        warnLoaded(whole, report);
+        return whole;
+    }
+
     /** What the author of a type that can be built should know. */
     private static void warnLoaded(StructureType type, Report report) {
+        if (type.mostCreatures() > MANY_CREATURES) {
+            report.warn("Structure type " + type.id() + " can have up to " + type.mostCreatures() + " living creatures at a time in one structure; more than "
+                    + MANY_CREATURES + " can slow a server down.");
+        }
         warnMarkerHandlers(type.id(), type.spec(), type.files(), report);
         warnUnusedSettings(type.id(), type.spec(), report);
         if (type.spec().chance() == 0 && !type.spec().onlyOnRequest()) {
@@ -398,7 +425,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     /** Loads and checks the pieces of a bridge; null when a reason was added. */
     @Nullable
-    private BridgeSet bridge(ResourceLocation type, StructureTypeSpec spec, List<String> reasons, Report report) {
+    private BridgeSet bridge(ResourceLocation type, StructureTypeSpec spec, List<String> reasons, CreatureContents.Loading creatures, Report report) {
         if (!spec.templates().isEmpty() || !spec.packTemplates().isEmpty()) {
             reasons.add("it has both templates and the pieces of a bridge; a type has either templates or pieces");
         }
@@ -414,7 +441,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (spec.randomRooms() != null) {
             reasons.add("it has both the pieces of a bridge and random rooms; a type has either of them");
         }
-        Map<PieceFile, Template> loaded = pieces(type, spec.bridgePieces(), reasons, report);
+        Map<PieceFile, Template> loaded = pieces(type, spec.bridgePieces(), reasons, creatures, report);
         if (!reasons.isEmpty()) {
             return null;
         }
@@ -438,7 +465,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     }
 
     /** Loads and checks the files of pieces, each once; one that is not sound adds a reason and is null. */
-    private Map<PieceFile, Template> pieces(ResourceLocation type, Collection<PieceFile> files, List<String> reasons, Report report) {
+    private Map<PieceFile, Template> pieces(ResourceLocation type, Collection<PieceFile> files, List<String> reasons, CreatureContents.Loading creatures, Report report) {
         Map<PieceFile, Template> loaded = new LinkedHashMap<>();
         for (PieceFile file : new LinkedHashSet<>(files)) {
             String wrong = file.isPack() ? PackTemplates.nameProblem(file.template()) : null;
@@ -452,6 +479,9 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 report.warn("Structure type " + type + ": " + note);
             }
             loaded.put(file, check.template);
+            if (check.template != null) {
+                creatures.add(file, check.template);
+            }
         }
         return loaded;
     }
@@ -462,7 +492,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     /** Loads and checks random rooms; null when a reason was added. */
     @Nullable
-    private LoadedRooms rooms(ResourceLocation type, StructureTypeSpec spec, RoomSet set, List<String> reasons, Report report) {
+    private LoadedRooms rooms(ResourceLocation type, StructureTypeSpec spec, RoomSet set, List<String> reasons, CreatureContents.Loading creatures, Report report) {
         if (!spec.templates().isEmpty() || !spec.packTemplates().isEmpty()) {
             reasons.add("it has both templates and random rooms; a type has either templates or pieces");
         }
@@ -475,7 +505,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         for (RoomSet.Room room : set.rooms()) {
             files.add(room.file());
         }
-        Map<PieceFile, Template> loaded = pieces(type, files, reasons, report);
+        Map<PieceFile, Template> loaded = pieces(type, files, reasons, creatures, report);
         if (!reasons.isEmpty()) {
             return null;
         }
@@ -622,7 +652,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     }
 
     private void loadTemplate(ResourceLocation type, StructureTypeSpec spec, ResourceLocation id, TemplateFiles files, List<Template> templates,
-                              List<String> reasons, Report report) {
+                              List<String> reasons, CreatureContents.Loading creatures, Report report) {
         TemplateCheck check = checkTemplate(id, files, env);
         reasons.addAll(check.problems);
         for (String note : check.notes) {
@@ -630,6 +660,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
         if (check.template != null) {
             templates.add(check.template);
+            creatures.add(files == packs ? PieceFile.pack(id) : PieceFile.jar(id), check.template);
             checkUnderground(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkWays(files.name(id, TemplateFiles.STRUCTURE, TemplateFiles.SIDECAR), spec, check.template, reasons);
             checkSky(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
