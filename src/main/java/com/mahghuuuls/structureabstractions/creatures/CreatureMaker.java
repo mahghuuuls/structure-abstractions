@@ -33,9 +33,6 @@ import com.mahghuuuls.structureabstractions.definition.CreatureContents;
  */
 final class CreatureMaker {
 
-    /** Key in the creature's own mod data that says which place it came from. Owned here. */
-    static final String MARK = "StructureAbstractionsCreature";
-
     private static final String HEALTH = "Health";
 
     private static final String ATTRIBUTES = "Attributes";
@@ -50,10 +47,9 @@ final class CreatureMaker {
      * Makes the next creature of a place with its riders, not yet in the world.
      *
      * @param arrival gets the creature; what its normal start puts into the world must be told to it
-     * @param number  the number of this arrival
      * @return false when there is no room for it
      */
-    boolean make(Arrival arrival, SavedPlace place, CreatureContents.Creature what, int group, int index, int number, RoomFinder room) {
+    boolean make(Arrival arrival, SavedPlace place, CreatureContents.Creature what, int group, int index, RoomFinder room) {
         World world = arrival.world;
         CreatureBody body = what.body();
         // Asked before its normal start, which can already put partners into the world.
@@ -78,7 +74,7 @@ final class CreatureMaker {
         if (!room.isGood(arrival) && room.settle(arrival) == null) {
             return false;
         }
-        creature.getEntityData().setTag(MARK, mark(world, place, group, index, number));
+        CreatureMark.of(world.provider.getDimension(), place, place.state.nextNumber(), group, index).putOn(creature);
         return true;
     }
 
@@ -200,17 +196,5 @@ final class CreatureMaker {
                 arrival.leftOneOut();
             }
         }
-    }
-
-    private static NBTTagCompound mark(World world, SavedPlace place, int group, int index, int number) {
-        NBTTagCompound t = new NBTTagCompound();
-        t.setInteger("dimension", world.provider.getDimension());
-        t.setLong("placement", place.placement);
-        t.setString("place", place.name);
-        t.setIntArray("chunk", new int[] { place.x >> 4, place.z >> 4 });
-        t.setInteger("number", number);
-        t.setInteger("group", group);
-        t.setInteger("creature", index);
-        return t;
     }
 }

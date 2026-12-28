@@ -1,10 +1,13 @@
 package com.mahghuuuls.structureabstractions.creatures;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
+
+import javax.annotation.Nullable;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -66,6 +69,17 @@ final class ChunkPlaces {
         NBTTagList out = new NBTTagList();
         here.forEach(p -> out.appendTag(p.write()));
         data.setTag(TAG, out);
+    }
+
+    /** The place of a chunk with this name in this structure, or null. */
+    @Nullable
+    synchronized SavedPlace get(Object chunk, long placement, String name) {
+        for (SavedPlace place : places.getOrDefault(chunk, Collections.<SavedPlace>emptyList())) {
+            if (place.placement == placement && place.name.equals(name)) {
+                return place;
+            }
+        }
+        return null;
     }
 
     /** All chunks with places, also objects the game has already let go. */

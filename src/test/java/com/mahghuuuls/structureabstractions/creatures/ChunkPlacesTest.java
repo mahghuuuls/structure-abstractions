@@ -67,6 +67,23 @@ class ChunkPlacesTest {
     }
 
     @Test
+    void allNumbersOfAPlaceAreSaved() {
+        NBTTagCompound t = place("guard", 7, "mod:fort", 1, 4, 0, 2).write();
+        t.setInteger("next", 9);
+        t.setIntArray("living", new int[] { 1, -2, 3, -4, 5, 6, 7, 8 });
+        t.setIntArray("owed", new int[] { 6, 3 });
+        t.setInteger("wait", 777);
+        SavedPlace p = SavedPlace.read(SavedPlace.read(t).write());
+        assertEquals(4, p.state.made());
+        assertEquals(9, p.state.nextNumber());
+        assertEquals(1, p.state.group());
+        assertArrayEquals(new int[] { 0, 2 }, p.state.rest());
+        assertArrayEquals(new int[] { 1, -2, 3, -4, 5, 6, 7, 8 }, p.state.living());
+        assertArrayEquals(new int[] { 6, 3 }, p.state.owed());
+        assertEquals(777, p.state.waits());
+    }
+
+    @Test
     void aSavedCopyDoesNotChangeWithThePlace() {
         ChunkPlaces places = new ChunkPlaces();
         Object chunk = new Object();
@@ -75,7 +92,7 @@ class ChunkPlacesTest {
         NBTTagCompound data = new NBTTagCompound();
         places.save(chunk, data);
         NBTTagCompound before = data.copy();
-        p.state.count(0);
+        p.state.count(0, java.util.UUID.randomUUID());
         assertEquals(before, data);
     }
 

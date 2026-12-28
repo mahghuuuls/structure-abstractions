@@ -7,6 +7,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import javax.annotation.Nullable;
@@ -21,9 +22,11 @@ import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.event.world.ChunkDataEvent;
+import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
+import com.mahghuuuls.structureabstractions.api.CreatureSet;
 import com.mahghuuuls.structureabstractions.definition.CreatureContents;
 import com.mahghuuuls.structureabstractions.definition.CreaturePlace;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
@@ -64,6 +67,7 @@ public final class CreaturePlaces {
     private final DiagnosticLog log;
     private final CreatureMaker maker;
     private final ChunkPlaces places = new ChunkPlaces();
+    private final CreatureWatch watch = new CreatureWatch(new Counter());
     private final Random random = new Random();
     /** Places that owe a creature now, served in turn. */
     private final Deque<Due> queue = new ArrayDeque<>();
@@ -129,7 +133,7 @@ public final class CreaturePlaces {
         }
     }
 
-    /** Last, so that it only sees what no other mod refused. */
+    /** Last, so that it only sees what no other mod refused. The watch hears of them too late: they are in a chunk then, like those that come with saved land. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onJoin(EntityJoinWorldEvent event) {
         // In a single player game this is also called on the thread of the client, for its own world.
@@ -139,20 +143,42 @@ public final class CreaturePlaces {
         }
     }
 
+    @SubscribeEvent
+    public void onWorldLoad(WorldEvent.Load event) {
+        if (!event.getWorld().isRemote) {
+            watch.watch(event.getWorld());
+        }
+    }
+
+    @SubscribeEvent
+    public void onWorldUnload(WorldEvent.Unload event) {
+        if (!event.getWorld().isRemote) {
+            watch.forget(event.getWorld());
+        }
+    }
+
     /** Called at the end of each server tick. */
     public void tick() {
         now++;
         if (savingElsewhere()) {
             return;
         }
+        if (now % INTERVAL == 0) {
+            watch.look();
+        }
         Map<World, List<EntityPlayer>> players = new IdentityHashMap<>();
         places.each((chunk, here) -> {
             Chunk c = (Chunk) chunk;
             if (Math.floorMod(c.x * 7 + c.z, INTERVAL) == now % INTERVAL) {
                 for (SavedPlace place : here) {
-                    if (!place.queued && contents(c, place, players) != null) {
-                        place.queued = true;
-                        queue.add(new Due(c, place));
+                    CreatureContents.Place contents = place.queued ? null : contents(c, place, players);
+                    if (contents != null) {
+                        Due due = new Due(c, place);
+                        if (place.state.next(new Menu(contents), random, INTERVAL) != PlaceState.NONE) {
+                            place.queued = true;
+                            queue.add(due);
+                        }
+                        saveNumbers(due);
                     }
                 }
             }
@@ -165,8 +191,7 @@ public final class CreaturePlaces {
             if (contents == null) {
                 continue;
             }
-            Menu menu = new Menu(contents);
-            int creature = due.place.state.next(menu, random);
+            int creature = due.place.state.next(new Menu(contents), random, 0);
             saveNumbers(due);
             if (creature == PlaceState.NONE) {
                 continue;
@@ -200,8 +225,7 @@ public final class CreaturePlaces {
         if (p == null || !p.completed() || !place.belongsTo(p)) {
             return null;
         }
-        StructureType type = types.apply(place.type);
-        CreatureContents.Place contents = type == null ? null : type.creatures().of(p.assembly(), p.template(), place.name);
+        CreatureContents.Place contents = known(place, ledger);
         if (contents == null) {
             return null;
         }
@@ -212,6 +236,14 @@ public final class CreaturePlaces {
             }
         }
         return null;
+    }
+
+    /** What the author gives the place now, or null when that is not known any more. */
+    @Nullable
+    private CreatureContents.Place known(SavedPlace place, @Nullable PlacementLedger ledger) {
+        Placement p = ledger == null ? null : ledger.get(place.placement);
+        StructureType type = types.apply(place.type);
+        return p == null || !place.belongsTo(p) || type == null ? null : type.creatures().of(p.assembly(), p.template(), place.name);
     }
 
     private static List<EntityPlayer> watching(World world) {
@@ -241,7 +273,7 @@ public final class CreaturePlaces {
         Throwable failure = null;
         arriving = arrival;
         try {
-            fits = maker.make(arrival, place, what, group, index, place.state.made(), room);
+            fits = maker.make(arrival, place, what, group, index, room);
             if (fits) {
                 arrival.join();
             }
@@ -267,7 +299,7 @@ public final class CreaturePlaces {
         }
         EntityLiving creature = arrival.creature();
         place.waits = SavedPlace.Waits.NOTHING;
-        place.state.count(index);
+        place.state.count(index, creature.getUniqueID());
         saveNumbers(due);
         log.creatureArrived(place.placement, place.type, place.name, what.entry().id(), arrival.isWhole(), creature.posX, creature.posY, creature.posZ);
         return true;
@@ -285,8 +317,47 @@ public final class CreaturePlaces {
         }
     }
 
+    /** Keeps the numbers of the places right when something happens to their creatures. */
+    private final class Counter implements CreatureWatch.News {
+
+        @Override
+        public void seen(EntityLiving creature, boolean lives) {
+            // The one that is on its way is counted when all of it is there.
+            if (arriving == null || arriving.creature() != creature) {
+                CreatureMark mark = CreatureMark.read(creature);
+                tell(creature, mark, due -> {
+                    CreatureContents.Place contents = known(due.place, ledgers.apply(creature.world));
+                    due.place.state.seen(contents == null ? null : new Menu(contents), random, creature.getUniqueID(), mark.number, mark.group, mark.creature, lives);
+                });
+            }
+        }
+
+        @Override
+        public void gone(EntityLiving creature) {
+            tell(creature, CreatureMark.read(creature), due -> due.place.state.gone(creature.getUniqueID()));
+        }
+
+        @Override
+        public void taken(EntityLiving creature) {
+            CreatureMark mark = CreatureMark.read(creature);
+            tell(creature, mark, due -> due.place.state.taken(creature.getUniqueID(), mark.number, mark.group, mark.creature));
+        }
+
+        /** Lets something happen to the place of a creature, when it is loaded. In another dimension a creature belongs to no place. */
+        private void tell(EntityLiving creature, CreatureMark mark, Consumer<Due> what) {
+            Chunk chunk = mark.dimension == creature.world.provider.getDimension() ? LoadedChunks.get(creature.world, mark.chunkX, mark.chunkZ) : null;
+            SavedPlace place = chunk == null ? null : places.get(chunk, mark.placement, mark.place);
+            if (place != null) {
+                Due due = new Due(chunk, place);
+                what.accept(due);
+                saveNumbers(due);
+            }
+        }
+    }
+
     /** Forgets everything between two server runs. */
     public void reset() {
+        watch.clear();
         places.clear();
         queue.clear();
         now = 0;
@@ -295,10 +366,39 @@ public final class CreaturePlaces {
 
     /** What {@link PlaceState} may know of a place's contents. */
     private static final class Menu implements PlaceState.Menu {
+        private static final int SECOND = 20;
+
+        private final CreatureSet set;
         private final List<CreatureContents.Group> groups;
 
         Menu(CreatureContents.Place contents) {
+            this.set = contents.set();
             this.groups = contents.groups();
+        }
+
+        @Override
+        public boolean returns() {
+            return set.returns();
+        }
+
+        @Override
+        public int total() {
+            return set.total();
+        }
+
+        @Override
+        public int mostAlive() {
+            return set.mostAlive();
+        }
+
+        @Override
+        public int leastWait() {
+            return set.leastWait() * SECOND;
+        }
+
+        @Override
+        public int mostWait() {
+            return set.mostWait() * SECOND;
         }
 
         @Override

@@ -77,8 +77,12 @@ final class SavedPlace {
         t.setIntArray("anchor", new int[] { anchorX, anchorY, anchorZ });
         synchronized (state) {
             t.setInteger("made", state.made());
+            t.setInteger("next", state.nextNumber());
             t.setInteger("group", state.group());
             t.setIntArray("rest", state.rest());
+            t.setIntArray("living", state.living());
+            t.setIntArray("owed", state.owed());
+            t.setInteger("wait", state.waits());
         }
         return t;
     }
@@ -92,6 +96,7 @@ final class SavedPlace {
             return null;
         }
         return new SavedPlace(t.getString("name"), pos[0], pos[1], pos[2], t.getByte("facing"), t.getLong("placement"), new ResourceLocation(t.getString("type")),
-                anchor[0], anchor[1], anchor[2], new PlaceState(t.getInteger("made"), t.getInteger("group"), t.getIntArray("rest")));
+                anchor[0], anchor[1], anchor[2], new PlaceState(t.getInteger("made"), t.getInteger("next"), t.getInteger("group"), t.getIntArray("rest"),
+                        t.getIntArray("living"), t.getIntArray("owed"), t.getInteger("wait")));
     }
 }
