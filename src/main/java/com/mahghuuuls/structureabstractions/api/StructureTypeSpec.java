@@ -155,6 +155,7 @@ public final class StructureTypeSpec {
     private final boolean softSlope;
     private final boolean allowWater;
     private final Map<String, MarkerHandler> markerHandlers;
+    private final Map<String, CreatureSet> creatures;
 
     private StructureTypeSpec(Builder b) {
         templates = Collections.unmodifiableList(new ArrayList<>(b.templates));
@@ -213,6 +214,7 @@ public final class StructureTypeSpec {
         softSlope = b.softSlope;
         allowWater = b.allowWater;
         markerHandlers = Collections.unmodifiableMap(new LinkedHashMap<>(b.markerHandlers));
+        creatures = Collections.unmodifiableMap(new LinkedHashMap<>(b.creatures));
     }
 
     public static Builder builder() {
@@ -522,6 +524,11 @@ public final class StructureTypeSpec {
         return markerHandlers;
     }
 
+    /** What arrives at creature places, by the name of the place. */
+    public Map<String, CreatureSet> creatures() {
+        return creatures;
+    }
+
     /** Collects a structure type's settings. Defaults are the library's shipped defaults. */
     public static final class Builder {
 
@@ -582,6 +589,7 @@ public final class StructureTypeSpec {
         private boolean softSlope;
         private boolean allowWater;
         private final Map<String, MarkerHandler> markerHandlers = new LinkedHashMap<>();
+        private final Map<String, CreatureSet> creatures = new LinkedHashMap<>();
 
         private Builder() {
         }
@@ -1081,6 +1089,17 @@ public final class StructureTypeSpec {
          */
         public Builder onMarker(String marker, MarkerHandler handler) {
             markerHandlers.put(marker, handler);
+            return this;
+        }
+
+        /**
+         * Says which creatures arrive at every creature place of this name in the templates, rooms or
+         * bridge pieces of this type. Their settings files then give only the name, the position and the
+         * facing of the place: creatures from both, or from neither, turn the type off. Called again
+         * for the same place, the last set counts.
+         */
+        public Builder creatures(String place, CreatureSet set) {
+            creatures.put(place, set);
             return this;
         }
 

@@ -136,15 +136,21 @@ public final class CreatureContents {
         private final Consumer<String> warn;
         private final Consumer<String> info;
         private final Set<PieceFile> seen = new HashSet<>();
+        /** What the code of the mod gives, by place. */
+        private final Map<String, CreatureSet> code;
+        private final Set<String> unused;
         private final Map<PieceFile, Map<String, Place>> all = new HashMap<>();
 
         /**
+         * @param code    the sets that the code of the mod gives, by the name of the place
          * @param reasons gets what makes the type unusable
          * @param warn    gets a line for each creature whose data has something that is ignored
          * @param info    gets a line for each optional creature that is not there
          */
-        Loading(DefinitionEnvironment env, Collection<String> reasons, Consumer<String> warn, Consumer<String> info) {
+        Loading(DefinitionEnvironment env, Map<String, CreatureSet> code, Collection<String> reasons, Consumer<String> warn, Consumer<String> info) {
             this.env = env;
+            this.code = code;
+            unused = new LinkedHashSet<>(code.keySet());
             this.reasons = reasons;
             this.warn = warn;
             this.info = info;
@@ -158,11 +164,18 @@ public final class CreatureContents {
             Map<String, Place> found = new HashMap<>();
             for (CreaturePlace p : template.declarations().creatures()) {
                 String what = "template " + file + " creature place " + p.name();
-                if (p.declared() == null) {
-                    reasons.add(what + " has no creatures: its file names only the place, and no code gives them");
+                unused.remove(p.name());
+                CreatureSet given = code.get(p.name());
+                if (given == null && code.containsKey(p.name())) {
+                    reasons.add(what + " gets null instead of creatures from the code of the mod");
                     continue;
                 }
-                Place place = check(what, p.declared(), env, reasons, warn, info);
+                if ((p.declared() == null) == (given == null)) {
+                    reasons.add(what + (given == null ? " has no creatures: its file names only the place, and no code gives them"
+                            : " gets its creatures twice, from its file and from the code of the mod"));
+                    continue;
+                }
+                Place place = check(what, given == null ? p.declared() : given, env, reasons, warn, info);
                 if (place != null) {
                     found.put(p.name(), place);
                 }
@@ -170,6 +183,11 @@ public final class CreatureContents {
             if (!found.isEmpty()) {
                 all.put(file, found);
             }
+        }
+
+        /** Tells of creatures from the code that no place got, such as after a typing mistake. For the end, also of a type that is off. */
+        void warnUnused() {
+            unused.forEach(name -> warn.accept("the code of the mod gives creatures for the place " + name + ", but no usable template declares such a place"));
         }
 
         /** What was found, for a type without a problem. */
@@ -219,6 +237,10 @@ public final class CreatureContents {
             }
             List<Creature> creatures = new ArrayList<>();
             for (CreatureEntry entry : g.creatures()) {
+                if (entry == null) {
+                    found.add("has null as a creature");
+                    continue;
+                }
                 Creature creature = creature(what, entry, env, found, warn, info);
                 if (creature != null) {
                     creatures.add(creature);

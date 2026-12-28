@@ -1,5 +1,7 @@
 package com.mahghuuuls.structureabstractions.pilot;
 
+import com.mahghuuuls.structureabstractions.api.CreatureEntry;
+import com.mahghuuuls.structureabstractions.api.CreatureSet;
 import com.mahghuuuls.structureabstractions.api.MarkerContext;
 import com.mahghuuuls.structureabstractions.api.PieceFile;
 import com.mahghuuuls.structureabstractions.api.RoomSet;
@@ -157,8 +159,10 @@ public class StructureAbstractionsPilotMod {
         // Test only: types that take their template and its declarations from the pack template folder, by name.
         for (String pack : System.getProperty("structureabstractions.pilot.pack", "").split(",")) {
             if (!pack.isEmpty()) {
-                event.register(id(pack), StructureTypeSpec.builder().packTemplate(id(pack)).allowDimensions(0).chance(0).spacing(0)
-                        .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest).build());
+                StructureTypeSpec.Builder spec = StructureTypeSpec.builder().packTemplate(id(pack)).allowDimensions(0).chance(0).spacing(0)
+                        .onMarker("loot", StructureAbstractionsPilotMod::fillLootChest);
+                guards(spec, pack);
+                event.register(id(pack), spec.build());
             }
         }
         String hall = System.getProperty("structureabstractions.pilot.hall");
@@ -417,7 +421,24 @@ public class StructureAbstractionsPilotMod {
                 spec.islandFill(net.minecraft.block.Block.getBlockFromName(big[5]).getDefaultState());
             }
         }
+        guards(spec, at[0]);
         event.register(id("big_" + at[0]), spec.build());
+    }
+
+    /**
+     * Test only: creatures given in code. {@code structureabstractions.pilot.guards=<type>/<place>=<creature>*<number>,...} with
+     * "&lt;creature&gt;*&lt;number&gt;*&lt;total&gt;" for creatures that return, at most number at a time.
+     */
+    private static void guards(StructureTypeSpec.Builder spec, String type) {
+        for (String guard : System.getProperty("structureabstractions.pilot.guards", "").split(",")) {
+            String[] g = guard.split("=");
+            if (g[0].startsWith(type + "/")) {
+                String[] what = g[1].split("\\*");
+                int number = Integer.parseInt(what[1]);
+                CreatureSet.Builder set = what.length > 2 ? CreatureSet.returning(Integer.parseInt(what[2])).mostAlive(number).wait(1, 2) : CreatureSet.once();
+                spec.creatures(g[0].substring(type.length() + 1), set.group(1, CreatureEntry.of(new ResourceLocation(what[0].replace('/', ':'))).count(number, number).data("{CustomName:\"code\"}")).build());
+            }
+        }
     }
 
     /** The rooms to choose from: name, weight, fewest and most times; -1 for no limit. */

@@ -582,7 +582,7 @@ class CreaturePlaceTest {
         ResourceLocation id = new ResourceLocation("test:crypt");
         both.put(PieceFile.jar(id), files.put("test:crypt", 5, 4, 5, place(ZOMBIE)).load("test:crypt").template);
         both.put(PieceFile.pack(id), files.put("test:crypt", 5, 4, 5, one("{\"id\": \"minecraft:witch\"}")).load("test:crypt").template);
-        CreatureContents.Loading loading = new CreatureContents.Loading(files, new ArrayList<>(), l -> { }, l -> { });
+        CreatureContents.Loading loading = new CreatureContents.Loading(files, Collections.<String, CreatureSet>emptyMap(), new ArrayList<>(), l -> { }, l -> { });
         both.forEach(loading::add);
         CreatureContents contents = loading.done();
         Assembly made = Assembly.of(Arrays.asList(new Assembly.Piece(id, Assembly.Source.PACK, 1, Collections.<String>emptyList()),
@@ -591,6 +591,83 @@ class CreaturePlaceTest {
         assertEquals("minecraft:zombie", contents.of(made, id, "2/guard").groups().get(0).creatures().get(0).entry().id().toString());
         Assembly opened = Assembly.opened(new Assembly.Piece(id, Assembly.Source.PACK, 1, Collections.singletonList("door")));
         assertEquals("minecraft:witch", contents.of(opened, id, "guard").groups().get(0).creatures().get(0).entry().id().toString());
+    }
+
+    // Creatures from code.
+
+    private StructureType withCode(String sidecar, String place, CreatureSet set) {
+        infos.clear();
+        warnings.clear();
+        files.put("test:crypt", 5, 4, 5, sidecar);
+        return registry(StructureTypeSpec.builder().template(new ResourceLocation("test:crypt")).creatures(place, set).build()).get(TYPE);
+    }
+
+    private static String text(CreatureContents.Place p) {
+        StringBuilder out = new StringBuilder(p.set() + " " + p.set().distance() + " " + p.set().spread() + " " + p.set().total() + " " + p.set().mostAlive() + " " + p.set().leastWait() + " " + p.set().mostWait());
+        p.groups().forEach(g -> g.creatures().forEach(c -> out.append('|').append(g.weight()).append(' ').append(c.entry()).append(' ').append(c.body().data())));
+        return out.toString().replaceAll("@[0-9a-f]+", "");
+    }
+
+    @Test
+    void codeAndFileGiveTheSameCreatures() {
+        CreatureSet set = CreatureSet.returning(20).mostAlive(4).wait(5, 9).distance(40).spread(3)
+                .group(3, CreatureEntry.of(new ResourceLocation("minecraft:skeleton")).count(1, 2).withoutExtras(), CreatureEntry.of(new ResourceLocation("no:beast")).optional())
+                .group(1, CreatureEntry.of(new ResourceLocation("minecraft:witch")).data("{CustomName:\"Boss\"}")).build();
+        String inFile = text(contents(crypt(place("\"distance\": 40, \"spread\": 3, \"returns\": {\"total\": 20, \"most_alive\": 4, \"wait\": [5, 9]}, \"groups\": ["
+                + "{\"weight\": 3, \"creatures\": [{\"id\": \"minecraft:skeleton\", \"count\": [1, 2], \"extras\": false}, {\"id\": \"no:beast\", \"optional\": true}]}, "
+                + "{\"creatures\": [{\"id\": \"minecraft:witch\", \"data\": " + quoted("{CustomName:\"Boss\"}") + "}]}]")), "guard"));
+        assertEquals(inFile, text(contents(withCode(place(""), "guard", set), "guard")));
+        assertEquals(Collections.emptyList(), warnings, "nothing to warn about");
+        assertTrue(inFile.contains("Boss") && inFile.contains("40 3 20 4 5 9"), inFile);
+    }
+
+    @Test
+    void creaturesFromFileAndCodeTurnTheTypeOff() {
+        CreatureSet set = CreatureSet.once().group(1, CreatureEntry.of(new ResourceLocation("minecraft:witch"))).build();
+        assertFalse(withCode(place(ZOMBIE), "guard", set).enabled());
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("creature place guard gets its creatures twice")), warnings.toString());
+    }
+
+    @Test
+    void codeForAPlaceThatNoTemplateHasIsWarnedAbout() {
+        CreatureSet set = CreatureSet.once().group(1, CreatureEntry.of(new ResourceLocation("minecraft:witch"))).build();
+        assertTrue(withCode(place(ZOMBIE), "gaurd", set).enabled());
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("gaurd")), warnings.toString());
+        assertFalse(withCode(place(""), "gaurd", set).enabled(), "nobody gives the place of the file its creatures");
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("for the place gaurd, but")), warnings.toString());
+    }
+
+    @Test
+    void aNameInSeveralPiecesGetsTheSameCreaturesAndTheLastSetCounts() {
+        String sidecar = "{\"format\": 3, \"ground_level\": 1, \"creatures\": [{\"name\": \"troll\", \"pos\": [2,1,2]}]}";
+        files.put("test:end", 5, 4, 6, sidecar);
+        files.put("test:mid", 5, 4, 4, sidecar);
+        ResourceLocation end = new ResourceLocation("test:end");
+        CreatureSet last = CreatureSet.once().group(1, CreatureEntry.of(new ResourceLocation("minecraft:witch"))).build();
+        StructureType type = registry(StructureTypeSpec.builder().bridge(end, new ResourceLocation("test:mid"), end, 3)
+                .creatures("troll", CreatureSet.once().group(1, CreatureEntry.of(new ResourceLocation("minecraft:zombie"))).build()).creatures("troll", last).build()).get(TYPE);
+        assertTrue(type.enabled(), type.disabledReasons().toString());
+        Template bridge = type.bridge().longest();
+        assertEquals(5, bridge.declarations().creatures().size());
+        for (CreaturePlace p : bridge.declarations().creatures()) {
+            assertSame(last, type.creatures().of(bridge.assembly(), bridge.id(), p.name()).set(), p.name());
+        }
+    }
+
+    @Test
+    void anUnusableTemplateIsNotSaidToHaveNoSuchPlace() {
+        CreatureSet set = CreatureSet.once().group(1, CreatureEntry.of(new ResourceLocation("minecraft:zombie"))).build();
+        StructureType type = registry(StructureTypeSpec.builder().template(new ResourceLocation("test:missing")).creatures("guard", set).build()).get(TYPE);
+        assertFalse(type.enabled());
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("no usable template declares")), warnings.toString());
+    }
+
+    @Test
+    void nullFromTheCodeTurnsOnlyTheTypeOff() {
+        assertFalse(withCode(place(""), "guard", null).enabled());
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("creature place guard gets null")), warnings.toString());
+        assertFalse(withCode(place(""), "guard", CreatureSet.once().group(1, (CreatureEntry) null).build()).enabled());
+        assertTrue(warnings.stream().anyMatch(w -> w.contains("creature place guard has null as a creature")), warnings.toString());
     }
 
     // Many creatures.

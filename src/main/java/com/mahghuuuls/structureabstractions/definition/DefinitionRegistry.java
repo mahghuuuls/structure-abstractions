@@ -353,8 +353,14 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     private StructureType load(ResourceLocation id, StructureTypeSpec spec, Report report) {
         List<String> reasons = new ArrayList<>();
-        CreatureContents.Loading creatures = new CreatureContents.Loading(env, reasons, line -> report.warn("Structure type " + id + ": " + line),
+        CreatureContents.Loading creatures = new CreatureContents.Loading(env, spec.creatures(), reasons, line -> report.warn("Structure type " + id + ": " + line),
                 line -> report.info("Structure type " + id + ": " + line));
+        StructureType type = load(id, spec, reasons, creatures, report);
+        creatures.warnUnused();
+        return type;
+    }
+
+    private StructureType load(ResourceLocation id, StructureTypeSpec spec, List<String> reasons, CreatureContents.Loading creatures, Report report) {
         checkSpec(spec, reasons);
         warnUnknownNames(id, spec, env, report);
 
