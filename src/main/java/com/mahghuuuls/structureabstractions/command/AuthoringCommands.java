@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 import com.mahghuuuls.structureabstractions.api.CreatureEntry;
 import com.mahghuuuls.structureabstractions.api.CreatureSet;
 import com.mahghuuuls.structureabstractions.definition.AccessVolume;
+import com.mahghuuuls.structureabstractions.definition.CapturedCreatures;
 import com.mahghuuuls.structureabstractions.definition.CreaturePlace;
 import com.mahghuuuls.structureabstractions.definition.Declarations;
 import com.mahghuuuls.structureabstractions.definition.DefinitionEnvironment;
@@ -39,7 +40,7 @@ import net.minecraft.world.World;
  */
 final class AuthoringCommands {
 
-    private static final String CAPTURE_USAGE = "/structureabstractions capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]";
+    private static final String CAPTURE_USAGE = "/structureabstractions capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [creatures] [replace]";
     private static final String DECLARE_USAGE = "/structureabstractions declare <name> marker <marker> <x> <y> <z> [facing]"
             + " | access <x1> <y1> <z1> <x2> <y2> <z2> [<support x1> <y1> <z1> <x2> <y2> <z2>]"
             + " | creature <place> <x> <y> <z> <facing> <entity id>"
@@ -66,10 +67,13 @@ final class AuthoringCommands {
         String name = name(args[1]);
         Box box = box(sender, args, 2);
         boolean contents = false;
+        boolean creatures = false;
         boolean replace = false;
         for (int i = 8; i < args.length; i++) {
             if (args[i].equals("contents")) {
                 contents = true;
+            } else if (args[i].equals("creatures")) {
+                creatures = true;
             } else if (args[i].equals("replace")) {
                 replace = true;
             } else {
@@ -80,7 +84,7 @@ final class AuthoringCommands {
         Exports exports = exports(server);
         Exports.Captured captured;
         try {
-            captured = exports.captureAndSave(name, world, box, contents, replace);
+            captured = exports.captureAndSave(name, world, box, contents, creatures, replace);
         } catch (Exports.ExportException e) {
             throw new CommandException(e.getMessage());
         }
@@ -89,17 +93,32 @@ final class AuthoringCommands {
         lines.add("Captured " + name + ": " + info.size.sizeX() + " by " + info.size.sizeY() + " by " + info.size.sizeZ() + " blocks from "
                 + info.originX + " " + info.originY + " " + info.originZ + " (template 0 0 0) in dimension " + info.dimension
                 + "; " + (contents ? "container contents kept" : captured.emptied + " container(s) emptied (add contents to keep them)")
-                + "; " + captured.entitiesLeftOut + " entit" + (captured.entitiesLeftOut == 1 ? "y" : "ies") + " left out. Files: "
+                + "; " + (creatures ? captured.creatures.saved() + " creature(s) saved in " + captured.creatures.places().size() + " place(s); " : "")
+                + captured.creatures.leftOut() + (creatures ? "" : " (add creatures to save the creatures)") + ". Files: "
                 + exports.template(name) + ", .sa.json, .capture.json.");
         if (!captured.itemsKept.isEmpty()) {
             lines.add("Block data at " + String.join("; ", captured.itemsKept) + " still holds items under keys this library does not know"
                     + " as container contents; check them before you ship the template.");
         }
+        for (String line : captured.creatures.refused()) {
+            lines.add("Not saved: " + line + ".");
+        }
         if (captured.sidecarKept) {
-            lines.add("The existing sidecar " + exports.sidecar(name).getName() + " is kept; its declarations are checked below.");
+            lines.add("The existing sidecar " + exports.sidecar(name).getName() + " is kept" + (creatures ? ", with new places for the creatures of a capture" : earlier(exports, name))
+                    + "; its declarations are checked below.");
         }
         lines.addAll(checkExport(exports, name));
         return lines;
+    }
+
+    /** Says that creatures of an earlier capture are still there, because this one did not look at them. */
+    private static String earlier(Exports exports, String name) {
+        try {
+            long places = exports.declarations(name).creatures().stream().filter(CapturedCreatures::isCaptured).count();
+            return places == 0 ? "" : ", with " + places + " creature place(s) of an earlier capture (add creatures to renew them)";
+        } catch (Exports.ExportException e) {
+            return ""; // the check below says what is wrong with it
+        }
     }
 
     List<String> declare(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
@@ -144,7 +163,8 @@ final class AuthoringCommands {
                 info = exports.captureInfo(name, sender.getEntityWorld().provider.getDimension());
                 Declarations.Space space = Declarations.Space.byKey(args[2]);
                 if (args[2].equals("marker")) {
-                    if (args.length < 7 || args.length > 8) {
+                    // Two spaces make an empty name, and the file could not be read with one.
+                    if (args.length < 7 || args.length > 8 || args[3].isEmpty()) {
                         throw new WrongUsageException(DECLARE_USAGE);
                     }
                     BlockPos at = CommandBase.parseBlockPos(sender, args, 4, false);

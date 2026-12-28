@@ -1106,7 +1106,7 @@ class DefinitionLoadingTest {
         assertEquals(new java.io.File(dir.toFile(), "structureabstractions/exports"), exports.folder());
         Exports.CaptureInfo info = new Exports.CaptureInfo(10, 60, 10, 3, 2, 3, 0);
         Exports.Captured first = new Exports.Captured(structure(3, 2, 3, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}), 0,
-                Collections.<String>emptyList(), 0, null, false);
+                Collections.<String>emptyList(), null, null, false);
         assertFalse(exports.save("ruin", first, info, false), "a new export gets an empty sidecar");
         assertTrue(exports.sidecar("ruin").isFile());
         Exports.ExportException exists = org.junit.jupiter.api.Assertions.assertThrows(Exports.ExportException.class,
@@ -1115,7 +1115,7 @@ class DefinitionLoadingTest {
 
         // An existing export is refused before the world is read: no world is given here.
         Exports.ExportException early = org.junit.jupiter.api.Assertions.assertThrows(Exports.ExportException.class,
-                () -> exports.captureAndSave("ruin", null, Box.between(0, 0, 0, 2, 1, 2), false, false));
+                () -> exports.captureAndSave("ruin", null, Box.between(0, 0, 0, 2, 1, 2), false, false, false));
         assertTrue(early.getMessage().contains("add replace"), early.getMessage());
 
         exports.saveDeclarations("ruin", exports.declarations("ruin").withMarker(new Marker("loot", 1, 0, 1, 2)));

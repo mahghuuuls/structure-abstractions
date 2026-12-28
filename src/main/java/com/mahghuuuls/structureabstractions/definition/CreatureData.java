@@ -3,8 +3,10 @@ package com.mahghuuuls.structureabstractions.definition;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
 
@@ -13,6 +15,7 @@ import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTException;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.nbt.NBTUtil;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.util.Constants;
 
@@ -33,6 +36,21 @@ final class CreatureData {
     /** Where one creature is and which one it is. */
     private static final List<String> OF_ONE_CREATURE = Collections.unmodifiableList(Arrays.asList(
             "Pos", "Motion", "Rotation", "UUIDMost", "UUIDLeast", "UUID", "Dimension"));
+
+    /** What more belongs to one creature, to its moment or to the game it was made in, when everything is taken from a living one. */
+    private static final List<String> OF_ITS_LIFE = Collections.unmodifiableList(Arrays.asList(
+            "Health", "AbsorptionAmount", "Attributes", "HurtTime", "HurtByTimestamp", "DeathTime", "HurtBy", "Anger", "InLove",
+            "Fire", "Air", "FallDistance", "OnGround", "FallFlying", "PortalCooldown", "Leashed", "Leash", "ForgeData", "ForgeCaps",
+            // Timers after which a creature starves, changes, vanishes or explodes.
+            "LifeTicks", "ConversionTime", "SkeletonTrapTime", "SpellTicks", "Invul", "ignited", "WillExplode",
+            // What only an owner makes sense of: without one, a wolf would walk about sitting, and a dragon would be tame but obey nobody.
+            "Sitting", "Command", "TamedDragon", "TamingPlayer", "TamingLevel",
+            // Spots in the world: of a shulker, a vex, and the homes that creatures of Ice and Fire fly back to.
+            "APX", "APY", "APZ", "BoundX", "BoundY", "BoundZ",
+            "HasHomePosition", "HomeAreaX", "HomeAreaY", "HomeAreaZ", "HomeDimension", "HomePos", "ReturningHome", "WormHome"));
+
+    /** Names of another creature, a player or a nest, such as an owner: a copy would follow the owner of the first one. */
+    private static final Pattern OF_SOMEBODY_ELSE = Pattern.compile("(.*UUID|LoveCause|ConversionPlayer)(Most|Least)?");
 
     private CreatureData() {
     }
@@ -67,6 +85,52 @@ final class CreatureData {
             dropped.add(ID);
         }
         return clean(data, dropped, problems) ? data : null;
+    }
+
+    /**
+     * The text for a creature like one that lives, from everything that the game saves of it.
+     *
+     * @param saved its data; riders are in it as in a text, each with its id
+     * @return the text, or null when a problem was added
+     */
+    @Nullable
+    static String textOf(NBTTagCompound saved, List<String> problems) {
+        NBTTagCompound data = saved.copy();
+        if (!clean(data, new HashSet<>(), problems)) {
+            return null;
+        }
+        forgetLife(data);
+        String text = data.toString();
+        NBTTagCompound again = read(text, new HashSet<>(), problems);
+        if (again == null) {
+            return null;
+        }
+        if (!NBTUtil.areNBTEquals(data, again, true)) {
+            problems.add("has data that is not the same when it is read again");
+            return null;
+        }
+        return text;
+    }
+
+    private static void forgetLife(NBTTagCompound data) {
+        OF_ITS_LIFE.forEach(data::removeTag);
+        new ArrayList<>(data.getKeySet()).stream().filter(key -> OF_SOMEBODY_ELSE.matcher(key).matches()).forEach(data::removeTag);
+        data.getTagList(RIDERS, Constants.NBT.TAG_COMPOUND).forEach(rider -> forgetLife((NBTTagCompound) rider));
+    }
+
+    /** Puts riders into the data of what they ride. */
+    static void seat(NBTTagCompound mount, List<NBTTagCompound> riders) {
+        mount.removeTag(RIDERS);
+        if (!riders.isEmpty()) {
+            NBTTagList list = new NBTTagList();
+            riders.forEach(list::appendTag);
+            mount.setTag(RIDERS, list);
+        }
+    }
+
+    /** Writes the kind of a rider into its data. */
+    static void name(NBTTagCompound rider, ResourceLocation id) {
+        rider.setString(ID, id.toString());
     }
 
     /** How many levels the text opens inside each other, up to the first mistake in it. */

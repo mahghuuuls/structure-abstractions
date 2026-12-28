@@ -472,6 +472,9 @@ public final class CreaturePlaces {
         if (!isNear(place, contents, players)) {
             return "waiting for a player";
         }
+        if (menu.returns() && place.state.alive() >= menu.mostAlive()) {
+            return "waiting until one is gone";
+        }
         // The reason is about a creature that is still to come.
         switch (place.state.outstanding(menu) == 0 ? SavedPlace.Waits.NOTHING : place.waits) {
         case PEACEFUL:
@@ -481,7 +484,7 @@ public final class CreaturePlaces {
         case REFUSED:
             return "refused";
         default:
-            return menu.returns() && place.state.alive() >= menu.mostAlive() ? "waiting until one is gone" : "waiting for time";
+            return "waiting for time";
         }
     }
 

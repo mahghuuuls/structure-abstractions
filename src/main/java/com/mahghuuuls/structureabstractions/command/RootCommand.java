@@ -114,7 +114,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|requests [page]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation] [seed=<number>] [big]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|creatures stop <id>|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|requests [page]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation] [seed=<number>] [big]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|creatures stop <id>|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [creatures] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
     }
 
     @Override

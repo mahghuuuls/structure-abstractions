@@ -8,6 +8,8 @@ import java.io.OutputStream;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -20,14 +22,11 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants;
@@ -119,25 +118,25 @@ public final class Exports {
 
     // Capture.
 
-    /** What a capture took: the template, the blocks emptied, the blocks still holding item data, and the entities left out. */
+    /** What a capture took: the template, the blocks emptied, the blocks still holding item data, and what else was there. */
     public static final class Captured {
         public final NBTTagCompound template;
         public final int emptied;
         /** Template positions of blocks whose data still holds items under keys this library does not know as contents. */
         public final List<String> itemsKept;
-        public final int entitiesLeftOut;
+        public final CapturedCreatures creatures;
         /** The capture's origin, size and dimension, as saved in the capture file; null before it is saved. */
         @Nullable
         public final CaptureInfo info;
         /** Whether an existing sidecar was kept when the capture was saved. */
         public final boolean sidecarKept;
 
-        Captured(NBTTagCompound template, int emptied, List<String> itemsKept, int entitiesLeftOut, @Nullable CaptureInfo info,
+        Captured(NBTTagCompound template, int emptied, List<String> itemsKept, CapturedCreatures creatures, @Nullable CaptureInfo info,
                  boolean sidecarKept) {
             this.template = template;
             this.emptied = emptied;
             this.itemsKept = itemsKept;
-            this.entitiesLeftOut = entitiesLeftOut;
+            this.creatures = creatures;
             this.info = info;
             this.sidecarKept = sidecarKept;
         }
@@ -147,14 +146,21 @@ public final class Exports {
      * Captures the box as export {@code name} and saves it: refused before anything is read when
      * the export exists and {@code replace} is not given. The box's lowest corner is the
      * template's 0, 0, 0.
+     *
+     * @param creatures whether creatures are saved too, in the sidecar; places of an earlier capture are replaced, others are kept
      */
-    public Captured captureAndSave(String name, World world, Box box, boolean contents, boolean replace) throws ExportException {
+    public Captured captureAndSave(String name, World world, Box box, boolean contents, boolean creatures, boolean replace) throws ExportException {
         refuseExisting(name, replace);
-        Captured taken = capture(world, box, contents);
+        // Read before anything is written, because one that cannot be read must not be lost.
+        Declarations before = creatures ? declarations(name) : null;
+        Captured taken = capture(world, box, contents, creatures);
         CaptureInfo info = new CaptureInfo(box.minX(), box.minY(), box.minZ(), box.sizeX(), box.sizeY(), box.sizeZ(),
                 world.provider.getDimension());
         boolean kept = save(name, taken, info, replace);
-        return new Captured(taken.template, taken.emptied, taken.itemsKept, taken.entitiesLeftOut, info, kept);
+        if (creatures) {
+            saveDeclarations(name, taken.creatures.putInto(before));
+        }
+        return new Captured(taken.template, taken.emptied, taken.itemsKept, taken.creatures, info, kept);
     }
 
     private void refuseExisting(String name, boolean replace) throws ExportException {
@@ -175,11 +181,11 @@ public final class Exports {
 
     /**
      * Takes the blocks in the box with the game's own structure capture, as a structure block
-     * does: block states and block data, no entities, structure void left out. Without {@code
+     * does: block states and block data, structure void left out. Without {@code
      * contents}, container contents are removed and any other item data is reported. Reads loaded
      * chunks only: an area not fully loaded is refused.
      */
-    static Captured capture(World world, Box box, boolean contents) throws ExportException {
+    static Captured capture(World world, Box box, boolean contents, boolean creatures) throws ExportException {
         String refusal = sizeRefusal(box, world.getHeight());
         if (refusal != null) {
             throw new ExportException(refusal);
@@ -194,14 +200,7 @@ public final class Exports {
         NBTTagCompound nbt = t.writeToNBT(new NBTTagCompound());
         int emptied = contents ? 0 : removeContents(nbt);
         List<String> kept = contents ? new ArrayList<>() : itemsKept(nbt);
-        AxisAlignedBB aabb = new AxisAlignedBB(box.minX(), box.minY(), box.minZ(), box.maxX() + 1, box.maxY() + 1, box.maxZ() + 1);
-        int entities = 0;
-        for (Entity e : world.getEntitiesWithinAABB(Entity.class, aabb)) {
-            if (!(e instanceof EntityPlayer)) {
-                entities++;
-            }
-        }
-        return new Captured(nbt, emptied, kept, entities, null, false);
+        return new Captured(nbt, emptied, kept, CapturedCreatures.in(world, box, creatures), null, false);
     }
 
     /** Removes container contents from every block's data in a captured template; returns how many blocks lost some. */
@@ -322,7 +321,10 @@ public final class Exports {
 
     void writeSidecar(String name, Declarations declarations) throws IOException {
         Files.createDirectories(folder.toPath());
-        Files.write(sidecar(name).toPath(), SidecarWriter.write(declarations).getBytes(StandardCharsets.UTF_8));
+        // Beside it first, because a full disk must not cost what was written by hand.
+        Path fresh = new File(folder, name + ".sa.json.new").toPath();
+        Files.write(fresh, SidecarWriter.write(declarations).getBytes(StandardCharsets.UTF_8));
+        Files.move(fresh, sidecar(name).toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
 
     void writeInfo(String name, CaptureInfo info) throws IOException {
