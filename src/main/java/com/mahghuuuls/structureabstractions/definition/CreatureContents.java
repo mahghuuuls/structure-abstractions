@@ -36,15 +36,12 @@ public final class CreatureContents {
     /** One kind of creature of a group, ready to be made. */
     public static final class Creature {
         private final CreatureEntry entry;
-        private final NBTTagCompound data;
+        private final CreatureBody body;
         private final boolean missing;
-        /** How many living creatures one of it is, with its riders. */
-        private final int bodies;
 
-        private Creature(CreatureEntry entry, NBTTagCompound data, boolean missing) {
-            this.bodies = 1 + CreatureData.riders(data).size();
+        private Creature(CreatureEntry entry, CreatureBody body, boolean missing) {
             this.entry = entry;
-            this.data = data;
+            this.body = body;
             this.missing = missing;
         }
 
@@ -53,9 +50,14 @@ public final class CreatureContents {
             return entry;
         }
 
-        /** A copy of its data, without what belongs to one single creature. */
-        public NBTTagCompound data() {
-            return data.copy();
+        /** What arrives, with its riders. */
+        public CreatureBody body() {
+            return body;
+        }
+
+        /** How many living creatures one of it is, with its riders. */
+        private long bodies() {
+            return body.kinds().size();
         }
 
         /** Whether it is optional and it or a rider of it is not registered, so that it never arrives. */
@@ -111,9 +113,9 @@ public final class CreatureContents {
         /** How many creatures of it can live at the same time, riders included; for a place where they return each counts as the one with the most riders. */
         long mostLiving() {
             if (!set.returns()) {
-                return groups.stream().mapToLong(g -> g.creatures.stream().filter(c -> !c.missing).mapToLong(c -> (long) c.entry.most() * c.bodies).sum()).max().orElse(0);
+                return groups.stream().mapToLong(g -> g.creatures.stream().filter(c -> !c.missing).mapToLong(c -> c.entry.most() * c.bodies()).sum()).max().orElse(0);
             }
-            long most = groups.stream().flatMap(g -> g.creatures.stream()).filter(c -> !c.missing).mapToLong(c -> c.bodies).max().orElse(0);
+            long most = groups.stream().flatMap(g -> g.creatures.stream()).filter(c -> !c.missing).mapToLong(Creature::bodies).max().orElse(0);
             return most * Math.min(set.mostAlive(), set.total());
         }
     }
@@ -248,10 +250,9 @@ public final class CreatureContents {
                 return null;
             }
         }
-        List<ResourceLocation> kinds = CreatureData.riders(data);
-        kinds.add(0, entry.id());
+        CreatureBody body = CreatureData.body(entry.id(), data);
         boolean missing = false;
-        for (ResourceLocation id : new LinkedHashSet<>(kinds)) {
+        for (ResourceLocation id : new LinkedHashSet<>(body.kinds())) {
             DefinitionEnvironment.CreatureKind kind = env.creatureKind(id);
             if (kind == DefinitionEnvironment.CreatureKind.OTHER) {
                 found.add("has " + id + ", which is not a living creature with its own behavior");
@@ -262,7 +263,7 @@ public final class CreatureContents {
                 found.add("needs creature " + id + ", which is not registered");
             }
         }
-        return found.size() > before ? null : new Creature(entry, data, missing);
+        return found.size() > before ? null : new Creature(entry, body, missing);
     }
 
     /**

@@ -2,11 +2,9 @@ package com.mahghuuuls.structureabstractions.creatures;
 
 import java.util.HashSet;
 import java.util.Set;
-import java.util.function.Predicate;
-
-import javax.annotation.Nullable;
 
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityAgeable;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.SharedMonsterAttributes;
@@ -16,12 +14,13 @@ import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.event.ForgeEventFactory;
 
-import com.mahghuuuls.structureabstractions.api.CreatureEntry;
+import com.mahghuuuls.structureabstractions.definition.CreatureBody;
 import com.mahghuuuls.structureabstractions.definition.CreatureContents;
 
 /**
@@ -30,8 +29,7 @@ import com.mahghuuuls.structureabstractions.definition.CreatureContents;
  * start, when an item is put into a slot, when it joins, or at its first tick, and each of these
  * must see the author's data or come after it. So the author's numbers are written twice, before
  * the event and at the end with what the event made of them, and nothing is written on a creature
- * after it joined. Partners that its normal start put into
- * the world itself are only told to stay.
+ * after it joined.
  */
 final class CreatureMaker {
 
@@ -49,41 +47,63 @@ final class CreatureMaker {
     }
 
     /**
-     * Makes the next creature of a place, not yet in the world.
+     * Makes the next creature of a place with its riders, not yet in the world.
      *
-     * @param fits   asked with the creature on its spot before its normal start, which can already put a partner into the world
-     * @param number the number of this arrival
-     * @return the creature, or null when it does not fit
+     * @param arrival gets the creature; what its normal start puts into the world must be told to it
+     * @param number  the number of this arrival
+     * @return false when there is no room for it
      */
-    @Nullable
-    EntityLiving make(World world, SavedPlace place, CreatureContents.Creature what, int group, int index, int number, Predicate<EntityLiving> fits) {
-        CreatureEntry entry = what.entry();
-        Entity made = EntityList.createEntityByIDFromName(entry.id(), world);
+    boolean make(Arrival arrival, SavedPlace place, CreatureContents.Creature what, int group, int index, int number, RoomFinder room) {
+        World world = arrival.world;
+        CreatureBody body = what.body();
+        // Asked before its normal start, which can already put partners into the world.
+        Arrival sample = new Arrival(world, place);
+        EntityLiving measured = create(world, body.id());
+        measured.setPosition(place.x + 0.5, place.y, place.z + 0.5);
+        // Also without data: a slime has no size of its own before it was read once.
+        readWith(measured, body.data());
+        fitAge(measured);
+        sample.creature(measured);
+        BlockPos spot = room.settle(sample);
+        if (spot == null) {
+            return false;
+        }
+        EntityLiving creature = create(world, body.id());
+        arrival.creature(creature);
+        makeReady(creature, measured.posX, measured.posY, measured.posZ, place.facing * 90, body.data(), what.entry().hasExtras());
+        arrival.leaveStranger();
+        addRiders(arrival, creature, body, what.entry().hasExtras());
+        // A creature that grew in its normal start is not on the middle of its spot any more. It keeps that spot when it can, because some remember their first one.
+        arrival.moveTo(spot);
+        if (!room.isGood(arrival) && room.settle(arrival) == null) {
+            return false;
+        }
+        creature.getEntityData().setTag(MARK, mark(world, place, group, index, number));
+        return true;
+    }
+
+    private static EntityLiving create(World world, ResourceLocation id) {
+        Entity made = EntityList.createEntityByIDFromName(id, world);
         if (!(made instanceof EntityLiving)) {
-            throw new IllegalStateException("the game made " + made + " for " + entry.id());
+            throw new IllegalStateException("the game made " + made + " for " + id);
         }
-        EntityLiving creature = (EntityLiving) made;
-        float yaw = place.facing * 90;
-        creature.setLocationAndAngles(place.x + 0.5, place.y, place.z + 0.5, yaw, 0);
-        if (!fits.test(creature)) {
-            return null;
-        }
-        NBTTagCompound data = what.data();
+        return (EntityLiving) made;
+    }
+
+    private void makeReady(EntityLiving creature, double x, double y, double z, float yaw, NBTTagCompound data, boolean extras) {
+        World world = creature.world;
+        creature.setLocationAndAngles(x, y, z, yaw, 0);
         // Some mods multiply the stats here, so the author's numbers must be there already.
         NBTTagList numbers = known(creature, data.getTagList(ATTRIBUTES, Constants.NBT.TAG_COMPOUND));
         SharedMonsterAttributes.setAttributeModifiers(creature.getAttributeMap(), numbers);
         boolean taken = ForgeEventFactory.doSpecialSpawn(creature, world, (float) creature.posX, (float) creature.posY, (float) creature.posZ, null);
         numbers = asTheyAre(creature, numbers);
-        if (!taken && entry.hasExtras()) {
+        if (!taken && extras) {
             Set<AttributeModifier> wanted = bonuses(creature, numbers);
             creature.onInitialSpawn(world.getDifficultyForLocation(new BlockPos(creature)), null);
             keepOnly(creature, numbers, wanted); // not later: reading the data gives a small zombie its own speed bonus
         }
-        if (!data.isEmpty()) {
-            NBTTagCompound all = creature.writeToNBT(new NBTTagCompound());
-            all.merge(data);
-            creature.readFromNBT(all);
-        }
+        addData(creature, data);
         // Looks useless, but mods such as Ice and Fire work out stats at the moment an item is put into a slot.
         for (EntityEquipmentSlot slot : EntityEquipmentSlot.values()) {
             creature.setItemStackToSlot(slot, creature.getItemStackFromSlot(slot));
@@ -92,16 +112,11 @@ final class CreatureMaker {
         // All of the above can have replaced the author's numbers and what the mods made of them.
         SharedMonsterAttributes.setAttributeModifiers(creature.getAttributeMap(), numbers);
         creature.setHealth(data.hasKey(HEALTH, Constants.NBT.TAG_ANY_NUMERIC) ? data.getFloat(HEALTH) : creature.getMaxHealth());
+        fitAge(creature);
         creature.rotationYaw = yaw;
         creature.prevRotationYaw = yaw;
         creature.setRotationYawHead(yaw);
         creature.setRenderYawOffset(yaw);
-        // The normal start can add a partner, such as the chicken below a zombie or the skeleton on a spider.
-        Entity lowest = creature.getLowestRidingEntity();
-        stay(lowest);
-        lowest.getRecursivePassengers().forEach(CreatureMaker::stay);
-        creature.getEntityData().setTag(MARK, mark(world, place, group, index, number));
-        return creature;
     }
 
     /** The author's numbers that this kind of creature has. */
@@ -148,9 +163,42 @@ final class CreatureMaker {
         return creature.getAttributeMap().getAttributeInstanceByName(((NBTTagCompound) number).getString("Name"));
     }
 
-    private static void stay(Entity entity) {
-        if (entity instanceof EntityLiving) {
-            ((EntityLiving) entity).enablePersistence();
+    private static void addData(EntityLiving creature, NBTTagCompound data) {
+        if (!data.isEmpty()) {
+            readWith(creature, data);
+        }
+    }
+
+    private static void readWith(EntityLiving creature, NBTTagCompound data) {
+        NBTTagCompound all = creature.writeToNBT(new NBTTagCompound());
+        all.merge(data);
+        creature.readFromNBT(all);
+    }
+
+    /** Gives a creature that grows its size now; some, such as the dragons of Ice and Fire, take it only when they already live. */
+    private static void fitAge(EntityLiving creature) {
+        if (creature instanceof EntityAgeable) {
+            ((EntityAgeable) creature).setScaleForAge(creature.isChild());
+        }
+    }
+
+    /** Seats the author's riders, each made like the creature itself. They take the place of what a normal start seated there. */
+    private void addRiders(Arrival arrival, EntityLiving mount, CreatureBody body, boolean extras) {
+        if (body.riders().isEmpty()) {
+            return;
+        }
+        arrival.takeOut(mount.getPassengers());
+        for (CreatureBody seated : body.riders()) {
+            EntityLiving rider = create(arrival.world, seated.id());
+            makeReady(rider, mount.posX, mount.posY, mount.posZ, mount.rotationYaw, seated.data(), extras);
+            if (rider.isRiding()) {
+                arrival.leave(rider);
+            }
+            if (rider.startRiding(mount, true)) {
+                addRiders(arrival, rider, seated, extras);
+            } else {
+                arrival.leftOneOut();
+            }
         }
     }
 

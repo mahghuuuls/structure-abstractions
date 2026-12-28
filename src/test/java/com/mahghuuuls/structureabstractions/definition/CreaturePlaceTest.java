@@ -35,7 +35,6 @@ import com.mahghuuuls.structureabstractions.geometry.Rotation;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
 import net.minecraft.init.Bootstrap;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 
 /** Creature places: how files declare them, what is checked, and which contents belong to a place. */
@@ -236,10 +235,10 @@ class CreaturePlaceTest {
         assertEquals(Collections.singleton("guard"), type.creatures().names());
         CreatureContents.Place guard = contents(type, "guard");
         CreatureContents.Creature zombie = guard.groups().get(0).creatures().get(0);
-        assertEquals("Bob", zombie.data().getString("CustomName"));
-        assertEquals(7f, zombie.data().getFloat("Health"), "the author decides about health");
-        zombie.data().setString("CustomName", "changed");
-        assertEquals("Bob", zombie.data().getString("CustomName"));
+        assertEquals("Bob", zombie.body().data().getString("CustomName"));
+        assertEquals(7f, zombie.body().data().getFloat("Health"), "the author decides about health");
+        zombie.body().data().setString("CustomName", "changed");
+        assertEquals("Bob", zombie.body().data().getString("CustomName"));
         assertNull(contents(type, "boss"));
         assertEquals(new ArrayList<String>(), warnings);
     }
@@ -466,11 +465,17 @@ class CreaturePlaceTest {
                 + "Passengers:[{id:\"minecraft:skeleton\",Pos:[1d,2d,3d],CustomName:\"Up\",Passengers:[{id:\"minecraft:bat\",UUIDMost:5L,UUIDLeast:5L}]}]}";
         StructureType type = crypt(one("{\"id\": \"minecraft:zombie\", \"data\": " + quoted(data) + "}"));
         assertTrue(type.enabled(), warnings.toString());
-        NBTTagCompound left = contents(type, "guard").groups().get(0).creatures().get(0).data();
-        assertEquals(new HashSet<>(Arrays.asList("CustomName", "Passengers")), left.getKeySet());
-        NBTTagCompound rider = left.getTagList("Passengers", 10).getCompoundTagAt(0);
-        assertEquals(new HashSet<>(Arrays.asList("id", "CustomName", "Passengers")), rider.getKeySet());
-        assertEquals(Collections.singleton("id"), rider.getTagList("Passengers", 10).getCompoundTagAt(0).getKeySet());
+        CreatureBody zombie = contents(type, "guard").groups().get(0).creatures().get(0).body();
+        assertEquals("minecraft:zombie", zombie.id().toString());
+        assertEquals("Bob", zombie.data().getString("CustomName"));
+        assertEquals(1, zombie.data().getSize());
+        assertEquals(1, zombie.riders().size());
+        CreatureBody skeleton = zombie.riders().get(0);
+        assertEquals("Up", skeleton.data().getString("CustomName"));
+        assertEquals(1, skeleton.data().getSize());
+        assertEquals(1, skeleton.riders().size());
+        assertTrue(skeleton.riders().get(0).data().isEmpty());
+        assertEquals("[minecraft:zombie, minecraft:skeleton, minecraft:bat]", zombie.kinds().toString());
         assertEquals(1, warnings.size(), warnings.toString());
         for (String key : new String[] {"guard", "minecraft:zombie", "id", "Pos", "Motion", "Rotation", "UUIDMost", "UUIDLeast", "Dimension"}) {
             assertTrue(warnings.get(0).contains(key), key + " not in " + warnings);

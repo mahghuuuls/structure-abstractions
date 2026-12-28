@@ -26,8 +26,15 @@ final class SavedPlace {
     private final int anchorZ;
     final PlaceState state;
 
-    /** Not saved: the server tick before which it is left alone after a failure. */
+    /** Why nothing arrived at the last try. */
+    enum Waits {
+        NOTHING, PEACEFUL, NO_ROOM, REFUSED
+    }
+
+    /** Not saved: the server tick before which it is left alone after a try that failed. */
     long notBefore;
+    /** Not saved. */
+    Waits waits = Waits.NOTHING;
     /** Not saved: it waits in the queue of {@link CreaturePlaces}. */
     boolean queued;
 

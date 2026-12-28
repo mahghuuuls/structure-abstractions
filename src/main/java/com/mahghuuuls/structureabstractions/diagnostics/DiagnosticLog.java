@@ -151,10 +151,10 @@ public final class DiagnosticLog {
     }
 
     /** A creature that a place let arrive; logged with detailed logging only. */
-    public void creatureArrived(long placementId, ResourceLocation type, String place, ResourceLocation creature, double x, double y, double z) {
+    public void creatureArrived(long placementId, ResourceLocation type, String place, ResourceLocation creature, boolean whole, double x, double y, double z) {
         if (detailed) {
             sink.info("place " + place + " of placement #" + placementId + " of " + type + " let " + creature + " arrive at "
-                    + String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f", x, y, z));
+                    + String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f", x, y, z) + (whole ? "" : ", without a rider that the game or another mod refused"));
         }
     }
 

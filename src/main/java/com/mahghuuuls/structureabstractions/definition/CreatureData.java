@@ -116,13 +116,15 @@ final class CreatureData {
         return true;
     }
 
-    /** The kinds of all riders in data that was read here, also of riders on riders. */
-    static List<ResourceLocation> riders(NBTTagCompound data) {
-        List<ResourceLocation> all = new ArrayList<>();
+    /** What arrives of a kind with data that was read here, with its riders and their riders. */
+    static CreatureBody body(ResourceLocation id, NBTTagCompound data) {
+        NBTTagCompound own = data.copy();
+        own.removeTag(ID);
+        own.removeTag(RIDERS);
+        List<CreatureBody> riders = new ArrayList<>();
         for (NBTBase rider : data.getTagList(RIDERS, Constants.NBT.TAG_COMPOUND)) {
-            all.add(new ResourceLocation(((NBTTagCompound) rider).getString(ID)));
-            all.addAll(riders((NBTTagCompound) rider));
+            riders.add(body(new ResourceLocation(((NBTTagCompound) rider).getString(ID)), (NBTTagCompound) rider));
         }
-        return all;
+        return new CreatureBody(id, own, riders);
     }
 }

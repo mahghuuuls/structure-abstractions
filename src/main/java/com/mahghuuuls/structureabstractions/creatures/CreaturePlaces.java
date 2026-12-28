@@ -11,14 +11,17 @@ import java.util.function.Function;
 
 import javax.annotation.Nullable;
 
+import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.event.world.ChunkDataEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 import com.mahghuuuls.structureabstractions.definition.CreatureContents;
@@ -27,6 +30,7 @@ import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.geometry.Box;
+import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 import com.mahghuuuls.structureabstractions.ledger.BuildStamps;
 import com.mahghuuuls.structureabstractions.ledger.LoadedChunks;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
@@ -37,7 +41,7 @@ import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
  * structure is written, and sleeps until the records say that the whole structure is complete.
  * Each place is looked at once a second; it works while a player who is not a spectator is within
  * its distance. Never loads land. What a place still owes is in its {@link PlaceState}, how a
- * creature is made in {@link CreatureMaker}. Server thread only, apart from the saving of chunks.
+ * creature is made in {@link CreatureMaker}, and where it can stand in {@link RoomFinder}. Server thread only, apart from the saving of chunks.
  */
 public final class CreaturePlaces {
 
@@ -45,9 +49,15 @@ public final class CreaturePlaces {
     private static final int INTERVAL = 20;
     /** Most creatures made in one tick on the whole server. */
     private static final int MOST_IN_A_TICK = 4;
+    /** No further arrival begins in a tick after this many spots were looked at; a place that reaches far has up to 3267. */
+    private static final int MOST_SPOTS_IN_A_TICK = 1000;
     /** The pause of a place whose creature could not be made or was refused, in ticks, at random between these. */
     private static final int LEAST_PAUSE = 200;
     private static final int MOST_PAUSE = 800;
+    /** The pause of a place without room, in ticks. */
+    private static final int ROOM_PAUSE = 40;
+    /** The same after a search of more than {@link #MOST_SPOTS_IN_A_TICK} spots. A creature then still comes within 5 seconds when there is room again, unless more than about ten such places search. */
+    private static final int LARGE_ROOM_PAUSE = 70;
 
     private final Function<ResourceLocation, StructureType> types;
     private final Function<World, PlacementLedger> ledgers;
@@ -58,6 +68,11 @@ public final class CreaturePlaces {
     /** Places that owe a creature now, served in turn. */
     private final Deque<Due> queue = new ArrayDeque<>();
     private long now;
+    /** Spots that were looked at in this tick. */
+    private int looked;
+    /** The creature that is on its way now, or null; what joins the world meanwhile belongs to it. */
+    @Nullable
+    private Arrival arriving;
     /**
      * When another thread last saved a chunk, as after Ctrl+C on a dedicated server, or null. A
      * creature that came while its chunk was copied could be counted and yet be missing in the
@@ -114,6 +129,16 @@ public final class CreaturePlaces {
         }
     }
 
+    /** Last, so that it only sees what no other mod refused. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onJoin(EntityJoinWorldEvent event) {
+        // In a single player game this is also called on the thread of the client, for its own world.
+        Arrival current = event.getWorld().isRemote ? null : arriving;
+        if (current != null) {
+            current.joined(event.getEntity());
+        }
+    }
+
     /** Called at the end of each server tick. */
     public void tick() {
         now++;
@@ -132,7 +157,8 @@ public final class CreaturePlaces {
                 }
             }
         });
-        for (int made = 0; made < MOST_IN_A_TICK && !queue.isEmpty() && !savingElsewhere();) {
+        looked = 0;
+        for (int made = 0; made < MOST_IN_A_TICK && looked < MOST_SPOTS_IN_A_TICK && !queue.isEmpty() && !savingElsewhere();) {
             Due due = queue.remove();
             CreatureContents.Place contents = contents(due.chunk, due.place, players);
             due.place.queued = false;
@@ -204,49 +230,59 @@ public final class CreaturePlaces {
         World world = due.chunk.getWorld();
         int group = place.state.group();
         CreatureContents.Creature what = contents.groups().get(group).creatures().get(index);
-        EntityLiving creature = null;
-        Throwable failure = null;
-        try {
-            creature = maker.make(world, place, what, group, index, place.state.made(), e -> fits(world, e));
-            if (creature == null) {
-                return false;
-            }
-            world.spawnEntity(creature);
-        } catch (RuntimeException | LinkageError e) {
-            failure = e;
-        }
-        // Also after a failure: another mod can throw when the creature is already in the world, and it must not come twice.
-        boolean there = creature != null && creature.addedToChunk;
-        if (failure != null) {
-            log.creatureFailed(place.placement, place.type, place.name, what.entry().id(), there, failure);
-        }
-        if (!there) {
-            place.notBefore = now + LEAST_PAUSE + random.nextInt(MOST_PAUSE - LEAST_PAUSE + 1);
+        if (world.getDifficulty() == EnumDifficulty.PEACEFUL && what.body().kinds().stream().anyMatch(CreaturePlaces::isMonster)) {
+            place.waits = SavedPlace.Waits.PEACEFUL;
             return false;
         }
+        VolumeSet space = ledgers.apply(world).get(place.placement).structureSpace();
+        RoomFinder room = new RoomFinder(world, place, space, contents.set().spread());
+        Arrival arrival = new Arrival(world, place);
+        boolean fits = true;
+        Throwable failure = null;
+        arriving = arrival;
+        try {
+            fits = maker.make(arrival, place, what, group, index, place.state.made(), room);
+            if (fits) {
+                arrival.join();
+            }
+        } catch (RuntimeException | LinkageError e) {
+            failure = e;
+        } finally {
+            arriving = null;
+        }
+        looked += room.looked();
+        // Also after a failure: another mod can throw when the creature is already in the world, and it must not come twice.
+        try {
+            arrival.settleUp();
+        } catch (RuntimeException | LinkageError e) {
+            failure = failure == null ? e : failure;
+        }
+        if (failure != null) {
+            log.creatureFailed(place.placement, place.type, place.name, what.entry().id(), arrival.isThere(), failure);
+        }
+        if (!arrival.isThere()) {
+            place.waits = fits ? SavedPlace.Waits.REFUSED : SavedPlace.Waits.NO_ROOM;
+            place.notBefore = now + (fits ? LEAST_PAUSE + random.nextInt(MOST_PAUSE - LEAST_PAUSE + 1) : room.looked() > MOST_SPOTS_IN_A_TICK ? LARGE_ROOM_PAUSE : ROOM_PAUSE);
+            return false;
+        }
+        EntityLiving creature = arrival.creature();
+        place.waits = SavedPlace.Waits.NOTHING;
         place.state.count(index);
         saveNumbers(due);
-        log.creatureArrived(place.placement, place.type, place.name, what.entry().id(), creature.posX, creature.posY, creature.posZ);
+        log.creatureArrived(place.placement, place.type, place.name, what.entry().id(), arrival.isWhole(), creature.posX, creature.posY, creature.posZ);
         return true;
+    }
+
+    /** Whether the game takes creatures of this kind away on Peaceful. */
+    private static boolean isMonster(ResourceLocation id) {
+        Class<?> kind = EntityList.getClass(id);
+        return kind != null && IMob.class.isAssignableFrom(kind);
     }
 
     private static void saveNumbers(Due due) {
         if (due.place.state.takeChanged()) {
             due.chunk.markDirty();
         }
-    }
-
-    /** Whether no block is in the creature's way. Looks only at loaded land. */
-    private static boolean fits(World world, EntityLiving creature) {
-        AxisAlignedBB box = creature.getEntityBoundingBox();
-        for (int x = MathHelper.floor(box.minX) - 1 >> 4; x <= MathHelper.floor(box.maxX) + 1 >> 4; x++) {
-            for (int z = MathHelper.floor(box.minZ) - 1 >> 4; z <= MathHelper.floor(box.maxZ) + 1 >> 4; z++) {
-                if (LoadedChunks.get(world, x, z) == null) {
-                    return false;
-                }
-            }
-        }
-        return world.getCollisionBoxes(creature, box).isEmpty();
     }
 
     /** Forgets everything between two server runs. */
