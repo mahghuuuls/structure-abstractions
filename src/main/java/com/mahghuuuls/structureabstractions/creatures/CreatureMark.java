@@ -43,6 +43,10 @@ final class CreatureMark {
     }
 
     void putOn(EntityLiving entity) {
+        entity.getEntityData().setTag(KEY, write());
+    }
+
+    NBTTagCompound write() {
         NBTTagCompound t = new NBTTagCompound();
         t.setInteger("dimension", dimension);
         t.setLong("placement", placement);
@@ -51,11 +55,14 @@ final class CreatureMark {
         t.setInteger("number", number);
         t.setInteger("group", group);
         t.setInteger("creature", creature);
-        entity.getEntityData().setTag(KEY, t);
+        return t;
     }
 
     static CreatureMark read(EntityLiving entity) {
-        NBTTagCompound t = entity.getEntityData().getCompoundTag(KEY);
+        return read(entity.getEntityData().getCompoundTag(KEY));
+    }
+
+    static CreatureMark read(NBTTagCompound t) {
         int[] chunk = t.getIntArray("chunk");
         return new CreatureMark(t.getInteger("dimension"), t.getLong("placement"), t.getString("place"), chunk.length == 2 ? chunk[0] : 0, chunk.length == 2 ? chunk[1] : 0,
                 t.getInteger("number"), t.getInteger("group"), t.getInteger("creature"));

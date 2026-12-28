@@ -7,7 +7,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.function.Consumer;
+import java.util.UUID;
 import java.util.function.Function;
 
 import javax.annotation.Nullable;
@@ -17,6 +17,7 @@ import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
@@ -57,6 +58,8 @@ public final class CreaturePlaces {
     /** The pause of a place whose creature could not be made or was refused, in ticks, at random between these. */
     private static final int LEAST_PAUSE = 200;
     private static final int MOST_PAUSE = 800;
+    /** So many ticks the land must be loaded before a creature that is not there counts as gone. */
+    private static final int SETTLED = 100;
     /** The pause of a place without room, in ticks. */
     private static final int ROOM_PAUSE = 40;
     /** The same after a search of more than {@link #MOST_SPOTS_IN_A_TICK} spots. A creature then still comes within 5 seconds when there is room again, unless more than about ten such places search. */
@@ -169,8 +172,10 @@ public final class CreaturePlaces {
         Map<World, List<EntityPlayer>> players = new IdentityHashMap<>();
         places.each((chunk, here) -> {
             Chunk c = (Chunk) chunk;
-            if (Math.floorMod(c.x * 7 + c.z, INTERVAL) == now % INTERVAL) {
+            if (Math.floorMod(c.x * 7 + c.z, INTERVAL) == now % INTERVAL && LoadedChunks.get(c.getWorld(), c.x, c.z) == c) {
+                hearNews(c);
                 for (SavedPlace place : here) {
+                    missMissing(c, place);
                     CreatureContents.Place contents = place.queued ? null : contents(c, place, players);
                     if (contents != null) {
                         Due due = new Due(c, place);
@@ -321,38 +326,70 @@ public final class CreaturePlaces {
     private final class Counter implements CreatureWatch.News {
 
         @Override
-        public void seen(EntityLiving creature, boolean lives) {
+        public void happened(EntityLiving creature, CreatureMark mark, CreatureBook.Event event) {
             // The one that is on its way is counted when all of it is there.
-            if (arriving == null || arriving.creature() != creature) {
-                CreatureMark mark = CreatureMark.read(creature);
-                tell(creature, mark, due -> {
-                    CreatureContents.Place contents = known(due.place, ledgers.apply(creature.world));
-                    due.place.state.seen(contents == null ? null : new Menu(contents), random, creature.getUniqueID(), mark.number, mark.group, mark.creature, lives);
-                });
+            if (arriving != null && arriving.creature() == creature) {
+                return;
+            }
+            World world = creature.world;
+            CreatureBook.News item = new CreatureBook.News(event, creature.getUniqueID(), mark);
+            Chunk chunk = LoadedChunks.get(world, mark.chunkX, mark.chunkZ);
+            if (chunk == null) {
+                CreatureBook.of(world).keep(item);
+            } else {
+                hearNews(chunk);
+                hear(chunk, item);
             }
         }
+    }
 
-        @Override
-        public void gone(EntityLiving creature) {
-            tell(creature, CreatureMark.read(creature), due -> due.place.state.gone(creature.getUniqueID()));
+    /** Lets the places of a chunk hear what happened while it was not loaded. */
+    private void hearNews(Chunk chunk) {
+        for (CreatureBook.News item : CreatureBook.of(chunk.getWorld()).take(chunk.x, chunk.z)) {
+            hear(chunk, item);
         }
+    }
 
-        @Override
-        public void taken(EntityLiving creature) {
-            CreatureMark mark = CreatureMark.read(creature);
-            tell(creature, mark, due -> due.place.state.taken(creature.getUniqueID(), mark.number, mark.group, mark.creature));
+    private void hear(Chunk chunk, CreatureBook.News item) {
+        SavedPlace place = places.get(chunk, item.mark.placement, item.mark.place);
+        if (place == null) {
+            return;
         }
+        switch (item.event) {
+        case GONE:
+            place.state.gone(item.id);
+            break;
+        case TAKEN:
+            place.state.taken(item.id, item.mark.number, item.mark.group, item.mark.creature);
+            break;
+        default:
+            CreatureContents.Place contents = known(place, ledgers.apply(chunk.getWorld()));
+            place.state.seen(contents == null ? null : new Menu(contents), random, item.id, item.mark.number, item.mark.group, item.mark.creature,
+                    item.event == CreatureBook.Event.SEEN);
+        }
+        saveNumbers(new Due(chunk, place));
+    }
 
-        /** Lets something happen to the place of a creature, when it is loaded. In another dimension a creature belongs to no place. */
-        private void tell(EntityLiving creature, CreatureMark mark, Consumer<Due> what) {
-            Chunk chunk = mark.dimension == creature.world.provider.getDimension() ? LoadedChunks.get(creature.world, mark.chunkX, mark.chunkZ) : null;
-            SavedPlace place = chunk == null ? null : places.get(chunk, mark.placement, mark.place);
-            if (place != null) {
-                Due due = new Due(chunk, place);
-                what.accept(due);
-                saveNumbers(due);
+    /** Stops counting creatures that are not there, although the land where they were last is loaded for a while: a crash took them. */
+    private void missMissing(Chunk chunk, SavedPlace place) {
+        World world = chunk.getWorld();
+        for (UUID id : place.state.ids()) {
+            ChunkPos last = watch.knows(world, id) ? null : CreatureBook.of(world).where(id);
+            boolean missing = !watch.knows(world, id) && (last == null || LoadedChunks.get(world, last.x, last.z) != null);
+            if (!missing) {
+                place.missing.remove(id);
+            } else if (now - place.missing.computeIfAbsent(id, i -> now) >= SETTLED) {
+                place.missing.remove(id);
+                CreatureBook.of(world).forget(id);
+                place.state.gone(id);
+                saveNumbers(new Due(chunk, place));
             }
         }
+    }
+
+    /** Must be called before the last save of a server that stops. */
+    public void stopping() {
+        watch.look();
     }
 
     /** Forgets everything between two server runs. */

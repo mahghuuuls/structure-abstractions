@@ -1,5 +1,9 @@
 package com.mahghuuuls.structureabstractions.creatures;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
 import javax.annotation.Nullable;
 
 import net.minecraft.nbt.NBTTagCompound;
@@ -35,6 +39,8 @@ final class SavedPlace {
     long notBefore;
     /** Not saved. */
     Waits waits = Waits.NOTHING;
+    /** Not saved: since which server tick a living creature is not where it should be. */
+    final Map<UUID, Long> missing = new HashMap<>();
     /** Not saved: it waits in the queue of {@link CreaturePlaces}. */
     boolean queued;
 

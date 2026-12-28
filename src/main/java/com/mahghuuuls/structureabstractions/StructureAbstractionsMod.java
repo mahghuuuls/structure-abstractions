@@ -300,6 +300,7 @@ public class StructureAbstractionsMod {
 
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {
+        creatures.stopping();
         String line = avoided.neverFound(FMLCommonHandler.instance().getMinecraftServerInstance().worlds);
         if (line != null) {
             log.startup(line);

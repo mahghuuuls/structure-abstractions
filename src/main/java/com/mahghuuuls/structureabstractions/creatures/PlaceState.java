@@ -1,7 +1,10 @@
 package com.mahghuuuls.structureabstractions.creatures;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -107,6 +110,10 @@ final class PlaceState {
 
     synchronized int alive() {
         return living.size();
+    }
+
+    synchronized List<UUID> ids() {
+        return living.isEmpty() ? Collections.<UUID>emptyList() : new ArrayList<>(living);
     }
 
     /** Who lives, four numbers for each. */

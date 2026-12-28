@@ -2,9 +2,10 @@ package com.mahghuuuls.structureabstractions.creatures;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.Set;
+import java.util.UUID;
 
 import javax.annotation.Nullable;
 
@@ -29,26 +30,36 @@ final class CreatureWatch {
 
     /** Told of what happened, on the server thread. */
     interface News {
-        /** A creature of a place came into a world. */
-        void seen(EntityLiving creature, boolean lives);
+        /** Something happened to a creature of a place in the dimension of that place. Can come twice. */
+        void happened(EntityLiving creature, CreatureMark mark, CreatureBook.Event event);
+    }
 
-        /** A creature of a place died or was removed; can come twice for one creature. */
-        void gone(EntityLiving creature);
+    private static final class Marked {
+        final EntityLiving creature;
+        final CreatureMark mark;
 
-        /** Peaceful removed a creature of a place. */
-        void taken(EntityLiving creature);
+        Marked(EntityLiving creature, CreatureMark mark) {
+            this.creature = creature;
+            this.mark = mark;
+        }
     }
 
     private final News news;
-    private final Map<World, Set<EntityLiving>> loaded = new IdentityHashMap<>();
+    /** The loaded creatures of places of each world, in the dimension of their place. */
+    private final Map<World, Map<UUID, Marked>> loaded = new IdentityHashMap<>();
 
     CreatureWatch(News news) {
         this.news = news;
     }
 
-    /** Must be called for each server world before its first chunk loads. */
+    /** Must be called once for each server world, as early as the game tells of it. */
     void watch(World world) {
+        loaded.put(world, new HashMap<>());
         world.addEventListener(new Listener(world));
+        // Forge has already loaded land here when another mod keeps some loaded.
+        for (Entity entity : new ArrayList<>(world.loadedEntityList)) {
+            added(world, entity);
+        }
     }
 
     /** Must be called when a world unloads. */
@@ -60,38 +71,59 @@ final class CreatureWatch {
         loaded.clear();
     }
 
-    /** Tells of creatures that lie dead in the world. To be called once a second. */
+    /** Whether this creature is loaded in the dimension of its place. */
+    boolean knows(World world, UUID id) {
+        return in(world).containsKey(id);
+    }
+
+    /** Notes where all are, and tells of creatures that lie dead in the world. To be called once a second, and before the last save. */
     void look() {
-        for (Set<EntityLiving> here : loaded.values()) {
-            for (EntityLiving creature : new ArrayList<>(here)) {
-                if (creature.getHealth() <= 0) {
-                    news.gone(creature);
+        loaded.forEach((world, here) -> {
+            for (Marked m : new ArrayList<>(here.values())) {
+                if (m.creature.getHealth() <= 0) {
+                    CreatureBook.of(world).forget(m.creature.getUniqueID());
+                    news.happened(m.creature, m.mark, CreatureBook.Event.GONE);
+                } else {
+                    CreatureBook.of(world).isAt(m.creature.getUniqueID(), m.mark, m.creature.chunkCoordX, m.creature.chunkCoordZ);
                 }
             }
-        }
+        });
+    }
+
+    private Map<UUID, Marked> in(World world) {
+        return loaded.getOrDefault(world, Collections.<UUID, Marked>emptyMap());
     }
 
     private void added(World world, Entity entity) {
-        if (CreatureMark.isOn(entity)) {
+        CreatureMark mark = CreatureMark.isOn(entity) ? CreatureMark.read((EntityLiving) entity) : null;
+        if (mark != null && mark.dimension == world.provider.getDimension() && loaded.containsKey(world)) {
             EntityLiving creature = (EntityLiving) entity;
-            loaded.computeIfAbsent(world, w -> Collections.newSetFromMap(new IdentityHashMap<>())).add(creature);
-            news.seen(creature, creature.getHealth() > 0);
+            if (knows(world, creature.getUniqueID())) {
+                // A crash can save a creature in two chunks. The game lets the second one in when it has forgotten the first.
+                creature.setDead();
+                return;
+            }
+            in(world).put(creature.getUniqueID(), new Marked(creature, mark));
+            news.happened(creature, mark, creature.getHealth() > 0 ? CreatureBook.Event.SEEN : CreatureBook.Event.SEEN_DEAD);
         }
     }
 
     private void removed(World world, Entity entity) {
-        if (CreatureMark.isOn(entity)) {
-            EntityLiving creature = (EntityLiving) entity;
-            loaded.getOrDefault(world, Collections.<EntityLiving>emptySet()).remove(creature);
-            // Without this mark of the game only its land unloads.
-            if (creature.isDead) {
-                if (creature.getHealth() > 0 && creature instanceof IMob && world.getDifficulty() == EnumDifficulty.PEACEFUL) {
-                    news.taken(creature);
-                } else {
-                    news.gone(creature);
-                }
-            }
+        Marked m = in(world).get(entity.getUniqueID());
+        // Land that comes back before its creatures were taken out: the game takes the old object out as dead, then the new one joins and counts again.
+        if (m == null || m.creature != entity) {
+            return;
         }
+        in(world).remove(entity.getUniqueID());
+        CreatureBook book = CreatureBook.of(world);
+        if (!entity.isDead && m.creature.getHealth() > 0) {
+            // Only its land unloads.
+            book.isAt(entity.getUniqueID(), m.mark, entity.chunkCoordX, entity.chunkCoordZ);
+            return;
+        }
+        book.forget(entity.getUniqueID());
+        boolean taken = m.creature.getHealth() > 0 && entity instanceof IMob && world.getDifficulty() == EnumDifficulty.PEACEFUL;
+        news.happened(m.creature, m.mark, taken ? CreatureBook.Event.TAKEN : CreatureBook.Event.GONE);
     }
 
     /** The game's own way to hear of entities; everything else it tells is left alone. */

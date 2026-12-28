@@ -495,7 +495,9 @@ class PlaceStateTest {
         s.count(s.next(c, new Random(1), 20), second);
         s.seen(c, new Random(1), first, 0, 0, 0, true);
         s.taken(first, 0, 0, 0);
+        s.takeChanged();
         s.taken(second, 1, 0, 0);
+        assertTrue(s.takeChanged(), "one less lives");
         assertEquals(0, s.made());
         assertEquals(0, s.alive());
         s.count(s.next(c, new Random(1), 20), UUID.randomUUID());
