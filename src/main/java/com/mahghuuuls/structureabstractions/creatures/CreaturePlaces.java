@@ -2,11 +2,14 @@ package com.mahghuuuls.structureabstractions.creatures;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -68,6 +71,7 @@ public final class CreaturePlaces {
     private final Function<ResourceLocation, StructureType> types;
     private final Function<World, PlacementLedger> ledgers;
     private final DiagnosticLog log;
+    private final boolean on;
     private final CreatureMaker maker;
     private final ChunkPlaces places = new ChunkPlaces();
     private final CreatureWatch watch = new CreatureWatch(new Counter());
@@ -99,7 +103,9 @@ public final class CreaturePlaces {
         }
     }
 
-    public CreaturePlaces(Function<ResourceLocation, StructureType> types, Function<World, PlacementLedger> ledgers, DiagnosticLog log) {
+    /** @param on whether anything arrives; what happens to creatures that already live is followed in any case */
+    public CreaturePlaces(Function<ResourceLocation, StructureType> types, Function<World, PlacementLedger> ledgers, DiagnosticLog log, boolean on) {
+        this.on = on;
         this.types = types;
         this.ledgers = ledgers;
         this.log = log;
@@ -217,7 +223,7 @@ public final class CreaturePlaces {
     /** What the place gives when it may work now, or null: it owes something, its chunk is loaded, a player is near and its structure is complete. */
     @Nullable
     private CreatureContents.Place contents(Chunk chunk, SavedPlace place, Map<World, List<EntityPlayer>> players) {
-        if (place.state.finished()) {
+        if (!on || place.state.finished()) {
             return null;
         }
         World world = chunk.getWorld();
@@ -227,20 +233,24 @@ public final class CreaturePlaces {
         }
         PlacementLedger ledger = ledgers.apply(world);
         Placement p = ledger == null ? null : ledger.get(place.placement);
-        if (p == null || !p.completed() || !place.belongsTo(p)) {
+        if (p == null || !p.completed() || !place.belongsTo(p) || CreatureBook.of(world).isStopped(place.structure())) {
             return null;
         }
         CreatureContents.Place contents = known(place, ledger);
         if (contents == null) {
             return null;
         }
+        return isNear(place, contents, near) ? contents : null;
+    }
+
+    private static boolean isNear(SavedPlace place, CreatureContents.Place contents, List<EntityPlayer> players) {
         double reach = (double) contents.set().distance() * contents.set().distance();
-        for (EntityPlayer player : near) {
+        for (EntityPlayer player : players) {
             if (player.getDistanceSq(place.x + 0.5, place.y + 0.5, place.z + 0.5) <= reach) {
-                return contents;
+                return true;
             }
         }
-        return null;
+        return false;
     }
 
     /** What the author gives the place now, or null when that is not known any more. */
@@ -341,6 +351,11 @@ public final class CreaturePlaces {
                 hear(chunk, item);
             }
         }
+
+        @Override
+        public void cameTwice(EntityLiving creature, CreatureMark mark) {
+            log.creatureCameTwice(mark.placement, mark.place, creature.getName(), creature.posX, creature.posY, creature.posZ);
+        }
     }
 
     /** Lets the places of a chunk hear what happened while it was not loaded. */
@@ -385,6 +400,93 @@ public final class CreaturePlaces {
                 saveNumbers(new Due(chunk, place));
             }
         }
+    }
+
+    /** Lets nothing arrive any more in the places of a structure, also after a restart; false when they were stopped already. */
+    public boolean stop(World world, Placement p) {
+        return CreatureBook.of(world).stop(SavedPlace.structure(p));
+    }
+
+    /**
+     * What each creature place of a structure did and does now, one line each. Loads no land.
+     *
+     * @param template the placement's template, or null when it is not known any more
+     */
+    public List<String> report(World world, Placement p, @Nullable Template template) {
+        List<String> lines = new ArrayList<>();
+        Set<String> told = new HashSet<>();
+        Box all = p.structureSpace().bounds();
+        List<EntityPlayer> players = watching(world);
+        for (int x = all.minX() >> 4; x <= all.maxX() >> 4; x++) {
+            for (int z = all.minZ() >> 4; z <= all.maxZ() >> 4; z++) {
+                Chunk chunk = LoadedChunks.get(world, x, z);
+                for (SavedPlace place : chunk == null ? Collections.<SavedPlace>emptyList() : places.of(chunk, p)) {
+                    told.add(place.name);
+                    lines.add(report(world, p, place, players));
+                }
+            }
+        }
+        for (CreaturePlace turned : template == null ? Collections.<CreaturePlace>emptyList() : template.view(p.libraryRotation()).creatures()) {
+            if (told.add(turned.name())) {
+                SavedPlace place = SavedPlace.of(p, turned);
+                String why = LoadedChunks.get(world, place.x >> 4, place.z >> 4) == null ? "not loaded"
+                        : p.completed() ? "nothing comes: the structure is older than this place" : "its part is not built yet";
+                lines.add(where(place) + ": " + why);
+            }
+        }
+        Collections.sort(lines);
+        return lines;
+    }
+
+    private String report(World world, Placement p, SavedPlace place, List<EntityPlayer> players) {
+        CreatureContents.Place contents = known(place, ledgers.apply(world));
+        String numbers = " made, " + place.state.alive() + " alive, ";
+        if (contents == null) {
+            return where(place) + ": " + place.state.made() + numbers + "not known any more";
+        }
+        CreatureSet set = contents.set();
+        Menu menu = new Menu(contents);
+        String kind = set.returns() ? "returning, " : "once, ";
+        int all = set.returns() ? set.total() : place.state.made() + place.state.outstanding(menu);
+        // A place that works once has no total before it chose a group.
+        String total = all == 0 ? "" : " of " + (set.returns() && all == CreatureSet.NO_END ? "no end" : String.valueOf(all));
+        return where(place) + ": " + kind + place.state.made() + total + numbers + doing(world, p, place, menu, contents, players);
+    }
+
+    private String doing(World world, Placement p, SavedPlace place, Menu menu, CreatureContents.Place contents, List<EntityPlayer> players) {
+        if (place.state.isDone(menu)) {
+            return "done";
+        }
+        if (CreatureBook.of(world).isStopped(place.structure())) {
+            return "stopped";
+        }
+        if (!on) {
+            return "switched off";
+        }
+        if (!p.completed()) {
+            return "waiting for its structure";
+        }
+        if (!PlaceState.givesAnything(menu)) {
+            return "none of its creatures exists in this game";
+        }
+        if (!isNear(place, contents, players)) {
+            return "waiting for a player";
+        }
+        // The reason is about a creature that is still to come.
+        switch (place.state.outstanding(menu) == 0 ? SavedPlace.Waits.NOTHING : place.waits) {
+        case PEACEFUL:
+            return "Peaceful";
+        case NO_ROOM:
+            return "no room";
+        case REFUSED:
+            return "refused";
+        default:
+            return menu.returns() && place.state.alive() >= menu.mostAlive() ? "waiting until one is gone" : "waiting for time";
+        }
+    }
+
+    private static String where(SavedPlace place) {
+        return "creature place " + place.name + " at " + place.x + " " + place.y + " " + place.z;
     }
 
     /** Must be called before the last save of a server that stops. */

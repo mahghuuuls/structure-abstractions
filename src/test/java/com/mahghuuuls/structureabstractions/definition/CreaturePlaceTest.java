@@ -419,6 +419,22 @@ class CreaturePlaceTest {
     }
 
     @Test
+    void placesAreAddedReplacedAndRemovedByName() {
+        Declarations d = read("{\"format\": 3, \"creatures\": [{\"name\": \"guard\", \"pos\": [2,1,2], " + ZOMBIE + "}, {\"name\": \"boss\", \"pos\": [1,1,1], " + ZOMBIE + "}]}");
+        CreaturePlace guard = new CreaturePlace("guard", 3, 1, 3, 1, null);
+        assertEquals("[guard 3, boss 1, last 0]", names(d.withCreature(guard).withCreature(new CreaturePlace("last", 0, 1, 0, 0, null))));
+        assertEquals("[boss 1]", names(d.withoutCreature("guard")));
+        assertNull(d.withoutCreature("nobody"));
+        assertTrue(d.hasCreature("boss"));
+        assertFalse(d.withoutCreature("boss").hasCreature("boss"));
+        assertEquals("[guard 2, boss 1]", names(d), "the first ones stay as they are");
+    }
+
+    private static String names(Declarations d) {
+        return d.creatures().stream().map(p -> p.name() + " " + p.x()).collect(java.util.stream.Collectors.toList()).toString();
+    }
+
+    @Test
     void aStructureWithAnOpenDoorKeepsItsCreaturePlaces() {
         StructureType type = crypt("{\"format\": 3, \"doors\": [{\"name\": \"d\", \"cells\": [[2,1,0],[2,2,0]]}], \"creatures\": [{\"name\": \"guard\", \"pos\": [2,1,2], "
                 + ZOMBIE + "}]}");

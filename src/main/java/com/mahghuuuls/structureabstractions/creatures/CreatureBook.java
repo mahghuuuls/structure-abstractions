@@ -3,14 +3,17 @@ package com.mahghuuuls.structureabstractions.creatures;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import javax.annotation.Nullable;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.nbt.NBTTagString;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.World;
 import net.minecraft.world.storage.MapStorage;
@@ -19,8 +22,8 @@ import net.minecraftforge.common.util.Constants;
 
 /**
  * What a dimension knows of creatures that are not with their place: in which chunk each was last,
- * and what happened to them while the place was not loaded. Who belongs to a place is only in its
- * {@link PlaceState}.
+ * and what happened to them while the place was not loaded; and the structures whose places an
+ * operator stopped. Who belongs to a place is only in its {@link PlaceState}.
  * <p>
  * Locked, as the game may save it on another thread while the server stops.
  */
@@ -57,6 +60,9 @@ public final class CreatureBook extends WorldSavedData {
     private final Map<UUID, ChunkPos> away = new HashMap<>();
     /** By chunk of the place, in the order it happened. */
     private final Map<ChunkPos, List<News>> news = new HashMap<>();
+
+    /** The structures whose places an operator stopped, each as its record says. */
+    private final Set<String> stopped = new LinkedHashSet<>();
 
     /** Called by the game too. */
     public CreatureBook(String name) {
@@ -98,9 +104,15 @@ public final class CreatureBook extends WorldSavedData {
         return away.get(id);
     }
 
+    private static boolean isOfTheDead(Event event) {
+        return event == Event.GONE || event == Event.SEEN_DEAD;
+    }
+
     /**
      * Keeps something for a place that is not loaded. The same again about a creature is not kept
-     * twice, and one that was gone and is there again was never gone.
+     * twice, one that was gone and is there again was never gone, and a corpse that loads again and
+     * again is one corpse. Only a corpse that never goes, beside a living double of it that comes and
+     * goes, adds an entry each time.
      */
     synchronized void keep(News item) {
         List<News> here = news.computeIfAbsent(new ChunkPos(item.mark.chunkX, item.mark.chunkZ), c -> new ArrayList<>());
@@ -109,11 +121,12 @@ public final class CreatureBook extends WorldSavedData {
                 if (here.get(i).event == item.event) {
                     return;
                 }
-                if (here.get(i).event != Event.GONE || item.event != Event.SEEN) {
+                if (here.get(i).event == Event.GONE && item.event == Event.SEEN) {
+                    here.remove(i);
+                    markDirty();
+                } else if (!isOfTheDead(here.get(i).event) || !isOfTheDead(item.event)) {
                     break;
                 }
-                here.remove(i);
-                markDirty();
             }
         }
         here.add(item);
@@ -130,10 +143,28 @@ public final class CreatureBook extends WorldSavedData {
         return here;
     }
 
+    /** Stops all places of a structure for good; false when they were stopped already. */
+    synchronized boolean stop(String structure) {
+        boolean first = stopped.add(structure);
+        if (first) {
+            markDirty();
+        }
+        return first;
+    }
+
+    synchronized boolean isStopped(String structure) {
+        return !stopped.isEmpty() && stopped.contains(structure);
+    }
+
     @Override
     public synchronized void readFromNBT(NBTTagCompound t) {
         away.clear();
         news.clear();
+        stopped.clear();
+        NBTTagList halted = t.getTagList("stopped", Constants.NBT.TAG_STRING);
+        for (int i = 0; i < halted.tagCount(); i++) {
+            stopped.add(halted.getStringTagAt(i));
+        }
         NBTTagList places = t.getTagList("away", Constants.NBT.TAG_COMPOUND);
         for (int i = 0; i < places.tagCount(); i++) {
             NBTTagCompound one = places.getCompoundTagAt(i);
@@ -170,6 +201,9 @@ public final class CreatureBook extends WorldSavedData {
             kept.appendTag(one);
         }));
         t.setTag("news", kept);
+        NBTTagList halted = new NBTTagList();
+        stopped.forEach(s -> halted.appendTag(new NBTTagString(s)));
+        t.setTag("stopped", halted);
         return t;
     }
 }

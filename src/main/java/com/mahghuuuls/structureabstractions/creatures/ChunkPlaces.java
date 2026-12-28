@@ -13,6 +13,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.common.util.Constants;
 
+import com.mahghuuuls.structureabstractions.ledger.Placement;
+
 /**
  * The creature places of each chunk. They are saved in the same data as the chunk's blocks and
  * creatures, so after a crash a place and what came from it are of the same moment.
@@ -80,6 +82,17 @@ final class ChunkPlaces {
             }
         }
         return null;
+    }
+
+    /** The places of a chunk that belong to a structure. */
+    synchronized List<SavedPlace> of(Object chunk, Placement p) {
+        List<SavedPlace> out = new ArrayList<>();
+        for (SavedPlace place : places.getOrDefault(chunk, Collections.<SavedPlace>emptyList())) {
+            if (place.belongsTo(p)) {
+                out.add(place);
+            }
+        }
+        return out;
     }
 
     /** All chunks with places, also objects the game has already let go. */

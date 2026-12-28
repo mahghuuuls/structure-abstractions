@@ -22,6 +22,7 @@ import net.minecraftforge.common.config.Property;
 public final class LibraryConfig {
 
     static final boolean DEFAULT_CLASH_REPORTS = true;
+    static final boolean DEFAULT_STRUCTURE_CREATURES = true;
     static final boolean DEFAULT_DETAILED_LOGGING = false;
     static final boolean DEFAULT_DEVELOPER_PAUSE_POINTS = false;
     static final boolean DEFAULT_ADAPTER = true;
@@ -51,6 +52,7 @@ public final class LibraryConfig {
     private final Source file;
     private final Consumer<String> report;
     private final boolean clashReports;
+    private final boolean structureCreatures;
     private final boolean detailedLogging;
     private final boolean developerPausePoints;
     private final List<String> avoidStructures;
@@ -61,6 +63,9 @@ public final class LibraryConfig {
         file.setCategoryComment(ConfigKeys.ADAPTERS, "One switch per supported mod. A change takes effect at the next start, because adapters are applied while the game loads.");
         clashReports = read(ConfigKeys.GENERAL, ConfigKeys.CLASH_REPORTS, DEFAULT_CLASH_REPORTS,
                 "Report other generation that changes a finished library structure (operator log only).");
+        structureCreatures = read(ConfigKeys.GENERAL, ConfigKeys.STRUCTURE_CREATURES, DEFAULT_STRUCTURE_CREATURES,
+                "Creatures arrive in structures that have them. Off: structures are placed as before, but nothing arrives; creatures that already live stay,"
+                        + " and the structures go on where they were when it is on again. A change takes effect at the next start.");
         detailedLogging = read(ConfigKeys.GENERAL, ConfigKeys.DETAILED_LOGGING, DEFAULT_DETAILED_LOGGING,
                 "Log one line per structure candidate: chunk, structure type and the decision; and one per request of a mod that is not ready."
                         + " Off: no line per candidate or chunk.");
@@ -112,6 +117,11 @@ public final class LibraryConfig {
 
     public boolean clashReports() {
         return clashReports;
+    }
+
+    /** Whether creatures arrive in structures. */
+    public boolean structureCreatures() {
+        return structureCreatures;
     }
 
     public boolean detailedLogging() {

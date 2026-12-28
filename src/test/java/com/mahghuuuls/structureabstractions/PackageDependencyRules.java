@@ -58,7 +58,7 @@ final class PackageDependencyRules {
         allow("generation", "ledger", "definition", "geometry", "diagnostics", "config", "api");
         allow("clash", "ledger", "definition", "geometry", "diagnostics", "config", "api");
         allow("creatures", "ledger", "definition", "geometry", "diagnostics", "config", "api");
-        allow("command", "geometry", "api", "definition", "ledger", "generation", "clash", "diagnostics", "config");
+        allow("command", "geometry", "api", "definition", "ledger", "generation", "clash", "creatures", "diagnostics", "config");
         allow("integration", "ledger", "geometry", "diagnostics", "config");
         allow("mixin", "integration");
         allow("pilot", "api");

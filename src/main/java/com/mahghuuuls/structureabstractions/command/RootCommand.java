@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 
 import com.mahghuuuls.structureabstractions.api.RejectionReason;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
+import com.mahghuuuls.structureabstractions.creatures.CreaturePlaces;
 import com.mahghuuuls.structureabstractions.definition.Assembly;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.Marker;
@@ -81,13 +82,15 @@ public final class RootCommand extends CommandBase {
     private final boolean withAlias;
     private final AuthoringCommands authoring;
     private final PreviewTools previews;
+    private final CreaturePlaces creatures;
 
     /**
      * @param withAlias whether to register {@value #ALIAS} as an alias; false when another mod
      *                  already owns that name
      */
     public RootCommand(DefinitionRegistry definitions, PlacedTemplates templates, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log,
-                       AdapterStatus adapters, boolean withAlias, PreviewTools previews) {
+                       AdapterStatus adapters, boolean withAlias, PreviewTools previews, CreaturePlaces creatures) {
+        this.creatures = creatures;
         this.adapters = adapters;
         this.previews = previews;
         this.definitions = definitions;
@@ -111,7 +114,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|requests [page]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation] [seed=<number>] [big]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
+        return "/structureabstractions <types|locate <type>|inspect [id]|requests [page]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation] [seed=<number>] [big]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|creatures stop <id>|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
     }
 
     @Override
@@ -171,6 +174,12 @@ public final class RootCommand extends CommandBase {
             case "validate":
                 lines = authoring.validate(server, args);
                 break;
+            case "creatures":
+                if (!sender.canUseCommand(3, getName())) {
+                    throw new CommandException("Stopping the creatures of a structure needs operator level 3.");
+                }
+                lines = stopCreatures(sender, args);
+                break;
             case "resolve":
                 if (!sender.canUseCommand(3, getName())) {
                     throw new CommandException("Resolving a placement needs operator level 3.");
@@ -190,7 +199,10 @@ public final class RootCommand extends CommandBase {
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos targetPos) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "requests", "stats", "adapters", "externals", "testplace", "debug", "suspended", "resolve", "clashes", "capture", "declare", "validate"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "requests", "stats", "adapters", "externals", "testplace", "debug", "suspended", "resolve", "clashes", "capture", "declare", "validate", "creatures"));
+        }
+        if (args.length == 2 && args[0].equals("creatures")) {
+            return getListOfStringsMatchingLastWord(args, "stop");
         }
         if (args.length >= 3 && args.length <= 4 && args[0].equals("testplace")) {
             return getTabCompletionCoordinateXZ(args, 2, targetPos);
@@ -396,7 +408,23 @@ public final class RootCommand extends CommandBase {
                                 : definitions.get(p.structureType()).spec().markerHandlers().containsKey(p.markerName(m.name()).name) ? ", not handed off" : ", no handler"));
             }
         }
+        lines.addAll(creatures.report(world, p, template));
         return lines;
+    }
+
+    /** {@code creatures stop <id>}: nothing arrives any more in the places of one structure. */
+    private List<String> stopCreatures(ICommandSender sender, String[] args) throws CommandException {
+        if (args.length != 3 || !args[1].equals("stop")) {
+            throw new WrongUsageException("/" + getName() + " creatures stop <id>");
+        }
+        World world = sender.getEntityWorld();
+        Placement p = ledger(world).get(parseInt(args[2], 1));
+        if (p == null) {
+            return Collections.singletonList("No placement #" + args[2] + " in dimension " + world.provider.getDimension() + ".");
+        }
+        String structure = "placement #" + p.id() + " of " + p.structureType();
+        return Collections.singletonList(creatures.stop(world, p) ? "Nothing arrives any more in the creature places of " + structure
+                + ", also after a restart. Creatures that live there stay." : "The creature places of " + structure + " are stopped already.");
     }
 
     /** The keys mods used in the dimension, with the answer a lookup gives for each. */

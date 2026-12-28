@@ -69,6 +69,19 @@ final class SavedPlace {
         return p.id() == placement && p.structureType().equals(type) && p.anchorX() == anchorX && p.anchorY() == anchorY && p.anchorZ() == anchorZ;
     }
 
+    /** Names a structure for good: after a crash the game can give its number to another one. */
+    static String structure(Placement p) {
+        return structure(p.id(), p.structureType(), p.anchorX(), p.anchorY(), p.anchorZ());
+    }
+
+    String structure() {
+        return structure(placement, type, anchorX, anchorY, anchorZ);
+    }
+
+    private static String structure(long id, ResourceLocation type, int x, int y, int z) {
+        return id + " " + type + " " + x + " " + y + " " + z;
+    }
+
     boolean sameStructure(SavedPlace o) {
         return placement == o.placement && type.equals(o.type) && anchorX == o.anchorX && anchorY == o.anchorY && anchorZ == o.anchorZ;
     }

@@ -2,6 +2,7 @@ package com.mahghuuuls.structureabstractions.creatures;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -286,10 +287,13 @@ class PlaceStateTest {
                 if (owed.isEmpty()) {
                     assertEquals(PlaceState.NONE, next);
                     assertTrue(s.finished());
+                    assertTrue(again(s).isDone(c), "also when it was loaded just now");
                     finished++;
                     break;
                 }
                 assertEquals((int) owed.get(0), next);
+                assertFalse(s.isDone(c), "something is still to come");
+                assertEquals(owed.size(), s.outstanding(c));
                 if (r.nextInt(5) > 0) {
                     s.count(next, UUID.randomUUID());
                     owed.remove(0);
@@ -406,6 +410,7 @@ class PlaceStateTest {
                 for (int i = 0; i < 20; i++) {
                     assertEquals(PlaceState.NONE, s.next(c, r, 20));
                     assertTrue(s.finished());
+                    assertTrue(again(s).isDone(c), "also when it was loaded just now");
                 }
             }
         }
@@ -631,5 +636,31 @@ class PlaceStateTest {
         s.taken(b, 1, 0, 0);
         assertEquals(0, s.made());
         assertEquals(0, s.next(c, new Random(1), 20));
+    }
+
+    @Test
+    void aPlaceCanBeAskedAfterTheAuthorTookItsGroupAway() {
+        Contents two = new Contents(new int[] {1, 1}, new int[][][] {{{1, 1}}, {{2, 2}, {1, 1}}});
+        Contents one = new Contents(new int[] {1}, new int[][][] {{{1, 1}}});
+        PlaceState waits = new PlaceState(0, 0, 1, new int[] {2, 1}, new int[0], new int[0], PlaceState.NONE);
+        assertEquals(3, waits.outstanding(two));
+        assertEquals(0, waits.outstanding(one));
+        assertFalse(waits.isDone(one), "nothing came yet, so it chooses again");
+        PlaceState begun = new PlaceState(1, 1, 1, new int[] {1, 1}, new int[0], new int[0], PlaceState.NONE);
+        assertFalse(begun.isDone(two));
+        assertTrue(begun.isDone(one), "nothing of its group is left");
+        PlaceState fresh = new PlaceState();
+        assertEquals(0, fresh.outstanding(two));
+        assertFalse(fresh.isDone(two));
+    }
+
+    @Test
+    void aPlaceWithoutAnyCreatureOfThisGameSaysSo() {
+        Contents c = new Contents(new int[] {1, 1}, new int[][][] {{{1, 1}}, {{1, 1}}});
+        assertTrue(PlaceState.givesAnything(c));
+        c.there[0][0] = false;
+        assertTrue(PlaceState.givesAnything(c));
+        c.there[1][0] = false;
+        assertFalse(PlaceState.givesAnything(c));
     }
 }

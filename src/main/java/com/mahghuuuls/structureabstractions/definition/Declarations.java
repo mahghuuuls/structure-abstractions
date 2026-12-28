@@ -271,6 +271,43 @@ public final class Declarations {
         return creatures;
     }
 
+    /** With one more creature place; it takes the spot in the list of an earlier one of its name. */
+    public Declarations withCreature(CreaturePlace place) {
+        List<CreaturePlace> all = new ArrayList<>(creatures);
+        int before = indexOfCreature(place.name());
+        if (before < 0) {
+            all.add(place);
+        } else {
+            all.set(before, place);
+        }
+        return withCreatures(all);
+    }
+
+    /** Without the creature place of this name, or null when there is none. */
+    @Nullable
+    public Declarations withoutCreature(String name) {
+        int at = indexOfCreature(name);
+        if (at < 0) {
+            return null;
+        }
+        List<CreaturePlace> all = new ArrayList<>(creatures);
+        all.remove(at);
+        return withCreatures(all);
+    }
+
+    public boolean hasCreature(String name) {
+        return indexOfCreature(name) >= 0;
+    }
+
+    private int indexOfCreature(String name) {
+        for (int i = 0; i < creatures.size(); i++) {
+            if (creatures.get(i).name().equals(name)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     /** These declarations with exactly these creature places. */
     public Declarations withCreatures(List<CreaturePlace> all) {
         return new Declarations(groundLevel, structureSpace, markers, access, clear, preserve, terrainChange, doors, front, new ArrayList<>(all));

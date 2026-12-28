@@ -143,6 +143,35 @@ final class PlaceState {
         return finished;
     }
 
+    /** Whether everything the place gives has come. Unlike {@link #finished}, also right for a place that was not asked since it was loaded. */
+    synchronized boolean isDone(Menu menu) {
+        return menu.returns() ? made >= menu.total() : made > 0 && outstanding(menu) == 0;
+    }
+
+    /** How many of the chosen group are still to come. Like {@link #isDone}, right at any time, also after the author changed the groups. */
+    synchronized int outstanding(Menu menu) {
+        int sum = 0;
+        for (int i = 0; i < Math.min(rest.length, size(menu)); i++) {
+            sum += menu.exists(group, i) ? rest[i] : 0;
+        }
+        return sum;
+    }
+
+    /** Whether anything of what the author wrote exists in this game. */
+    static boolean givesAnything(Menu menu) {
+        for (int g = 0; g < menu.groups(); g++) {
+            if (menu.weight(g) > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** How many creatures the chosen group has now; 0 when there is no such group. */
+    private int size(Menu menu) {
+        return group >= 0 && group < menu.groups() ? menu.creatures(group) : 0;
+    }
+
     /** Whether the numbers may have changed since the last call, so that they must be saved again. */
     synchronized boolean takeChanged() {
         boolean was = changed;
@@ -164,7 +193,7 @@ final class PlaceState {
                 // A group is cut there, not kept for later.
                 changed |= waiting() != NONE;
                 Arrays.fill(rest, 0);
-                finished = made >= menu.total();
+                finished = isDone(menu);
                 return NONE;
             }
             if (waiting() == NONE && waited(menu, random, passed)) {
@@ -175,7 +204,7 @@ final class PlaceState {
         } else if (made == 0 && waiting() == NONE) {
             choose(menu, random);
         } else {
-            finished = waiting() == NONE;
+            finished = isDone(menu);
         }
         return waiting();
     }
@@ -265,7 +294,7 @@ final class PlaceState {
 
     /** Drops what does not exist now from what is still to come. */
     private void settle(Menu menu) {
-        int size = group >= 0 && group < menu.groups() ? menu.creatures(group) : 0;
+        int size = size(menu);
         if (rest.length != size) {
             rest = Arrays.copyOf(rest, size);
             changed = true;

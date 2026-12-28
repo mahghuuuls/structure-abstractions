@@ -156,7 +156,7 @@ public class StructureAbstractionsMod {
         });
         BuildStamps stamps = new BuildStamps();
         MinecraftForge.EVENT_BUS.register(stamps);
-        creatures = new CreaturePlaces(definitions::get, Ledgers::of, log);
+        creatures = new CreaturePlaces(definitions::get, Ledgers::of, log, config.structureCreatures());
         MinecraftForge.EVENT_BUS.register(creatures);
         PlacementBuilder.Listener listener = new PlacementBuilder.Listener() {
             @Override
@@ -192,7 +192,7 @@ public class StructureAbstractionsMod {
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
         // The highest weight runs last, after every other generator of the same chunk.
         GameRegistry.registerWorldGenerator(clash, Integer.MAX_VALUE);
-        commands = new CommandRegistration(definitions, placed, planner, stats, log, adapters, previews);
+        commands = new CommandRegistration(definitions, placed, planner, stats, log, adapters, previews, creatures);
         MinecraftForge.EVENT_BUS.register(this);
     }
 

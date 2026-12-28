@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.ledger.LoadedChunks;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
@@ -20,11 +21,14 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.IWorldEventListener;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 
 /**
  * Follows the creatures of places that are loaded, and tells what becomes of them. The game tells
  * when a creature comes into a world and when it goes, but the second also for creatures whose
- * land only unloads, and it does not tell of a corpse that stays, such as a dragon's.
+ * land only unloads, and it does not tell of a corpse that stays, such as a dragon's. Of two
+ * creatures with one id, which a crash can leave, or land that loads while the game still writes
+ * it, it lets only the first stay.
  */
 final class CreatureWatch {
 
@@ -32,6 +36,9 @@ final class CreatureWatch {
     interface News {
         /** Something happened to a creature of a place in the dimension of that place. Can come twice. */
         void happened(EntityLiving creature, CreatureMark mark, CreatureBook.Event event);
+
+        /** A second creature with the id of a loaded one came, and was taken out again. */
+        void cameTwice(EntityLiving creature, CreatureMark mark);
     }
 
     private static final class Marked {
@@ -98,14 +105,28 @@ final class CreatureWatch {
         CreatureMark mark = CreatureMark.isOn(entity) ? CreatureMark.read((EntityLiving) entity) : null;
         if (mark != null && mark.dimension == world.provider.getDimension() && loaded.containsKey(world)) {
             EntityLiving creature = (EntityLiving) entity;
-            if (knows(world, creature.getUniqueID())) {
-                // A crash can save a creature in two chunks. The game lets the second one in when it has forgotten the first.
+            Marked known = in(world).get(creature.getUniqueID());
+            if (known != null && known.creature != creature && isStillThere(world, known.creature)) {
+                // A creature can be saved in two chunks. The game lets the second one in when it has forgotten the first.
                 creature.setDead();
+                news.cameTwice(creature, mark);
                 return;
             }
             in(world).put(creature.getUniqueID(), new Marked(creature, mark));
             news.happened(creature, mark, creature.getHealth() > 0 ? CreatureBook.Event.SEEN : CreatureBook.Event.SEEN_DEAD);
         }
+    }
+
+    /** Whether a loaded creature stays loaded: the game takes one out of its lists only some time after its death or after its land unloaded. */
+    private static boolean isStillThere(World world, Entity entity) {
+        if (entity.isDead) {
+            return false;
+        }
+        if (!entity.addedToChunk) {
+            return true; // It went where no land is loaded.
+        }
+        Chunk chunk = LoadedChunks.get(world, entity.chunkCoordX, entity.chunkCoordZ);
+        return chunk != null && chunk.getEntityLists()[entity.chunkCoordY].contains(entity);
     }
 
     private void removed(World world, Entity entity) {

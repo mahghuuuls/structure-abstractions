@@ -5,6 +5,8 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
+import com.mahghuuuls.structureabstractions.api.CreatureEntry;
+import com.mahghuuuls.structureabstractions.api.CreatureSet;
 import com.mahghuuuls.structureabstractions.definition.AccessVolume;
 import com.mahghuuuls.structureabstractions.definition.CreaturePlace;
 import com.mahghuuuls.structureabstractions.definition.Declarations;
@@ -40,9 +42,10 @@ final class AuthoringCommands {
     private static final String CAPTURE_USAGE = "/structureabstractions capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [replace]";
     private static final String DECLARE_USAGE = "/structureabstractions declare <name> marker <marker> <x> <y> <z> [facing]"
             + " | access <x1> <y1> <z1> <x2> <y2> <z2> [<support x1> <y1> <z1> <x2> <y2> <z2>]"
+            + " | creature <place> <x> <y> <z> <facing> <entity id>"
             + " | door <door> <x1> <y1> <z1> <x2> <y2> <z2> [way_in|<kind>]"
             + " | clear|preserve|terrain_change|structure_space <x1> <y1> <z1> <x2> <y2> <z2> | ground_level <y> | front <north|south|east|west>"
-            + " | remove marker <marker> | remove door <door> | remove access <number> | remove front <side> | remove clear|preserve|terrain_change|structure_space <number>";
+            + " | remove marker <marker> | remove creature <place> | remove door <door> | remove access <number> | remove front <side> | remove clear|preserve|terrain_change|structure_space <number>";
     private static final String VALIDATE_USAGE = "/structureabstractions validate export <name> | template <id> | type <id>";
 
     private final DefinitionRegistry definitions;
@@ -117,6 +120,8 @@ final class AuthoringCommands {
                 Declarations changed;
                 if (args[3].equals("marker")) {
                     changed = d.withoutMarker(args[4]);
+                } else if (args[3].equals("creature")) {
+                    changed = d.withoutCreature(args[4]);
                 } else if (args[3].equals("door")) {
                     changed = d.withoutDoor(args[4]);
                 } else if (args[3].equals("front")) {
@@ -152,15 +157,26 @@ final class AuthoringCommands {
                     what = "Declared marker " + marker.name() + " at " + p[0] + "," + p[1] + "," + p[2] + " facing " + marker.facingName()
                             + (d.hasMarker(marker.name()) ? " (it replaces the earlier marker of that name)" : "");
                     d = d.withMarker(marker);
+                } else if (args[2].equals("creature")) {
+                    if (args.length != 9) {
+                        throw new WrongUsageException(DECLARE_USAGE);
+                    }
+                    int facing = Marker.facingIndexOf(args[7]);
+                    if (facing < 0) {
+                        throw new CommandException("Facing must be north, south, east or west.");
+                    }
+                    BlockPos at = CommandBase.parseBlockPos(sender, args, 4, false);
+                    int[] p = info.toTemplate(at.getX(), at.getY(), at.getZ());
+                    CreatureSet one = CreatureSet.once().group(1, CreatureEntry.of(new ResourceLocation(args[8]))).build();
+                    CreaturePlace place = new CreaturePlace(word("A creature place is", args[3]), p[0], p[1], p[2], facing, one);
+                    what = "Declared creature place " + place + (d.hasCreature(place.name()) ? " (it replaces the earlier place of that name)" : "");
+                    d = d.withCreature(place);
                 } else if (args[2].equals("door")) {
                     if (args.length != 10 && args.length != 11) {
                         throw new WrongUsageException(DECLARE_USAGE);
                     }
                     String kind = args.length == 11 ? args[10] : Door.ROOM;
-                    if (!Door.validWord(args[3]) || !Door.validWord(kind)) {
-                        throw new CommandException("A door and its kind are named with lower-case letters, digits, _ . and -, at most 64 characters.");
-                    }
-                    Door door = new Door(args[3], info.toTemplate(box(sender, args, 4)), kind);
+                    Door door = new Door(word("A door and its kind are", args[3]), info.toTemplate(box(sender, args, 4)), word("A door and its kind are", kind));
                     what = "Declared door " + door + (d.door(door.name()) != null ? " (it replaces the earlier door of that name)" : "");
                     d = d.withDoor(door);
                 } else if (args[2].equals("front")) {
@@ -305,6 +321,14 @@ final class AuthoringCommands {
         lines.add(check.problems.isEmpty() ? "No problems: a structure type using it would load."
                 : check.problems.size() + " problem(s): a structure type using it would be disabled.");
         return lines;
+    }
+
+    /** A name as the settings file can hold it: a wrong one would make the whole file unreadable. */
+    static String word(String what, String name) throws CommandException {
+        if (!Door.validWord(name)) {
+            throw new CommandException(what + " named with lower-case letters, digits, _ . and -, at most 64 characters.");
+        }
+        return name;
     }
 
     private static Box box(ICommandSender sender, String[] args, int at) throws CommandException {

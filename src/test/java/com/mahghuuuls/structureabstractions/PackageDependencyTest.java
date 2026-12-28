@@ -64,7 +64,7 @@ class PackageDependencyTest {
         assertAllowed("generation", "api", "config", "definition", "diagnostics", "geometry", "ledger");
         assertAllowed("clash", "api", "config", "definition", "diagnostics", "geometry", "ledger");
         assertAllowed("creatures", "api", "config", "definition", "diagnostics", "geometry", "ledger");
-        assertAllowed("command", "api", "clash", "config", "definition", "diagnostics", "generation", "geometry", "ledger");
+        assertAllowed("command", "api", "clash", "config", "creatures", "definition", "diagnostics", "generation", "geometry", "ledger");
         assertAllowed("integration", "config", "diagnostics", "geometry", "ledger");
         assertAllowed("mixin", "integration");
         assertAllowed("pilot", "api");

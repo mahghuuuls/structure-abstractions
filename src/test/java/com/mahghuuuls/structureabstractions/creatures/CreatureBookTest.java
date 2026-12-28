@@ -64,6 +64,22 @@ class CreatureBookTest {
     }
 
     @Test
+    void aStoppedStructureStaysStopped() {
+        CreatureBook book = new CreatureBook("test");
+        assertFalse(book.isStopped("3 a:tower 1 2 3"));
+        assertTrue(book.stop("3 a:tower 1 2 3"));
+        assertTrue(book.isDirty());
+        book.setDirty(false);
+        assertFalse(book.stop("3 a:tower 1 2 3"), "stopped already");
+        assertFalse(book.isDirty());
+        book = again(again(book));
+        assertTrue(book.isStopped("3 a:tower 1 2 3"));
+        assertFalse(book.isStopped("3 a:tower 1 2 4"), "another structure with the same number");
+        book.readFromNBT(new NBTTagCompound());
+        assertFalse(book.isStopped("3 a:tower 1 2 3"));
+    }
+
+    @Test
     void keepsNewsInTheirOrderForEachChunkUntilTheyAreTaken() {
         CreatureBook book = new CreatureBook("test");
         book.keep(new CreatureBook.News(CreatureBook.Event.SEEN, A, mark(-5, 7, 4)));
@@ -99,10 +115,23 @@ class CreatureBookTest {
         assertEquals(CreatureBook.Event.GONE, here.get(0).event);
         assertEquals(B, here.get(0).id);
         assertEquals(CreatureBook.Event.SEEN, here.get(1).event);
+        // A corpse that nobody takes loads again and again.
+        for (int i = 0; i < 5; i++) {
+            book.keep(new CreatureBook.News(CreatureBook.Event.SEEN_DEAD, A, mark(-5, 7, 4)));
+            book.keep(new CreatureBook.News(CreatureBook.Event.GONE, A, mark(-5, 7, 4)));
+        }
+        here = book.take(-5, 7);
+        assertEquals(2, here.size());
+        assertEquals(CreatureBook.Event.SEEN_DEAD, here.get(0).event, "its number counts");
+        assertEquals(CreatureBook.Event.GONE, here.get(1).event);
         // What Peaceful took is owed until the place hears that it is there after all.
         book.keep(new CreatureBook.News(CreatureBook.Event.TAKEN, A, mark(-5, 7, 4)));
         book.keep(new CreatureBook.News(CreatureBook.Event.SEEN, A, mark(-5, 7, 4)));
         assertEquals(2, book.take(-5, 7).size());
+        book.keep(new CreatureBook.News(CreatureBook.Event.TAKEN, A, mark(-5, 7, 4)));
+        book.keep(new CreatureBook.News(CreatureBook.Event.SEEN, A, mark(-5, 7, 4)));
+        book.keep(new CreatureBook.News(CreatureBook.Event.TAKEN, A, mark(-5, 7, 4)));
+        assertEquals(3, book.take(-5, 7).size(), "taken a second time");
     }
 
     /** One group with one kind of creature. */

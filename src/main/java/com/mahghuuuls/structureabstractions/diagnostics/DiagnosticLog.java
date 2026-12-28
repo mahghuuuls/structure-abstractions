@@ -158,6 +158,14 @@ public final class DiagnosticLog {
         }
     }
 
+    /** A second creature with the id of a loaded one, taken out again; logged with detailed logging only. */
+    public void creatureCameTwice(long placementId, String place, String creature, double x, double y, double z) {
+        if (detailed) {
+            sink.info("place " + place + " of placement #" + placementId + ": a second " + creature + " with the same id was taken out at "
+                    + String.format(java.util.Locale.ROOT, "%.1f %.1f %.1f", x, y, z) + ", as a crash or the game's own saving can leave one");
+        }
+    }
+
     /**
      * A creature whose making or joining failed. Logged once per structure type and place in a server run.
      *

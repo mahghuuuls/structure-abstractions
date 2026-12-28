@@ -73,6 +73,7 @@ class LibraryConfigTest {
         assertTrue(config.clashReports());
         assertFalse(config.detailedLogging());
         assertFalse(config.developerPausePoints());
+        assertTrue(config.structureCreatures());
         assertTrue(reports.isEmpty());
         assertEquals("true", source.values.get(ConfigKeys.GENERAL + "." + ConfigKeys.CLASH_REPORTS).getString());
         assertEquals("false", source.values.get(ConfigKeys.GENERAL + "." + ConfigKeys.DETAILED_LOGGING).getString());
@@ -85,10 +86,12 @@ class LibraryConfigTest {
         source.put(ConfigKeys.GENERAL, ConfigKeys.DETAILED_LOGGING, "true");
         source.put(ConfigKeys.GENERAL, ConfigKeys.CLASH_REPORTS, "false");
         source.put(ConfigKeys.GENERAL, ConfigKeys.DEVELOPER_PAUSE_POINTS, "true");
+        source.put(ConfigKeys.GENERAL, ConfigKeys.STRUCTURE_CREATURES, "false");
         LibraryConfig config = new LibraryConfig(source, reports::add);
         assertTrue(config.detailedLogging());
         assertFalse(config.clashReports());
         assertTrue(config.developerPausePoints());
+        assertFalse(config.structureCreatures());
         assertTrue(reports.isEmpty());
     }
 
