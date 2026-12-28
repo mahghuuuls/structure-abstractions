@@ -52,6 +52,7 @@ public final class CreaturePlaces {
     private final Function<ResourceLocation, StructureType> types;
     private final Function<World, PlacementLedger> ledgers;
     private final DiagnosticLog log;
+    private final CreatureMaker maker;
     private final ChunkPlaces places = new ChunkPlaces();
     private final Random random = new Random();
     /** Places that owe a creature now, served in turn. */
@@ -80,6 +81,7 @@ public final class CreaturePlaces {
         this.types = types;
         this.ledgers = ledgers;
         this.log = log;
+        this.maker = new CreatureMaker(OldDragons.forLoadedMods(log::failure));
     }
 
     /** Saves the places of a part whose blocks were just written with the chunks they are in. */
@@ -205,7 +207,7 @@ public final class CreaturePlaces {
         EntityLiving creature = null;
         Throwable failure = null;
         try {
-            creature = CreatureMaker.make(world, place, what, group, index, place.state.made(), e -> fits(world, e));
+            creature = maker.make(world, place, what, group, index, place.state.made(), e -> fits(world, e));
             if (creature == null) {
                 return false;
             }
