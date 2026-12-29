@@ -26,6 +26,7 @@ import com.mahghuuuls.structureabstractions.generation.FeatureShield;
 import com.mahghuuuls.structureabstractions.generation.ChestLoot;
 import com.mahghuuuls.structureabstractions.generation.MarkerHandoff;
 import com.mahghuuuls.structureabstractions.generation.NewTerrainTracker;
+import com.mahghuuuls.structureabstractions.generation.OwnLootTables;
 import com.mahghuuuls.structureabstractions.generation.PartBuilder;
 import com.mahghuuuls.structureabstractions.generation.PlacedTemplates;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
@@ -84,6 +85,7 @@ public class StructureAbstractionsMod {
     private MarkerHandoff handoff;
     private PreviewTools previews;
     private RecoveryService recovery;
+    private OwnLootTables ownLoot;
     private ServerRunRules rules;
     private PlacedTemplates placed;
     private ClashMonitor clash;
@@ -147,7 +149,7 @@ public class StructureAbstractionsMod {
             }
         });
         MinecraftForge.EVENT_BUS.post(new StructureRegistrationEvent(definitions));
-        definitions.closeAndLoad(new ForgeDefinitionEnvironment(), new JarTemplates(), packTemplates);
+        definitions.closeAndLoad(new ForgeDefinitionEnvironment(OwnLootTables::problem), new JarTemplates(), packTemplates);
         newTerrain = new NewTerrainTracker(stats);
         MinecraftForge.EVENT_BUS.register(newTerrain);
         VisitedLand visited = new VisitedLand();
@@ -172,7 +174,9 @@ public class StructureAbstractionsMod {
                 clash.completed(world, ledger, placement);
             }
         };
-        rules = new ServerRunRules(definitions, log::failure);
+        ownLoot = new OwnLootTables(definitions.lootFiles(), log::failure);
+        MinecraftForge.EVENT_BUS.register(ownLoot);
+        rules = new ServerRunRules(definitions, ownLoot, log::failure);
         ChestLoot chests = new ChestLoot(placed, rules, log);
         PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, stamps, chests, listener);
         TerrainPreview preview = new TerrainPreview(stats, log, definitions.widestLand());
@@ -269,6 +273,7 @@ public class StructureAbstractionsMod {
         stats.reset();
         log.reset();
         planner.builder().reset();
+        ownLoot.reset();
         rules.reset();
         newTerrain.forgetPopulations();
         handoff.reset();
@@ -299,6 +304,7 @@ public class StructureAbstractionsMod {
     @Mod.EventHandler
     public void serverStopped(FMLServerStoppedEvent event) {
         if (rules != null) {
+            ownLoot.reset();
             rules.reset();
         }
         if (placed != null) {

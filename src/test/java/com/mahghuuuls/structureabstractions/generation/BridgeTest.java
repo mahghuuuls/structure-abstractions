@@ -284,7 +284,7 @@ class BridgeTest {
     }
 
     private static CandidatePlanner planner() {
-        return new CandidatePlanner(new GenerationStats(), null, null, null, null, null, null, null, new ServerRunRules(null, null));
+        return new CandidatePlanner(new GenerationStats(), null, null, null, null, null, null, null, new ServerRunRules(null, null, null));
     }
 
     @Test
@@ -502,7 +502,7 @@ class BridgeTest {
     private static List<String> explored(StructureType type, PlannedPlacementTest.BlockAt land, boolean loaded) {
         PlacementLedger all = new PlannedPlacementTest().ledger();
         GenerationStats stats = new GenerationStats();
-        CandidatePlanner planner = new CandidatePlanner(stats, new PlannedPlacementTest().log, null, null, null, null, null, null, new ServerRunRules(null, null));
+        CandidatePlanner planner = new CandidatePlanner(stats, new PlannedPlacementTest().log, null, null, null, null, null, null, new ServerRunRules(null, null, null));
         List<String> made = new ArrayList<>();
         for (int x = 0; x < 12; x++) {
             for (int z = 0; z < 12; z++) {
@@ -718,7 +718,7 @@ class BridgeTest {
     @Test
     void anotherModLearnsTheMarkersOfEachPieceAndTheLargestSize() {
         DefinitionRegistry registry = start(spec());
-        RequestService service = new RequestService(registry, planner(), new ServerRunRules(null, null), new GenerationStats(), null);
+        RequestService service = new RequestService(registry, planner(), new ServerRunRules(null, null, null), new GenerationStats(), null);
         assertEquals("[test:end, test:middle, test:far]", service.templateMarkers(BRIDGE).keySet().toString());
         MarkerPosition lamp = service.templateMarkers(BRIDGE).get(MIDDLE).get(0);
         assertEquals("lamp at 4 1 1 facing east", lamp.toString());

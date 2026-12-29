@@ -29,6 +29,7 @@ import java.util.function.Predicate;
 public final class ServerRunRules {
 
     private final DefinitionRegistry definitions;
+    private final OwnLootTables own;
     private final Consumer<String> warn;
     /** Why types are held back in this run; null before a world was there to look into. */
     @Nullable
@@ -36,7 +37,8 @@ public final class ServerRunRules {
     /** What a file asks for that this world does not have, by the name of the file. */
     private volatile Map<String, String> files = Collections.emptyMap();
 
-    public ServerRunRules(DefinitionRegistry definitions, Consumer<String> warn) {
+    public ServerRunRules(DefinitionRegistry definitions, OwnLootTables own, Consumer<String> warn) {
+        this.own = own;
         this.definitions = definitions;
         this.warn = warn;
     }
@@ -44,8 +46,9 @@ public final class ServerRunRules {
     /** Looks once in a server run whether the loot tables exist that structure files name, and warns of those that do not. */
     public void check(World world) {
         if (held == null) {
+            own.prepare(world);
             File tables = new File(new File(world.getSaveHandler().getWorldDirectory(), "data"), "loot_tables");
-            check(table -> exists(tables, table));
+            check(table -> own.has(table) || LootTableFiles.owner(tables, table) != null);
         }
     }
 
@@ -64,8 +67,11 @@ public final class ServerRunRules {
                 }
             }
             if (!missing.isEmpty()) {
-                String why = "\"loot\" names " + String.join(", ", missing) + ", but this world, the mods and the game have no loot table of "
+                String why = "\"loot\" names " + String.join(", ", missing) + ", but this world, the mods, the loot files and the game have no loot table of "
                         + (missing.size() == 1 ? "this name" : "these names");
+                if (loot.tables().stream().anyMatch(table -> definitions.isLootFile(table) && missing.contains(table.toString()))) {
+                    why += " that the game can use; a loot file has the name, see the files command";
+                }
                 String file = definitions.fileOf(type.id());
                 found.put(type.id(), why);
                 byFile.put(file, why);
@@ -74,17 +80,6 @@ public final class ServerRunRules {
         }
         files = byFile;
         held = Collections.unmodifiableMap(found);
-    }
-
-    /**
-     * Looks where the game looks, without asking it: the game would answer a missing table with an
-     * empty one and a warning of its own.
-     */
-    private static boolean exists(File worldTables, ResourceLocation table) {
-        // The game takes no table with a period in its name.
-        return !table.getPath().contains(".")
-                && (new File(new File(worldTables, table.getNamespace()), table.getPath() + ".json").isFile()
-                || ServerRunRules.class.getResource("/assets/" + table.getNamespace() + "/loot_tables/" + table.getPath() + ".json") != null);
     }
 
     /** Why no new structure of the type is placed; empty when it may be. Before a world is there, what the registry says. */
@@ -100,10 +95,15 @@ public final class ServerRunRules {
         return against(type);
     }
 
-    /** What the file of this name asks for that this world does not have; null when nothing, or before a world is there. */
+    /**
+     * Why the file of this name does nothing in this world although it is sound: it asks for what
+     * the world does not have, or is a loot file that the game did not take. Null when neither, or
+     * before a world is there.
+     */
     @Nullable
     public String missingFor(String file) {
-        return files.get(file);
+        String why = files.get(file);
+        return why != null || own == null ? why : own.notUsed(file);
     }
 
     boolean mayPlace(StructureType type) {

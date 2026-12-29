@@ -21,6 +21,7 @@ import com.mahghuuuls.structureabstractions.definition.LootChests;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
+import com.mahghuuuls.structureabstractions.generation.OwnLootTables;
 import com.mahghuuuls.structureabstractions.generation.ServerRunRules;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
@@ -52,7 +53,7 @@ final class AuthoringCommands {
     private static final String VALIDATE_USAGE = "/structureabstractions validate export <name> | template <id> | type <id>";
 
     private final DefinitionRegistry definitions;
-    private final DefinitionEnvironment game = new ForgeDefinitionEnvironment();
+    private final DefinitionEnvironment game = new ForgeDefinitionEnvironment(OwnLootTables::problem);
 
     private final ServerRunRules rules;
 

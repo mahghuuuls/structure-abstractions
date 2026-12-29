@@ -120,6 +120,11 @@ class StructureFileTest {
             return true;
         }
 
+        @Override
+        public String lootTableProblem(ResourceLocation table, String json) {
+            return null;
+        }
+
         /** The game's creatures are there, those of "gone" are not. */
         @Override
         public CreatureKind creatureKind(ResourceLocation id) {

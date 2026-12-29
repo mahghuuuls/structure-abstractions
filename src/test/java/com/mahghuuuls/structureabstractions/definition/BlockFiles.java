@@ -190,6 +190,11 @@ public final class BlockFiles implements DefinitionEnvironment, TemplateFiles {
         return true;
     }
 
+    @Override
+    public String lootTableProblem(ResourceLocation table, String json) {
+        return com.mahghuuuls.structureabstractions.generation.OwnLootTables.problem(table, json);
+    }
+
     /** The game's creatures are there, those of "gone" are not. */
     @Override
     public CreatureKind creatureKind(ResourceLocation id) {

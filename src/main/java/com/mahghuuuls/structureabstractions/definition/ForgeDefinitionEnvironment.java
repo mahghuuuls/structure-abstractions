@@ -2,6 +2,7 @@ package com.mahghuuuls.structureabstractions.definition;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -26,6 +27,13 @@ import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
 /** The running game's registries and save-format updater. */
 public final class ForgeDefinitionEnvironment implements DefinitionEnvironment {
+
+    private final BiFunction<ResourceLocation, String, String> lootProblem;
+
+    /** @param lootProblem why the game cannot read a text as the loot table of a name, or null when it can */
+    public ForgeDefinitionEnvironment(BiFunction<ResourceLocation, String, String> lootProblem) {
+        this.lootProblem = lootProblem;
+    }
 
     @Override
     public NBTTagCompound updateStructureNbt(NBTTagCompound nbt) {
@@ -77,6 +85,12 @@ public final class ForgeDefinitionEnvironment implements DefinitionEnvironment {
     @Override
     public boolean hasTileEntity(IBlockState state) {
         return state.getBlock().hasTileEntity(state);
+    }
+
+    @Nullable
+    @Override
+    public String lootTableProblem(ResourceLocation table, String json) {
+        return lootProblem.apply(table, json);
     }
 
     @Override

@@ -134,7 +134,7 @@ final class CreatureData {
     }
 
     /** How many levels the text opens inside each other, up to the first mistake in it. */
-    private static int depth(String text) {
+    static int depth(String text) {
         int depth = 0;
         int deepest = 0;
         boolean quoted = false;

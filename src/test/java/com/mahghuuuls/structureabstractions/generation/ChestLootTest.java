@@ -161,7 +161,7 @@ class ChestLootTest {
         Run(DefinitionRegistry registry) {
             this.registry = registry;
             PlacedTemplates placed = new PlacedTemplates(registry);
-            rules = new ServerRunRules(registry, warnings::add);
+            rules = new ServerRunRules(registry, null, warnings::add);
             chests = new ChestLoot(placed, rules, log());
             handoff = new MarkerHandoff(placed, chests, new GenerationStats(), log());
         }
@@ -566,7 +566,7 @@ class ChestLootTest {
     /** Rules that looked into a world with these tables only. */
     private ServerRunRules rules(DefinitionRegistry registry, String... tables) {
         warnings.clear();
-        ServerRunRules rules = new ServerRunRules(registry, warnings::add);
+        ServerRunRules rules = new ServerRunRules(registry, null, warnings::add);
         rules.check(table -> java.util.Arrays.asList(tables).contains(table.toString()));
         return rules;
     }
@@ -577,13 +577,13 @@ class ChestLootTest {
         DefinitionRegistry registry = start(BOTH);
         StructureType type = registry.get(TOWER);
         warnings.clear();
-        ServerRunRules rules = new ServerRunRules(registry, warnings::add);
+        ServerRunRules rules = new ServerRunRules(registry, null, warnings::add);
         RequestService api = new RequestService(registry, null, rules, null, null);
         assertTrue(api.typeStatus(TOWER).state() == com.mahghuuuls.structureabstractions.api.TypeStatus.State.ENABLED, "before a world is there, what the registry says");
         assertTrue(api.typeStatus(TOWER).largestSize() > 0 && !api.templateMarkers(TOWER).isEmpty());
         assertNull(rules.missingFor("pack/tower.structure.json"));
         rules.check(table -> table.toString().equals(ALL));
-        String why = "\"loot\" names " + BOSS + ", but this world, the mods and the game have no loot table of this name";
+        String why = "\"loot\" names " + BOSS + ", but this world, the mods, the loot files and the game have no loot table of this name";
         assertEquals("[Structure file pack/tower.structure.json: " + why + "; no new pack:tower is placed in this world; this is looked at again when the world is loaded the next time]", warnings.toString());
         assertEquals("[" + why + "]", rules.against(type).toString());
         assertEquals("[" + why + "]", api.typeStatus(TOWER).reasons().toString());

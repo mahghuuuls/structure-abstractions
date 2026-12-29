@@ -1,5 +1,7 @@
 package com.mahghuuuls.structureabstractions.definition;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -48,12 +50,16 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         void error(String message);
     }
 
+    /** What the name of a loot table in the pack template folder ends with. */
+    private static final String LOOT_ENDING = ".loot.json";
+
     private final Report report;
     private final Map<ResourceLocation, StructureTypeSpec> registered = new LinkedHashMap<>();
     /** The ids that a structure file in the pack template folder registered, not a mod. */
     private final Set<ResourceLocation> fromFiles = new HashSet<>();
-    /** Every structure file as it was at the start. */
+    /** Every file as it was at the start: the structure files, then the loot files. */
     private final List<FileState> files = new ArrayList<>();
+    private final Map<ResourceLocation, String> lootFiles = new LinkedHashMap<>();
     private final Map<ResourceLocation, StructureType> types = new LinkedHashMap<>();
     /** Every template of an enabled type, by where its file lies. */
     private final Map<Assembly.Source, Map<ResourceLocation, Template>> listed = new EnumMap<>(Assembly.Source.class);
@@ -100,7 +106,11 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 report.warn("Structure type " + type.id() + " is disabled: " + shortList(type.disabledReasons()));
             }
         }
-        for (PackFiles.Found file : PackFiles.all(packs, StructureFileReader.ENDING)) {
+        List<PackFiles.Found> inFolder = PackFiles.all(packs, StructureFileReader.ENDING, LOOT_ENDING);
+        for (PackFiles.Found file : inFolder) {
+            if (LOOT_ENDING.equals(file.ending)) {
+                continue;
+            }
             String refused = refused(file);
             if (refused != null) {
                 report.warn((file.id == null ? "" : "Structure file ") + file.place + " " + refused);
@@ -114,7 +124,94 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 files.add(new FileState(file.name, file.id, type.disabledReasons(), Collections.<String>emptyList()));
             }
         }
+        for (PackFiles.Found file : inFolder) {
+            if (!LOOT_ENDING.equals(file.ending)) {
+                continue;
+            }
+            List<String> problems = new ArrayList<>();
+            String table = lootTable(file, problems);
+            FileState state = new FileState(file.name, file.id, problems, Collections.<String>emptyList());
+            for (String problem : state.problems) {
+                report.warn((file.id == null ? "" : "Loot file ") + file.place + (file.id == null ? " " : ": ") + problem);
+            }
+            if (table != null) {
+                lootFiles.put(file.id, table);
+            }
+            files.add(state);
+        }
         report.info(summary());
+    }
+
+    /** The text of a loot file as the game takes it, or null when there is a problem. */
+    @Nullable
+    private String lootTable(PackFiles.Found file, List<String> problems) {
+        if (file.id == null) {
+            problems.add(file.problem);
+        } else if (file.id.getPath().contains(".")) {
+            problems.add("the game takes no loot table with a period in its name");
+        }
+        if (!problems.isEmpty()) {
+            return null;
+        }
+        try (InputStream in = packs.open(file.id, LOOT_ENDING)) {
+            JsonObject json = in == null ? null : StrictJson.read(in, problems);
+            if (in == null) {
+                problems.add("the file cannot be opened");
+            }
+            if (json == null || !problems.isEmpty() || !lootForm(json, problems)) {
+                return null;
+            }
+            String text = json.toString();
+            String problem = env.lootTableProblem(file.id, text);
+            if (problem != null) {
+                problems.add("the game cannot read it as a loot table: " + problem);
+                return null;
+            }
+            return text;
+        } catch (IOException | RuntimeException | LinkageError e) {
+            // Other mods add parts to loot tables, and their code can fail in unexpected ways.
+            problems.add("the file cannot be read: " + e);
+            return null;
+        }
+    }
+
+    /** Finds what the game would fail at while it reads the table or makes loot of it, or take for a table that gives nothing. */
+    private static boolean lootForm(JsonObject table, List<String> problems) {
+        if (!table.has("pools")) {
+            problems.add("it has no \"pools\"; for chests that stay empty write \"pools\": []");
+        }
+        lootValue(table, problems);
+        return problems.isEmpty();
+    }
+
+    /** The file has at most 64 levels, so this can call itself for each. */
+    private static void lootValue(JsonElement value, List<String> problems) {
+        if (value.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> part : value.getAsJsonObject().entrySet()) {
+                if (part.getValue().isJsonNull()) {
+                    // The game reads it, and fails when it makes the loot.
+                    problems.add("\"" + part.getKey() + "\" in it is null");
+                    return;
+                }
+                lootValue(part.getValue(), problems);
+            }
+        } else if (value.isJsonArray()) {
+            for (JsonElement part : value.getAsJsonArray()) {
+                if (part.isJsonNull()) {
+                    problems.add("a list in it has the entry null");
+                    return;
+                }
+                lootValue(part, problems);
+            }
+        } else if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString() && CreatureData.depth(value.getAsString()) > CreatureData.MAX_DEPTH) {
+            // Such as the tag of an item: the game's reader of it goes one call deeper for each level.
+            problems.add("the text " + StrictJson.shown(value) + " in it is nested in more than " + CreatureData.MAX_DEPTH + " levels");
+        }
+    }
+
+    /** The sound loot files as they were when the game started: the text of each by the name of its table. */
+    public Map<ResourceLocation, String> lootFiles() {
+        return Collections.unmodifiableMap(lootFiles);
     }
 
     /** Why a file cannot register a type whatever it says, to follow its name; or null. */
@@ -124,9 +221,14 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 : "is refused: a mod registers a structure type with the same id, " + file.id + "; the type of the mod stays as it is.";
     }
 
-    /** Every structure file as it was when the game started, in the order of their names. */
+    /** Every file as it was when the game started: the structure files in the order of their names, then the loot files. */
     public List<FileState> files() {
         return Collections.unmodifiableList(files);
+    }
+
+    /** Whether a loot file has the name of this table, sound or not. */
+    public boolean isLootFile(ResourceLocation table) {
+        return files.stream().anyMatch(file -> table.equals(file.id) && file.name.endsWith(LOOT_ENDING));
     }
 
     /** Whether a structure file registered this type, not a mod. */
@@ -136,19 +238,26 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     /** The name of the structure file that registered the id, as the log and the commands show it. */
     public String fileOf(ResourceLocation id) {
-        return files.stream().filter(f -> id.equals(f.id)).map(f -> f.name).findFirst().orElse(id.toString());
+        return files.stream().filter(f -> id.equals(f.id) && f.name.endsWith(StructureFileReader.ENDING)).map(f -> f.name).findFirst().orElse(id.toString());
     }
 
     /**
-     * Checks the structure files as they lie in the folder now, those that came after the start
+     * Checks the files as they lie in the folder now, those that came after the start
      * included, and changes nothing.
      *
-     * @param one the id of a type or the name of a file; null for every file
+     * @param one the id of a type or a loot table, or the name of a file; null for every file
      */
     public List<FileState> checkFiles(@Nullable String one) {
         List<FileState> found = new ArrayList<>();
-        for (PackFiles.Found file : PackFiles.all(packs, StructureFileReader.ENDING)) {
+        List<FileState> loot = new ArrayList<>();
+        for (PackFiles.Found file : PackFiles.all(packs, StructureFileReader.ENDING, LOOT_ENDING)) {
             if (one != null && !FileState.isCalled(one, file.name, file.id)) {
+                continue;
+            }
+            if (LOOT_ENDING.equals(file.ending)) {
+                List<String> problems = new ArrayList<>();
+                lootTable(file, problems);
+                loot.add(new FileState(file.name, file.id, problems, Collections.<String>emptyList()));
                 continue;
             }
             String refused = refused(file);
@@ -159,6 +268,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 found.add(new FileState(file.name, file.id, check.problems, check.warnings));
             }
         }
+        found.addAll(loot);
         return found;
     }
 

@@ -47,6 +47,10 @@ public interface DefinitionEnvironment {
 
     boolean dimensionTypeExists(String name);
 
+    /** Why the game cannot read this text as the loot table of that name, or null when it can. */
+    @Nullable
+    String lootTableProblem(ResourceLocation table, String json);
+
     /** What an id names among the entities of the game and its mods. */
     enum CreatureKind {
         /** A living creature with its own behavior. */

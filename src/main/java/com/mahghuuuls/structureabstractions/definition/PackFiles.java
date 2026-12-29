@@ -33,8 +33,12 @@ final class PackFiles {
 
         /** The place inside the folder, the same on every system. */
         final String name;
+        /** Which of the endings asked for the name has; null for a place that is not such a file. */
+        @Nullable
+        final String ending;
 
-        private Found(@Nullable ResourceLocation id, String name, Path place, @Nullable String problem) {
+        private Found(@Nullable ResourceLocation id, String name, @Nullable String ending, Path place, @Nullable String problem) {
+            this.ending = ending;
             this.id = id;
             this.name = name;
             this.place = place.toAbsolutePath().toString();
@@ -42,16 +46,16 @@ final class PackFiles {
         }
     }
 
-    private final String ending;
+    private final String[] endings;
     private final List<Found> found = new ArrayList<>();
 
-    private PackFiles(String ending) {
-        this.ending = ending;
+    private PackFiles(String... endings) {
+        this.endings = endings;
     }
 
-    /** Every file with that ending, always in the same order, whatever order the disk gives. */
-    static List<Found> all(PackTemplates packs, String ending) {
-        PackFiles files = new PackFiles(ending);
+    /** Every file with one of the endings, always in the same order, whatever order the disk gives. */
+    static List<Found> all(PackTemplates packs, String... endings) {
+        PackFiles files = new PackFiles(endings);
         Path root = packs.folder().toPath();
         if (Files.isDirectory(root)) {
             files.look(root, "");
@@ -67,23 +71,25 @@ final class PackFiles {
             for (Path path : inside) {
                 String own = path.getFileName().toString();
                 if (!Files.isDirectory(path)) {
-                    file(path, name + own);
+                    for (String ending : endings) {
+                        file(path, name + own, ending);
+                    }
                 } else if (path.toRealPath().equals(real.resolve(own))) {
                     look(path, name + own + "/");
                 } else {
                     // It could lead out of the folder, or back to a folder above it.
-                    found.add(new Found(null, name + own, path, "is a link to another folder; the library does not look for its files there"));
+                    found.add(new Found(null, name + own, null, path, "is a link to another folder; the library does not look for its files there"));
                 }
             }
         } catch (IOException | RuntimeException e) {
-            found.add(new Found(null, name, folder, "cannot be searched: " + e));
+            found.add(new Found(null, name, null, folder, "cannot be searched: " + e));
         }
     }
 
-    private void file(Path path, String name) {
+    private void file(Path path, String name, String ending) {
         String small = name.toLowerCase(Locale.ROOT);
         if (small.endsWith(ending + ".txt")) {
-            found.add(new Found(null, name, path, "is not read, because its name must end with " + ending + ", without .txt"));
+            found.add(new Found(null, name, ending, path, "is not read, because its name must end with " + ending + ", without .txt"));
         }
         if (!small.endsWith(ending)) {
             return;
@@ -91,13 +97,13 @@ final class PackFiles {
         String id = name.substring(0, name.length() - ending.length());
         int slash = id.indexOf('/');
         if (slash < 0) {
-            found.add(new Found(null, name, path, "must lie in a folder of its own inside " + PackTemplates.FOLDER + "; the name of that folder is the first part of the id"));
+            found.add(new Found(null, name, ending, path, "must lie in a folder of its own inside " + PackTemplates.FOLDER + "; the name of that folder is the first part of the id"));
         } else if (slash == 1) {
-            found.add(new Found(null, name, path, "lies in a folder with a name of one letter; the game cannot read such a name, so give the folder a name of 2 letters or more"));
+            found.add(new Found(null, name, ending, path, "lies in a folder with a name of one letter; the game cannot read such a name, so give the folder a name of 2 letters or more"));
         } else if (!name.endsWith(ending) || !PackTemplates.allowed(id)) {
-            found.add(new Found(null, name, path, "has a name that is not allowed: " + PackTemplates.ALLOWED));
+            found.add(new Found(null, name, ending, path, "has a name that is not allowed: " + PackTemplates.ALLOWED));
         } else {
-            found.add(new Found(new ResourceLocation(id.substring(0, slash), id.substring(slash + 1)), name, path, null));
+            found.add(new Found(new ResourceLocation(id.substring(0, slash), id.substring(slash + 1)), name, ending, path, null));
         }
     }
 }

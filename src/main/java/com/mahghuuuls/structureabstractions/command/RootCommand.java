@@ -249,7 +249,7 @@ public final class RootCommand extends CommandBase {
         return definitions.isFromFile(type.id()) ? "a structure file" : "a mod";
     }
 
-    /** The structure files as they were at the start, or a check of them as they are now. */
+    /** The files of the pack template folder as they were at the start, or a check of them as they are now. */
     List<String> files(String[] args) throws CommandException {
         boolean check = args.length > 1;
         if (check && !args[1].equals("check")) {
@@ -262,8 +262,8 @@ public final class RootCommand extends CommandBase {
         if (files.isEmpty()) {
             lines.add(one != null && definitions.files().stream().anyMatch(file -> file.isCalled(one))
                     ? "The file " + one + " is gone. What it said counts until the next start of the game or, on a dedicated server, of the server."
-                    : one != null ? "No structure file has the name " + one + "; give its id, such as mypack:tower, or its name, such as mypack/tower.structure.json."
-                    : "No structure files " + (check ? "are there." : "were there at the start."));
+                    : one != null ? "No file has the name " + one + "; give its id, such as mypack:tower, or its name, such as mypack/tower.structure.json."
+                    : "No structure files or loot files " + (check ? "are there." : "were there at the start."));
             return lines;
         }
         for (FileState file : files) {

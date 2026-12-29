@@ -37,7 +37,7 @@ class FileCommandsTest {
         HeldBack.tower(game, folder);
         DefinitionRegistry registry = new DefinitionRegistry(HeldBack.silent());
         registry.closeAndLoad(game, game, new PackTemplates(folder.toFile()));
-        ServerRunRules rules = new ServerRunRules(registry, line -> { });
+        ServerRunRules rules = new ServerRunRules(registry, null, line -> { });
         RootCommand command = new RootCommand(registry, rules, null, null, null, null, null, false, null, null);
         AuthoringCommands authoring = new AuthoringCommands(registry, rules);
         String[] files = {"files"};

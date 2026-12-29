@@ -255,7 +255,7 @@ class PlacedTemplatesTest {
         registry.closeAndLoad(files, files, new PackTemplates(new File("no-such-folder")));
         PlacedTemplates now = new PlacedTemplates(registry);
         assertNull(now.template(p), "its template cannot be made again");
-        MarkerHandoff handoff = new MarkerHandoff(now, new ChestLoot(now, new ServerRunRules(null, null), log()), new GenerationStats(), log());
+        MarkerHandoff handoff = new MarkerHandoff(now, new ChestLoot(now, new ServerRunRules(null, null, null), log()), new GenerationStats(), log());
         SmallWorld world = new SmallWorld();
         world.getChunk(6, 0);
         handoff.handOffQueued(world, ledger, p, 6, 0);
@@ -327,7 +327,7 @@ class PlacedTemplatesTest {
         StructureTypeSpec.Builder spec = StructureTypeSpec.builder().template(HALL).underground(20, 24);
         StructureType plain = start(HALL, spec).get(HALL);
         StructureType type = start(HALL, spec.cavePath()).get(HALL);
-        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), null, null, null, null, null, null, null, new ServerRunRules(null, null));
+        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), null, null, null, null, null, null, null, new ServerRunRules(null, null, null));
         for (Rotation r : Rotation.values()) {
             CandidatePlannerTest.FakeTerrain land = new CandidatePlannerTest.FakeTerrain();
             CandidatePlanner.Outcome closed = planner.evaluateTest(land, ledger, plain, 500 * (int) nextId, 8, r);

@@ -1479,7 +1479,7 @@ class DefinitionLoadingTest {
         Files.write(dir.resolve("origin/huge.sa.json"), "{\"clear\": [[[0,1,0],[127,40,127]]]}".getBytes(StandardCharsets.UTF_8));
         registry.register(new ResourceLocation("test:huge"), pack("origin:huge"));
         registry.closeAndLoad(new FakeEnvironment(), new FakeEnvironment(), new PackTemplates(dir.toFile()));
-        RequestService api = new RequestService(registry, null, new ServerRunRules(null, null), null, null);
+        RequestService api = new RequestService(registry, null, new ServerRunRules(null, null, null), null, null);
 
         TypeStatus good = api.typeStatus(new ResourceLocation("test:good"));
         assertEquals(TypeStatus.State.ENABLED, good.state());
@@ -1742,6 +1742,11 @@ class DefinitionLoadingTest {
         @Override
         public boolean dimensionTypeExists(String name) {
             return Arrays.asList("overworld", "the_nether", "the_end", "far").contains(name);
+        }
+
+        @Override
+        public String lootTableProblem(ResourceLocation table, String json) {
+            return null;
         }
 
         /** The game's creatures are there, those of "gone" are not. */

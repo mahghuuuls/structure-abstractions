@@ -32,6 +32,9 @@ final class SmallWorld extends World {
     BlockPos failing;
     /** Chunks that are not loaded, by their x and z. */
     final java.util.Set<String> missing = new java.util.HashSet<>();
+    /** The folder that the world is saved in; null when it has none. */
+    @Nullable
+    java.io.File folder;
     private boolean reading;
 
     SmallWorld() {
@@ -39,6 +42,22 @@ final class SmallWorld extends World {
                 new Profiler(), false);
         provider.setWorld(this);
         chunkProvider = createChunkProvider();
+    }
+
+    /** A world with this manager of loot tables. */
+    SmallWorld(net.minecraft.world.storage.loot.LootTableManager manager) {
+        this();
+        lootTable = manager;
+    }
+
+    @Override
+    public net.minecraft.world.storage.ISaveHandler getSaveHandler() {
+        return new net.minecraft.world.storage.SaveHandlerMP() {
+            @Override
+            public java.io.File getWorldDirectory() {
+                return java.util.Objects.requireNonNull(folder);
+            }
+        };
     }
 
     @Override

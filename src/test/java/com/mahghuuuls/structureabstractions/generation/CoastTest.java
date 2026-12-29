@@ -150,7 +150,7 @@ class CoastTest {
         return new StructureType(HARBOR, spec.template(HARBOR).build(), Collections.singletonList(harbor()), rotations, Collections.<String>emptyList());
     }
 
-    private static final CandidatePlanner PLANNER = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null, new ServerRunRules(null, null));
+    private static final CandidatePlanner PLANNER = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null, new ServerRunRules(null, null, null));
 
     private static CandidatePlanner.Outcome ask(Coast coast, StructureTypeSpec.Builder spec, Rotation rotation) {
         return PLANNER.evaluateTest(coast, LedgerTestAccess.ledgerForRequests(0), type(spec, EnumSet.allOf(Rotation.class)), 0, 0, rotation);
