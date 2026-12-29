@@ -44,7 +44,7 @@ final class CreatureData {
             // Timers after which a creature starves, changes, vanishes or explodes.
             "LifeTicks", "ConversionTime", "SkeletonTrapTime", "SpellTicks", "Invul", "ignited", "WillExplode",
             // What only an owner makes sense of: without one, a wolf would walk about sitting, and a dragon would be tame but obey nobody.
-            "Sitting", "Command", "TamedDragon", "TamingPlayer", "TamingLevel",
+            "Sitting", "Command", "TamedDragon", "TamingPlayer", "TamingLevel", "CrystalBound",
             // Spots in the world: of a shulker, a vex, and the homes that creatures of Ice and Fire fly back to.
             "APX", "APY", "APZ", "BoundX", "BoundY", "BoundZ",
             "HasHomePosition", "HomeAreaX", "HomeAreaY", "HomeAreaZ", "HomeDimension", "HomePos", "ReturningHome", "WormHome"));

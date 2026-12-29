@@ -10,6 +10,7 @@ import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.entity.ai.attributes.IAttributeInstance;
+import net.minecraft.entity.monster.EntityWitherSkeleton;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
@@ -37,6 +38,9 @@ final class CreatureMaker {
 
     private static final String ATTRIBUTES = "Attributes";
 
+    /** The game gives a wither skeleton its strength only together with its random extras. */
+    private static final double WITHER_SKELETON_DAMAGE = 4;
+
     private final OldDragons oldDragons;
 
     CreatureMaker(OldDragons oldDragons) {
@@ -56,7 +60,6 @@ final class CreatureMaker {
         Arrival sample = new Arrival(world, place);
         EntityLiving measured = create(world, body.id());
         measured.setPosition(place.x + 0.5, place.y, place.z + 0.5);
-        // Also without data: a slime has no size of its own before it was read once.
         readWith(measured, body.data());
         fitAge(measured);
         sample.creature(measured);
@@ -89,6 +92,9 @@ final class CreatureMaker {
     private void makeReady(EntityLiving creature, double x, double y, double z, float yaw, NBTTagCompound data, boolean extras) {
         World world = creature.world;
         creature.setLocationAndAngles(x, y, z, yaw, 0);
+        if (!extras && creature.getClass() == EntityWitherSkeleton.class) {
+            creature.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(WITHER_SKELETON_DAMAGE);
+        }
         // Some mods multiply the stats here, so the author's numbers must be there already.
         NBTTagList numbers = known(creature, data.getTagList(ATTRIBUTES, Constants.NBT.TAG_COMPOUND));
         SharedMonsterAttributes.setAttributeModifiers(creature.getAttributeMap(), numbers);
@@ -99,7 +105,7 @@ final class CreatureMaker {
             creature.onInitialSpawn(world.getDifficultyForLocation(new BlockPos(creature)), null);
             keepOnly(creature, numbers, wanted); // not later: reading the data gives a small zombie its own speed bonus
         }
-        addData(creature, data);
+        readWith(creature, data);
         // Looks useless, but mods such as Ice and Fire work out stats at the moment an item is put into a slot.
         for (EntityEquipmentSlot slot : EntityEquipmentSlot.values()) {
             creature.setItemStackToSlot(slot, creature.getItemStackFromSlot(slot));
@@ -159,12 +165,7 @@ final class CreatureMaker {
         return creature.getAttributeMap().getAttributeInstanceByName(((NBTTagCompound) number).getString("Name"));
     }
 
-    private static void addData(EntityLiving creature, NBTTagCompound data) {
-        if (!data.isEmpty()) {
-            readWith(creature, data);
-        }
-    }
-
+    /** Must also be done without data: before it was read once, a slime has the health and speed of no slime. */
     private static void readWith(EntityLiving creature, NBTTagCompound data) {
         NBTTagCompound all = creature.writeToNBT(new NBTTagCompound());
         all.merge(data);

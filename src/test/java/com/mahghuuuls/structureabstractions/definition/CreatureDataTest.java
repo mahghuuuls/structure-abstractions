@@ -26,7 +26,7 @@ class CreatureDataTest {
     private static final String LIFE = "Pos:[1.0d,2.0d,3.0d],Motion:[0.0d,0.0d,0.0d],Rotation:[90.0f,0.0f],UUIDMost:5L,UUIDLeast:6L,Dimension:0,Health:3.5f,AbsorptionAmount:1.0f,"
             + "Attributes:[{Base:20.0d,Name:\"generic.maxHealth\"}],HurtTime:5s,HurtByTimestamp:7,DeathTime:0s,HurtBy:\"x\",Anger:3s,InLove:600,LoveCauseMost:1L,LoveCauseLeast:2L,"
             + "Fire:20s,Air:300s,FallDistance:1.5f,OnGround:1b,FallFlying:0b,PortalCooldown:0,Leashed:1b,Leash:{X:1,Y:2,Z:3},ForgeData:{a:1},ForgeCaps:{\"b:c\":{}},"
-            + "APX:1,APY:2,APZ:3,BoundX:1,BoundY:2,BoundZ:3,LifeTicks:90,ConversionTime:5,ConversionPlayerMost:1L,ConversionPlayerLeast:2L,SkeletonTrapTime:3,SpellTicks:4,Invul:5,ignited:1b,WillExplode:1b,Sitting:1b,Command:1,TamedDragon:1b,TamingPlayer:5,TamingLevel:3,"
+            + "APX:1,APY:2,APZ:3,BoundX:1,BoundY:2,BoundZ:3,LifeTicks:90,ConversionTime:5,ConversionPlayerMost:1L,ConversionPlayerLeast:2L,SkeletonTrapTime:3,SpellTicks:4,Invul:5,ignited:1b,WillExplode:1b,Sitting:1b,Command:1,TamedDragon:1b,TamingPlayer:5,TamingLevel:3,CrystalBound:1b,"
             + "HasHomePosition:1b,HomeAreaX:1,HomeAreaY:2,HomeAreaZ:3,HomeDimension:0,HomePos:{X:1},ReturningHome:1b,WormHome:{X:1},OwnerUUID:\"a\",HiveUUIDMost:1L,HiveUUIDLeast:2L,CommanderUUID:\"b\",";
     private static final String KEPT = "CustomName:\"The \\\"Boss\\\"\",ArmorItems:[{},{},{id:\"minecraft:iron_chestplate\",Count:1b,Damage:0s},{}],ArmorDropChances:[0.085f,0.085f,1.0f,0.085f],Tags:[],"
             + "ActiveEffects:[{Id:1b,Duration:100}],Size:3,Fuse:10s,MadeHome:1b,Age:-500,Colors:[I;1,2]";

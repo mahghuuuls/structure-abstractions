@@ -91,8 +91,8 @@ public final class CapturedCreatures {
         String text;
         try {
             text = CreatureData.textOf(dataOf(creature, stack), problems);
-        } catch (RuntimeException | LinkageError e) { // code of another mod; the other creatures can still be saved
-            refuse(creature, "could not be saved: " + e);
+        } catch (RuntimeException | LinkageError e) { // code of another mod, mostly wrapped by the game; the other creatures can still be saved
+            refuse(creature, "could not be saved: " + (e.getCause() == null ? e : e.getCause()));
             return;
         }
         if (text == null) {
