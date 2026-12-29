@@ -6,15 +6,22 @@ import java.util.List;
 
 import javax.annotation.Nullable;
 
-/** Whether the library can place a structure type. It does not change while the game runs. Immutable. */
+/**
+ * Whether the library can place a structure type. Immutable: it says how things were when it was asked.
+ * <p>
+ * For a type that a mod registers, the answer is the same as long as the game runs. A type from a
+ * structure file can be disabled in one world and enabled in the next, because its loot tables can
+ * be missing there. So ask again for each world, once its server has started (for example in
+ * {@code FMLServerStartedEvent}). An answer from before that knows only the files, not the world.
+ */
 public final class TypeStatus {
 
     public enum State {
         /** Nothing registered a type of that id: no mod, and no structure file on the server. */
         NOT_REGISTERED,
-        /** The type was loaded without a problem. */
+        /** The type was loaded without a problem, and the world of the running server has the loot tables it names. */
         ENABLED,
-        /** The type has a problem, so it is never placed; see {@link TypeStatus#reasons()}. */
+        /** The type has a problem, so no new structure of it is placed; see {@link TypeStatus#reasons()}. */
         DISABLED
     }
 

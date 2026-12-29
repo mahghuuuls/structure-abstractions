@@ -102,9 +102,13 @@ class ChestLootTest {
     }
 
     private DefinitionRegistry start(String loot) throws IOException {
+        return start(loot, "");
+    }
+
+    private DefinitionRegistry start(String loot, String more) throws IOException {
         Files.createDirectories(folder.resolve("pack"));
         Files.write(folder.resolve("pack/tower.structure.json"),
-                ("{\"format\": 1, \"packTemplate\": \"pack:tower\", \"chance\": 0.5" + (loot == null ? "" : ", \"loot\": " + loot) + "}").getBytes(StandardCharsets.UTF_8));
+                ("{\"format\": 1, \"packTemplate\": \"pack:tower\", \"chance\": 0.5" + (loot == null ? "" : ", \"loot\": " + loot) + more + "}").getBytes(StandardCharsets.UTF_8));
         warnings.clear();
         DefinitionRegistry registry = new DefinitionRegistry(new DefinitionRegistry.Report() {
             @Override
@@ -152,11 +156,13 @@ class ChestLootTest {
         final DefinitionRegistry registry;
         final MarkerHandoff handoff;
         final ChestLoot chests;
+        final ServerRunRules rules;
 
         Run(DefinitionRegistry registry) {
             this.registry = registry;
             PlacedTemplates placed = new PlacedTemplates(registry);
-            chests = new ChestLoot(placed, log());
+            rules = new ServerRunRules(registry, warnings::add);
+            chests = new ChestLoot(placed, rules, log());
             handoff = new MarkerHandoff(placed, chests, new GenerationStats(), log());
         }
 
@@ -555,5 +561,86 @@ class ChestLootTest {
         List<String> problems = problems(null);
         assertEquals(1, problems.size(), problems.toString());
         assertTrue(problems.get(0).contains("kept for the library"), problems.get(0));
+    }
+
+    /** Rules that looked into a world with these tables only. */
+    private ServerRunRules rules(DefinitionRegistry registry, String... tables) {
+        warnings.clear();
+        ServerRunRules rules = new ServerRunRules(registry, warnings::add);
+        rules.check(table -> java.util.Arrays.asList(tables).contains(table.toString()));
+        return rules;
+    }
+
+    @Test
+    void lootThatDoesNotExistHoldsTheTypeBackInThatWorldOnly() throws IOException {
+        tower(MARKERS);
+        DefinitionRegistry registry = start(BOTH);
+        StructureType type = registry.get(TOWER);
+        warnings.clear();
+        ServerRunRules rules = new ServerRunRules(registry, warnings::add);
+        RequestService api = new RequestService(registry, null, rules, null, null);
+        assertTrue(api.typeStatus(TOWER).state() == com.mahghuuuls.structureabstractions.api.TypeStatus.State.ENABLED, "before a world is there, what the registry says");
+        assertTrue(api.typeStatus(TOWER).largestSize() > 0 && !api.templateMarkers(TOWER).isEmpty());
+        assertNull(rules.missingFor("pack/tower.structure.json"));
+        rules.check(table -> table.toString().equals(ALL));
+        String why = "\"loot\" names " + BOSS + ", but this world, the mods and the game have no loot table of this name";
+        assertEquals("[Structure file pack/tower.structure.json: " + why + "; no new pack:tower is placed in this world; this is looked at again when the world is loaded the next time]", warnings.toString());
+        assertEquals("[" + why + "]", rules.against(type).toString());
+        assertEquals("[" + why + "]", api.typeStatus(TOWER).reasons().toString());
+        assertEquals(0, api.typeStatus(TOWER).largestSize(), "as for every type that is disabled");
+        assertTrue(api.templateMarkers(TOWER).isEmpty());
+        assertEquals(why, rules.missingFor("pack/tower.structure.json"));
+        assertNull(api.requiredChunks(TOWER, 0, 0, net.minecraft.util.Rotation.NONE));
+        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), log(), null, null, null, null, null, null, rules);
+        assertEquals("structure type pack:tower is disabled: " + why, planner.evaluateTest(null, ledger, type, 0, 0, null).notAttempted);
+        for (int chunk = 0; chunk < 40; chunk++) {
+            assertNull(planner.evaluate(null, ledger, chunk, 0, type).placement);
+        }
+        // The next world of the same game has the table.
+        rules.reset();
+        warnings.clear();
+        assertTrue(rules.mayPlace(type));
+        assertNull(rules.missingFor("pack/tower.structure.json"));
+        rules.check(table -> true);
+        assertTrue(rules.mayPlace(type) && api.typeStatus(TOWER).state() == com.mahghuuuls.structureabstractions.api.TypeStatus.State.ENABLED);
+        assertTrue(warnings.isEmpty());
+    }
+
+    @Test
+    void aTypeInPartsWithoutItsLootIsNotDecided() throws IOException {
+        tower(MARKERS);
+        DefinitionRegistry registry = start(BOTH, ", \"underground\": [8, 40]");
+        StructureType type = registry.get(TOWER);
+        assertTrue(type.enabled() && type.builtInParts(), type.disabledReasons().toString());
+        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), log(), null, null, null, null, null, null, rules(registry, ALL));
+        assertTrue(planner.decideIn(null, ledger, 0, 0, Collections.singletonList(type)).isEmpty());
+        assertFalse(ledger.decided().decided(TOWER, 0, 0), "no chunk is used up, so the type can come there once its loot exists");
+        // With its loot the chunk is looked at; here that fails, because the test has no land.
+        new CandidatePlanner(new GenerationStats(), log(), null, null, null, null, null, null, rules(registry, ALL, BOSS))
+                .decideIn(null, ledger, 0, 0, Collections.singletonList(type));
+        assertTrue(ledger.decided().decided(TOWER, 0, 0));
+    }
+
+    @Test
+    void aStructureThatWasBegunKeepsTheContentOfItsTemplate() throws IOException {
+        tower(MARKERS);
+        DefinitionRegistry registry = start(BOTH);
+        Placement p = stand(registry, Rotation.NONE);
+        Run run = new Run(registry);
+        run.rules.check(table -> false);
+        assertTrue(registry.get(TOWER).enabled(), "it is still built to its end");
+        run.complete(p);
+        assertEquals("[" + Items.DIAMOND + ", " + Items.DIAMOND + "]", items(at(p, 3, 1, 3)).toString());
+        assertEquals("minecraft:chests/igloo_chest", table(at(p, 3, 1, 1)));
+    }
+
+    @Test
+    void theGameIsAskedOncePerRun() throws IOException {
+        tower(MARKERS);
+        ServerRunRules rules = rules(start(BOTH), ALL);
+        assertEquals(1, warnings.size());
+        // A world that would answer otherwise is not looked into again: the mock has no save folder.
+        rules.check(world);
+        assertEquals(1, warnings.size());
     }
 }

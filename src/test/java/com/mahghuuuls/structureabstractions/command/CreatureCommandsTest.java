@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 /** What an operator types about creature places, as far as it needs no world. */
 class CreatureCommandsTest {
 
-    private final RootCommand command = new RootCommand(null, null, null, null, null, null, false, null, null);
+    private final RootCommand command = new RootCommand(null, null, null, null, null, null, null, false, null, null);
 
     @Test
     void theCommandAndItsWordAreOffered() {

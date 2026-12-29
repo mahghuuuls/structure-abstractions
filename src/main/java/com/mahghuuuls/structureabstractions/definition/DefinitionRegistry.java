@@ -134,6 +134,11 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         return fromFiles.contains(id);
     }
 
+    /** The name of the structure file that registered the id, as the log and the commands show it. */
+    public String fileOf(ResourceLocation id) {
+        return files.stream().filter(f -> id.equals(f.id)).map(f -> f.name).findFirst().orElse(id.toString());
+    }
+
     /**
      * Checks the structure files as they lie in the folder now, those that came after the start
      * included, and changes nothing.

@@ -59,7 +59,7 @@ class WaySearchTest {
             + "{\"name\": \"south\", \"kind\": \"way_in\", \"cells\": [[3,1,6],[3,2,6]]}, "
             + "{\"name\": \"inner\", \"cells\": [[0,1,3],[0,2,3]]}]}";
 
-    private final CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), null, null, null, null, null, null, null);
+    private final CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), null, null, null, null, null, null, null, new ServerRunRules(null, null));
 
     @BeforeAll
     static void bootstrap() {

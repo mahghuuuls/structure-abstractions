@@ -61,10 +61,12 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
 
     private final DefinitionRegistry definitions;
     private final CandidatePlanner planner;
+    private final ServerRunRules rules;
     private final GenerationStats stats;
     private final DiagnosticLog log;
 
-    public RequestService(DefinitionRegistry definitions, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log) {
+    public RequestService(DefinitionRegistry definitions, CandidatePlanner planner, ServerRunRules rules, GenerationStats stats, DiagnosticLog log) {
+        this.rules = rules;
         this.definitions = definitions;
         this.planner = planner;
         this.stats = stats;
@@ -74,15 +76,18 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
     @Override
     public TypeStatus typeStatus(ResourceLocation type) {
         StructureType known = type == null ? null : definitions.get(type);
-        return known == null ? TypeStatus.notRegistered() : TypeStatus.registered(known.disabledReasons(),
-                known.spec().placementMode(), known.tooBigForRequest(), known.largestSide());
+        if (known == null) {
+            return TypeStatus.notRegistered();
+        }
+        List<String> against = rules.against(known);
+        return TypeStatus.registered(against, known.spec().placementMode(), known.tooBigForRequest(), against.isEmpty() ? known.largestSide() : 0);
     }
 
     @Override
     public Map<ResourceLocation, List<MarkerPosition>> templateMarkers(ResourceLocation type) {
         StructureType known = type == null ? null : definitions.get(type);
         Map<ResourceLocation, List<MarkerPosition>> out = new LinkedHashMap<>();
-        for (Template template : known == null ? Collections.<Template>emptyList() : known.files()) {
+        for (Template template : known == null || !rules.mayPlace(known) ? Collections.<Template>emptyList() : known.files()) {
             // One name can stand for a file in a jar and one of a pack maker.
             List<MarkerPosition> markers = out.containsKey(template.id()) ? new ArrayList<>(out.get(template.id())) : new ArrayList<>();
             for (Marker m : template.declarations().markers()) {
@@ -97,7 +102,7 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
     @Override
     public RequiredChunks requiredChunks(ResourceLocation type, int anchorX, int anchorZ, Rotation rotation) {
         StructureType known = type == null ? null : definitions.get(type);
-        if (known == null || rotation == null || CandidatePlanner.notPlaceable(known, Rotations.fromMinecraft(rotation)) != null) {
+        if (known == null || rotation == null || CandidatePlanner.notPlaceable(known, rules.against(known), Rotations.fromMinecraft(rotation)) != null) {
             return null;
         }
         return NeededChunks.of(known, anchorX, anchorZ, Rotations.fromMinecraft(rotation));
@@ -139,7 +144,7 @@ public final class RequestService implements StructureAbstractionsApi.Provider {
         if (rotation == null) {
             return PlacementAnswer.of(Status.ERROR, "no rotation was given");
         }
-        String notPlaceable = CandidatePlanner.notPlaceable(type, Rotations.fromMinecraft(rotation));
+        String notPlaceable = CandidatePlanner.notPlaceable(type, rules.against(world, type), Rotations.fromMinecraft(rotation));
         if (notPlaceable != null) {
             return PlacementAnswer.of(Status.ERROR, notPlaceable);
         }

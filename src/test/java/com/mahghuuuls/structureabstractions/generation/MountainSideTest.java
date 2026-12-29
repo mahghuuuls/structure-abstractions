@@ -155,7 +155,7 @@ class MountainSideTest {
                 Collections.<String>emptyList());
     }
 
-    private static final CandidatePlanner PLANNER = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
+    private static final CandidatePlanner PLANNER = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null, new ServerRunRules(null, null));
 
     private static CandidatePlanner.Outcome ask(Mountain land, StructureType type, Rotation rotation) {
         return PLANNER.evaluateTest(land, LedgerTestAccess.ledgerForRequests(0), type, 0, 0, rotation);

@@ -170,7 +170,7 @@ class SoftSlopeTest {
         return new StructureType(INN, spec.template(INN).build(), Collections.singletonList(template), EnumSet.allOf(Rotation.class), Collections.<String>emptyList());
     }
 
-    private static final CandidatePlanner PLANNER = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
+    private static final CandidatePlanner PLANNER = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null, new ServerRunRules(null, null));
 
     private static Placement placed(Place place, StructureTypeSpec.Builder spec, Template template) {
         CandidatePlanner.Outcome o = PLANNER.evaluateTest(place, LedgerTestAccess.ledgerForRequests(0), type(spec, template), 0, 0, Rotation.NONE);

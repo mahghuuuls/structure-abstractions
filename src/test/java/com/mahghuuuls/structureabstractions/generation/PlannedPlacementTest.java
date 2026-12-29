@@ -78,7 +78,7 @@ class PlannedPlacementTest {
         public void error(String message, Throwable cause) {
         }
     }, false);
-    private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null, null, null, null, null);
+    private final CandidatePlanner planner = new CandidatePlanner(stats, log, null, null, null, null, null, null, new ServerRunRules(null, null));
     private long nextId = 1;
 
     interface BlockAt {
@@ -1216,7 +1216,7 @@ class PlannedPlacementTest {
                     plan.ground.put(CandidatePlannerTest.FakeTerrain.key(x, z), x % 2 == 0 ? 60 : 64);
                 }
             }
-            Placement p = new CandidatePlanner(new GenerationStats(), log, null, null, null, null, null, null).evaluateTest(plan, ledger, type, 0, 0, Rotation.NONE).placement;
+            Placement p = new CandidatePlanner(new GenerationStats(), log, null, null, null, null, null, null, new ServerRunRules(null, null)).evaluateTest(plan, ledger, type, 0, 0, Rotation.NONE).placement;
             assertNotNull(p);
             Part part = p.parts().stream().filter(o -> Box.between(o.area().minX(), 0, o.area().minZ(), o.area().maxX(), 0, o.area().maxZ())
                     .equals(Box.between(8, 0, 8, 23, 0, 23))).findFirst().get();
@@ -1558,7 +1558,7 @@ class PlannedPlacementTest {
         StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
         Template template = type.templates().get(0);
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
-        Placement p = new CandidatePlanner(stats, log, null, null, null, null, null, null).evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, ledger, type, 0, 0, Rotation.NONE, "a").placement;
+        Placement p = new CandidatePlanner(stats, log, null, null, null, null, null, null, new ServerRunRules(null, null)).evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, ledger, type, 0, 0, Rotation.NONE, "a").placement;
         ledger.setState(p, PlacementState.SUSPENDED, "error while building");
         Chunks chunks = new Chunks();
         for (Part part : p.parts().subList(1, p.parts().size())) {
@@ -1575,7 +1575,7 @@ class PlannedPlacementTest {
     void aRequestedPlacementInPartsThatWasSavedFinishedHasEveryPartBuilt() {
         StructureType type = hall(StructureTypeSpec.builder().chance(1).spacing(0));
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
-        Placement p = new CandidatePlanner(stats, log, null, null, null, null, null, null).evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, ledger, type, 0, 0, Rotation.NONE, "a").placement;
+        Placement p = new CandidatePlanner(stats, log, null, null, null, null, null, null, new ServerRunRules(null, null)).evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, ledger, type, 0, 0, Rotation.NONE, "a").placement;
         LedgerTestAccess.openAgain(ledger, true);
         assertEquals(PlacementState.COMPLETED, p.state());
         assertEquals(p.parts().size(), p.partsBuilt(), "the record was saved before the parts were built");
@@ -1684,7 +1684,7 @@ class PlannedPlacementTest {
         Template template = type.templates().get(0);
         for (Rotation rotation : Rotation.values()) {
             PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
-            Placement p = new CandidatePlanner(stats, log, null, null, null, null, null, null).evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, ledger, type,
+            Placement p = new CandidatePlanner(stats, log, null, null, null, null, null, null, new ServerRunRules(null, null)).evaluateRequest(new Ground(64), CandidatePlannerTest.LAND, ledger, type,
                     -20, -10, rotation, "a").placement;
             assertNotNull(p, rotation + " fits");
             int y = p.anchorY();

@@ -21,6 +21,7 @@ import com.mahghuuuls.structureabstractions.definition.LootChests;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
+import com.mahghuuuls.structureabstractions.generation.ServerRunRules;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.VolumeSet;
 
@@ -53,7 +54,10 @@ final class AuthoringCommands {
     private final DefinitionRegistry definitions;
     private final DefinitionEnvironment game = new ForgeDefinitionEnvironment();
 
-    AuthoringCommands(DefinitionRegistry definitions) {
+    private final ServerRunRules rules;
+
+    AuthoringCommands(DefinitionRegistry definitions, ServerRunRules rules) {
+        this.rules = rules;
         this.definitions = definitions;
     }
 
@@ -269,8 +273,14 @@ final class AuthoringCommands {
                 }
                 List<String> lines = new ArrayList<>();
                 lines.add("Structure type " + id + ": " + (check.problems.isEmpty() ? "no problems; it would be enabled"
-                        : check.problems.size() + " problem(s); it would be disabled") + ". It is " + (loaded.enabled() ? "enabled" : "disabled")
-                        + " now, as loaded at server start. Nothing was placed or registered.");
+                        : check.problems.size() + " problem(s); it would be disabled") + ". It is "
+                        + (!loaded.enabled() ? "disabled now, as loaded at server start" : rules.against(loaded).isEmpty() ? "enabled now, as loaded at server start"
+                        : "disabled in this world") + ". Nothing was placed or registered.");
+                if (loaded.enabled()) {
+                    for (String missing : rules.against(loaded)) {
+                        lines.add("problem in this world: " + missing);
+                    }
+                }
                 lines.add("placed in " + definitions.dimensions(loaded));
                 if (!check.creaturePlaces.isEmpty()) {
                     lines.add("creature places " + check.creaturePlaces);

@@ -142,8 +142,11 @@ public final class CandidatePlanner {
     private final TerrainPreview preview;
     private final VanillaStructureIndex vanilla;
 
+    private final ServerRunRules rules;
+
     public CandidatePlanner(GenerationStats stats, DiagnosticLog log, PlacementBuilder builder, PartBuilder parts, NewTerrainTracker newTerrain,
-                            VisitedLand visited, TerrainPreview preview, VanillaStructureIndex vanilla) {
+                            VisitedLand visited, TerrainPreview preview, VanillaStructureIndex vanilla, ServerRunRules rules) {
+        this.rules = rules;
         this.stats = stats;
         this.log = log;
         this.builder = builder;
@@ -159,6 +162,7 @@ public final class CandidatePlanner {
      * it at once. Building in the same step is what keeps every write inside the population area.
      */
     public void placeIn(World world, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
+        rules.check(world);
         Outcome outcome = evaluate(new WorldTerrain(world, newTerrain, vanilla, preview), ledger, chunkX, chunkZ, type);
         if (outcome.placement != null) {
             builder.build(world, ledger, outcome.placement, type, outcome.template, outcome.foundation, PlacementBuilder.populationColumns(chunkX, chunkZ));
@@ -205,6 +209,7 @@ public final class CandidatePlanner {
      * writes each part when its population area populates.
      */
     public void planIn(World world, PlacementLedger ledger, int chunkX, int chunkZ, List<StructureType> types) {
+        rules.check(world);
         decideIn(PlanTerrain.of(world, newTerrain, vanilla, preview), ledger, chunkX, chunkZ, types);
     }
 
@@ -293,7 +298,7 @@ public final class CandidatePlanner {
         List<Outcome> outcomes = new ArrayList<>();
         List<StructureType> large = new ArrayList<>();
         for (StructureType type : types) {
-            if (type.enabled() && type.builtInParts()) {
+            if (rules.mayPlace(type) && type.builtInParts()) {
                 large.add(type);
             }
         }
@@ -749,7 +754,7 @@ public final class CandidatePlanner {
 
     Outcome evaluate(Terrain terrain, PlacementLedger ledger, int chunkX, int chunkZ, StructureType type) {
         // A large or underground type is planned once and built in parts, never in one step here.
-        if (!type.enabled() || type.builtInParts()) {
+        if (!rules.mayPlace(type) || type.builtInParts()) {
             return Outcome.noCandidate();
         }
         stats.eligibleChunk();
@@ -896,6 +901,7 @@ public final class CandidatePlanner {
 
     private TestPlacement testPlace(World world, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, @Nullable Rotation rotation,
                                     Purpose purpose) {
+        rules.check(world);
         Outcome outcome = evaluateTest(new WorldTerrain(world, newTerrain, vanilla, preview), ledger, type, anchorX, anchorZ, rotation, purpose);
         if (outcome.notAttempted != null) {
             return TestPlacement.notAttempted(outcome.notAttempted + (outcome.needed == null ? "" : "; run the command near the spot"));
@@ -929,18 +935,18 @@ public final class CandidatePlanner {
      * @param rotation the rotation asked for, or null for one the library draws
      */
     @Nullable
-    static String notPlaceable(StructureType type, @Nullable Rotation rotation, Purpose purpose) {
-        if (purpose.layoutSeed != null && type.enabled() && type.rooms() == null) {
+    static String notPlaceable(StructureType type, List<String> against, @Nullable Rotation rotation, Purpose purpose) {
+        if (purpose.layoutSeed != null && against.isEmpty() && type.rooms() == null) {
             return "structure type " + type.id() + " has no random rooms, so a seed changes nothing";
         }
-        return notPlaceable(type, rotation);
+        return notPlaceable(type, against, rotation);
     }
 
-    /** As {@link #notPlaceable(StructureType, Rotation, Purpose)} for a request. */
+    /** As {@link #notPlaceable(StructureType, List, Rotation, Purpose)} for a request. */
     @Nullable
-    static String notPlaceable(StructureType type, @Nullable Rotation rotation) {
-        if (!type.enabled()) {
-            return "structure type " + type.id() + " is disabled: " + String.join("; ", type.disabledReasons());
+    static String notPlaceable(StructureType type, List<String> against, @Nullable Rotation rotation) {
+        if (!against.isEmpty()) {
+            return "structure type " + type.id() + " is disabled: " + String.join("; ", against);
         }
         if (rotation != null && !type.rotations().contains(rotation)) {
             return "rotation " + rotation.label() + " is not allowed for " + type.id() + "; allowed: " + allowedRotations(type);
@@ -955,7 +961,7 @@ public final class CandidatePlanner {
 
     Outcome evaluateTest(Terrain terrain, PlacementLedger ledger, StructureType type, int anchorX, int anchorZ, @Nullable Rotation rotation,
                          Purpose purpose) {
-        String notPlaceable = notPlaceable(type, rotation, purpose);
+        String notPlaceable = notPlaceable(type, rules.against(type), rotation, purpose);
         return notPlaceable != null ? Outcome.notAttempted(notPlaceable) : evaluateAt(terrain, ledger, type, anchorX, anchorZ, rotation, purpose);
     }
 

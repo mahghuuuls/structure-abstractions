@@ -32,6 +32,7 @@ import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.RecoveryService;
 import com.mahghuuuls.structureabstractions.generation.RequestService;
+import com.mahghuuuls.structureabstractions.generation.ServerRunRules;
 import com.mahghuuuls.structureabstractions.generation.StructureWorldGenerator;
 import com.mahghuuuls.structureabstractions.generation.TerrainPreview;
 import com.mahghuuuls.structureabstractions.generation.DecorationShield;
@@ -83,6 +84,7 @@ public class StructureAbstractionsMod {
     private MarkerHandoff handoff;
     private PreviewTools previews;
     private RecoveryService recovery;
+    private ServerRunRules rules;
     private PlacedTemplates placed;
     private ClashMonitor clash;
     private CreaturePlaces creatures;
@@ -170,7 +172,8 @@ public class StructureAbstractionsMod {
                 clash.completed(world, ledger, placement);
             }
         };
-        ChestLoot chests = new ChestLoot(placed, log);
+        rules = new ServerRunRules(definitions, log::failure);
+        ChestLoot chests = new ChestLoot(placed, rules, log);
         PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, stamps, chests, listener);
         TerrainPreview preview = new TerrainPreview(stats, log, definitions.widestLand());
         handoff = new MarkerHandoff(placed, chests, stats, log);
@@ -185,16 +188,16 @@ public class StructureAbstractionsMod {
         DecorationShield decoration = new DecorationShield(stats);
         MinecraftForge.TERRAIN_GEN_BUS.register(decoration);
         MinecraftForge.ORE_GEN_BUS.register(decoration);
-        planner = new CandidatePlanner(stats, log, builder, parts, newTerrain, visited, preview, known);
+        planner = new CandidatePlanner(stats, log, builder, parts, newTerrain, visited, preview, known, rules);
         previews = new PreviewTools(preview);
         MinecraftForge.EVENT_BUS.register(previews.check());
         recovery = new RecoveryService(placed, builder, log);
         generator = new StructureWorldGenerator(definitions, planner, log);
-        StructureAbstractionsApi.provide(new RequestService(definitions, planner, stats, log));
+        StructureAbstractionsApi.provide(new RequestService(definitions, planner, rules, stats, log));
         GameRegistry.registerWorldGenerator(generator, GENERATOR_WEIGHT);
         // The highest weight runs last, after every other generator of the same chunk.
         GameRegistry.registerWorldGenerator(clash, Integer.MAX_VALUE);
-        commands = new CommandRegistration(definitions, placed, planner, stats, log, adapters, previews, creatures);
+        commands = new CommandRegistration(definitions, rules, placed, planner, stats, log, adapters, previews, creatures);
         MinecraftForge.EVENT_BUS.register(this);
     }
 
@@ -207,6 +210,8 @@ public class StructureAbstractionsMod {
         if (event.getWorld().isRemote) {
             return;
         }
+        // A world without new land asks nobody else, and its warnings must come too.
+        rules.check(event.getWorld());
         PlacementLedger ledger = Ledgers.of(event.getWorld());
         if (ledger == null) {
             log.unreadableRecords(event.getWorld().provider.getDimension(), Ledgers.unreadableReason(event.getWorld()));
@@ -264,6 +269,7 @@ public class StructureAbstractionsMod {
         stats.reset();
         log.reset();
         planner.builder().reset();
+        rules.reset();
         newTerrain.forgetPopulations();
         handoff.reset();
         planner.parts().reset();
@@ -292,6 +298,9 @@ public class StructureAbstractionsMod {
     /** Also called when the game stops before this library is set up, for example because another mod failed or the port is taken. */
     @Mod.EventHandler
     public void serverStopped(FMLServerStoppedEvent event) {
+        if (rules != null) {
+            rules.reset();
+        }
         if (placed != null) {
             placed.reset();
         }

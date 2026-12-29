@@ -161,7 +161,7 @@ class IslandTest {
         return new StructureType(ISLE, spec.template(ISLE).build(), Collections.singletonList(isle()), EnumSet.of(rotation), Collections.<String>emptyList());
     }
 
-    private static final CandidatePlanner PLANNER = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
+    private static final CandidatePlanner PLANNER = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null, new ServerRunRules(null, null));
 
     private static Placement placed(Terrain sea, PlacementLedger ledger, StructureType type, Rotation rotation) {
         CandidatePlanner.Outcome o = PLANNER.evaluateTest(sea, ledger, type, -7, 13, rotation);

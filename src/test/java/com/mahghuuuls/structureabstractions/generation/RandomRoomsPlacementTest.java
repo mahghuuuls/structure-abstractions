@@ -36,7 +36,7 @@ import net.minecraft.init.Bootstrap;
 class RandomRoomsPlacementTest {
 
     private final RoomFiles rooms = new RoomFiles();
-    private final CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
+    private final CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null, new ServerRunRules(null, null));
 
     @BeforeAll
     static void bootstrap() {
@@ -125,7 +125,7 @@ class RandomRoomsPlacementTest {
 
     /** The rooms of what is placed along a row of areas, by the anchor. */
     private static Map<String, String> explore(StructureType type, int[] order) {
-        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null);
+        CandidatePlanner planner = new CandidatePlanner(new GenerationStats(), new PlannedPlacementTest().log, null, null, null, null, null, null, new ServerRunRules(null, null));
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
         Map<String, String> found = new HashMap<>();
         for (int x : order) {
@@ -143,7 +143,7 @@ class RandomRoomsPlacementTest {
         StructureType tight = enabled(rooms.start(RoomFiles.spec(RoomSet.builder(RoomFiles.id("start")).room(RoomFiles.id("corner"), 1, 4, 4)
                 .room(RoomFiles.id("treasure"), 1, 3, 3).size(21, 5)).chance(1).spacing(0)));
         GenerationStats stats = new GenerationStats();
-        CandidatePlanner planner = new CandidatePlanner(stats, new PlannedPlacementTest().log, null, null, null, null, null, null);
+        CandidatePlanner planner = new CandidatePlanner(stats, new PlannedPlacementTest().log, null, null, null, null, null, null, new ServerRunRules(null, null));
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
         int none = 0;
         for (int round = 0; round < 2; round++) {
@@ -315,7 +315,7 @@ class RandomRoomsPlacementTest {
         block.whole = false;
         StructureType sound = enabled(rooms.registry(RoomFiles.spec(RoomFiles.set()).chance(0.3).spacing(0), new net.minecraft.util.ResourceLocation("test:sound")).get(new net.minecraft.util.ResourceLocation("test:sound")));
         GenerationStats stats = new GenerationStats();
-        CandidatePlanner planner = new CandidatePlanner(stats, new PlannedPlacementTest().log, null, null, null, null, null, null);
+        CandidatePlanner planner = new CandidatePlanner(stats, new PlannedPlacementTest().log, null, null, null, null, null, null, new ServerRunRules(null, null));
         PlacementLedger ledger = LedgerTestAccess.ledgerForRequests(0);
         int placed = 0;
         long failed = 0;

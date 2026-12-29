@@ -27,6 +27,7 @@ import com.mahghuuuls.structureabstractions.generation.BuiltBlocks;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.ChestLoot;
 import com.mahghuuuls.structureabstractions.generation.PlacedTemplates;
+import com.mahghuuuls.structureabstractions.generation.ServerRunRules;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.RequestService;
@@ -91,13 +92,15 @@ public final class RootCommand extends CommandBase {
     private final AuthoringCommands authoring;
     private final PreviewTools previews;
     private final CreaturePlaces creatures;
+    private final ServerRunRules rules;
 
     /**
      * @param withAlias whether to register {@value #ALIAS} as an alias; false when another mod
      *                  already owns that name
      */
-    public RootCommand(DefinitionRegistry definitions, PlacedTemplates templates, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log,
+    public RootCommand(DefinitionRegistry definitions, ServerRunRules rules, PlacedTemplates templates, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log,
                        AdapterStatus adapters, boolean withAlias, PreviewTools previews, CreaturePlaces creatures) {
+        this.rules = rules;
         this.creatures = creatures;
         this.adapters = adapters;
         this.previews = previews;
@@ -107,7 +110,7 @@ public final class RootCommand extends CommandBase {
         this.stats = stats;
         this.log = log;
         this.withAlias = withAlias;
-        this.authoring = new AuthoringCommands(definitions);
+        this.authoring = new AuthoringCommands(definitions, rules);
     }
 
     @Override
@@ -247,7 +250,7 @@ public final class RootCommand extends CommandBase {
     }
 
     /** The structure files as they were at the start, or a check of them as they are now. */
-    private List<String> files(String[] args) throws CommandException {
+    List<String> files(String[] args) throws CommandException {
         boolean check = args.length > 1;
         if (check && !args[1].equals("check")) {
             throw new WrongUsageException("/structureabstractions files [check [name]]");
@@ -264,6 +267,12 @@ public final class RootCommand extends CommandBase {
             return lines;
         }
         for (FileState file : files) {
+            String missing = check ? null : rules.missingFor(file.name);
+            if (missing != null) {
+                lines.add(file.name + ": off in this world");
+                lines.add("  problem: " + missing);
+                continue;
+            }
             lines.add(file.name + ": " + (check ? file.problems.isEmpty() ? "no problems" : file.count()
                     : file.problems.isEmpty() ? "on" : "off, " + file.count()));
             // One wrong file must not push the others out of the chat.
@@ -286,7 +295,8 @@ public final class RootCommand extends CommandBase {
     private List<String> types() {
         List<String> lines = new ArrayList<>();
         for (StructureType type : definitions.types()) {
-            if (type.enabled()) {
+            List<String> against = rules.against(type);
+            if (against.isEmpty()) {
                 StructureTypeSpec s = type.spec();
                 lines.add(type.id() + ": enabled, " + type.contents() + ", " + (s.onlyOnRequest() ? "placed only on request" : "chance " + s.chance())
                         + ", spacing " + s.spacing() + ", rotations " + type.rotations() + ", from " + source(type));
@@ -304,7 +314,7 @@ public final class RootCommand extends CommandBase {
                     lines.add("  " + type.id() + " is too big for a placement request: " + tooBig);
                 }
             } else {
-                lines.add(type.id() + ": disabled, from " + source(type) + ": " + String.join("; ", type.disabledReasons()));
+                lines.add(type.id() + ": disabled, from " + source(type) + ": " + String.join("; ", against));
             }
         }
         if (lines.isEmpty()) {

@@ -44,11 +44,13 @@ import net.minecraft.world.chunk.Chunk;
 public final class ChestLoot {
 
     private final PlacedTemplates templates;
+    private final ServerRunRules rules;
     private final DiagnosticLog log;
     /** What was found in the waiting chests of the chunks that loaded in this tick, by {@link #key}; none for a chest that may get its loot. */
     private final Map<World, Map<String, Look>> kept = new HashMap<>();
 
-    public ChestLoot(PlacedTemplates templates, DiagnosticLog log) {
+    public ChestLoot(PlacedTemplates templates, ServerRunRules rules, DiagnosticLog log) {
+        this.rules = rules;
         this.templates = templates;
         this.log = log;
     }
@@ -117,7 +119,7 @@ public final class ChestLoot {
     Runnable completed(World world, PlacementLedger ledger, Placement p, StructureType type, Template template) {
         List<Chest> loaded = new ArrayList<>();
         Set<Item> own = null;
-        for (Chest chest : chests(p, type.loot(), template)) {
+        for (Chest chest : chests(p, rules.loot(type), template)) {
             if (p.markersHandedOff().contains(chest.name())) {
                 continue;
             }
@@ -192,7 +194,7 @@ public final class ChestLoot {
         StructureType type = templates.type(p);
         Map<BlockPos, Chest> byPlace = new HashMap<>();
         if (type != null && template != null) {
-            chests(p, type.loot(), template).forEach(chest -> byPlace.put(chest.at, chest));
+            chests(p, rules.loot(type), template).forEach(chest -> byPlace.put(chest.at, chest));
         }
         return byPlace;
     }

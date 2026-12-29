@@ -9,6 +9,7 @@ import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.PlacedTemplates;
+import com.mahghuuuls.structureabstractions.generation.ServerRunRules;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 
 import net.minecraft.command.ICommand;
@@ -35,8 +36,11 @@ public final class CommandRegistration {
     private RootCommand command;
     private boolean reported;
 
-    public CommandRegistration(DefinitionRegistry definitions, PlacedTemplates templates, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log,
+    private final ServerRunRules rules;
+
+    public CommandRegistration(DefinitionRegistry definitions, ServerRunRules rules, PlacedTemplates templates, CandidatePlanner planner, GenerationStats stats, DiagnosticLog log,
                                AdapterStatus adapters, PreviewTools previews, CreaturePlaces creatures) {
+        this.rules = rules;
         this.creatures = creatures;
         this.adapters = adapters;
         this.previews = previews;
@@ -51,7 +55,7 @@ public final class CommandRegistration {
     public void register(FMLServerStartingEvent event) {
         reported = false;
         boolean aliasFree = !event.getServer().getCommandManager().getCommands().containsKey(RootCommand.ALIAS);
-        command = new RootCommand(definitions, templates, planner, stats, log, adapters, aliasFree, previews, creatures);
+        command = new RootCommand(definitions, rules, templates, planner, stats, log, adapters, aliasFree, previews, creatures);
         event.registerServerCommand(command);
         if (!aliasFree) {
             reportAliasKept();
