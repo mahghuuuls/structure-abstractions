@@ -73,6 +73,7 @@ public final class DimensionRule {
                 out.add("Structure type " + id + " names dimension type " + name + ", which no dimension has; the name has no effect.");
             }
         }
+        out = DefinitionRegistry.firstNames(id, out);
         Set<String> without = new LinkedHashSet<>();
         for (int dimension : spec.allowedDimensions()) {
             String type = env.dimensionType(dimension);

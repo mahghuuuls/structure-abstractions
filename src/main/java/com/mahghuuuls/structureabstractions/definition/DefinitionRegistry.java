@@ -34,8 +34,8 @@ import net.minecraft.util.math.BlockPos;
 
 /**
  * Collects structure type registrations, then loads and checks every type once registration
- * closes. A type with any problem is disabled with its reasons; the other types are unaffected.
- * It reports what it finds through a {@link Report}; it does not log by itself.
+ * closes, and after them those of the structure files in the pack template folder. A type with
+ * any problem is disabled with its reasons; the other types are unaffected. It reports what it finds through a {@link Report}; it does not log by itself.
  */
 public final class DefinitionRegistry implements StructureRegistrationEvent.Registrar {
 
@@ -50,6 +50,8 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     private final Report report;
     private final Map<ResourceLocation, StructureTypeSpec> registered = new LinkedHashMap<>();
+    /** The ids that a structure file in the pack template folder registered, not a mod. */
+    private final Set<ResourceLocation> fromFiles = new HashSet<>();
     private final Map<ResourceLocation, StructureType> types = new LinkedHashMap<>();
     /** Every template of an enabled type, by where its file lies. */
     private final Map<Assembly.Source, Map<ResourceLocation, Template>> listed = new EnumMap<>(Assembly.Source.class);
@@ -91,21 +93,49 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         this.jars = jars;
         this.packs = packs;
         for (Map.Entry<ResourceLocation, StructureTypeSpec> entry : registered.entrySet()) {
-            StructureType type;
-            try {
-                type = load(entry.getKey(), entry.getValue(), report);
-                type.sources().forEach((file, template) -> list(BridgeSet.source(file), template));
-            } catch (RuntimeException | LinkageError e) {
-                // Another mod's block code can fail in unexpected ways; that disables only this type.
-                type = new StructureType(entry.getKey(), entry.getValue(), Collections.<Template>emptyList(),
-                        EnumSet.noneOf(Rotation.class), Collections.singletonList("loading failed: " + e));
-            }
-            types.put(type.id(), type);
+            StructureType type = add(entry.getKey(), StructureFileReader.Result.ofCode(entry.getValue()));
             if (!type.enabled()) {
                 report.warn("Structure type " + type.id() + " is disabled: " + shortList(type.disabledReasons()));
             }
         }
+        for (PackFiles.Found file : PackFiles.all(packs, StructureFileReader.ENDING)) {
+            if (file.id == null) {
+                report.warn(file.place + " " + file.problem);
+            } else if (registered.containsKey(file.id)) {
+                report.warn("Structure file " + file.place + " is refused: a mod registers a structure type with the same id, " + file.id
+                        + "; the type of the mod stays as it is.");
+            } else {
+                fromFiles.add(file.id);
+                for (String problem : add(file.id, StructureFileReader.read(file.id, packs, env)).disabledReasons()) {
+                    report.warn("Structure file " + file.place + ": " + problem);
+                }
+            }
+        }
         report.info(summary());
+    }
+
+    /**
+     * Loads a type and keeps it, sound or not.
+     *
+     * @param problems what is already known to be wrong with it
+     */
+    private StructureType add(ResourceLocation id, StructureFileReader.Result given) {
+        StructureType type;
+        try {
+            type = load(id, given, report);
+            type.sources().forEach((file, template) -> list(BridgeSet.source(file), template));
+        } catch (RuntimeException | LinkageError e) {
+            // Another mod's block code can fail in unexpected ways; that disables only this type.
+            List<String> reasons = new ArrayList<>(given.problems);
+            reasons.add("loading failed: " + e);
+            type = disabled(id, given.spec, reasons);
+        }
+        types.put(id, type);
+        return type;
+    }
+
+    private static StructureType disabled(ResourceLocation id, StructureTypeSpec spec, List<String> reasons) {
+        return new StructureType(id, spec, Collections.<Template>emptyList(), EnumSet.noneOf(Rotation.class), reasons);
     }
 
     private void list(Assembly.Source source, Template template) {
@@ -309,8 +339,8 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     }
 
     /**
-     * Checks a registered structure type again as registration did, each of its templates
-     * included, with the templates as they are now, and changes nothing: the registered type
+     * Checks a registered structure type again as registration did, each of its templates and
+     * its structure file included, with the files as they are now, and changes nothing: the registered type
      * stays as it was loaded, and the findings go to the result, not to the registry's report.
      *
      * @return the findings, or null when no type of that id was registered
@@ -318,9 +348,10 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     @Nullable
     public TypeCheck validate(ResourceLocation id) {
         StructureTypeSpec spec = registered.get(id);
-        if (spec == null) {
+        if (spec == null && !fromFiles.contains(id)) {
             return null;
         }
+        StructureFileReader.Result given = spec != null ? StructureFileReader.Result.ofCode(spec) : StructureFileReader.read(id, packs, env);
         List<String> warnings = new ArrayList<>();
         Report collect = new Report() {
             @Override
@@ -341,23 +372,34 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         List<String> problems;
         Set<String> creaturePlaces = Collections.emptySet();
         try {
-            StructureType type = load(id, spec, collect);
+            StructureType type = load(id, given, collect);
             problems = type.disabledReasons();
             creaturePlaces = type.creatures().names();
         } catch (RuntimeException | LinkageError e) {
-            problems = Collections.singletonList("loading failed: " + e);
+            problems = new ArrayList<>(given.problems);
+            problems.add("loading failed: " + e);
         }
-        warnings.addAll(DimensionRule.warnings(id, spec, env));
+        warnings.addAll(DimensionRule.warnings(id, given.spec, env));
         return new TypeCheck(problems, warnings, creaturePlaces);
     }
 
-    private StructureType load(ResourceLocation id, StructureTypeSpec spec, Report report) {
-        List<String> reasons = new ArrayList<>();
+    /** Makes the type of these settings. With any problem it is disabled. */
+    private StructureType load(ResourceLocation id, StructureFileReader.Result given, Report report) {
+        StructureTypeSpec spec = given.spec;
+        List<String> reasons = given.problems;
+        if (!given.known) {
+            return disabled(id, spec, StructureFileReader.named(reasons));
+        }
+        if (!given.wrongBuilding) {
+            checkBuilding(spec, reasons);
+        }
         CreatureContents.Loading creatures = new CreatureContents.Loading(env, spec.creatures(), reasons, line -> report.warn("Structure type " + id + ": " + line),
                 line -> report.info("Structure type " + id + ": " + line));
         StructureType type = load(id, spec, reasons, creatures, report);
         creatures.warnUnused();
-        return type;
+        // Only a file has a limit: a mod author gets every problem.
+        boolean tooMany = !registered.containsKey(id) && StructureFileReader.enough(type.disabledReasons());
+        return tooMany ? disabled(id, spec, StructureFileReader.named(type.disabledReasons())) : type;
     }
 
     private StructureType load(ResourceLocation id, StructureTypeSpec spec, List<String> reasons, CreatureContents.Loading creatures, Report report) {
@@ -384,18 +426,29 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             return new StructureType(id, spec, Collections.<Template>emptyList(), rotations, reasons);
         }
         List<Template> templates = new ArrayList<>();
+        // A name that stands more than once is chosen more often, but is one building.
+        Map<ResourceLocation, List<Template>> loaded = new HashMap<>();
         for (ResourceLocation template : spec.templates()) {
-            loadTemplate(id, spec, template, jars, templates, reasons, creatures, report);
+            templates.addAll(loaded.computeIfAbsent(template, t -> loadTemplate(id, spec, t, jars, reasons, creatures, report)));
         }
+        Set<ResourceLocation> inJars = new HashSet<>(spec.templates());
+        Set<ResourceLocation> inBoth = new HashSet<>();
         for (ResourceLocation template : spec.packTemplates()) {
+            if (loaded.containsKey(template) && !inJars.contains(template)) {
+                templates.addAll(loaded.get(template));
+                continue;
+            }
             String wrong = PackTemplates.nameProblem(template);
             if (wrong != null) {
                 reasons.add(wrong);
-            } else if (spec.templates().contains(template)) {
+            } else if (inJars.contains(template)) {
                 // Placements are recorded with the template's name, which must mean one file.
-                reasons.add("template " + template + " is given both as a template in a jar and as a pack template");
+                if (inBoth.add(template)) {
+                    reasons.add("template " + template + " is given both as a template in a jar and as a pack template");
+                }
             } else {
-                loadTemplate(id, spec, template, packs, templates, reasons, creatures, report);
+                loaded.put(template, loadTemplate(id, spec, template, packs, reasons, creatures, report));
+                templates.addAll(loaded.get(template));
             }
         }
         if (!reasons.isEmpty()) {
@@ -657,15 +710,15 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 + type.slopeWidth() + " columns around it " + side + "; the limit is " + StructureType.MAX_SIZE;
     }
 
-    private void loadTemplate(ResourceLocation type, StructureTypeSpec spec, ResourceLocation id, TemplateFiles files, List<Template> templates,
-                              List<String> reasons, CreatureContents.Loading creatures, Report report) {
+    /** @return the template, or nothing when it cannot be read */
+    private List<Template> loadTemplate(ResourceLocation type, StructureTypeSpec spec, ResourceLocation id, TemplateFiles files, List<String> reasons,
+                                        CreatureContents.Loading creatures, Report report) {
         TemplateCheck check = checkTemplate(id, files, env);
         reasons.addAll(check.problems);
         for (String note : check.notes) {
             report.warn("Structure type " + type + ": " + note);
         }
         if (check.template != null) {
-            templates.add(check.template);
             creatures.add(files == packs ? PieceFile.pack(id) : PieceFile.jar(id), check.template);
             checkUnderground(files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons);
             checkWays(files.name(id, TemplateFiles.STRUCTURE, TemplateFiles.SIDECAR), spec, check.template, reasons);
@@ -675,35 +728,46 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             checkFront(files.name(id, TemplateFiles.STRUCTURE, TemplateFiles.SIDECAR), spec, check.template, reasons);
             checkInWater(type, files.name(id, TemplateFiles.STRUCTURE), spec, check.template, reasons, report);
         }
+        return check.template == null ? Collections.<Template>emptyList() : Collections.singletonList(check.template);
+    }
+
+    private static void checkBuilding(StructureTypeSpec spec, List<String> reasons) {
+        if (spec.templates().isEmpty() && spec.packTemplates().isEmpty() && spec.bridgePieces().isEmpty() && spec.randomRooms() == null) {
+            reasons.add("no template given; it needs \"template\" or \"packTemplate\"");
+        }
+    }
+
+    /** Follows a range whose first number is higher than its second. */
+    private static final String EMPTY = " is empty; the first number must not be higher than the second";
+
+    private static String shallow(StructureTypeSpec spec) {
+        return "waterDepth " + spec.minWaterDepth() + " to " + spec.maxWaterDepth() + " is not possible; its first number must be 1 or more";
     }
 
     private static void checkSpec(StructureTypeSpec spec, List<String> reasons) {
-        if (spec.templates().isEmpty() && spec.packTemplates().isEmpty() && spec.bridgePieces().isEmpty() && spec.randomRooms() == null) {
-            reasons.add("no template given");
-        }
         if (!(spec.chance() >= 0 && spec.chance() <= 1)) {
             reasons.add("chance " + spec.chance() + " is outside 0 to 1");
         }
         if (spec.spacing() < 0) {
-            reasons.add("spacing " + spec.spacing() + " is negative");
+            reasons.add("spacing " + spec.spacing() + " is negative; 0 or more is allowed");
         }
         if (spec.occurrenceLimit() < 0) {
-            reasons.add("occurrence limit " + spec.occurrenceLimit() + " is negative");
+            reasons.add("occurrenceLimit " + spec.occurrenceLimit() + " is negative; 0 or more is allowed");
         }
         if (spec.limitScope() == null) {
-            reasons.add("occurrence limit scope is missing");
+            reasons.add("occurrenceLimit has no scope");
         }
         if (spec.biomeCheck() == null) {
-            reasons.add("biome check scope is missing");
+            reasons.add("biomeCheck has no value");
         }
         if (spec.maxGroundVariation() < 0) {
-            reasons.add("ground-height variation " + spec.maxGroundVariation() + " is negative");
+            reasons.add("maxGroundVariation " + spec.maxGroundVariation() + " is negative; 0 or more is allowed");
         }
         if (spec.foundationDepth() < 0) {
-            reasons.add("foundation depth " + spec.foundationDepth() + " is negative");
+            reasons.add("foundationDepth " + spec.foundationDepth() + " is negative; 0 or more is allowed");
         }
         if (spec.rotations().isEmpty()) {
-            reasons.add("no rotation allowed");
+            reasons.add("rotations names no turn, so the structure could never stand; name one or more, or leave it out");
         }
         if (spec.placementMode() == null) {
             reasons.add("placement mode is missing");
@@ -711,13 +775,13 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             if (spec.undergroundMinY() < LOWEST_UNDERGROUND_Y) {
                 reasons.add("underground range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY() + " starts below y " + LOWEST_UNDERGROUND_Y);
             } else if (spec.undergroundMinY() > spec.undergroundMaxY()) {
-                reasons.add("underground range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY() + " is empty");
+                reasons.add("underground range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY() + EMPTY);
             }
             if (spec.undergroundShell() < 0) {
-                reasons.add("underground shell " + spec.undergroundShell() + " is negative");
+                reasons.add("undergroundShell " + spec.undergroundShell() + " is negative; 0 or more is allowed");
             }
             if (spec.undergroundCover() < 0) {
-                reasons.add("underground cover " + spec.undergroundCover() + " is negative");
+                reasons.add("undergroundCover " + spec.undergroundCover() + " is negative; 0 or more is allowed");
             }
             checkWaySettings(spec, reasons);
         } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.SURFACE || spec.placementMode() == StructureTypeSpec.PlacementMode.CAVE_FLOOR) {
@@ -731,7 +795,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 reasons.add(range);
             }
             if (spec.skyFreeDistance() < 1) {
-                reasons.add("sky free distance " + spec.skyFreeDistance() + " is less than 1");
+                reasons.add("skyFreeDistance " + spec.skyFreeDistance() + " is less than 1");
             }
         } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.CEILING) {
             String range = ceilingRange(spec);
@@ -739,22 +803,22 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 reasons.add(range);
             }
             if (spec.ceilingFreeDistance() < 1) {
-                reasons.add("ceiling free distance " + spec.ceilingFreeDistance() + " is less than 1");
+                reasons.add("ceilingFreeDistance " + spec.ceilingFreeDistance() + " is less than 1");
             }
         } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.SHIP || spec.placementMode() == StructureTypeSpec.PlacementMode.COAST) {
             if (spec.minWaterDepth() < 1) {
-                reasons.add("lowest water depth " + spec.minWaterDepth() + " is less than 1");
+                reasons.add(shallow(spec));
             }
         } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.ISLAND) {
             if (spec.minWaterDepth() < 1) {
-                reasons.add("lowest water depth " + spec.minWaterDepth() + " is less than 1");
+                reasons.add(shallow(spec));
             } else if (spec.minWaterDepth() > spec.maxWaterDepth()) {
-                reasons.add("water depth range " + spec.minWaterDepth() + " to " + spec.maxWaterDepth() + " is empty");
+                reasons.add("waterDepth " + spec.minWaterDepth() + " to " + spec.maxWaterDepth() + EMPTY);
             }
             if (spec.islandFill() == null) {
-                reasons.add("island fill block is missing");
+                reasons.add("islandFill has no block");
             } else if (!fullBlock(spec.islandFill())) {
-                reasons.add("island fill block " + spec.islandFill() + " is not a full solid block without saved data");
+                reasons.add("islandFill " + spec.islandFill() + " is not a full solid block without saved data");
             }
         }
         for (Map.Entry<String, ?> handler : spec.markerHandlers().entrySet()) {
@@ -764,21 +828,35 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
     }
 
+    private static final int MOST_UNKNOWN_NAMES = 20;
+
+    /** The lines about names that nothing has: all of them, or the first and one that says there are more. */
+    static List<String> firstNames(ResourceLocation id, List<String> lines) {
+        if (lines.size() <= MOST_UNKNOWN_NAMES) {
+            return lines;
+        }
+        List<String> first = new ArrayList<>(lines.subList(0, MOST_UNKNOWN_NAMES));
+        first.add("Structure type " + id + " names " + (lines.size() - MOST_UNKNOWN_NAMES) + " more that have no effect.");
+        return first;
+    }
+
     private static void warnUnknownNames(ResourceLocation id, StructureTypeSpec spec, DefinitionEnvironment env, Report report) {
+        List<String> unknown = new ArrayList<>();
         Set<ResourceLocation> biomes = new LinkedHashSet<>(spec.allowedBiomes());
         biomes.addAll(spec.deniedBiomes());
         for (ResourceLocation biome : biomes) {
             if (!env.biomeExists(biome)) {
-                report.warn("Structure type " + id + " names biome " + biome + ", which is not registered; the name has no effect.");
+                unknown.add("Structure type " + id + " names biome " + biome + ", which is not registered; the name has no effect.");
             }
         }
         Set<String> typeNames = new LinkedHashSet<>(spec.allowedBiomeTypes());
         typeNames.addAll(spec.deniedBiomeTypes());
         for (String name : typeNames) {
             if (!env.biomeTypeExists(name)) {
-                report.warn("Structure type " + id + " names biome type " + name + ", which does not exist; the name has no effect.");
+                unknown.add("Structure type " + id + " names biome type " + name + ", which does not exist; the name has no effect.");
             }
         }
+        firstNames(id, unknown).forEach(report::warn);
     }
 
     /**
@@ -833,19 +911,19 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             return;
         }
         if (!soundLength(spec.longestCavePath())) {
-            reasons.add("longest cave path " + spec.longestCavePath() + " is outside " + SHORTEST_WAY + " to " + LONGEST_WAY);
+            reasons.add("cavePath " + spec.longestCavePath() + " is outside " + SHORTEST_WAY + " to " + LONGEST_WAY);
         }
         if (!soundLength(spec.longestSurfacePath())) {
-            reasons.add("longest surface path " + spec.longestSurfacePath() + " is outside " + SHORTEST_WAY + " to " + LONGEST_WAY);
+            reasons.add("surfacePath " + spec.longestSurfacePath() + " is outside " + SHORTEST_WAY + " to " + LONGEST_WAY);
         }
         if (spec.wayWidth() < 1 || spec.wayWidth() > WIDEST_WAY || spec.wayHeight() < LOWEST_WAY || spec.wayHeight() > HIGHEST_WAY) {
-            reasons.add("a way in of " + spec.wayWidth() + " wide and " + spec.wayHeight() + " high is outside 1 to " + WIDEST_WAY + " wide and "
+            reasons.add("waySize " + spec.wayWidth() + " wide and " + spec.wayHeight() + " high is outside 1 to " + WIDEST_WAY + " wide and "
                     + LOWEST_WAY + " to " + HIGHEST_WAY + " high");
         }
         if (spec.wayLining() != null && !fullBlock(spec.wayLining())) {
-            reasons.add("way lining block " + spec.wayLining() + " is not a full solid block without saved data");
+            reasons.add("wayLining " + spec.wayLining() + " is not a full solid block without saved data");
         } else if (spec.wayLining() != null && spec.wayLining().getBlock() instanceof BlockFalling) {
-            reasons.add("way lining block " + spec.wayLining() + " falls down, so it cannot be a roof");
+            reasons.add("wayLining " + spec.wayLining() + " falls down, so it cannot be a roof");
         }
     }
 
@@ -966,11 +1044,11 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         boolean cave = spec.placementMode() == StructureTypeSpec.PlacementMode.CAVE_FLOOR;
         int min = cave ? spec.caveFloorMinY() : spec.groundMinY();
         int max = cave ? spec.caveFloorMaxY() : spec.groundMaxY();
-        String range = (cave ? "cave floor" : "ground") + " range y " + min + " to " + max;
+        String range = (cave ? "caveFloor" : "groundHeights") + " range y " + min + " to " + max;
         if (min < 0 || max > HIGHEST_Y) {
             return range + " is not inside the world, y 0 to " + HIGHEST_Y;
         }
-        return min > max ? range + " is empty" : null;
+        return min > max ? range + EMPTY : null;
     }
 
     /** A cave floor template must fit into the world at some floor height of its type's range. */
@@ -981,7 +1059,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         int below = template.declarations().groundLevel();
         int lowest = Math.max(spec.caveFloorMinY(), below + 1);
         if (lowest > spec.caveFloorMaxY() || lowest - below + template.sizeY() - 1 > HIGHEST_Y) {
-            reasons.add(name + " is " + template.sizeY() + " blocks high, " + below + " of them below its ground layer, and does not fit cave floor range y "
+            reasons.add(name + " is " + template.sizeY() + " blocks high, " + below + " of them below its ground layer, and does not fit caveFloor range y "
                     + spec.caveFloorMinY() + " to " + spec.caveFloorMaxY());
         }
     }
@@ -993,7 +1071,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (spec.ceilingMinY() < 0 || spec.ceilingMaxY() >= HIGHEST_Y) {
             return range + " is not inside the world with rock above it, y 0 to " + (HIGHEST_Y - 1);
         }
-        return spec.ceilingMinY() > spec.ceilingMaxY() ? range + " is empty" : null;
+        return spec.ceilingMinY() > spec.ceilingMaxY() ? range + EMPTY : null;
     }
 
     /** A ceiling template must fit its type's range at some height, and touch the rock with its highest layer. */
@@ -1026,7 +1104,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (spec.skyMinY() < 0 || spec.skyMaxY() > HIGHEST_Y) {
             return range + " is not inside the world, y 0 to " + HIGHEST_Y;
         }
-        return spec.skyMinY() > spec.skyMaxY() ? range + " is empty" : null;
+        return spec.skyMinY() > spec.skyMaxY() ? range + EMPTY : null;
     }
 
     /** What a type of the mode "is", for a message about it. */
@@ -1048,7 +1126,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         String where = where(mode);
         if (mode != StructureTypeSpec.PlacementMode.UNDERGROUND
                 && (spec.undergroundShell() != StructureTypeSpec.DEFAULT_SHELL || spec.undergroundCover() != StructureTypeSpec.DEFAULT_COVER)) {
-            report.warn("Structure type " + id + " is " + where + ", so its underground shell and cover settings have no effect.");
+            report.warn("Structure type " + id + " is " + where + ", so its undergroundShell and undergroundCover have no effect.");
         }
         if (mode != StructureTypeSpec.PlacementMode.UNDERGROUND && asksForWay(spec)) {
             report.warn("Structure type " + id + " is " + where + ", so its cave path and surface path settings have no effect.");
@@ -1057,10 +1135,10 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             report.warn("Structure type " + id + " asks for no way in, so its way size and lining settings have no effect.");
         }
         if (mode != StructureTypeSpec.PlacementMode.SKY && spec.skyFreeDistance() != StructureTypeSpec.DEFAULT_SKY_FREE_DISTANCE) {
-            report.warn("Structure type " + id + " is " + where + ", so its sky free distance setting has no effect.");
+            report.warn("Structure type " + id + " is " + where + ", so its skyFreeDistance has no effect.");
         }
         if (mode != StructureTypeSpec.PlacementMode.CEILING && spec.ceilingFreeDistance() != StructureTypeSpec.DEFAULT_CEILING_FREE_DISTANCE) {
-            report.warn("Structure type " + id + " is " + where + ", so its ceiling free distance setting has no effect.");
+            report.warn("Structure type " + id + " is " + where + ", so its ceilingFreeDistance has no effect.");
         }
         if (mode == StructureTypeSpec.PlacementMode.SHIP || mode == StructureTypeSpec.PlacementMode.COAST) {
             if (spec.islandFillSet()) {

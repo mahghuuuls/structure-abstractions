@@ -11,7 +11,6 @@ import java.util.Map;
 import javax.annotation.Nullable;
 
 import net.minecraft.block.Block;
-import net.minecraft.block.properties.IProperty;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
@@ -26,6 +25,9 @@ public final class BlockFiles implements DefinitionEnvironment, TemplateFiles {
     private final Map<String, byte[]> files = new HashMap<>();
     /** How often a structure file was opened. */
     public int read;
+    /** A biome that this game does not have. */
+    @Nullable
+    ResourceLocation missingBiome;
 
     /** Adds a template of the given size, filled with stone bricks but where a block "x,y,z name[property=value]" is given; "air" leaves a hole. */
     public BlockFiles put(String id, int sizeX, int sizeY, int sizeZ, @Nullable String sidecar, String... others) {
@@ -141,15 +143,7 @@ public final class BlockFiles implements DefinitionEnvironment, TemplateFiles {
         if (block == null) {
             return null;
         }
-        IBlockState state = block.getDefaultState();
-        for (Map.Entry<String, String> e : properties.entrySet()) {
-            state = with(state, block.getBlockState().getProperty(e.getKey()), e.getValue());
-        }
-        return state;
-    }
-
-    private static <T extends Comparable<T>> IBlockState with(IBlockState state, IProperty<T> property, String value) {
-        return state.withProperty(property, property.parseValue(value).get());
+        return ForgeDefinitionEnvironment.withProperties(block, properties);
     }
 
     @Override
@@ -164,7 +158,7 @@ public final class BlockFiles implements DefinitionEnvironment, TemplateFiles {
 
     @Override
     public boolean biomeExists(ResourceLocation biome) {
-        return true;
+        return !biome.equals(missingBiome) && !biome.getNamespace().equals("missing");
     }
 
     @Override

@@ -10,7 +10,7 @@ import javax.annotation.Nullable;
 public final class TypeStatus {
 
     public enum State {
-        /** No mod registered a type of that id. */
+        /** Nothing registered a type of that id: no mod, and no structure file on the server. */
         NOT_REGISTERED,
         /** The type was loaded without a problem. */
         ENABLED,

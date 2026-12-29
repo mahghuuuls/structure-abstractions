@@ -1,6 +1,9 @@
 package com.mahghuuuls.structureabstractions.definition;
 
+import java.util.Collection;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
 
@@ -36,12 +39,17 @@ public final class ForgeDefinitionEnvironment implements DefinitionEnvironment {
         if (!ForgeRegistries.BLOCKS.containsKey(id)) {
             return null;
         }
-        Block block = ForgeRegistries.BLOCKS.getValue(id);
+        return withProperties(ForgeRegistries.BLOCKS.getValue(id), properties);
+    }
+
+    /** @throws IllegalArgumentException for a property or a value that the block does not have; the message says which it has */
+    static IBlockState withProperties(Block block, Map<String, String> properties) {
         IBlockState state = block.getDefaultState();
         for (Map.Entry<String, String> entry : properties.entrySet()) {
             IProperty<?> property = block.getBlockState().getProperty(entry.getKey());
             if (property == null) {
-                throw new IllegalArgumentException("property " + entry.getKey() + " does not exist");
+                throw new IllegalArgumentException("it has no property " + StrictJson.shown(entry.getKey()) + "; it has "
+                        + words(block.getBlockState().getProperties(), IProperty::getName));
             }
             state = withValue(state, property, entry.getValue());
         }
@@ -51,9 +59,14 @@ public final class ForgeDefinitionEnvironment implements DefinitionEnvironment {
     private static <T extends Comparable<T>> IBlockState withValue(IBlockState state, IProperty<T> property, String value) {
         Optional<T> parsed = property.parseValue(value);
         if (!parsed.isPresent()) {
-            throw new IllegalArgumentException("property " + property.getName() + " has no value " + value);
+            throw new IllegalArgumentException("its property " + property.getName() + " has no value " + StrictJson.shown(value) + "; it can be "
+                    + words(property.getAllowedValues(), property::getName));
         }
         return state.withProperty(property, parsed.get());
+    }
+
+    private static <T> String words(Collection<T> all, Function<T, String> name) {
+        return all.isEmpty() ? "none" : all.stream().map(name).sorted().collect(Collectors.joining(", "));
     }
 
     @Override

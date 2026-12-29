@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -150,7 +151,8 @@ public final class StructureType {
             }
             return all;
         }
-        for (Template t : templates) {
+        // A template that is listed often is one object.
+        for (Template t : new LinkedHashSet<>(templates)) {
             all.put(source(spec, t.id()) == Assembly.Source.PACK ? PieceFile.pack(t.id()) : PieceFile.jar(t.id()), t);
         }
         return all;

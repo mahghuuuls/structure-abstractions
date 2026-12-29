@@ -13,8 +13,8 @@ import net.minecraft.util.ResourceLocation;
 
 /**
  * The templates a pack maker puts in the library's config folder, at {@value #FOLDER}{@code
- * /<namespace>/<path>}. A mod names the template of its structure type; the folder is never
- * searched, and no file outside it is ever opened.
+ * /<namespace>/<path>}. A structure type names its template; {@link PackFiles} searches the folder
+ * for the files that name themselves. No file outside it is ever opened.
  */
 public final class PackTemplates implements TemplateFiles {
 
@@ -38,13 +38,24 @@ public final class PackTemplates implements TemplateFiles {
     /** Why no file can have this name, or null when one can. */
     @Nullable
     static String nameProblem(ResourceLocation template) {
-        for (String part : (template.getNamespace() + "/" + template.getPath()).split("/", -1)) {
+        return allowed(template.getNamespace() + "/" + template.getPath()) ? null : "pack template " + template + " has a name that is not allowed: " + ALLOWED;
+    }
+
+    /** What a name may have, for messages. */
+    static final String ALLOWED = "use small letters, digits, _ - . and /, with no part that is empty or ends with a dot";
+
+    /** Whether a file of the folder can have this name, given with the folders it lies in and without its ending. */
+    static boolean allowed(String name) {
+        for (String part : name.split("/", -1)) {
             if (!PART.matcher(part).matches()) {
-                return "pack template " + template + " has a name that is not allowed: use small letters, digits, _ - . and /, with no part that is empty"
-                        + " or ends with a dot";
+                return false;
             }
         }
-        return null;
+        return true;
+    }
+
+    File folder() {
+        return folder;
     }
 
     @Nullable

@@ -561,7 +561,7 @@ class DefinitionLoadingTest {
         assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is underground, so its ground variation, water setting(s) have no effect")),
                 report.warns.toString());
         assertTrue(registry.get(new ResourceLocation("test:shellsurface")).enabled());
-        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:shellsurface is on the ground surface, so its underground shell and cover")),
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:shellsurface is on the ground surface, so its undergroundShell and undergroundCover")),
                 report.warns.toString());
     }
 
@@ -596,16 +596,16 @@ class DefinitionLoadingTest {
                 registry.get(new ResourceLocation("test:negative")).disabledReasons());
         assertEquals(Collections.singletonList("sky range y 120 to 256 is not inside the world, y 0 to 255"),
                 registry.get(new ResourceLocation("test:above")).disabledReasons());
-        assertEquals(Collections.singletonList("sky range y 200 to 120 is empty"), registry.get(new ResourceLocation("test:empty")).disabledReasons());
-        assertEquals(Collections.singletonList("sky free distance 0 is less than 1"),
+        assertEquals(Collections.singletonList("sky range y 200 to 120 is empty; the first number must not be higher than the second"), registry.get(new ResourceLocation("test:empty")).disabledReasons());
+        assertEquals(Collections.singletonList("skyFreeDistance 0 is less than 1"),
                 registry.get(new ResourceLocation("test:touching")).disabledReasons());
         assertTrue(registry.get(new ResourceLocation("test:unused")).enabled());
         assertTrue(report.warns.stream().anyMatch(w -> w.contains(
                 "test:unused is in the sky, so its foundation depth, hillside excavation setting(s) have no effect")), report.warns.toString());
-        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is in the sky, so its underground shell and cover")),
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is in the sky, so its undergroundShell and undergroundCover")),
                 report.warns.toString());
         assertTrue(registry.get(new ResourceLocation("test:ground")).enabled());
-        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:ground is on the ground surface, so its sky free distance")),
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:ground is on the ground surface, so its skyFreeDistance")),
                 report.warns.toString());
         assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:ok")), "nothing to say about a plain sky type");
     }
@@ -647,14 +647,14 @@ class DefinitionLoadingTest {
         assertTrue(registry.get(id.apply("inside")).enabled(), "a clear space up to the highest layer");
         String[][] refused = {{"low", "is 8 blocks high and does not fit ceiling range y 32 to 38"}, {"empty", "ceiling range y 50 to 40 is empty"},
                 {"negative", "ceiling range y -1 to 40 is not inside the world"}, {"above", "ceiling range y 32 to 256 is not inside the world"},
-                {"touching", "ceiling free distance 0 is less than 1"}, {"loose", "nothing would hold it to the ceiling"},
+                {"touching", "ceilingFreeDistance 0 is less than 1"}, {"loose", "nothing would hold it to the ceiling"},
                 {"beside", "has a block at 15 7 15 in its highest layer, outside its structure space"}, {"cleared", "has a clear space above its highest block"}};
         for (String[] e : refused) {
             java.util.List<String> reasons = registry.get(id.apply(e[0])).disabledReasons();
             assertTrue(reasons.size() == 1 && reasons.get(0).contains(e[1]), e[0] + " " + reasons);
         }
         assertTrue(registry.get(id.apply("ground")).enabled());
-        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:ground is on the ground surface, so its ceiling free distance")), report.warns.toString());
+        assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:ground is on the ground surface, so its ceilingFreeDistance")), report.warns.toString());
         assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:ok")), "nothing to say about a plain ceiling type");
     }
 
@@ -713,8 +713,8 @@ class DefinitionLoadingTest {
         registry.register(id.apply("edge"), spec.apply("long").cavePath(28).build());
         String[][] bad = {{"rooms", "has no door of kind way_in"}, {"short", "outside 4 to 64"}, {"far", "outside 4 to 64"}, {"wide", "outside 1 to 5 wide"},
                 {"low", "outside 1 to 5 wide"}, {"torch", "torch"}, {"gravel", "falls down"}, {"pool", "has water or lava at 1 4 0, beside its door a"}, {"side", "has water or lava at 6 1 0, beside its door a"},
-                {"big", "takes 7 by 129 columns"}, {"deep", "takes 7 by 164 columns"}, {"low_sky", "longest surface path 3 is outside 4 to 64"},
-                {"high_sky", "longest surface path 65"}};
+                {"big", "takes 7 by 129 columns"}, {"deep", "takes 7 by 164 columns"}, {"low_sky", "surfacePath 3 is outside 4 to 64"},
+                {"high_sky", "surfacePath 65"}};
         registry.register(id.apply("rooms"), spec.apply("rooms").cavePath().build());
         registry.register(id.apply("short"), spec.apply("crypt").cavePath(3).build());
         registry.register(id.apply("far"), spec.apply("crypt").cavePath(65).build());
@@ -797,7 +797,7 @@ class DefinitionLoadingTest {
         assertTrue(registry.get(id.apply("plain")).disabledReasons().toString().contains("has no marked front"), registry.get(id.apply("plain")).disabledReasons().toString());
         assertTrue(registry.get(id.apply("wrong")).disabledReasons().toString().contains("must be north, south, east or west"), registry.get(id.apply("wrong")).disabledReasons().toString());
         assertTrue(registry.get(id.apply("old")).disabledReasons().toString().contains("needs \"format\": 2"), registry.get(id.apply("old")).disabledReasons().toString());
-        assertTrue(registry.get(id.apply("dry")).disabledReasons().toString().contains("lowest water depth 0"), registry.get(id.apply("dry")).disabledReasons().toString());
+        assertTrue(registry.get(id.apply("dry")).disabledReasons().toString().contains("waterDepth 0"), registry.get(id.apply("dry")).disabledReasons().toString());
         assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is on a coast, so its island fill")), report.warns.toString());
         assertFalse(report.warns.stream().anyMatch(w -> w.contains("test:set") || w.contains("test:marked")), report.warns.toString());
     }
@@ -824,7 +824,7 @@ class DefinitionLoadingTest {
             assertTrue(registry.get(id.apply(good)).enabled(), good + registry.get(id.apply(good)).disabledReasons());
         }
         assertTrue(registry.get(id.apply("ok")).builtInParts(), "a ship is built in parts at any size");
-        assertTrue(registry.get(id.apply("dry")).disabledReasons().toString().contains("lowest water depth 0"), registry.get(id.apply("dry")).disabledReasons().toString());
+        assertTrue(registry.get(id.apply("dry")).disabledReasons().toString().contains("waterDepth 0"), registry.get(id.apply("dry")).disabledReasons().toString());
         assertTrue(registry.get(id.apply("route")).disabledReasons().toString().contains("a ship needs a clear space there"), registry.get(id.apply("route")).disabledReasons().toString());
         assertTrue(report.infos.stream().anyMatch(i -> i.contains("test:ok") && i.contains("on a ship they stay under water")), report.infos.toString());
         assertTrue(report.warns.stream().anyMatch(w -> w.contains("test:unused is a ship, so its island fill")), report.warns.toString());
@@ -898,15 +898,15 @@ class DefinitionLoadingTest {
                 .biomeCheck(null).occurrenceLimit(0, null).onMarker("loot", null).build());
         registry.closeAndLoad(env, env, NO_PACK);
         String nulls = String.join("\n", registry.get(new ResourceLocation("test:nulls")).disabledReasons());
-        for (String expected : new String[] {"limit scope is missing", "biome check scope is missing", "marker loot has no handler"}) {
+        for (String expected : new String[] {"occurrenceLimit has no scope", "biomeCheck has no value", "marker loot has no handler"}) {
             assertTrue(nulls.contains(expected), "missing " + expected + " in " + nulls);
         }
         List<String> reasons = registry.get(new ResourceLocation("test:a")).disabledReasons();
         String all = String.join("\n", reasons);
-        for (String expected : new String[] {"chance", "spacing", "occurrence limit", "ground-height", "foundation", "no rotation"}) {
+        for (String expected : new String[] {"chance", "spacing", "occurrenceLimit", "maxGroundVariation", "foundationDepth", "rotations names no turn"}) {
             assertTrue(all.contains(expected), "missing " + expected + " in " + all);
         }
-        assertTrue(registry.get(new ResourceLocation("test:none")).disabledReasons().contains("no template given"));
+        assertTrue(registry.get(new ResourceLocation("test:none")).disabledReasons().contains("no template given; it needs \"template\" or \"packTemplate\""));
     }
 
     @Test
