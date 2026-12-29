@@ -305,12 +305,12 @@ class RandomRoomsTest {
         assertEquals("it has both templates and random rooms; a type has either templates or pieces", refused(spec(set()).template(id("start"))));
         assertTrue(refused(spec(set()).bridge(id("hall"), id("hall"), id("hall"), 3)).contains("both the pieces of a bridge and random rooms"));
         assertTrue(refused(spec(set()).sky(100, 150)).contains("random rooms stand underground only"));
-        assertEquals("a number of rooms from 6 to 61 is not possible; it must lie within 1 to 60", refused(spec(set().rooms(6, 61))));
-        assertEquals("a number of rooms from 7 to 6 is not possible; it must lie within 1 to 60", refused(spec(set().rooms(7, 6))));
+        assertEquals("randomRooms with a number of rooms from 6 to 61 is not possible; it must lie within 1 to 60", refused(spec(set().rooms(6, 61))));
+        assertEquals("randomRooms with a number of rooms from 7 to 6 is not possible; it must lie within 1 to 60", refused(spec(set().rooms(7, 6))));
         assertTrue(refused(spec(set().size(129, 0))).contains("is outside 1 to 128"));
-        assertTrue(refused(spec(RoomSet.builder(id("start")))).contains("have a start room only"));
-        assertEquals("room test:cell has weight 0; it must be 1 to 1000000", refused(spec(set().room(id("cell"), 0, 0, 3))));
-        assertEquals("room test:cell is wanted from 3 to 2 times, which is not possible", refused(spec(set().room(id("cell"), 1, 3, 2))));
+        assertTrue(refused(spec(RoomSet.builder(id("start")))).contains("has a start room only"));
+        assertEquals("randomRooms has the room test:cell with weight 0; it must be 1 to 1000000", refused(spec(set().room(id("cell"), 0, 0, 3))));
+        assertEquals("randomRooms has the room test:cell, wanted from 3 to 2 times, which is not possible", refused(spec(set().room(id("cell"), 1, 3, 2))));
         assertEquals("its start room and the smallest numbers of its rooms make 17 rooms; the most allowed is 15", refused(spec(set().room(id("cell"), 1, 15, 20))));
         assertTrue(refused(spec(set().size(10, 0))).contains("template test:big is 11 by 11 and 7 high; the largest size of the whole structure is 10 by 10 and 51 high"));
         assertTrue(refused(spec(set().size(64, 9))).contains("template test:stairs is 5 by 9 and 10 high"));

@@ -52,6 +52,8 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     private final Map<ResourceLocation, StructureTypeSpec> registered = new LinkedHashMap<>();
     /** The ids that a structure file in the pack template folder registered, not a mod. */
     private final Set<ResourceLocation> fromFiles = new HashSet<>();
+    /** Every structure file as it was at the start. */
+    private final List<FileState> files = new ArrayList<>();
     private final Map<ResourceLocation, StructureType> types = new LinkedHashMap<>();
     /** Every template of an enabled type, by where its file lies. */
     private final Map<Assembly.Source, Map<ResourceLocation, Template>> listed = new EnumMap<>(Assembly.Source.class);
@@ -99,19 +101,64 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
         }
         for (PackFiles.Found file : PackFiles.all(packs, StructureFileReader.ENDING)) {
-            if (file.id == null) {
-                report.warn(file.place + " " + file.problem);
-            } else if (registered.containsKey(file.id)) {
-                report.warn("Structure file " + file.place + " is refused: a mod registers a structure type with the same id, " + file.id
-                        + "; the type of the mod stays as it is.");
+            String refused = refused(file);
+            if (refused != null) {
+                report.warn((file.id == null ? "" : "Structure file ") + file.place + " " + refused);
+                files.add(new FileState(file.name, file.id, Collections.singletonList(refused), Collections.<String>emptyList()));
             } else {
                 fromFiles.add(file.id);
-                for (String problem : add(file.id, StructureFileReader.read(file.id, packs, env)).disabledReasons()) {
+                StructureType type = add(file.id, StructureFileReader.read(file.id, packs, env));
+                for (String problem : type.disabledReasons()) {
                     report.warn("Structure file " + file.place + ": " + problem);
                 }
+                files.add(new FileState(file.name, file.id, type.disabledReasons(), Collections.<String>emptyList()));
             }
         }
         report.info(summary());
+    }
+
+    /** Why a file cannot register a type whatever it says, to follow its name; or null. */
+    @Nullable
+    private String refused(PackFiles.Found file) {
+        return file.id == null ? file.problem : !registered.containsKey(file.id) ? null
+                : "is refused: a mod registers a structure type with the same id, " + file.id + "; the type of the mod stays as it is.";
+    }
+
+    /** Every structure file as it was when the game started, in the order of their names. */
+    public List<FileState> files() {
+        return Collections.unmodifiableList(files);
+    }
+
+    /** Whether a structure file registered this type, not a mod. */
+    public boolean isFromFile(ResourceLocation id) {
+        return fromFiles.contains(id);
+    }
+
+    /**
+     * Checks the structure files as they lie in the folder now, those that came after the start
+     * included, and changes nothing.
+     *
+     * @param one the id of a type or the name of a file; null for every file
+     */
+    public List<FileState> checkFiles(@Nullable String one) {
+        List<FileState> found = new ArrayList<>();
+        for (PackFiles.Found file : PackFiles.all(packs, StructureFileReader.ENDING)) {
+            if (one != null && !FileState.isCalled(one, file.name, file.id)) {
+                continue;
+            }
+            String refused = refused(file);
+            if (refused != null) {
+                found.add(new FileState(file.name, file.id, Collections.singletonList(refused), Collections.<String>emptyList()));
+            } else {
+                TypeCheck check = checkStructureFile(file.id);
+                found.add(new FileState(file.name, file.id, check.problems, check.warnings));
+            }
+        }
+        return found;
+    }
+
+    private TypeCheck checkStructureFile(ResourceLocation id) {
+        return check(id, StructureFileReader.read(id, packs, env));
     }
 
     /**
@@ -347,11 +394,15 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
      */
     @Nullable
     public TypeCheck validate(ResourceLocation id) {
-        StructureTypeSpec spec = registered.get(id);
-        if (spec == null && !fromFiles.contains(id)) {
-            return null;
+        if (fromFiles.contains(id)) {
+            return checkStructureFile(id);
         }
-        StructureFileReader.Result given = spec != null ? StructureFileReader.Result.ofCode(spec) : StructureFileReader.read(id, packs, env);
+        StructureTypeSpec spec = registered.get(id);
+        return spec == null ? null : check(id, StructureFileReader.Result.ofCode(spec));
+    }
+
+    /** Loads a type for its findings only. */
+    private TypeCheck check(ResourceLocation id, StructureFileReader.Result given) {
         List<String> warnings = new ArrayList<>();
         Report collect = new Report() {
             @Override
@@ -397,7 +448,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 line -> report.info("Structure type " + id + ": " + line));
         StructureType type = load(id, spec, reasons, creatures, report);
         creatures.warnUnused();
-        // Only a file has a limit: a mod author gets every problem.
+        // Only a file has a limit for its problems: a mod author gets every one.
         boolean tooMany = !registered.containsKey(id) && StructureFileReader.enough(type.disabledReasons());
         return tooMany ? disabled(id, spec, StructureFileReader.named(type.disabledReasons())) : type;
     }
@@ -492,10 +543,10 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             reasons.add("it has the pieces of a bridge, but its placement mode is " + spec.placementMode() + "; a bridge has a placement mode of its own");
         }
         if (spec.mostMiddles() < 1) {
-            reasons.add("a bridge of at most " + spec.mostMiddles() + " middles is not possible; it needs 1 or more");
+            reasons.add("bridge of at most " + spec.mostMiddles() + " middles is not possible; it needs 1 or more");
         }
         if (spec.longestBridge() < 1 || spec.longestBridge() > StructureType.MAX_SIZE) {
-            reasons.add("longest bridge " + spec.longestBridge() + " is outside 1 to " + StructureType.MAX_SIZE);
+            reasons.add("bridgeLength " + spec.longestBridge() + " is outside 1 to " + StructureType.MAX_SIZE);
         }
         if (spec.randomRooms() != null) {
             reasons.add("it has both the pieces of a bridge and random rooms; a type has either of them");
@@ -513,7 +564,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         int ends = pieces.get(0).sizeZ() + pieces.get(2).sizeZ();
         int room = (spec.longestBridge() - ends) / pieces.get(1).sizeZ();
         if (spec.longestBridge() < ends + pieces.get(1).sizeZ()) {
-            reasons.add("its shortest bridge is " + (ends + pieces.get(1).sizeZ()) + " blocks long; the longest allowed is " + spec.longestBridge());
+            reasons.add("bridge is " + (ends + pieces.get(1).sizeZ()) + " blocks long with one middle; bridgeLength allows " + spec.longestBridge());
         }
         if (!reasons.isEmpty()) {
             return null;
@@ -556,7 +607,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             reasons.add("it has both templates and random rooms; a type has either templates or pieces");
         }
         if (spec.placementMode() != StructureTypeSpec.PlacementMode.UNDERGROUND) {
-            reasons.add("it has random rooms, but its placement mode is " + spec.placementMode() + "; random rooms stand underground only");
+            reasons.add("randomRooms needs underground, but its placement mode is " + spec.placementMode() + "; random rooms stand underground only");
         }
         checkNumbers(set, reasons);
         List<PieceFile> files = new ArrayList<>();
@@ -572,7 +623,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         checkUnderground(start, spec, loaded.get(set.start()), reasons);
         checkWays(start, spec, loaded.get(set.start()), reasons);
         if (asksForWay(spec) && set.width() + Math.max(spec.longestCavePath(), spec.longestSurfacePath()) > StructureType.MAX_SIZE) {
-            reasons.add("random rooms up to " + set.width() + " wide with a way in of " + Math.max(spec.longestCavePath(), spec.longestSurfacePath()) + " blocks can take more than "
+            reasons.add("randomRooms up to " + set.width() + " wide with a way in of " + Math.max(spec.longestCavePath(), spec.longestSurfacePath()) + " blocks can take more than "
                     + StructureType.MAX_SIZE + " columns; make the largest width or the way smaller");
         }
         int height = spec.undergroundMaxY() - spec.undergroundMinY() + 1;
@@ -606,24 +657,24 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     private static void checkNumbers(RoomSet set, List<String> reasons) {
         if (set.leastRooms() < 1 || set.leastRooms() > set.mostRooms() || set.mostRooms() > RoomSet.MOST_ROOMS) {
-            reasons.add("a number of rooms from " + set.leastRooms() + " to " + set.mostRooms() + " is not possible; it must lie within 1 to " + RoomSet.MOST_ROOMS);
+            reasons.add("randomRooms with a number of rooms from " + set.leastRooms() + " to " + set.mostRooms() + " is not possible; it must lie within 1 to " + RoomSet.MOST_ROOMS);
         }
         if (set.width() < 1 || set.width() > StructureType.MAX_SIZE) {
-            reasons.add("the largest width of its random rooms, " + set.width() + ", is outside 1 to " + StructureType.MAX_SIZE);
+            reasons.add("randomRooms with a largest width of " + set.width() + " is outside 1 to " + StructureType.MAX_SIZE);
         }
         if (set.height() < 0) {
-            reasons.add("the largest height of its random rooms, " + set.height() + ", is negative");
+            reasons.add("randomRooms with a largest height of " + set.height() + " is negative; 0 or more is allowed");
         }
         if (set.rooms().isEmpty()) {
-            reasons.add("its random rooms have a start room only; add rooms to choose from");
+            reasons.add("randomRooms has a start room only; add rooms to choose from");
         }
         long required = 1;
         for (RoomSet.Room room : set.rooms()) {
             if (room.weight() < 1 || room.weight() > HIGHEST_WEIGHT) {
-                reasons.add("room " + room.file() + " has weight " + room.weight() + "; it must be 1 to " + HIGHEST_WEIGHT);
+                reasons.add("randomRooms has the room " + room.file() + " with weight " + room.weight() + "; it must be 1 to " + HIGHEST_WEIGHT);
             }
             if (room.least() < 0 || room.most() < 1 || room.least() > room.most()) {
-                reasons.add("room " + room.file() + " is wanted from " + room.least() + " to " + room.most() + " times, which is not possible");
+                reasons.add("randomRooms has the room " + room.file() + ", wanted from " + room.least() + " to " + room.most() + " times, which is not possible");
             }
             required += Math.max(0, room.least());
         }
@@ -733,7 +784,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
 
     private static void checkBuilding(StructureTypeSpec spec, List<String> reasons) {
         if (spec.templates().isEmpty() && spec.packTemplates().isEmpty() && spec.bridgePieces().isEmpty() && spec.randomRooms() == null) {
-            reasons.add("no template given; it needs \"template\" or \"packTemplate\"");
+            reasons.add("no template given; it needs \"template\", \"packTemplate\", \"bridge\" or \"randomRooms\"");
         }
     }
 
@@ -772,7 +823,9 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (spec.placementMode() == null) {
             reasons.add("placement mode is missing");
         } else if (spec.placementMode() == StructureTypeSpec.PlacementMode.UNDERGROUND) {
-            if (spec.undergroundMinY() < LOWEST_UNDERGROUND_Y) {
+            if (spec.randomRooms() != null && spec.undergroundMinY() == 0 && spec.undergroundMaxY() == 0) {
+                reasons.add("randomRooms needs \"underground\" too, the lowest and the highest y of the rooms, such as 10 to 50");
+            } else if (spec.undergroundMinY() < LOWEST_UNDERGROUND_Y) {
                 reasons.add("underground range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY() + " starts below y " + LOWEST_UNDERGROUND_Y);
             } else if (spec.undergroundMinY() > spec.undergroundMaxY()) {
                 reasons.add("underground range y " + spec.undergroundMinY() + " to " + spec.undergroundMaxY() + EMPTY);
@@ -1133,6 +1186,9 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         } else if (!asksForWay(spec) && (spec.wayLining() != null || spec.wayWidth() != StructureTypeSpec.DEFAULT_WAY_SIZE
                 || spec.wayHeight() != StructureTypeSpec.DEFAULT_WAY_SIZE)) {
             report.warn("Structure type " + id + " asks for no way in, so its way size and lining settings have no effect.");
+        }
+        if (mode != StructureTypeSpec.PlacementMode.BRIDGE && spec.longestBridge() != StructureTypeSpec.DEFAULT_BRIDGE_LENGTH) {
+            report.warn("Structure type " + id + " is " + where + ", so its bridgeLength has no effect.");
         }
         if (mode != StructureTypeSpec.PlacementMode.SKY && spec.skyFreeDistance() != StructureTypeSpec.DEFAULT_SKY_FREE_DISTANCE) {
             report.warn("Structure type " + id + " is " + where + ", so its skyFreeDistance has no effect.");

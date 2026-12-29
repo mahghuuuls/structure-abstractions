@@ -906,7 +906,7 @@ class DefinitionLoadingTest {
         for (String expected : new String[] {"chance", "spacing", "occurrenceLimit", "maxGroundVariation", "foundationDepth", "rotations names no turn"}) {
             assertTrue(all.contains(expected), "missing " + expected + " in " + all);
         }
-        assertTrue(registry.get(new ResourceLocation("test:none")).disabledReasons().contains("no template given; it needs \"template\" or \"packTemplate\""));
+        assertTrue(registry.get(new ResourceLocation("test:none")).disabledReasons().contains("no template given; it needs \"template\", \"packTemplate\", \"bridge\" or \"randomRooms\""));
     }
 
     @Test

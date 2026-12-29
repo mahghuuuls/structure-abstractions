@@ -32,7 +32,7 @@ final class PackFiles {
         final String problem;
 
         /** The place inside the folder, the same on every system. */
-        private final String name;
+        final String name;
 
         private Found(@Nullable ResourceLocation id, String name, Path place, @Nullable String problem) {
             this.id = id;

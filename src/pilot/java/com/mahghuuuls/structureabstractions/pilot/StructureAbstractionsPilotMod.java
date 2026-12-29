@@ -65,7 +65,8 @@ import org.apache.logging.log4j.Logger;
  * box that exist, without loading any; {@code /pilotgo} moves the
  * player to another dimension.
  * {@code structureabstractions.pilot.big=<name>:<surface|underground|sky>:<chance>,...} registers types
- * whose files a test run brings itself, see {@link #registerBig}.
+ * whose files a test run brings itself, see {@link #registerBig}, and
+ * {@code structureabstractions.pilot.group=<name>} puts them into one spacing group.
  * {@code structureabstractions.pilot.solid=true} makes land without caves and ravines, and
  * {@code structureabstractions.pilot.frozen=true} makes every ocean a frozen ocean.
  * {@code structureabstractions.pilot.features=true} logs each Nether feature a chunk is allowed to make.
@@ -343,6 +344,10 @@ public class StructureAbstractionsPilotMod {
             }
         } else if (big[1].equals("rooms")) {
             rooms(spec, from, big);
+            // One with k is compared with a type from a file, which has no code.
+            if (!at[0].startsWith("k")) {
+                spec.onMarker("loot", StructureAbstractionsPilotMod::fillLootChest);
+            }
         } else {
             spec.packTemplate(id(from));
         }
@@ -422,6 +427,10 @@ public class StructureAbstractionsPilotMod {
             }
         }
         guards(spec, at[0]);
+        String group = System.getProperty("structureabstractions.pilot.group", "");
+        if (!group.isEmpty()) {
+            spec.spacingGroup(group);
+        }
         event.register(id("big_" + at[0]), spec.build());
     }
 
@@ -481,7 +490,7 @@ public class StructureAbstractionsPilotMod {
                 set.room(PieceFile.pack(id(from + "_" + r[0])), Integer.parseInt(r[1]), Integer.parseInt(r[2]), most < 0 ? RoomSet.NO_LIMIT : most);
             }
         }
-        spec.randomRooms(set.size(width, height).build()).underground(minY, maxY).onMarker("loot", StructureAbstractionsPilotMod::fillLootChest);
+        spec.randomRooms(set.size(width, height).build()).underground(minY, maxY);
     }
 
     /** The crypt for test placements only, in the given range, in its built rotation and with no spacing. */

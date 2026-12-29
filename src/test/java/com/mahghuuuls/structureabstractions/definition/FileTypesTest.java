@@ -3,6 +3,8 @@ package com.mahghuuuls.structureabstractions.definition;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,6 +38,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.mahghuuuls.structureabstractions.api.PieceFile;
+import com.mahghuuuls.structureabstractions.api.RoomSet;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec.BiomeCheck;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec.Builder;
@@ -151,13 +155,20 @@ class FileTypesTest {
             for (Field field : StructureTypeSpec.class.getDeclaredFields()) {
                 if (!Modifier.isStatic(field.getModifiers())) {
                     field.setAccessible(true);
-                    values.put(field.getName(), String.valueOf(field.get(spec)));
+                    Object value = field.get(spec);
+                    values.put(field.getName(), value instanceof RoomSet ? rooms((RoomSet) value) : String.valueOf(value));
                 }
             }
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
         }
         return values;
+    }
+
+    private static String rooms(RoomSet set) {
+        StringBuilder all = new StringBuilder(set.start() + " " + set.leastRooms() + " " + set.mostRooms() + " " + set.width() + " " + set.height());
+        set.rooms().forEach(room -> all.append("; ").append(room.file()).append(' ').append(room.weight()).append(' ').append(room.least()).append(' ').append(room.most()));
+        return all.toString();
     }
 
     // The table of settings.
@@ -213,6 +224,14 @@ class FileTypesTest {
         all.put("\"coast\": true", Builder::coast);
         all.put("\"waterDepth\": [3, 40]", b -> b.waterDepth(3, 40));
         all.put("\"mountainSide\": true", Builder::mountainSide);
+        all.put("\"bridge\": {\"first\": {\"packTemplate\": \"pack:a\"}, \"middle\": {\"template\": \"mod:m\"}, \"second\": {\"packTemplate\": \"pack:b\"}, \"most\": 6}",
+                b -> b.bridge(PieceFile.pack(new ResourceLocation("pack:a")), PieceFile.jar(new ResourceLocation("mod:m")), PieceFile.pack(new ResourceLocation("pack:b")), 6));
+        all.put("\"bridgeLength\": 90", b -> b.bridgeLength(90));
+        all.put("\"randomRooms\": {\"start\": {\"template\": \"mod:s\"}, \"room\": [{\"packTemplate\": \"pack:a\"}]}",
+                b -> b.randomRooms(RoomSet.builder(new ResourceLocation("mod:s")).room(PieceFile.pack(new ResourceLocation("pack:a")), 1, 0, RoomSet.NO_LIMIT).build()));
+        all.put("\"randomRooms\": {\"start\": {\"packTemplate\": \"pack:s\"}, \"room\": [{\"template\": \"mod:a\", \"weight\": 4}, {\"packTemplate\": \"pack:b\", \"least\": 1, \"most\": 3}],"
+                + " \"rooms\": [5, 12], \"size\": [70, 24]}", b -> b.randomRooms(RoomSet.builder(PieceFile.pack(new ResourceLocation("pack:s")))
+                .room(new ResourceLocation("mod:a"), 4, 0, RoomSet.NO_LIMIT).room(PieceFile.pack(new ResourceLocation("pack:b")), 1, 1, 3).rooms(5, 12).size(70, 24).build()));
         return all;
     }
 
@@ -237,14 +256,9 @@ class FileTypesTest {
 
     @Test
     void everyMethodOfTheBuilderHasARow() {
-        // Code; in the settings file of the template; not in files yet.
-        Set<String> without = new TreeSet<>(Arrays.asList("onMarker", "creatures", "bridge", "bridgeLength", "randomRooms"));
-        Set<String> methods = new TreeSet<>();
-        for (Method method : Builder.class.getDeclaredMethods()) {
-            if (Modifier.isPublic(method.getModifiers()) && !method.isSynthetic() && !method.getName().equals("build")) {
-                methods.add(method.getName());
-            }
-        }
+        // Code; and in the settings file of the template.
+        Set<String> without = new TreeSet<>(Arrays.asList("onMarker", "creatures"));
+        Set<String> methods = methods(Builder.class);
         assertTrue(methods.containsAll(without), "a name that no method has any more");
         // A second method of the same name is a second way to say it, which needs a form of its own in the row.
         Map<String, Integer> ways = new TreeMap<>();
@@ -254,11 +268,88 @@ class FileTypesTest {
             }
         }
         ways.values().removeIf(n -> n == 1);
-        assertEquals("{cavePath=2, surfacePath=2}", ways.toString());
+        assertEquals("{bridge=2, cavePath=2, surfacePath=2}", ways.toString());
         methods.removeAll(without);
         Set<String> rows = new TreeSet<>();
         SettingTable.rows().forEach(row -> rows.add(row.name));
         assertEquals(methods, rows);
+    }
+
+    private static Set<String> methods(Class<?> builder) {
+        Set<String> methods = new TreeSet<>();
+        for (Method method : builder.getDeclaredMethods()) {
+            if (Modifier.isPublic(method.getModifiers()) && !method.isSynthetic() && !method.getName().equals("build")) {
+                methods.add(method.getName());
+            }
+        }
+        return methods;
+    }
+
+    @Test
+    void everyMethodOfTheRoomBuilderHasAPartOfThatName() throws IOException {
+        Map<String, String> parts = new LinkedHashMap<>();
+        parts.put("room", "[{\"packTemplate\": \"pack:a\"}]");
+        parts.put("rooms", "[2, 3]");
+        parts.put("size", "[40, 20]");
+        assertEquals(parts.keySet(), methods(RoomSet.Builder.class));
+        StringBuilder all = new StringBuilder();
+        parts.forEach((name, value) -> all.append(", \"").append(name).append("\": ").append(value));
+        assertEquals(Collections.<String>emptyList(), read("{\"format\": 1, \"randomRooms\": {\"start\": {\"packTemplate\": \"pack:s\"}" + all + "}}").problems);
+    }
+
+    @Test
+    void aWrongPartOfABridgeOrOfRandomRoomsIsNamed() throws IOException {
+        String ends = "\"first\": {\"packTemplate\": \"pack:a\"}, \"second\": {\"packTemplate\": \"pack:b\"}, \"most\": 3";
+        refused("{\"format\": 1, \"bridge\": {" + ends + "}}", "\"bridge\" must be an object such as", "its part \"middle\" is missing");
+        refused("{\"format\": 1, \"bridge\": {" + ends + ", \"middle\": \"pack:m\"}}", "\"bridge\" must be", "its part \"middle\" must be an object such as", "it is \"pack:m\"");
+        refused("{\"format\": 1, \"bridge\": {" + ends + ", \"middle\": {}}}", "its part \"middle\" needs either \"template\", from a mod, or \"packTemplate\"");
+        refused("{\"format\": 1, \"bridge\": {" + ends + ", \"middle\": {\"template\": \"mod:m\", \"packTemplate\": \"pack:m\"}}}", "needs either");
+        refused("{\"format\": 1, \"bridge\": {" + ends + ", \"middle\": {\"packTemplate\": \"Middle\"}}}", "its part \"middle\" names \"Middle\"", "in small letters");
+        refused("{\"format\": 1, \"bridge\": {" + ends + ", \"middle\": {\"packTemplate\": \"pack:m\"}, \"longest\": 3}}", "it has no part \"longest\"");
+        refused("{\"format\": 1, \"bridge\": {" + ends.replace("3", "\"six\"") + ", \"middle\": {\"packTemplate\": \"pack:m\"}}}", "its part \"most\" must be a whole number, it is \"six\"");
+        String start = "\"start\": {\"packTemplate\": \"pack:s\"}";
+        refused("{\"format\": 1, \"randomRooms\": {" + start + "}}", "\"randomRooms\" must be an object such as", "its part \"room\" must be a list of rooms");
+        refused("{\"format\": 1, \"randomRooms\": {\"room\": []}}", "its part \"start\" is missing");
+        refused("{\"format\": 1, \"randomRooms\": {" + start + ", \"room\": [{\"weight\": 1}]}}", "room 1: it needs either");
+        refused("{\"format\": 1, \"randomRooms\": {" + start + ", \"room\": [{\"packTemplate\": \"pack:a\", \"weight\": 0.5}]}}", "its part \"weight\" must be a whole number, it is 0.5");
+        refused("{\"format\": 1, \"randomRooms\": {" + start + ", \"room\": [{\"packTemplate\": \"pack:a\"}], \"rooms\": 5}}", "its part \"rooms\" must be a list of two whole numbers");
+        refused("{\"format\": 1, \"randomRooms\": {" + start + ", \"room\": [{\"packTemplate\": \"pack:a\"}], \"size\": [5]}}", "its part \"size\" must be a list of two");
+        refused("{\"format\": 1, \"randomRooms\": {" + start + ", \"room\": [{\"packTemplate\": \"pack:a\"}, \"pack:b\"]}}", "room 2: it must be an object such as", "it is \"pack:b\"");
+    }
+
+    @Test
+    void everyWrongPartOfABridgeOrOfRandomRoomsIsNamed() throws IOException {
+        assertEquals(Arrays.asList("room 1: it has no part \"wieght\"", "room 2: it names \"Pack:x\"", "room 3: its part \"least\" must be a whole number", "its part \"rooms\" must be"),
+                named(read("{\"format\": 1, \"randomRooms\": {\"start\": {\"packTemplate\": \"pack:s\"}, \"room\": [{\"packTemplate\": \"pack:a\", \"wieght\": 2},"
+                        + " {\"packTemplate\": \"Pack:x\"}, {\"packTemplate\": \"pack:b\", \"least\": \"a\"}], \"rooms\": 7}}").problems,
+                        "it has no part \"wieght\"", "it names \"Pack:x\"", "its part \"least\" must be a whole number", "its part \"rooms\" must be"));
+        assertEquals(4, read("{\"format\": 1, \"bridge\": {\"first\": {\"packTemplat\": \"pack:a\"}, \"middle\": 5, \"most\": \"six\"}}").problems.size());
+    }
+
+    /** For each text the problem that has it, cut to where it stands and what comes before it in the last sentence. */
+    private static List<String> named(List<String> problems, String... texts) {
+        assertEquals(texts.length, problems.size(), problems.toString());
+        List<String> found = new ArrayList<>();
+        for (int i = 0; i < texts.length; i++) {
+            int at = problems.get(i).indexOf(texts[i]);
+            assertTrue(at >= 0, problems.get(i));
+            String before = problems.get(i).substring(0, at);
+            found.add((before.matches("(?s).*room \\d: ") ? before.substring(before.length() - "room 1: ".length()) : "") + texts[i]);
+        }
+        return found;
+    }
+
+    @Test
+    void onlyUndergroundStandsBesideRandomRooms() throws IOException {
+        String rooms = "\"randomRooms\": {\"start\": {\"packTemplate\": \"pack:s\"}, \"room\": [{\"packTemplate\": \"pack:a\"}]}";
+        StructureTypeSpec one = read("{\"format\": 1, " + rooms + ", \"underground\": [20, 50]}").spec;
+        StructureTypeSpec other = read("{\"format\": 1, \"underground\": [20, 50], " + rooms + "}").spec;
+        assertEquals(values(one), values(other), "the order of a file does not count");
+        assertEquals(Collections.<String>emptyList(), read("{\"format\": 1, " + rooms + ", \"underground\": [20, 50]}").problems);
+        refused("{\"format\": 1, " + rooms + ", \"sky\": [140, 200]}", "2 ways where the structure stands", "\"randomRooms\" and \"sky\"");
+        refused("{\"format\": 1, \"caveFloor\": [20, 50], " + rooms + ", \"underground\": [20, 50]}", "2 ways where the structure stands");
+        refused("{\"format\": 1, \"ship\": true, \"bridge\": {\"first\": {\"packTemplate\": \"pack:a\"}, \"middle\": {\"packTemplate\": \"pack:a\"}, \"second\": {\"packTemplate\": \"pack:a\"},"
+                + " \"most\": 3}}", "2 ways where the structure stands", "\"ship\" and \"bridge\"");
     }
 
     @Test
@@ -325,7 +416,7 @@ class FileTypesTest {
         refused("{\n\"format\": 1, \"spacingGroup\": \"C:\\user\"}", "a \\ before a letter that has no meaning there, line 2", "write \\\\ for a single");
         refused("{\n\"format\": 1, \"spacingGroup\": \"C:\\path\"}", "a \\ before a letter that has no meaning there, line 2", "write \\\\ for a single");
         refused("{\"format\": 1, \"spacingGroup\": \"C:\\temp\"}", "\"spacingGroup\" must be a text", "a tab", "write \\\\ for a single");
-        refused("{\"format\": 1, \"spacingGroup\": \"\"}", "\"spacingGroup\" must be a text in quotation marks; it is empty");
+        refused("{\"format\": 1, \"spacingGroup\": \"\"}", "\"spacingGroup\" must be a text in quotation marks; a text in quotation marks is empty");
         refused("[1]", "must be one object");
         refused("", "the file is empty");
         refused(" \n\t ", "the file is empty");
@@ -402,7 +493,9 @@ class FileTypesTest {
         Map<String, Consumer<Builder>> kinds = new LinkedHashMap<>();
         kinds.put("", b -> { });
         settings().forEach((json, code) -> {
-            if (SettingTable.row(json.split("\"")[1]).place) {
+            String name = json.split("\"")[1];
+            // Those two name buildings of their own.
+            if (SettingTable.row(name).place && !name.equals("bridge") && !name.equals("randomRooms")) {
                 kinds.put(", " + json, code);
             }
         });
@@ -471,6 +564,14 @@ class FileTypesTest {
             start();
             assertEquals(1, warnings.size(), warnings.toString());
         }
+        String rooms = "\"randomRooms\": {\"start\": {\"packTemplate\": \"pack:tower\"}, \"room\": [{\"packTemplate\": \"pack:tower\"}]}";
+        for (String[] wrong : new String[][] {{"\"bridge\": 5", "\"bridge\" must be"}, {"\"randomRooms\": 5, \"underground\": [10, 50]", "\"randomRooms\" must be"},
+                {rooms, "needs \"underground\" too"}, {rooms + ", \"underground\": 5", "\"underground\" must be"}}) {
+            put("pack/tower.structure.json", "{\"format\": 1, " + wrong[0] + "}");
+            start();
+            assertEquals(1, warnings.size(), warnings.toString());
+            assertTrue(warnings.get(0).contains(wrong[1]), warnings.toString());
+        }
         put("pack/tower.structure.json", "{\"format\": 1, \"spacng\": 5}");
         start();
         assertTrue(warnings.size() == 2 && warnings.get(1).contains("no template given"), warnings.toString());
@@ -507,6 +608,20 @@ class FileTypesTest {
     }
 
     @Test
+    void aLengthForBridgesIsSaidToDoNothingElsewhere() throws IOException {
+        put("pack/tower.structure.json", "{\"format\": 1, \"packTemplate\": \"pack:tower\", \"chance\": 0.5, \"bridgeLength\": 40}");
+        start();
+        assertEquals(1, warnings.stream().filter(w -> w.contains("its bridgeLength has no effect")).count(), warnings.toString());
+        put("pack/tower.structure.json", "{\"format\": 1, \"packTemplate\": \"pack:tower\", \"chance\": 0.5}");
+        start();
+        assertTrue(warnings.stream().noneMatch(w -> w.contains("bridgeLength")), warnings.toString());
+        String part = "{\"packTemplate\": \"pack:tower\"}";
+        put("pack/tower.structure.json", "{\"format\": 1, \"chance\": 0.5, \"bridgeLength\": 40, \"bridge\": {\"first\": " + part + ", \"middle\": " + part + ", \"second\": " + part + ", \"most\": 4}}");
+        assertTrue(start().get(TOWER).enabled(), warnings.toString());
+        assertTrue(warnings.stream().noneMatch(w -> w.contains("has no effect")), warnings.toString());
+    }
+
+    @Test
     void aBuildingInBothPlacesIsNamedOnce() throws IOException {
         DefinitionRegistry registry = start(r -> r.register(TOWER, StructureTypeSpec.builder().chance(0.1).template(TOWER).packTemplate(TOWER).packTemplate(TOWER).build()));
         assertEquals(1, registry.get(TOWER).disabledReasons().stream().filter(l -> l.contains("both as a template in a jar")).count());
@@ -532,6 +647,8 @@ class FileTypesTest {
         }
         put("pack/tower.structure.json", all + "}");
         DefinitionRegistry registry = start();
+        assertEquals("more than 20 problems", registry.files().get(0).count());
+        assertEquals("more than 20 problems", registry.checkFiles(null).get(0).count());
         assertEquals(21, warnings.size());
         assertTrue(warnings.get(20).contains("there are more problems"));
         assertEquals(21, registry.get(TOWER).disabledReasons().size());
@@ -661,5 +778,51 @@ class FileTypesTest {
         start(r -> r.register(new ResourceLocation("zoo:mod"), StructureTypeSpec.builder().packTemplate(TOWER).build())).types().forEach(t -> order.add(t.id().toString()));
         assertEquals(Arrays.asList("zoo:mod", "pack:a-b", "pack:a", "pack:a/c", "pack:a_b", "pack:b"), order);
         assertNotEquals(0, infos.size());
+    }
+
+    // What the command shows.
+
+    @Test
+    void aFileThatWasCorrectedIsRightInACheckAndStaysOffUntilTheNextStart() throws IOException {
+        put("pack/tower.structure.json", "{" + PLAIN + ", \"chance\": 7}");
+        put("pack/other.structure.json", "{" + PLAIN + ", \"chance\": 0.5}");
+        put("Pack.structure.json", "{");
+        DefinitionRegistry registry = start(r -> r.register(new ResourceLocation("mod:own"), StructureTypeSpec.builder().packTemplate(TOWER).build()));
+        put("mod/own.structure.json", "{");
+        Assembly.Piece building = new Assembly.Piece(TOWER, Assembly.Source.PACK, 0, Collections.<String>emptyList());
+        Template kept = registry.piece(building);
+        building("pack:unnamed");
+        Assembly.Piece unnamed = new Assembly.Piece(new ResourceLocation("pack:unnamed"), Assembly.Source.PACK, 0, Collections.<String>emptyList());
+        Template keptUnnamed = registry.piece(unnamed);
+        assertNotNull(keptUnnamed);
+        assertEquals(Arrays.asList("Pack.structure.json 1", "pack/other.structure.json 0", "pack/tower.structure.json 1"), states(registry.files()));
+        put("pack/tower.structure.json", "{" + PLAIN + ", \"chance\": 0.7}");
+        put("pack/late.structure.json", "{" + PLAIN + ", \"chance\": 7, \"spacing\": -1}");
+        int said = warnings.size() + infos.size() + errors.size();
+        for (String one : new String[] {"pack:tower", "pack/tower.structure.json"}) {
+            assertEquals(Collections.singletonList("pack/tower.structure.json 0"), states(registry.checkFiles(one)));
+        }
+        assertEquals(Arrays.asList("Pack.structure.json 1", "mod/own.structure.json 1", "pack/late.structure.json 2", "pack/other.structure.json 0",
+                "pack/tower.structure.json 0"), states(registry.checkFiles(null)));
+        assertTrue(registry.checkFiles("mod:own").get(0).problems.get(0).contains("a mod registers a structure type with the same id"));
+        assertEquals(Collections.<String>emptyList(), states(registry.checkFiles("pack:nothing")));
+        assertEquals(said, warnings.size() + infos.size() + errors.size(), "a check says nothing in the log");
+        assertEquals(3, registry.types().size());
+        assertSame(kept, registry.piece(building), "the running game keeps its buildings");
+        assertSame(keptUnnamed, registry.piece(unnamed), "also those that only a placement names");
+        assertTrue(registry.files().get(1).isCalled("pack:other") && registry.files().get(1).isCalled("pack/other.structure.json") && !registry.files().get(1).isCalled("pack:tower"));
+        assertFalse(registry.get(TOWER).enabled());
+        assertEquals("pack/tower.structure.json 1", states(registry.files()).get(2), "the list shows the start");
+        assertTrue(registry.isFromFile(TOWER) && !registry.isFromFile(new ResourceLocation("mod:own")));
+        game.missingBiome = new ResourceLocation("minecraft:plans");
+        put("pack/tower.structure.json", "{" + PLAIN + ", \"chance\": 0.5, \"allowBiomes\": [\"minecraft:plans\"]}");
+        FileState noted = registry.checkFiles("pack:tower").get(0);
+        assertTrue(noted.problems.isEmpty() && noted.notes.size() == 1 && noted.notes.get(0).contains("minecraft:plans"), noted.notes.toString());
+    }
+
+    private static List<String> states(List<FileState> files) {
+        List<String> states = new ArrayList<>();
+        files.forEach(file -> states.add(file.name + " " + file.problems.size()));
+        return states;
     }
 }

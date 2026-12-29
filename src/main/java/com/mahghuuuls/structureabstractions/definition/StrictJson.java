@@ -76,10 +76,16 @@ final class StrictJson {
         } catch (NumberFormatException e) {
             problems.add(wrongBackslash(place(in.toString())));
         } catch (MalformedJsonException e) {
-            problems.add(String.valueOf(e.getMessage()).startsWith("Invalid escape sequence") ? wrongBackslash(place(e.getMessage())) : "this is not JSON" + place(e.getMessage())
+            problems.add(isWrongBackslash(e) ? wrongBackslash(place(e.getMessage())) : "this is not JSON" + place(e.getMessage())
                     + ": look for a comma, a colon, a bracket or a quotation mark that is missing or too much there or just before");
         }
         return null;
+    }
+
+    /** The game's own version of the JSON reader throws a NumberFormatException for four wrong letters after \\u; a newer one that a loader can bring has a text for it. */
+    private static boolean isWrongBackslash(MalformedJsonException e) {
+        String message = String.valueOf(e.getMessage());
+        return message.startsWith("Invalid escape sequence") || message.startsWith("Malformed Unicode escape");
     }
 
     private static String wrongBackslash(String place) {

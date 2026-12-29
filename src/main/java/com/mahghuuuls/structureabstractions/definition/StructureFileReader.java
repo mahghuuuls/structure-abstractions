@@ -44,7 +44,7 @@ final class StructureFileReader {
     private static final String KIND_NAME = "kind";
     private static final String STRUCTURE = "structure";
     /** The settings that name what is built. A type needs one of them. */
-    private static final List<String> BUILDINGS = Arrays.asList("template", "packTemplate");
+    private static final List<String> BUILDINGS = Arrays.asList("template", "packTemplate", "bridge", SettingTable.RANDOM_ROOMS);
 
     /** What a file says, or the settings that a mod gave. */
     static final class Result {
@@ -133,6 +133,7 @@ final class StructureFileReader {
         StructureTypeSpec.Builder builder = StructureTypeSpec.builder();
         List<String> places = new ArrayList<>();
         boolean wrongBuilding = false;
+        boolean wrongHeights = false;
         for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
             if (enough(problems)) {
                 break;
@@ -155,7 +156,17 @@ final class StructureFileReader {
             } catch (SettingTable.WrongValue e) {
                 wrongBuilding |= BUILDINGS.contains(name);
                 problems.add("\"" + name + "\" must be " + row.form + "; " + (e.getMessage() != null ? e.getMessage() : "it is " + StrictJson.shown(entry.getValue())));
+                e.others().forEach(other -> problems.add("\"" + name + "\": " + other));
+                wrongHeights |= name.equals(SettingTable.UNDERGROUND);
             }
+        }
+        if (places.contains("\"" + SettingTable.RANDOM_ROOMS + "\"")) {
+            if (wrongHeights) {
+                // They are named already; with heights that are right nothing else is said about them.
+                builder.underground(DefinitionRegistry.LOWEST_UNDERGROUND_Y, DefinitionRegistry.HIGHEST_Y);
+            }
+            // Rooms need the heights that this says.
+            places.remove("\"" + SettingTable.UNDERGROUND + "\"");
         }
         if (places.size() > 1) {
             problems.add("it says in " + places.size() + " ways where the structure stands, with " + String.join(" and ", places) + "; only one of them is possible");

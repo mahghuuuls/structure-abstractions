@@ -15,6 +15,7 @@ import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.creatures.CreaturePlaces;
 import com.mahghuuuls.structureabstractions.definition.Assembly;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
+import com.mahghuuuls.structureabstractions.definition.FileState;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.DimensionRule;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
@@ -68,6 +69,12 @@ import net.minecraftforge.common.DimensionManager;
  */
 public final class RootCommand extends CommandBase {
 
+    /**
+     * The longest line that is sent. A player who is sent a text of more than 32767 bytes loses the connection,
+     * and one letter can take six.
+     */
+    private static final int LONGEST_LINE = 5000;
+
     /** The short alias; another mod's command or alias of that name is always kept (see {@link CommandRegistration}). */
     public static final String ALIAS = "sa";
 
@@ -114,7 +121,7 @@ public final class RootCommand extends CommandBase {
 
     @Override
     public String getUsage(ICommandSender sender) {
-        return "/structureabstractions <types|locate <type>|inspect [id]|requests [page]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation] [seed=<number>] [big]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|creatures stop <id>|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [creatures] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
+        return "/structureabstractions <types|files [check [name]]|locate <type>|inspect [id]|requests [page]|stats|adapters|externals [radius]|testplace <type> <x> <z> [rotation] [seed=<number>] [big]|debug detailed <on|off>|debug resume <id|all>|debug vanilla [radius]|suspended|creatures stop <id>|resolve <release|retry> <id>|clashes|capture <name> <x1> <y1> <z1> <x2> <y2> <z2> [contents] [creatures] [replace]|declare <name> <kind> ...|validate <export|template|type> <name or id>>";
     }
 
     @Override
@@ -131,6 +138,9 @@ public final class RootCommand extends CommandBase {
         switch (args[0]) {
             case "types":
                 lines = types();
+                break;
+            case "files":
+                lines = files(args);
                 break;
             case "locate":
                 if (args.length < 2) {
@@ -191,7 +201,7 @@ public final class RootCommand extends CommandBase {
         }
         String command = getName() + " " + String.join(" ", args);
         for (String line : lines) {
-            sender.sendMessage(new TextComponentString(line));
+            sender.sendMessage(new TextComponentString(line.length() <= LONGEST_LINE ? line : line.substring(0, LONGEST_LINE) + " ... (the log has the whole line)"));
             log.commandReply(command, line);
         }
     }
@@ -199,7 +209,15 @@ public final class RootCommand extends CommandBase {
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos targetPos) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "locate", "inspect", "requests", "stats", "adapters", "externals", "testplace", "debug", "suspended", "resolve", "clashes", "capture", "declare", "validate", "creatures"));
+            return getListOfStringsMatchingLastWord(args, Arrays.asList("types", "files", "locate", "inspect", "requests", "stats", "adapters", "externals", "testplace", "debug", "suspended", "resolve", "clashes", "capture", "declare", "validate", "creatures"));
+        }
+        if (args.length == 2 && args[0].equals("files")) {
+            return getListOfStringsMatchingLastWord(args, "check");
+        }
+        if (args.length == 3 && args[0].equals("files")) {
+            List<String> names = new ArrayList<>();
+            definitions.files().forEach(file -> names.add(file.id != null ? file.id.toString() : file.name));
+            return getListOfStringsMatchingLastWord(args, names);
         }
         if (args.length == 2 && args[0].equals("creatures")) {
             return getListOfStringsMatchingLastWord(args, "stop");
@@ -223,13 +241,54 @@ public final class RootCommand extends CommandBase {
         return Collections.emptyList();
     }
 
+    private String source(StructureType type) {
+        return definitions.isFromFile(type.id()) ? "a structure file" : "a mod";
+    }
+
+    /** The structure files as they were at the start, or a check of them as they are now. */
+    private List<String> files(String[] args) throws CommandException {
+        boolean check = args.length > 1;
+        if (check && !args[1].equals("check")) {
+            throw new WrongUsageException("/structureabstractions files [check [name]]");
+        }
+        // The name of a wrong file can have a space in it.
+        String one = args.length > 2 ? String.join(" ", Arrays.asList(args).subList(2, args.length)) : null;
+        List<FileState> files = check ? definitions.checkFiles(one) : definitions.files();
+        List<String> lines = new ArrayList<>();
+        if (files.isEmpty()) {
+            lines.add(one != null && definitions.files().stream().anyMatch(file -> file.isCalled(one))
+                    ? "The file " + one + " is gone. What it said counts until the next start of the game or, on a dedicated server, of the server."
+                    : one != null ? "No structure file has the name " + one + "; give its id, such as mypack:tower, or its name, such as mypack/tower.structure.json."
+                    : "No structure files " + (check ? "are there." : "were there at the start."));
+            return lines;
+        }
+        for (FileState file : files) {
+            lines.add(file.name + ": " + (check ? file.problems.isEmpty() ? "no problems" : file.count()
+                    : file.problems.isEmpty() ? "on" : "off, " + file.count()));
+            // One wrong file must not push the others out of the chat.
+            int most = one != null ? file.problems.size() : 3;
+            for (String problem : file.problems.subList(0, Math.min(most, file.problems.size()))) {
+                lines.add("  problem: " + problem);
+            }
+            if (file.problems.size() > most) {
+                lines.add("  ... and more; see files check " + (file.id != null ? file.id : file.name));
+            }
+            for (String note : check ? file.notes : Collections.<String>emptyList()) {
+                lines.add("  note: " + note);
+            }
+        }
+        lines.add(check ? "The files were checked as they are now. Nothing changed in the running game: a file counts from the next start of the game or, on a dedicated server, of the server."
+                : "This is how the files were when the game or the dedicated server started; files check looks at them as they are now.");
+        return lines;
+    }
+
     private List<String> types() {
         List<String> lines = new ArrayList<>();
         for (StructureType type : definitions.types()) {
             if (type.enabled()) {
                 StructureTypeSpec s = type.spec();
                 lines.add(type.id() + ": enabled, " + type.contents() + ", " + (s.onlyOnRequest() ? "placed only on request" : "chance " + s.chance())
-                        + ", spacing " + s.spacing() + ", rotations " + type.rotations());
+                        + ", spacing " + s.spacing() + ", rotations " + type.rotations() + ", from " + source(type));
                 lines.add("  " + type.id() + " settings: spacing group " + (s.spacingGroup() == null ? "none" : s.spacingGroup())
                         + ", shares columns with " + s.sharesColumnsWith() + ", occurrence limit "
                         + (s.occurrenceLimit() == StructureTypeSpec.UNLIMITED ? "unlimited" : s.occurrenceLimit() + " per " + s.limitScope())
@@ -244,7 +303,7 @@ public final class RootCommand extends CommandBase {
                     lines.add("  " + type.id() + " is too big for a placement request: " + tooBig);
                 }
             } else {
-                lines.add(type.id() + ": disabled: " + String.join("; ", type.disabledReasons()));
+                lines.add(type.id() + ": disabled, from " + source(type) + ": " + String.join("; ", type.disabledReasons()));
             }
         }
         if (lines.isEmpty()) {

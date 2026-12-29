@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
@@ -17,6 +18,8 @@ import javax.annotation.Nullable;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mahghuuuls.structureabstractions.api.PieceFile;
+import com.mahghuuuls.structureabstractions.api.RoomSet;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec.BiomeCheck;
 import com.mahghuuuls.structureabstractions.api.StructureTypeSpec.Builder;
@@ -67,8 +70,22 @@ final class SettingTable {
     static final class WrongValue extends Exception {
         private static final long serialVersionUID = 1L;
 
+        /** What else is wrong in the same value. */
+        private final ArrayList<String> others = new ArrayList<>();
+
         private WrongValue(@Nullable String message) {
             super(message);
+        }
+
+        /** For a value with several wrong parts, at least one. */
+        private static WrongValue of(List<String> all) {
+            WrongValue first = new WrongValue(all.get(0));
+            first.others.addAll(all.subList(1, all.size()));
+            return first;
+        }
+
+        List<String> others() {
+            return Collections.unmodifiableList(others);
         }
     }
 
@@ -128,6 +145,24 @@ final class SettingTable {
         }
     }
 
+    private static final class Bridge {
+        private final PieceFile first;
+        private final PieceFile middle;
+        private final PieceFile second;
+        private final int most;
+
+        private Bridge(PieceFile first, PieceFile middle, PieceFile second, int most) {
+            this.first = first;
+            this.middle = middle;
+            this.second = second;
+            this.most = most;
+        }
+    }
+
+    /** The place that goes together with another one: random rooms stand underground. */
+    static final String RANDOM_ROOMS = "randomRooms";
+    static final String UNDERGROUND = "underground";
+
     private static final Map<String, Row> ROWS = new LinkedHashMap<>();
 
     static {
@@ -155,7 +190,7 @@ final class SettingTable {
         row("softSlope", YES, (b, yes) -> b.softSlope());
         row("hillsideExcavation", YES_NO, Builder::hillsideExcavation);
         row("allowWater", YES_NO, Builder::allowWater);
-        place("underground", LOWEST_HIGHEST, (b, y) -> b.underground(y[0], y[1]));
+        place(UNDERGROUND, LOWEST_HIGHEST, (b, y) -> b.underground(y[0], y[1]));
         row("undergroundShell", WHOLE, Builder::undergroundShell);
         row("undergroundCover", WHOLE, Builder::undergroundCover);
         row("cavePath", yesOr(StructureTypeSpec.DEFAULT_CAVE_PATH, "the longest way in blocks"), Builder::cavePath);
@@ -173,6 +208,12 @@ final class SettingTable {
         place("coast", YES, (b, yes) -> b.coast());
         row("waterDepth", pair("a list of two whole numbers, the least and the most blocks of water, such as [3, 40]"), (b, depth) -> b.waterDepth(depth[0], depth[1]));
         place("mountainSide", YES, (b, yes) -> b.mountainSide());
+        place("bridge", new Form<>("an object such as {\"first\": {\"packTemplate\": \"mypack:start\"}, \"middle\": {\"packTemplate\": \"mypack:middle\"},"
+                + " \"second\": {\"packTemplate\": \"mypack:end\"}, \"most\": 6}", SettingTable::bridge),
+                (b, bridge) -> b.bridge(bridge.first, bridge.middle, bridge.second, bridge.most));
+        row("bridgeLength", WHOLE, Builder::bridgeLength);
+        place(RANDOM_ROOMS, new Form<>("an object such as {\"start\": {\"packTemplate\": \"mypack:start\"}, \"room\": [{\"packTemplate\": \"mypack:hall\","
+                + " \"weight\": 1, \"least\": 0, \"most\": 4}], \"rooms\": [5, 12], \"size\": [64, 24]}", SettingTable::rooms), Builder::randomRooms);
     }
 
     private SettingTable() {
@@ -288,6 +329,154 @@ final class SettingTable {
         return state;
     }
 
+    /** The parts of a value that is an object. A wrong part does not end the reading, so that every wrong one is named. */
+    private static final class Parts {
+        private final JsonObject object;
+        private final String where;
+        private final List<String> wrong;
+
+        /**
+         * @param where what each problem begins with, to say which object it is about
+         * @param wrong takes the problems
+         * @param names the parts that there are
+         */
+        private Parts(JsonObject object, String where, List<String> wrong, String... names) {
+            this.object = object;
+            this.where = where;
+            this.wrong = wrong;
+            for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+                if (!Arrays.asList(names).contains(entry.getKey())) {
+                    wrong.add(where + "it has no part " + StrictJson.shown(entry.getKey()));
+                }
+            }
+        }
+
+        /** Null when the part is wrong. */
+        @Nullable
+        private <T> T read(Part<T> part) {
+            try {
+                return part.read(object);
+            } catch (WrongValue e) {
+                wrong.add(where + e.getMessage());
+                return null;
+            }
+        }
+    }
+
+    private interface Part<T> {
+        T read(JsonObject of) throws WrongValue;
+    }
+
+    private static Bridge bridge(JsonElement value, DefinitionEnvironment env) throws WrongValue {
+        check(value.isJsonObject());
+        List<String> wrong = new ArrayList<>();
+        Parts bridge = new Parts(value.getAsJsonObject(), "", wrong, "first", "middle", "second", "most");
+        PieceFile first = bridge.read(o -> piece(o, "first"));
+        PieceFile middle = bridge.read(o -> piece(o, "middle"));
+        PieceFile second = bridge.read(o -> piece(o, "second"));
+        Integer most = bridge.read(o -> whole(o, "most", null));
+        if (!wrong.isEmpty()) {
+            throw WrongValue.of(wrong);
+        }
+        return new Bridge(first, middle, second, most);
+    }
+
+    /** The parts are the methods of the builder of a room set, and the start room it begins with. */
+    private static RoomSet rooms(JsonElement value, DefinitionEnvironment env) throws WrongValue {
+        check(value.isJsonObject());
+        List<String> wrong = new ArrayList<>();
+        List<Consumer<RoomSet.Builder>> calls = new ArrayList<>();
+        Parts set = new Parts(value.getAsJsonObject(), "", wrong, "start", "room", "rooms", "size");
+        PieceFile start = set.read(o -> piece(o, "start"));
+        JsonArray list = set.read(o -> {
+            if (!o.has("room") || !o.get("room").isJsonArray()) {
+                throw new WrongValue("its part \"room\" must be a list of rooms");
+            }
+            return o.getAsJsonArray("room");
+        });
+        for (int i = 0; list != null && i < list.size(); i++) {
+            String where = "room " + (i + 1) + ": ";
+            if (!list.get(i).isJsonObject()) {
+                wrong.add(where + "it must be " + A_PIECE + ", it is " + StrictJson.shown(list.get(i)));
+                continue;
+            }
+            Parts room = new Parts(list.get(i).getAsJsonObject(), where, wrong, "template", "packTemplate", "weight", "least", "most");
+            PieceFile file = room.read(o -> file(o, "it"));
+            Integer weight = room.read(o -> whole(o, "weight", 1));
+            Integer least = room.read(o -> whole(o, "least", 0));
+            Integer most = room.read(o -> whole(o, "most", RoomSet.NO_LIMIT));
+            calls.add(builder -> builder.room(file, weight, least, most));
+        }
+        if (value.getAsJsonObject().has("rooms")) {
+            int[] rooms = set.read(o -> two(o, "rooms", "the fewest and the most rooms"));
+            calls.add(builder -> builder.rooms(rooms[0], rooms[1]));
+        }
+        if (value.getAsJsonObject().has("size")) {
+            int[] size = set.read(o -> two(o, "size", "the largest width and height"));
+            calls.add(builder -> builder.size(size[0], size[1]));
+        }
+        if (!wrong.isEmpty()) {
+            throw WrongValue.of(wrong);
+        }
+        RoomSet.Builder builder = RoomSet.builder(start);
+        calls.forEach(call -> call.accept(builder));
+        return builder.build();
+    }
+
+    private static final String A_PIECE = "an object such as {\"packTemplate\": \"mypack:hall\"}";
+
+    private static PieceFile piece(JsonObject of, String part) throws WrongValue {
+        JsonElement value = of.get(part);
+        if (value == null) {
+            throw new WrongValue("its part \"" + part + "\" is missing");
+        }
+        String what = "its part \"" + part + "\"";
+        if (!value.isJsonObject()) {
+            throw new WrongValue(what + " must be " + A_PIECE + ", it is " + StrictJson.shown(value));
+        }
+        for (Map.Entry<String, JsonElement> entry : value.getAsJsonObject().entrySet()) {
+            if (!entry.getKey().equals("template") && !entry.getKey().equals("packTemplate")) {
+                throw new WrongValue(what + " has no part " + StrictJson.shown(entry.getKey()));
+            }
+        }
+        return file(value.getAsJsonObject(), what);
+    }
+
+    /** The one template that an object names. */
+    private static PieceFile file(JsonObject of, String what) throws WrongValue {
+        JsonElement jar = of.get("template");
+        JsonElement pack = of.get("packTemplate");
+        if ((jar == null) == (pack == null)) {
+            throw new WrongValue(what + " needs either \"template\", from a mod, or \"packTemplate\", from this folder");
+        }
+        try {
+            return jar != null ? PieceFile.jar(named(jar)) : PieceFile.pack(named(pack));
+        } catch (WrongValue e) {
+            throw new WrongValue(what + " names " + StrictJson.shown(jar != null ? jar : pack) + ", but " + (e.getMessage() != null ? e.getMessage() : "a template has " + NAME.words));
+        }
+    }
+
+    /** @param usual the number when the part is left out, or null for a part that is needed */
+    private static int whole(JsonObject of, String part, @Nullable Integer usual) throws WrongValue {
+        JsonElement value = of.get(part);
+        if (value == null && usual != null) {
+            return usual;
+        }
+        Integer number = SidecarReader.integerOrNull(value);
+        if (number == null) {
+            throw new WrongValue("its part \"" + part + "\" must be a whole number" + (value == null ? "" : ", it is " + StrictJson.shown(value)));
+        }
+        return number;
+    }
+
+    private static int[] two(JsonObject of, String part, String what) throws WrongValue {
+        try {
+            return pair("").reading.read(of.get(part), null);
+        } catch (WrongValue e) {
+            throw new WrongValue("its part \"" + part + "\" must be a list of two whole numbers, " + what);
+        }
+    }
+
     private static JsonObject object(JsonElement value, String... names) throws WrongValue {
         check(value.isJsonObject());
         for (Map.Entry<String, JsonElement> entry : value.getAsJsonObject().entrySet()) {
@@ -311,7 +500,7 @@ final class SettingTable {
     private static String text(JsonElement value) throws WrongValue {
         check(value.isJsonPrimitive() && value.getAsJsonPrimitive().isString());
         if (value.getAsString().isEmpty()) {
-            throw new WrongValue("it is empty");
+            throw new WrongValue("a text in quotation marks is empty");
         }
         // A line break would begin a new line in the log.
         if (!value.getAsString().chars().noneMatch(Character::isISOControl)) {

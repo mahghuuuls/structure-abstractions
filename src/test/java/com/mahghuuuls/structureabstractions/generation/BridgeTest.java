@@ -143,9 +143,9 @@ class BridgeTest {
         assertEquals(20, start(spec().bridgeLength(128)).get(BRIDGE).bridge().mostMiddles(), "the author's own number counts too");
         assertEquals(1, start(spec().bridgeLength(17)).get(BRIDGE).bridge().mostMiddles());
         assertEquals("bridge of test:end, 1 to 1 times test:middle and test:far, 17 to 17 long", start(spec().bridgeLength(17)).get(BRIDGE).contents());
-        assertEquals("its shortest bridge is 17 blocks long; the longest allowed is 16", refused(spec().bridgeLength(16)));
-        assertEquals("longest bridge 129 is outside 1 to 128", refused(spec().bridgeLength(129)));
-        assertEquals("a bridge of at most 0 middles is not possible; it needs 1 or more", refused(StructureTypeSpec.builder().bridge(END, MIDDLE, FAR, 0)));
+        assertEquals("bridge is 17 blocks long with one middle; bridgeLength allows 16", refused(spec().bridgeLength(16)));
+        assertEquals("bridgeLength 129 is outside 1 to 128", refused(spec().bridgeLength(129)));
+        assertEquals("bridge of at most 0 middles is not possible; it needs 1 or more", refused(StructureTypeSpec.builder().bridge(END, MIDDLE, FAR, 0)));
     }
 
     @Test
