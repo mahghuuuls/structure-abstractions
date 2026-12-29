@@ -9,7 +9,7 @@ A Minecraft 1.12.2 library that places other mods' structures on new terrain wit
 
 ## Identity and installation
 
-- Mod ID `structureabstractions`, version 1.4.0, Java 8 bytecode, Forge 1.12.2 artifact.
+- Mod ID `structureabstractions`, version 1.5.0, Java 8 bytecode, Forge 1.12.2 artifact.
 - Tested on [Cleanroom](https://github.com/CleanroomMC/Cleanroom) 0.7.21-alpha dedicated servers, and briefly in a single-player world. On standard Forge, only a short dedicated server start without MixinBooter was tested: structures were placed, and the adapters stayed off.
 - Server side only. The library registers no blocks, items or packets, so clients without it can join (`acceptableRemoteVersions = "*"`), also clients without Forge. A mod that uses the library may still need its own client install for its own blocks or items.
 - No required dependencies. The adapters for the supported mods, except Recurrent Complex, need [MixinBooter](https://www.curseforge.com/minecraft/mc-mods/mixin-booter), which Cleanroom includes. Without it, those adapters report `off: Mixin runtime missing` and the rest of the library works.
@@ -307,7 +307,7 @@ Your mod can read the result after the library's post-initialization, without a 
 
 ### Creatures
 
-A creature place is a spot in a template where creatures arrive when a player comes near. The sidecar file names the place, and either the file or your code says which creatures belong to it. The form of the file, and what authors must know about stats, room, random extras and the cost for a server, stand in [Structures without code](docs/structures-without-code.md#creatures). In code:
+A creature place is a spot in a template where creatures arrive when a player comes near. The sidecar file (the guide calls it the settings file) names the place, and either the file or your code says which creatures belong to it. The form of the file, and what authors must know about stats, room, random extras and the cost for a server, stand in [Structures without code](docs/structures-without-code.md#creatures). In code:
 
 ```java
 StructureTypeSpec.builder()
@@ -328,7 +328,11 @@ StructureTypeSpec.builder()
 - One group is chosen at random for each arrival, by weight. `once()` places make their group one time for each structure. `returning(total)` and `withoutEnd()` places make groups again.
 - `mostAlive` and `wait` are only for places that come again. A wait is 1 to 1,000,000 seconds.
 - A creature gets the stats of its mod and of the pack, as one that the game makes. Values that you write in `data` count, and mods that multiply stats multiply them too.
+- Cost, measured on one computer: with 300 living creatures in three castles a server tick took 3.5 ms on average, 0.02 ms of it in the library. While 116 creatures arrived in one castle, the longest tick was 42 ms. A place that finds no room tries again and again: 40 such places together, each with a spread of 16, cost 0.8 ms in each tick on average.
 - `optional()` leaves a creature out when its mod is not there. Without it, the type is disabled.
+- More options: `distance` is how near a player must be (1 to 128 blocks, 32 by default), `spread` is how far from the place a creature may appear (0 to 16 blocks, 2 by default), and `withoutExtras()` leaves out the random things that the game gives a creature.
+- Creatures do not disappear when players go away, they can leave the building, and they do not count in the game's limit for natural monsters. You do not need `PersistenceRequired`.
+- The library does not tell your mod when a creature arrives or dies, or which structure it came from. The API has no event for it. To know a creature again in your own event code, give it a tag of your own in `data`, for example `{Tags:["examplemod_keeper"]}`.
 - What a place made is saved with its land. The creatures themselves are read from the present template and code, also for structures that stand already.
 
 ### Chest loot and your handlers
@@ -513,6 +517,14 @@ An unreadable data file is copied aside as `<file>.unreadable` and never overwri
 1.3.0 loads worlds saved by 1.0.0, 1.1.0 and 1.2.0 unchanged. As long as a dimension has no sky structure and no island, 1.2.0 can open it again. After that, older versions refuse its ledger and place nothing there.
 
 1.4.0 loads worlds saved by 1.0.0 to 1.3.0 unchanged. 1.3.0 can open a dimension again as long as it has none of the new things: a new kind, a tunnel, a slope, a bridge, random rooms, or any structure in the Nether or the End. After that, 1.3.0 refuses its ledger and places nothing there. One requested structure of a new kind makes 1.3.0 refuse the whole file of requests, and then it places nothing in any dimension.
+
+1.5.0 loads worlds saved by 1.0.0 to 1.4.0 unchanged. Structures that stand already get no creatures when a mod adds creature places to their template later; new ones do.
+
+1.4.0 can open a world of 1.5.0 again, with these limits:
+- Creatures that already came stay in the world. 1.4.0 forgets the numbers of creature places in land that it saves, so no more creatures come to finished structures there, also not after a new update to 1.5.0. A half built structure can still get creatures in the parts that 1.5.0 builds later.
+- A chest that waits for its new loot, because its land is not loaded, keeps waiting in 1.4.0 and gets the loot in 1.5.0.
+- 1.4.0 does not know structure files. Finished structures from them stay. Half built ones are suspended with the reason `missing definition`; after a new update to 1.5.0, `resolve retry <id>` finishes them.
+- A mod that needs the new API of 1.5.0, or a sidecar file of format 3, does not work with 1.4.0.
 
 ## Building
 

@@ -1,4 +1,4 @@
-A library that places structures for mods built on it: on the ground, underground, in caves, in the sky, at the coast and in the sea, also in the Nether and the End. It builds on new terrain only and keeps the structures from overlapping each other, vanilla structures, or structures from the supported mods below. It adds no structures of its own and changes nothing on its own. Install it when a mod you use requires it.
+A library that places structures for mods built on it: on the ground, underground, in caves, in the sky, at the coast and in the sea, also in the Nether and the End. The structures can have creatures in them. It builds on new terrain only and keeps the structures from overlapping each other, vanilla structures, or structures from the supported mods below. It adds no structures of its own and changes nothing on its own. Install it when a mod you use requires it, or when you want to add your own buildings to a world [without writing a mod](https://github.com/mahghuuuls/structure-abstractions/blob/main/docs/structures-without-code.md).
 <br>
 
 <span style="color:#d6a100">**AI usage disclaimer:** This mod was developed with AI-agent assistance using [this agent workflow](https://github.com/mahghuuuls/minecraft-1.12.2-mod-agent-workflow). The project owner reviewed the work during development.</span>
@@ -94,6 +94,57 @@ The mod names the dimensions of each structure. A structure whose mod names none
 - **End:** on the ground, underground, on cave floors, on ceilings, in the sky, in the side of a mountain, bridges, random rooms. World generation places them at least 1,024 blocks from the center. A gateway or a small floating island of the game can damage one.
 - **Aether:** everything but islands, ships and harbors.
 
+## Creatures in structures
+
+<p align="center"><img src="https://raw.githubusercontent.com/mahghuuuls/structure-abstractions/main/docs/images/creatures.png" alt="A boss in golden armor and skeletons around a tomb in an underground crypt" width="640"></p>
+
+An author can mark places in a building where creatures appear. They arrive when a player is within 32 blocks, or another distance that the author sets. They appear inside the building, and only where there is room for them. In Peaceful no monster comes.
+
+- **Once or again and again.** A boss comes one time. Guards can come back until a total is reached, or without an end. The author sets how many live at the same time and how long the wait is.
+- **Different encounters.** Each place has one or more groups, some of them rarer than others. A creature can have its own name, armor, weapons, health and rider, written as NBT data.
+- **Creatures of the game and of mods.** All creatures of the game with a spawn egg, the wither and all of Ice and Fire with a spawn egg were tested. The ender dragon was not. Creatures of other mods work by their name, but were not tested.
+- **The stats of your pack.** A creature gets the health and the other stats that its mod and your pack give it, as if the game had made it. This was tested with [Ice and Fire: RotN Edition](https://www.curseforge.com/minecraft/mc-mods/ice-and-fire-rotn-edition) 2.1.0, [Balance Kit](https://www.curseforge.com/minecraft/mc-mods/balance-kit) 1.0.0 and [Scaling Health](https://www.curseforge.com/minecraft/mc-mods/scaling-health) 1.3.42. A health that the author writes is kept, but a mod that multiplies health multiplies it too.
+- **Remembered.** The world remembers what each place already sent, also after a restart. A killed boss does not come back, and guards stop at their total. Guards without an end stop only when an operator stops them.
+- **Free to move.** Creatures can leave the building, and they do not disappear when players go away.
+
+Structures that stood before a mod added creatures to them stay empty. For your own building, you write the creatures into the `.sa.json` file beside it, as the guide below shows. The creatures of a mod's structure come from that mod, unless it asks you for the building. A pack cannot change them, only turn off the creatures of all structures.
+
+## Add your own building without a mod
+
+<p align="center"><img src="https://raw.githubusercontent.com/mahghuuuls/structure-abstractions/main/docs/images/own-tower.png" alt="A round stone tower with a green roof on a grassy hill" width="640"></p>
+
+1. Build it in a world and save it with `/structureabstractions capture`. Then mark the floor and the free space inside with `/structureabstractions declare`.
+2. Put the saved files into `config/structureabstractions/templates/mypack/`.
+3. Write a small text file beside them. This one puts the tower into the overworld:
+
+```json
+{
+  "format": 1,
+  "packTemplate": "mypack:tower",
+  "allowDimensions": [0],
+  "chance": 0.05,
+  "spacing": 32
+}
+```
+
+Save it as `tower.structure.json` and restart the game. The tower then appears in new land. `/structureabstractions files` says whether your file is right. The capture empties the chests. A `loot` line in this file fills them, with a loot table of the game or with your own; the guide shows how.
+
+**[The guide](https://github.com/mahghuuuls/structure-abstractions/blob/main/docs/structures-without-code.md)** shows you each step with a small tower, with skeletons, a boss and your own chest loot. You need no code. All kinds of places on this page work with a file too, except a spot that a mod chooses.
+
+## Change the loot of a structure
+
+A pack can give other loot to the chests of any structure that this library places, also one from a mod. Put a small file, for example `richer.loot_change.json`, into `config/structureabstractions/templates/mypack/` and restart the game:
+
+```json
+{
+  "format": 1,
+  "type": "examplemod:crypt",
+  "loot": {"all": "minecraft:chests/end_city_treasure"}
+}
+```
+
+`type` is the name of the structure, here only an example. `/structureabstractions types` shows the names in your game. The change counts for structures that are finished after it. New loot takes the place of all old loot, so a key that a mod puts into its chest is gone. It does not work for structures of the game, or for those that another mod places itself, such as the supported mods below. The [guide](https://github.com/mahghuuuls/structure-abstractions/blob/main/docs/structures-without-code.md#change-the-loot-of-other-structures) has the details.
+
 ## What you see in your world
 
 - **No overlaps between library structures.** Every structure placed through the library keeps its space and a gap of empty columns from the others, 32 by default and set by each mod.
@@ -106,13 +157,14 @@ The mod names the dimensions of each structure. A structure whose mod names none
 
 ## What a mod author leaves to the library
 
-The author builds the structure in a world and saves it with a command. The author also marks a few things in it: the space to clear, the layer that is level with the ground or the sea, the entrance, doors, the front, and spots for loot. A room underground needs its space marked, or it stays full of stone. A few lines of code then say where the structure may appear. The library does the rest:
+The author builds the structure in a world and saves it with a command. The author also marks a few things in it: the space to clear, the layer that is level with the ground or the sea, the entrance, doors, the front, and spots for loot and creatures. A room underground needs its space marked, or it stays full of stone. A few lines of code then say where the structure may appear. The library does the rest:
 
 - **Finding a spot.** Chance, dimension, biome, height, ground and water are checked for the whole area of the structure, not only for one block.
 - **Fitting it in.** Foundations and soft slopes, the fill below an island, tunnels to a cave or the surface, trees in the way, and up to four rotations.
 - **Building it.** In world generation, only ground structures up to 16 blocks wide without a soft slope are built at once. All others are built part by part as the terrain around them generates. No extra terrain is loaded for it.
 - **Protecting it.** The game's lakes and springs are kept out of structures built in parts, and dungeons out of all kinds but those on the ground. A marked entrance path stays free of other library structures.
-- **Loot and other contents.** The author names a position in the structure, a marker. When the structure is complete, the library calls the mod for each marker, and the mod fills the chest or adds the monster.
+- **Loot and other contents.** The author names a position in the structure, a marker. When the structure is complete, the library calls the mod for each marker, and the mod fills the chest. For a building from a file, the library puts the loot in.
+- **Creatures.** The library makes them when a player comes near, counts them and remembers them.
 - **Remembering it.** Each structure is saved with the world. After a restart, world generation goes on with an unfinished one.
 
 These lines register a sky castle:
@@ -144,9 +196,6 @@ These mods' structures and library structures are kept apart. If a library struc
 - [Dungeons2](https://www.curseforge.com/minecraft/mc-mods/dungeons2) 2.1.0
 - [Ice and Fire: RotN Edition](https://www.curseforge.com/minecraft/mc-mods/ice-and-fire-rotn-edition) 2.1.0: many dragon dens and myrmex hives near library structures are cancelled, and its structure locator can still point at one that was cancelled
 - [Recurrent Complex](https://www.curseforge.com/minecraft/mc-mods/recurrent-complex) 1.4.8.7: its static and child structures cannot be cancelled; when one hits a library structure, the server log reports it
-
-Added in 1.4.0:
-
 - [Natura Legacy](https://www.curseforge.com/minecraft/mc-mods/natura-legacy) 4.6.2: a redwood that would stand near a library structure does not grow
 - [BetterNether: RotN Edition](https://www.curseforge.com/minecraft/mc-mods/betternether-rotn-edition) 0.1.9.4: its cities
 - [Unseen's Nether Backport](https://www.curseforge.com/minecraft/mc-mods/unseens-nether-backport) 0.9: its bastions
@@ -164,17 +213,19 @@ Other structure mods are not coordinated, and their structures can overlap libra
 ## For pack authors
 
 - **Install:** on the server, and in the client for single player. Players can join a server without it, though a mod that uses it may need its own client install.
-- **Settings:** `config/structureabstractions.cfg` turns on or off each supported mod's integration (`adapters` in the file and the commands), and the log report when another mod or the game changes a library structure. Both are on by default. `avoidStructures` lists structures of other mods to keep clear of, by the name of their file in the `data` folder of the dimension, without `.dat`; capital letters count. By default it holds the Aether's silver and gold dungeons. It works only for mods that record structures as the game does. Changes need a restart. Structure types have no entries here; their rules come from the mod that registers them. You cannot add a structure with the library alone. Every setting is listed in the [README](https://github.com/mahghuuuls/structure-abstractions#configuration).
-- **Structure files:** some mods may ask you to provide a structure yourself. Build it and save it with `/structureabstractions capture`; add `contents` to keep what is in chests. Copy the `.nbt` and the `.sa.json` file from `structureabstractions/exports/` in the server folder (the game folder in single player) to `config/structureabstractions/templates/MODID/`, under the name the mod asks for, and restart. `MODID` is the id of that mod. The [README](https://github.com/mahghuuuls/structure-abstractions#pack-templates) has the steps. When a file is missing or wrong, only that structure is off, and the server log gives the reason and the file's path.
-- **Commands:** `/structureabstractions`, or `/sa` when no other mod uses that name, for operators. `types` lists every registered structure type and its settings, `adapters` shows each supported mod's state and known limits, `stats` shows what was placed and why spots were refused, `locate` and `inspect` find and describe placed structures, `requests` lists the requested structures whose build started in your dimension (a refused request is in the server log with its reason), and `suspended` and `resolve` list suspended structures and free or retry them.
+- **Settings:** `config/structureabstractions.cfg` turns on or off each supported mod's integration (`adapters` in the file and the commands), and the log report when another mod or the game changes a library structure. Both are on by default. `avoidStructures` lists structures of other mods to keep clear of, by the name of their file in the `data` folder of the dimension, without `.dat`; capital letters count. By default it holds the Aether's silver and gold dungeons. It works only for mods that record structures as the game does. Changes need a restart. Structure types have no entries here; their rules come from the mod or the structure file. `structureCreatures` turns off all creatures that come from structures. Every setting is listed in the [README](https://github.com/mahghuuuls/structure-abstractions#configuration).
+- **Your own structures and loot:** see the parts "Add your own building without a mod" and "Change the loot of a structure".
+- **Buildings for a mod:** some mods may ask you to provide a structure yourself. Build it and save it with `/structureabstractions capture`; add `contents` to keep what is in chests, and `creatures` to keep the living creatures. Copy the `.nbt` and the `.sa.json` file from `structureabstractions/exports/` in the server folder (the game folder in single player) to `config/structureabstractions/templates/MODID/`, under the name the mod asks for, and restart. `MODID` is the id of that mod. The [README](https://github.com/mahghuuuls/structure-abstractions#pack-templates) has the steps. When a file is missing or wrong, only that structure is off, and the server log gives the reason and the file's path.
+- **Commands:** `/structureabstractions`, or `/sa` when no other mod uses that name, for operators. `types` lists every registered structure type and its settings, `files` checks your structure and loot files, `adapters` shows each supported mod's state and known limits, `stats` shows what was placed and why spots were refused, `locate` and `inspect` find and describe placed structures, `requests` lists the requested structures whose build started in your dimension (a refused request is in the server log with its reason), and `suspended` and `resolve` list suspended structures and free or retry them. `creatures stop <id>` ends the creatures of one structure.
 - **Runtime:** tested on [Cleanroom](https://github.com/CleanroomMC/Cleanroom), which includes [MixinBooter](https://www.curseforge.com/minecraft/mc-mods/mixin-booter). On standard Forge, the integrations other than Recurrent Complex need MixinBooter; without it they stay off and the rest of the library works. Only a short server start without MixinBooter was tested there.
 - **Memory:** with library structures, Ancient Warfare 2: Tweaked can generate much more terrain. In one test, a 2 GB server ran out of memory.
-- **Speed:** a very large structure with a high chance makes the server stutter while players explore. The chance comes from the mod, and the structures of all mods add up. With a chance of 1 to 2 percent for each chunk, looking for a spot for 128 by 128 blocks stopped the test server for up to 0.45 seconds in the normal overworld, and up to 2.2 seconds with [RTG](https://www.curseforge.com/minecraft/mc-mods/realistic-terrain-generation-plus). `stats` shows the slowest search of each structure. The [README](https://github.com/mahghuuuls/structure-abstractions#large-types) has all numbers.
-- **Updating:** worlds from 1.0.0 to 1.3.0 load unchanged. Do not go back to 1.3.0 after a world got something that is new in 1.4.0: a structure in the Nether or the End, in a cave, at the coast or in a mountain side, a ship, a tunnel, a soft slope, a bridge or a dungeon of random rooms. 1.3.0 then places no structures in that dimension. If a mod requested the structure, 1.3.0 places none in any dimension. Older versions have more limits; the [README](https://github.com/mahghuuuls/structure-abstractions#saved-data) has the rules.
+- **Speed with creatures:** many living creatures cost the server time, as everywhere in the game. With 300 of them in three castles, a tick took 3.5 of its 50 milliseconds on average on the test computer, and 0.02 of these came from the library. While 116 creatures arrived in one castle, the longest tick was 42 milliseconds.
+- **Speed with large structures:** a very large structure with a high chance makes the server stutter while players explore. The chance comes from the mod or from your structure file, and all structures add up. With a chance of 1 to 2 percent for each chunk, looking for a spot for 128 by 128 blocks stopped the test server for up to 0.45 seconds in the normal overworld, and up to 2.2 seconds with [RTG](https://www.curseforge.com/minecraft/mc-mods/realistic-terrain-generation-plus). `stats` shows the slowest search of each structure. The [README](https://github.com/mahghuuuls/structure-abstractions#large-types) has all numbers.
+- **Updating:** worlds from 1.0.0 to 1.4.0 load unchanged. You can go back to 1.4.0, with limits: creatures that already came stay, but in land that 1.4.0 saves, no more creatures come to finished structures, also not after you return to 1.5.0. 1.4.0 does not know structure files, so half built structures from them stop until you use 1.5.0 again and the command `resolve retry`. A mod that needs 1.5.0 does not work with 1.4.0. Older versions have more limits; the [README](https://github.com/mahghuuuls/structure-abstractions#saved-data) has the rules.
 
 ## For mod developers
 
-Register a structure type with a template, a chance, biome and dimension rules, spacing and an optional occurrence limit. Templates are vanilla structure files from your jar, or files that the pack author provides. A mod can also request a registered type at a chosen spot under its own key, and ask later what became of it, also after a restart. After a crash the answer can be that the library cannot tell whether the build finished. A request builds in one step while the server waits, so it may write at most 600,000 blocks. Cleared space counts too. The API, the template sidecar format and the examples are in the [README](https://github.com/mahghuuuls/structure-abstractions#for-mod-developers).
+Register a structure type with a template, a chance, biome and dimension rules, spacing and an optional occurrence limit. Templates are vanilla structure files from your jar, or files that the pack author provides. Creature places take their creatures from the sidecar file or from code. A mod can also request a registered type at a chosen spot under its own key, and ask later what became of it, also after a restart. After a crash the answer can be that the library cannot tell whether the build finished. A request builds in one step while the server waits, so it may write at most 600,000 blocks. Cleared space counts too. The API, the template sidecar format and the examples are in the [README](https://github.com/mahghuuuls/structure-abstractions#for-mod-developers).
 
 ***
 

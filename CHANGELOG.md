@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.5.0
+
+### Added
+
+- Creatures in structures: a creature place in a template lets creatures arrive when a player comes near. They come once, again until a total is reached, or without an end. An author chooses groups by weight, NBT data, riders, the most alive at a time and the wait.
+- Creatures get the stats that their own mod and the pack give them, as if the game had made them.
+- Structures without code: a pack maker or player adds a building with files in `config/structureabstractions/templates/`. See the guide `docs/structures-without-code.md`.
+- Loot tables of a pack in the same folder, for every world.
+- Loot changes: a small file gives other loot to the chests of any structure that this library places, also one from a mod.
+- Commands `files`, `files check` and `creatures stop <id>`; `capture ... creatures` saves the living creatures of a building; `declare` knows creature places.
+- Config option `general.structureCreatures` turns all of these creatures off.
+
+### Changed
+
+- `inspect` shows the creature places of a structure and what each still waits for.
+- A very long line of a command answer is cut in the chat. The server log has the whole line.
+
+### Compatibility
+
+- Tested on Cleanroom 0.7.21-alpha.
+- **[Balance Kit](https://www.curseforge.com/minecraft/mc-mods/balance-kit)** - its changes of health and other stats count for creatures of structures. Tested with 1.0.0.
+- **[Scaling Health](https://www.curseforge.com/minecraft/mc-mods/scaling-health)** - its difficulty raises the health of creatures of structures. Tested with 1.3.42.
+- **[Ice and Fire: RotN Edition](https://www.curseforge.com/minecraft/mc-mods/ice-and-fire-rotn-edition)** - its dragons get the health of its config file, also when they are older than 125 days. Tested with 2.1.0.
+- The API only adds to that of 1.4.0.
+- Worlds saved by 1.0.0 to 1.4.0 load unchanged. When a mod adds creatures to its structures later, only new structures get them.
+- 1.4.0 can open a world of 1.5.0 again. Creatures that already came stay, but 1.4.0 forgets the numbers of creature places in land that it saves. It does not know structure files: finished structures from files stay, and half built ones stop. After a new update to 1.5.0, `resolve retry <id>` finishes them. A mod that needs the new API, or a sidecar file of format 3, does not work with 1.4.0.
+
+### Known Issues
+
+- After a crash, a creature that just walked into another chunk can be there twice or be gone.
+- A maximum health that an author writes for a slime or a magma cube does not stay after its land loads again. The game counts it from the size.
+- A game attribute stops at 1024, so a dragon with 1000 health and a doubling from another mod gets 1024, unless a mod raises that limit.
+- The limits of 1.4.0 with gateways of the End, dungeons of the Aether and trees in front of a tunnel stay.
+
 ## 1.4.0
 
 ### Added

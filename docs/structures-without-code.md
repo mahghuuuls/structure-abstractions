@@ -271,6 +271,7 @@ Good to know:
 - Scaling Health fills the health in the first moment. A creature that you wrote as hurt arrives healthy there.
 - A slime and a magma cube lose a health or speed that you wrote when their land loads again. The game counts both from the size. Change `Size` in `data` instead.
 - Tested one by one: every creature of the game and of Ice and Fire 2.1.0 that has a spawn egg, and also the wither, the iron golem, the snow golem, the giant and the illusioner. The ender dragon was not tested. Creatures of other mods work by their name, but nobody tested them. Some mods choose the stats of a creature by chance in the moment when the game makes it. Such a creature can have the stats of that choice, and not those that you wrote.
+- Creatures do not disappear when players go away, and they can leave the building.
 - Creatures appear only where they have room, never in a wall, and never where somebody stands. When there is no room, they wait, and the game looks for room again and again. Many places without room cost a server the most. So keep `spread` small and give creatures space. A grown dragon is 5.5 blocks wide and 8.4 blocks high, so it needs a large room. Put a wide creature some blocks away from an open edge, because half of it can stand outside.
 - A creature that stands at a wall can slip into it when its land loads again, and then it dies. The game does this to every creature, but not often. For a boss, use a large room.
 - Several Black Frost Dragons of Ice and Fire in open land can make a server close itself. The game looks for a way for them for more than a minute, and a server that does not answer for a minute stops. This happens without this mod too. Use one, in a closed room.
@@ -281,9 +282,9 @@ What creatures cost, measured on one fast computer. The game has 50 milliseconds
 
 | Living creatures | One step takes | Part of this mod |
 | --- | --- | --- |
-| 116 | 1.6 ms | 0.02 ms |
-| 216 | 2.6 ms | 0.02 ms |
-| 300 | 3.4 ms | 0.02 ms |
+| 116 | 1.8 ms | 0.02 ms |
+| 216 | 2.5 ms | 0.02 ms |
+| 300 | 3.5 ms | 0.02 ms |
 
 A fight costs more than creatures that stand still, and a weak server needs more time. So use 100 living creatures near each other only when you need them.
 
