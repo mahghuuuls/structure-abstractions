@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
 
@@ -15,9 +16,10 @@ import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import com.mahghuuuls.structureabstractions.creatures.CreaturePlaces;
 import com.mahghuuuls.structureabstractions.definition.Assembly;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
-import com.mahghuuuls.structureabstractions.definition.FileState;
-import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.DimensionRule;
+import com.mahghuuuls.structureabstractions.definition.FileState;
+import com.mahghuuuls.structureabstractions.definition.LootChange;
+import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
 import com.mahghuuuls.structureabstractions.diagnostics.AdapterStatus;
@@ -27,20 +29,20 @@ import com.mahghuuuls.structureabstractions.generation.BuiltBlocks;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.ChestLoot;
 import com.mahghuuuls.structureabstractions.generation.PlacedTemplates;
-import com.mahghuuuls.structureabstractions.generation.ServerRunRules;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
 import com.mahghuuuls.structureabstractions.generation.RequestService;
+import com.mahghuuuls.structureabstractions.generation.ServerRunRules;
 import com.mahghuuuls.structureabstractions.generation.TestPlacement;
 import com.mahghuuuls.structureabstractions.geometry.Box;
 import com.mahghuuuls.structureabstractions.geometry.Rotation;
+import com.mahghuuuls.structureabstractions.ledger.ClashRecord;
 import com.mahghuuuls.structureabstractions.ledger.ExternalRecord;
 import com.mahghuuuls.structureabstractions.ledger.Ledgers;
 import com.mahghuuuls.structureabstractions.ledger.LoadedChunks;
 import com.mahghuuuls.structureabstractions.ledger.Part;
 import com.mahghuuuls.structureabstractions.ledger.PartState;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
-import com.mahghuuuls.structureabstractions.ledger.ClashRecord;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
 import com.mahghuuuls.structureabstractions.ledger.PlacementState;
 import com.mahghuuuls.structureabstractions.ledger.RequestStore;
@@ -53,8 +55,8 @@ import net.minecraft.command.WrongUsageException;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
@@ -245,6 +247,11 @@ public final class RootCommand extends CommandBase {
         return Collections.emptyList();
     }
 
+    private String changes(StructureType type) {
+        List<LootChange> changes = rules.changes(type);
+        return changes.isEmpty() ? "" : ", loot changed by " + changes.stream().map(change -> change.file).collect(Collectors.joining(", "));
+    }
+
     private String source(StructureType type) {
         return definitions.isFromFile(type.id()) ? "a structure file" : "a mod";
     }
@@ -257,13 +264,13 @@ public final class RootCommand extends CommandBase {
         }
         // The name of a wrong file can have a space in it.
         String one = args.length > 2 ? String.join(" ", Arrays.asList(args).subList(2, args.length)) : null;
-        List<FileState> files = check ? definitions.checkFiles(one) : definitions.files();
+        List<FileState> files = check ? rules.checkFiles(one) : definitions.files();
         List<String> lines = new ArrayList<>();
         if (files.isEmpty()) {
             lines.add(one != null && definitions.files().stream().anyMatch(file -> file.isCalled(one))
                     ? "The file " + one + " is gone. What it said counts until the next start of the game or, on a dedicated server, of the server."
                     : one != null ? "No file has the name " + one + "; give its id, such as mypack:tower, or its name, such as mypack/tower.structure.json."
-                    : "No structure files or loot files " + (check ? "are there." : "were there at the start."));
+                    : "No structure files, loot files or loot changes " + (check ? "are there." : "were there at the start."));
             return lines;
         }
         for (FileState file : files) {
@@ -292,7 +299,7 @@ public final class RootCommand extends CommandBase {
         return lines;
     }
 
-    private List<String> types() {
+    List<String> types() {
         List<String> lines = new ArrayList<>();
         for (StructureType type : definitions.types()) {
             List<String> against = rules.against(type);
@@ -308,7 +315,7 @@ public final class RootCommand extends CommandBase {
                         + DimensionRule.listed(s.deniedDimensions(), s.deniedDimensionTypes()) + ", placed in " + definitions.dimensions(type)
                         + ", biome check " + s.biomeCheck().name().toLowerCase(java.util.Locale.ROOT) + ", biomes allowed " + s.allowedBiomes()
                         + " biome types allowed " + s.allowedBiomeTypes() + " biomes denied " + s.deniedBiomes() + " biome types denied "
-                        + s.deniedBiomeTypes() + ", markers " + s.markerHandlers().keySet() + ", creature places " + type.creatures().names());
+                        + s.deniedBiomeTypes() + ", markers " + s.markerHandlers().keySet() + ", creature places " + type.creatures().names() + changes(type));
                 String tooBig = type.tooBigForRequest();
                 if (tooBig != null) {
                     lines.add("  " + type.id() + " is too big for a placement request: " + tooBig);

@@ -40,9 +40,9 @@ final class StructureFileReader {
     /** The most problems that are named for one file. */
     private static final int MOST_PROBLEMS = 20;
 
-    private static final String FORMAT_NAME = "format";
+    static final String FORMAT_NAME = "format";
     private static final String KIND_NAME = "kind";
-    private static final String LOOT_NAME = "loot";
+    static final String LOOT_NAME = "loot";
     private static final String STRUCTURE = "structure";
     /** The settings that name what is built. A type needs one of them. */
     private static final List<String> BUILDINGS = Arrays.asList("template", "packTemplate", "bridge", SettingTable.RANDOM_ROOMS);
@@ -115,6 +115,11 @@ final class StructureFileReader {
 
     /** Whether this library knows what the file is; else nothing in it may be judged. */
     private static boolean known(JsonObject json, List<String> problems) {
+        return knownFormat(json, problems) && knownKind(json, problems);
+    }
+
+    /** Whether this library reads the format that a file states; a problem when it does not, or when none is stated. */
+    static boolean knownFormat(JsonObject json, List<String> problems) {
         Integer format = SidecarReader.integerOrNull(json.get(FORMAT_NAME));
         if (format == null || format < 1) {
             problems.add("it needs \"" + FORMAT_NAME + "\": " + FORMAT);
@@ -125,6 +130,10 @@ final class StructureFileReader {
                     + ", so use a newer version of the library");
             return false;
         }
+        return true;
+    }
+
+    private static boolean knownKind(JsonObject json, List<String> problems) {
         JsonElement kind = json.get(KIND_NAME);
         if (kind != null && !(kind.isJsonPrimitive() && kind.getAsJsonPrimitive().isString() && kind.getAsString().equals(STRUCTURE))) {
             problems.add("\"" + KIND_NAME + "\" is " + StrictJson.shown(kind) + "; this version of the library only knows \"" + STRUCTURE
@@ -180,7 +189,7 @@ final class StructureFileReader {
     }
 
     @Nullable
-    private static LootRule loot(JsonObject json, List<String> problems) {
+    static LootRule loot(JsonObject json, List<String> problems) {
         JsonElement value = json.get(LOOT_NAME);
         try {
             return value == null ? null : SettingTable.loot(value);

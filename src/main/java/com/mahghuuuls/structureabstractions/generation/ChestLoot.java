@@ -119,7 +119,7 @@ public final class ChestLoot {
     Runnable completed(World world, PlacementLedger ledger, Placement p, StructureType type, Template template) {
         List<Chest> loaded = new ArrayList<>();
         Set<Item> own = null;
-        for (Chest chest : chests(p, rules.loot(type), template)) {
+        for (Chest chest : chests(p, rules.loot(world, type), template)) {
             if (p.markersHandedOff().contains(chest.name())) {
                 continue;
             }
@@ -151,7 +151,7 @@ public final class ChestLoot {
             }
             if (chests == null) {
                 Template template = templates.same(p);
-                chests = waitingChests(p, template);
+                chests = waitingChests(world, p, template);
                 own = template == null ? Collections.<Item>emptySet() : LootChests.items(template);
             }
             Chest chest = chests.get(at(waiting));
@@ -176,7 +176,7 @@ public final class ChestLoot {
             if (!isChest(waiting)) {
                 continue;
             }
-            chests = chests == null ? waitingChests(p, templates.same(p)) : chests;
+            chests = chests == null ? waitingChests(world, p, templates.same(p)) : chests;
             Look look = kept.getOrDefault(world, Collections.<String, Look>emptyMap()).get(key(p, waiting));
             if (!ledger.claimQueuedMarker(p, waiting.marker())) {
                 continue;
@@ -190,11 +190,11 @@ public final class ChestLoot {
         }
     }
 
-    private Map<BlockPos, Chest> waitingChests(Placement p, @Nullable Template template) {
+    private Map<BlockPos, Chest> waitingChests(World world, Placement p, @Nullable Template template) {
         StructureType type = templates.type(p);
         Map<BlockPos, Chest> byPlace = new HashMap<>();
         if (type != null && template != null) {
-            chests(p, rules.loot(type), template).forEach(chest -> byPlace.put(chest.at, chest));
+            chests(p, rules.loot(world, type), template).forEach(chest -> byPlace.put(chest.at, chest));
         }
         return byPlace;
     }
@@ -204,17 +204,15 @@ public final class ChestLoot {
         if (rule == null) {
             return Collections.emptyList();
         }
-        Map<BlockPos, String> markers = new HashMap<>();
+        Map<BlockPos, Set<String>> markers = new HashMap<>();
         for (Marker m : MarkerHandoff.markersAt(template, p)) {
-            String name = p.markerName(m.name()).name;
-            // Of several markers at one chest, one that the rule names wins.
-            markers.merge(new BlockPos(m.x(), m.y(), m.z()), name, (one, other) -> rule.markers().contains(one) ? one : other);
+            markers.computeIfAbsent(new BlockPos(m.x(), m.y(), m.z()), at -> new HashSet<>()).add(p.markerName(m.name()).name);
         }
         TemplateTransform transform = template.transform(p.libraryRotation(), p.anchorX(), p.anchorY(), p.anchorZ());
         List<Chest> chests = new ArrayList<>();
         for (TemplateBlock block : LootChests.of(template)) {
             BlockPos at = new BlockPos(transform.worldX(block.x(), block.z()), transform.worldY(block.y()), transform.worldZ(block.x(), block.z()));
-            ResourceLocation table = rule.table(markers.get(at));
+            ResourceLocation table = rule.table(markers.getOrDefault(at, Collections.<String>emptySet()));
             if (table != null) {
                 chests.add(new Chest(at, table, LootChests.table(block)));
             }

@@ -648,7 +648,7 @@ class FileTypesTest {
         put("pack/tower.structure.json", all + "}");
         DefinitionRegistry registry = start();
         assertEquals("more than 20 problems", registry.files().get(0).count());
-        assertEquals("more than 20 problems", registry.checkFiles(null).get(0).count());
+        assertEquals("more than 20 problems", registry.checkFiles(null, null).get(0).count());
         assertEquals(21, warnings.size());
         assertTrue(warnings.get(20).contains("there are more problems"));
         assertEquals(21, registry.get(TOWER).disabledReasons().size());
@@ -800,12 +800,12 @@ class FileTypesTest {
         put("pack/late.structure.json", "{" + PLAIN + ", \"chance\": 7, \"spacing\": -1}");
         int said = warnings.size() + infos.size() + errors.size();
         for (String one : new String[] {"pack:tower", "pack/tower.structure.json"}) {
-            assertEquals(Collections.singletonList("pack/tower.structure.json 0"), states(registry.checkFiles(one)));
+            assertEquals(Collections.singletonList("pack/tower.structure.json 0"), states(registry.checkFiles(one, null)));
         }
         assertEquals(Arrays.asList("Pack.structure.json 1", "mod/own.structure.json 1", "pack/late.structure.json 2", "pack/other.structure.json 0",
-                "pack/tower.structure.json 0"), states(registry.checkFiles(null)));
-        assertTrue(registry.checkFiles("mod:own").get(0).problems.get(0).contains("a mod registers a structure type with the same id"));
-        assertEquals(Collections.<String>emptyList(), states(registry.checkFiles("pack:nothing")));
+                "pack/tower.structure.json 0"), states(registry.checkFiles(null, null)));
+        assertTrue(registry.checkFiles("mod:own", null).get(0).problems.get(0).contains("a mod registers a structure type with the same id"));
+        assertEquals(Collections.<String>emptyList(), states(registry.checkFiles("pack:nothing", null)));
         assertEquals(said, warnings.size() + infos.size() + errors.size(), "a check says nothing in the log");
         assertEquals(3, registry.types().size());
         assertSame(kept, registry.piece(building), "the running game keeps its buildings");
@@ -816,7 +816,7 @@ class FileTypesTest {
         assertTrue(registry.isFromFile(TOWER) && !registry.isFromFile(new ResourceLocation("mod:own")));
         game.missingBiome = new ResourceLocation("minecraft:plans");
         put("pack/tower.structure.json", "{" + PLAIN + ", \"chance\": 0.5, \"allowBiomes\": [\"minecraft:plans\"]}");
-        FileState noted = registry.checkFiles("pack:tower").get(0);
+        FileState noted = registry.checkFiles("pack:tower", null).get(0);
         assertTrue(noted.problems.isEmpty() && noted.notes.size() == 1 && noted.notes.get(0).contains("minecraft:plans"), noted.notes.toString());
     }
 

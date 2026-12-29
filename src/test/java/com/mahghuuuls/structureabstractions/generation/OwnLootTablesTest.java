@@ -373,9 +373,9 @@ class OwnLootTablesTest {
             assertTrue(warnings.get(0).startsWith("Loot file ") && warnings.get(0).contains("egg.loot.json") && warnings.get(0).contains(one[1]), warnings.get(0));
             assertTrue(warnings.get(0).length() < 1000, "a line is not longer than somebody reads");
             assertEquals(1, registry.files().get(0).problems.size());
-            assertEquals(registry.files().get(0).problems, registry.checkFiles("mypack:egg").get(0).problems);
+            assertEquals(registry.files().get(0).problems, registry.checkFiles("mypack:egg", null).get(0).problems);
             write("templates/mypack/egg.loot.json", TABLE);
-            assertTrue(registry.checkFiles("mypack:egg").get(0).problems.isEmpty() && registry.checkFiles(null).size() == 1);
+            assertTrue(registry.checkFiles("mypack:egg", null).get(0).problems.isEmpty() && registry.checkFiles(null, null).size() == 1);
             assertEquals(1, registry.files().get(0).problems.size(), "it counts from the next start");
             assertTrue(registry.lootFiles().isEmpty());
         }

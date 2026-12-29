@@ -1,5 +1,7 @@
 package com.mahghuuuls.structureabstractions.generation;
 
+import javax.annotation.Nullable;
+import com.mahghuuuls.structureabstractions.api.StructureTypeSpec;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -67,6 +69,8 @@ class ChestLootTest {
     /** What the last tower was built from. */
     private Template template;
     private long nextId = 1;
+    /** Moves the next towers this far from the edge of a chunk. */
+    private int shift;
     private final PlacementLedger ledger = new PlacementLedger(0, new PlacementLedger.IdSource() {
         @Override
         public long next() {
@@ -109,6 +113,11 @@ class ChestLootTest {
         Files.createDirectories(folder.resolve("pack"));
         Files.write(folder.resolve("pack/tower.structure.json"),
                 ("{\"format\": 1, \"packTemplate\": \"pack:tower\", \"chance\": 0.5" + (loot == null ? "" : ", \"loot\": " + loot) + more + "}").getBytes(StandardCharsets.UTF_8));
+        return load(null);
+    }
+
+    /** @param mod the type as a mod registers it, or null when only files do */
+    private DefinitionRegistry load(@Nullable StructureTypeSpec mod) {
         warnings.clear();
         DefinitionRegistry registry = new DefinitionRegistry(new DefinitionRegistry.Report() {
             @Override
@@ -125,6 +134,9 @@ class ChestLootTest {
                 warnings.add("ERROR " + message);
             }
         });
+        if (mod != null) {
+            registry.register(TOWER, mod);
+        }
         registry.closeAndLoad(game, game, new PackTemplates(folder.toFile()));
         return registry;
     }
@@ -162,6 +174,7 @@ class ChestLootTest {
             this.registry = registry;
             PlacedTemplates placed = new PlacedTemplates(registry);
             rules = new ServerRunRules(registry, null, warnings::add);
+            rules.check(table -> !table.toString().contains("gone"));
             chests = new ChestLoot(placed, rules, log());
             handoff = new MarkerHandoff(placed, chests, new GenerationStats(), log());
         }
@@ -182,7 +195,7 @@ class ChestLootTest {
     /** A complete tower in the world, its chests as the template has them. */
     private Placement stand(DefinitionRegistry registry, Rotation rotation) {
         template = registry.get(TOWER).templates().get(0);
-        int x = 160 * (int) nextId;
+        int x = 160 * (int) nextId + shift;
         Candidate c = new Candidate(TOWER, TOWER, 0, x, 60, 0, rotation, VolumeSet.of(Box.ofSize(x, 60, 0, 5, 6, 5)), VolumeSet.empty(), new ArrayList<Box>(),
                 VolumeSet.empty(), SpacingRule.of(0, null, Collections.<String>emptySet()), false, OccurrenceLimit.UNLIMITED);
         Placement p = ledger.reserve(c.withAssembly(template.assembly()).withBuildRecord(VolumeSet.empty(), template.identity())).placement();
@@ -642,5 +655,300 @@ class ChestLootTest {
         // A world that would answer otherwise is not looked into again: the mock has no save folder.
         rules.check(world);
         assertEquals(1, warnings.size());
+    }
+
+    private void change(String name, String text) throws IOException {
+        Files.createDirectories(folder.resolve("pack"));
+        Files.write(folder.resolve("pack/" + name + ".loot_change.json"), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String changeOf(String loot) {
+        return "{\"format\": 1, \"type\": \"pack:tower\", \"loot\": " + loot + "}";
+    }
+
+    /** The tower as a type of a mod that puts a stick into the boss chest. */
+    private DefinitionRegistry mod() {
+        return load(StructureTypeSpec.builder().template(TOWER).chance(0.5).onMarker("boss", marker -> {
+            handled++;
+            TileEntityChest chest = (TileEntityChest) marker.world().getTileEntity(marker.pos());
+            chest.setInventorySlotContents(0, new ItemStack(Items.STICK));
+        }).build());
+    }
+
+    private int handled;
+
+    @Test
+    void aChangeReplacesWhatAModPutsIn() throws IOException {
+        tower(MARKERS);
+        DefinitionRegistry without = mod();
+        Placement old = stand(without, Rotation.NONE);
+        new Run(without).complete(old);
+        assertEquals("[" + Items.STICK + "]", items(at(old, 1, 1, 1)).toString());
+        change("a", changeOf("{\"all\": \"" + ALL + "\"}"));
+        change("b", changeOf("{\"markers\": {\"boss\": \"" + BOSS + "\"}}"));
+        DefinitionRegistry registry = mod();
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).contains("marker door"), "only the marker of the mod that has no handler");
+        assertEquals(2, registry.lootChanges(TOWER).size());
+        Run run = new Run(registry);
+        run.complete(old);
+        assertEquals("[" + Items.STICK + "]", items(at(old, 1, 1, 1)).toString(), "a tower that stood before keeps its chest");
+        for (Rotation rotation : Rotation.values()) {
+            handled = 0;
+            Placement p = stand(registry, rotation);
+            run.complete(p);
+            assertEquals(1, handled, "the action of the mod still runs");
+            assertEquals(BOSS, table(at(p, 1, 1, 1)));
+            assertEquals(ALL, table(at(p, 3, 1, 3)));
+            assertEquals(ALL, table(at(p, 3, 1, 1)));
+        }
+    }
+
+    @Test
+    void aChangeOfAllChestsAlsoTakesTheOnesThatAFileNames() throws IOException {
+        tower(MARKERS);
+        change("a", changeOf("{\"all\": \"minecraft:chests/jungle_temple\"}"));
+        DefinitionRegistry registry = start(BOTH);
+        Placement p = stand(registry, Rotation.NONE);
+        new Run(registry).complete(p);
+        assertEquals("minecraft:chests/jungle_temple", table(at(p, 1, 1, 1)));
+        change("a", changeOf("{\"markers\": {\"boss\": \"minecraft:chests/jungle_temple\"}}"));
+        registry = start(BOTH);
+        p = stand(registry, Rotation.NONE);
+        new Run(registry).complete(p);
+        assertEquals("minecraft:chests/jungle_temple", table(at(p, 1, 1, 1)));
+        assertEquals(ALL, table(at(p, 3, 1, 1)));
+    }
+
+    @Test
+    void aChangeWithoutItsTableLeavesTheLootOfTheMod() throws IOException {
+        tower(MARKERS);
+        change("a", changeOf("{\"all\": \"pack:gone\"}"));
+        change("b", changeOf("{\"markers\": {\"boss\": \"" + BOSS + "\"}}"));
+        DefinitionRegistry registry = mod();
+        Placement p = stand(registry, Rotation.NONE);
+        warnings.clear();
+        Run run = new Run(registry);
+        assertEquals("[Loot change pack/a.loot_change.json: \"loot\" names pack:gone, but this world, the mods, the loot files and the game have no loot table"
+                + " of this name; it is not used in this world, and the chests of pack:tower keep the loot they had without it]", warnings.toString());
+        assertTrue(run.rules.mayPlace(registry.get(TOWER)), "a type of a mod is never held back");
+        run.complete(p);
+        assertEquals(BOSS, table(at(p, 1, 1, 1)));
+        assertEquals("minecraft:chests/igloo_chest", table(at(p, 3, 1, 1)));
+    }
+
+    @Test
+    void mistakesInAChangeAreNamedAndTheLootStays() throws IOException {
+        tower(MARKERS);
+        String[][] wrong = {
+                {changeOf("{\"markers\": {\"bos\": \"" + BOSS + "\"}}"), "names the marker \"bos\", which no template of the structure has"},
+                {changeOf("{\"markers\": {\"door\": \"" + BOSS + "\"}}"), "has no block that can hold loot at it, at 2 1 0"},
+                {changeOf("{\"all\": \"" + BOSS + "\"}").replace("pack:tower", "pack:towr"), "\"type\" names pack:towr, but no mod and no structure file has"},
+                {changeOf("{\"all\": \"" + BOSS + "\"}").replace("\"pack:tower\"", "5"), "\"type\" must be the id of a structure type, such as \"mypack:crypt\"; it is 5"},
+                {changeOf("{\"all\": \"" + BOSS + "\"}").replace("\"format\": 1", "\"format\": 2"), "format 2 was written for a newer version of the library"},
+                {changeOf("{\"all\": \"" + BOSS + "\"}").replace("\"format\": 1, ", ""), "it needs \"format\""},
+                {"{\"format\": 1, \"type\": \"pack:tower\"}", "it needs \"loot\""},
+                {"{\"format\": 1, \"loot\": {\"all\": \"" + BOSS + "\"}}", "it needs \"type\""},
+                {changeOf("{\"all\": \"" + BOSS + "\"}, \"chance\": 1"), "there is no setting \"chance\"; a loot change has"},
+                {changeOf("{}"), "\"loot\" must be an object"},
+                {"{", "line 1"}};
+        for (String[] one : wrong) {
+            change("a", one[0]);
+            DefinitionRegistry registry = mod();
+            List<String> said = new ArrayList<>(warnings);
+            said.removeIf(line -> !line.startsWith("Loot change "));
+            assertEquals(1, said.size(), one[0] + warnings);
+            assertTrue(said.get(0).contains("a.loot_change.json: ") && said.get(0).contains(one[1]), said.get(0));
+            assertTrue(registry.get(TOWER).enabled() && registry.lootChanges(TOWER).isEmpty());
+            Placement p = stand(registry, Rotation.NONE);
+            new Run(registry).complete(p);
+            assertEquals("[" + Items.STICK + "]", items(at(p, 1, 1, 1)).toString());
+            change("a", changeOf("{\"all\": \"" + ALL + "\"}"));
+            assertTrue(registry.checkFiles("pack:a", null).get(0).problems.isEmpty(), "corrected on the disk");
+            assertFalse(registry.files().get(0).problems.isEmpty(), "but it counts from the next start");
+        }
+    }
+
+    @Test
+    void ofTwoChangesOfTheSameChestsTheFirstByNameIsUsed() throws IOException {
+        tower(MARKERS);
+        change("b", changeOf("{\"all\": \"" + BOSS + "\"}"));
+        change("a", changeOf("{\"all\": \"" + ALL + "\"}"));
+        change("c", changeOf("{\"markers\": {\"boss\": \"" + BOSS + "\"}}"));
+        change("d", changeOf("{\"markers\": {\"boss\": \"" + ALL + "\"}}"));
+        DefinitionRegistry registry = mod();
+        List<String> states = new ArrayList<>();
+        registry.files().forEach(file -> states.add(file.name + " " + file.problems));
+        assertEquals("[pack/a.loot_change.json [], pack/b.loot_change.json [it gives loot to all chests of pack:tower, and so does pack/a.loot_change.json; of two"
+                + " such files only the one whose name comes first can count, also in a world without its loot table], pack/c.loot_change.json [], pack/d.loot_change.json [it gives loot to the chests at the marker \"boss\" of"
+                + " pack:tower, and so does pack/c.loot_change.json; of two such files only the one whose name comes first can count, also in a world without"
+                + " its loot table]]", states.toString());
+        Placement p = stand(registry, Rotation.NONE);
+        new Run(registry).complete(p);
+        assertEquals(BOSS, table(at(p, 1, 1, 1)));
+        assertEquals(ALL, table(at(p, 3, 1, 1)));
+    }
+
+    @Test
+    void ofSeveralMarkersAtOneChestTheChangeWinsAndThenTheFirstFile() throws IOException {
+        tower("{\"format\": 2, \"markers\": [{\"name\": \"x\", \"pos\": [1,1,1]}, {\"name\": \"boss\", \"pos\": [1,1,1]}]}");
+        change("a", changeOf("{\"markers\": {\"boss\": \"" + BOSS + "\"}}"));
+        DefinitionRegistry registry = start("{\"markers\": {\"x\": \"" + ALL + "\"}}");
+        Placement p = stand(registry, Rotation.NONE);
+        new Run(registry).complete(p);
+        assertEquals(BOSS, table(at(p, 1, 1, 1)), "the change, not the file of the type");
+        change("b", changeOf("{\"markers\": {\"x\": \"minecraft:chests/jungle_temple\"}}"));
+        registry = mod();
+        assertEquals(2, registry.lootChanges(TOWER).size());
+        String note = "the marker \"x\" and the marker \"boss\" of pack/a.loot_change.json are at the same chest, at 1 1 1 of template pack:tower; there pack/a.loot_change.json counts,"
+                + " whose name comes first";
+        assertTrue(warnings.contains("Loot change pack/b.loot_change.json: " + note), warnings.toString());
+        assertEquals("[" + note + "]", registry.checkFiles("pack:b", null).get(0).notes.toString());
+        assertTrue(registry.checkFiles("pack:a", null).get(0).notes.isEmpty());
+        p = stand(registry, Rotation.NONE);
+        new Run(registry).complete(p);
+        assertEquals(BOSS, table(at(p, 1, 1, 1)), "the file whose name comes first");
+    }
+
+    @Test
+    void theCheckLooksForTheTablesInThisWorldAndInTheFilesAsTheyAreNow() throws IOException {
+        tower(MARKERS);
+        change("a", changeOf("{\"all\": \"pack:gone\"}"));
+        change("b", changeOf("{\"markers\": {\"boss\": \"" + BOSS + "\"}}"));
+        DefinitionRegistry registry = start(BOTH.replace(BOSS, "pack:lost"));
+        ServerRunRules rules = rules(registry, ALL, BOSS);
+        String why = " but this world, the mods, the loot files and the game have no loot table of this name";
+        assertEquals("[\"loot\" names pack:gone," + why + "]", rules.checkFiles("pack/a.loot_change.json").get(0).problems.toString());
+        assertEquals("[]", rules.checkFiles("pack/b.loot_change.json").get(0).problems.toString());
+        assertEquals("[\"loot\" names pack:lost," + why + "]", rules.checkFiles("pack/tower.structure.json").get(0).problems.toString());
+        // A type that is held back does not hide what is wrong with the changes for it.
+        assertEquals(2, warnings.size(), warnings.toString());
+        assertTrue(rules.missingFor("pack/a.loot_change.json").contains("pack:gone") && rules.missingFor("pack/tower.structure.json").contains("pack:lost"));
+        assertNull(rules.missingFor("pack/b.loot_change.json"));
+        // A loot file that came after the start counts for the check, and one with a mistake does not.
+        write("pack/gone.loot.json", "{\"pools\": [}");
+        assertTrue(rules.checkFiles("pack/a.loot_change.json").get(0).problems.get(0).endsWith(" that the game can use; a loot file has the name, see the files command"));
+        write("pack/gone.loot.json", "{\"pools\": []}");
+        write("pack/lost.loot.json", "{\"pools\": []}");
+        assertEquals("[]", rules.checkFiles("pack/a.loot_change.json").get(0).problems.toString());
+        assertEquals("[]", rules.checkFiles("pack/tower.structure.json").get(0).problems.toString());
+        assertTrue(rules.missingFor("pack/a.loot_change.json") != null, "until the next start");
+        rules.reset();
+        Files.delete(folder.resolve("pack/gone.loot.json"));
+        assertEquals("[]", rules.checkFiles("pack/a.loot_change.json").get(0).problems.toString(), "without a world nobody knows");
+    }
+
+    @Test
+    void aTypeKeepsItsOwnLootWhenTheTableOfAChangeIsMissing() throws IOException {
+        tower(MARKERS);
+        change("a", changeOf("{\"all\": \"pack:gone\"}"));
+        DefinitionRegistry registry = start(BOTH);
+        Placement p = stand(registry, Rotation.NONE);
+        new Run(registry).complete(p);
+        assertEquals(BOSS, table(at(p, 1, 1, 1)));
+        assertEquals(ALL, table(at(p, 3, 1, 1)));
+    }
+
+    @Test
+    void aMarkerThatAChangeNamesIsNotSaidToDoNothing() throws IOException {
+        tower(MARKERS);
+        change("a", changeOf("{\"markers\": {\"boss\": \"" + BOSS + "\"}}"));
+        DefinitionRegistry registry = start(null);
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).contains("marker door"), warnings.get(0));
+        assertEquals(1, registry.checkFiles("pack/tower.structure.json", null).get(0).notes.size());
+        assertEquals(1, registry.validate(TOWER).warnings.size());
+        // The check takes the changes as they are now too.
+        Files.delete(folder.resolve("pack/a.loot_change.json"));
+        assertEquals(2, registry.checkFiles("pack/tower.structure.json", null).get(0).notes.size());
+        assertEquals(2, registry.validate(TOWER).warnings.size());
+    }
+
+    @Test
+    void aChangeOfATypeThatIsOffIsRefusedUntilTheTypeIsCorrected() throws IOException {
+        tower(MARKERS);
+        change("a", changeOf("{\"all\": \"" + BOSS + "\"}"));
+        DefinitionRegistry registry = start(null, ", \"spacng\": 4");
+        assertTrue(registry.lootChanges(TOWER).isEmpty());
+        List<String> problems = registry.files().stream().filter(f -> f.name.equals("pack/a.loot_change.json")).findFirst().get().problems;
+        assertEquals("[\"type\" names pack:tower, which is disabled itself; correct that first]", problems.toString());
+        // The check reads both files as they are now.
+        write("pack/tower.structure.json", "{\"format\": 1, \"packTemplate\": \"pack:tower\", \"chance\": 0.5}");
+        assertEquals("[]", registry.checkFiles("pack/a.loot_change.json", null).get(0).problems.toString());
+        change("a", changeOf("{\"all\": \"" + BOSS + "\"}").replace("pack:tower", "a:tower"));
+        assertTrue(registry.checkFiles("pack/a.loot_change.json", null).get(0).problems.get(0).contains("has one letter before the colon"));
+    }
+
+    private void write(String name, String text) throws IOException {
+        Files.write(folder.resolve(name), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The game can load chunks before it says that the world is loaded, so before anybody asked the rules. */
+    @Test
+    void aWaitingChestIsLookedIntoWithTheRulesOfTheWorldAlsoBeforeTheWorldIsSaidToBeLoaded() throws IOException {
+        tower(MARKERS);
+        change("a", changeOf("{\"all\": \"" + ALL + "\"}"));
+        DefinitionRegistry registry = mod();
+        Placement p = stand(registry, Rotation.NONE);
+        BlockPos diamonds = at(p, 3, 1, 3);
+        world.missing.add((diamonds.getX() >> 4) + " " + (diamonds.getZ() >> 4));
+        new Run(registry).complete(p);
+        assertFalse(p.pendingHandoffs().isEmpty());
+        world.missing.clear();
+        chest(diamonds).setInventorySlotContents(9, new ItemStack(Items.STICK));
+        world.folder = folder.resolve("world").toFile();
+        PlacedTemplates placed = new PlacedTemplates(registry);
+        ServerRunRules rules = new ServerRunRules(registry, new OwnLootTables(Collections.<ResourceLocation, String>emptyMap(), warnings::add), warnings::add);
+        ChestLoot chests = new ChestLoot(placed, rules, log());
+        chests.loaded(world, p, world.getChunk(diamonds));
+        new MarkerHandoff(placed, chests, new GenerationStats(), log()).handOffQueued(world, ledger, p, diamonds.getX() >> 4, diamonds.getZ() >> 4);
+        assertEquals(3, items(diamonds).size(), "somebody's stick, and the diamonds beside it");
+        assertEquals(ALL, table(at(p, 3, 1, 1)));
+    }
+
+    /** The action of a mod runs in land that is loaded and reaches a chest in land that is not. */
+    @Test
+    void whatAnActionPutIntoAChestInLandThatIsNotLoadedGoesToo() throws IOException {
+        tower("{\"format\": 2, \"markers\": [{\"name\": \"door\", \"pos\": [2,1,0]}]}");
+        change("a", changeOf("{\"all\": \"" + ALL + "\"}"));
+        List<BlockPos> chests = new ArrayList<>();
+        Run[] run = new Run[1];
+        Placement[] placed = new Placement[1];
+        DefinitionRegistry registry = load(StructureTypeSpec.builder().template(TOWER).chance(0.5).onMarker("door", marker -> {
+            // As when the action asks for the block, and the game loads its chunk.
+            BlockPos far = chests.get(0);
+            world.missing.clear();
+            run[0].chests.loaded(world, placed[0], world.getChunk(far));
+            chest(far).setInventorySlotContents(0, new ItemStack(Items.STICK));
+        }).build());
+        shift = 13;
+        Placement p = stand(registry, Rotation.NONE);
+        placed[0] = p;
+        run[0] = new Run(registry);
+        BlockPos far = at(p, 3, 1, 3);
+        assertEquals((at(p, 2, 1, 0).getX() >> 4) + 1, far.getX() >> 4);
+        chests.add(far);
+        world.missing.add((far.getX() >> 4) + " " + (far.getZ() >> 4));
+        run[0].complete(p);
+        assertTrue(items(far).contains(Items.STICK));
+        run[0].handoff.handOffQueued(world, ledger, p, far.getX() >> 4, far.getZ() >> 4);
+        assertEquals(ALL, table(far));
+    }
+
+    @Test
+    void aChangeThatComesOrGoesWhileAStructureIsUnfinishedLeavesNoChestEmpty() throws IOException {
+        tower(MARKERS);
+        change("a", changeOf("{\"all\": \"" + ALL + "\"}"));
+        Placement p = stand(mod(), Rotation.NONE);
+        Files.delete(folder.resolve("pack/a.loot_change.json"));
+        DefinitionRegistry gone = mod();
+        new Run(gone).complete(p);
+        assertEquals("[" + Items.STICK + "]", items(at(p, 1, 1, 1)).toString());
+        assertEquals("[" + Items.DIAMOND + ", " + Items.DIAMOND + "]", items(at(p, 3, 1, 3)).toString());
+        Placement q = stand(gone, Rotation.NONE);
+        change("a", changeOf("{\"all\": \"" + ALL + "\"}"));
+        new Run(mod()).complete(q);
+        assertEquals(ALL, table(at(q, 1, 1, 1)));
+        assertEquals(ALL, table(at(q, 3, 1, 3)));
     }
 }

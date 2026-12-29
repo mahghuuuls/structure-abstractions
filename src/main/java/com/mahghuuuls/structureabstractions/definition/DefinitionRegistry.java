@@ -1,7 +1,6 @@
 package com.mahghuuuls.structureabstractions.definition;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -15,11 +14,17 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.mahghuuuls.structureabstractions.api.PieceFile;
 import com.mahghuuuls.structureabstractions.api.RoomSet;
 import com.mahghuuuls.structureabstractions.api.StructureRegistrationEvent;
@@ -50,6 +55,20 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         void error(String message);
     }
 
+    private static final Report SILENT = new Report() {
+        @Override
+        public void info(String message) {
+        }
+
+        @Override
+        public void warn(String message) {
+        }
+
+        @Override
+        public void error(String message) {
+        }
+    };
+
     /** What the name of a loot table in the pack template folder ends with. */
     private static final String LOOT_ENDING = ".loot.json";
 
@@ -60,6 +79,8 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
     /** Every file as it was at the start: the structure files, then the loot files. */
     private final List<FileState> files = new ArrayList<>();
     private final Map<ResourceLocation, String> lootFiles = new LinkedHashMap<>();
+    /** The sound loot changes in the order of their files. */
+    private final List<LootChange> lootChanges = new ArrayList<>();
     private final Map<ResourceLocation, StructureType> types = new LinkedHashMap<>();
     /** Every template of an enabled type, by where its file lies. */
     private final Map<Assembly.Source, Map<ResourceLocation, Template>> listed = new EnumMap<>(Assembly.Source.class);
@@ -106,9 +127,9 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 report.warn("Structure type " + type.id() + " is disabled: " + shortList(type.disabledReasons()));
             }
         }
-        List<PackFiles.Found> inFolder = PackFiles.all(packs, StructureFileReader.ENDING, LOOT_ENDING);
+        List<PackFiles.Found> inFolder = PackFiles.all(packs, StructureFileReader.ENDING, LOOT_ENDING, LootChangeReader.ENDING);
         for (PackFiles.Found file : inFolder) {
-            if (LOOT_ENDING.equals(file.ending)) {
+            if (LOOT_ENDING.equals(file.ending) || LootChangeReader.ENDING.equals(file.ending)) {
                 continue;
             }
             String refused = refused(file);
@@ -139,7 +160,67 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
             files.add(state);
         }
+        for (FileState file : lootChanges(inFolder, types::get, lootChanges)) {
+            for (String problem : file.problems) {
+                report.warn((file.id == null ? "" : "Loot change ") + new File(packs.folder(), file.name).getAbsolutePath() + (file.id == null ? " " : ": ") + problem);
+            }
+            for (String note : file.notes) {
+                report.warn("Loot change " + file.name + ": " + note);
+            }
+            files.add(file);
+        }
+        for (StructureType type : types.values()) {
+            if (type.enabled()) {
+                idleMarkers(type, lootChanges).forEach(report::warn);
+            }
+        }
         report.info(summary());
+    }
+
+    /**
+     * Reads every loot change file.
+     *
+     * @param types a structure type by its id, or null when there is none
+     * @param sound gets the changes without a problem
+     */
+    private List<FileState> lootChanges(List<PackFiles.Found> inFolder, Function<ResourceLocation, StructureType> types, List<LootChange> sound) {
+        List<FileState> states = new ArrayList<>();
+        for (PackFiles.Found file : inFolder) {
+            if (!LootChangeReader.ENDING.equals(file.ending)) {
+                continue;
+            }
+            List<String> problems = new ArrayList<>();
+            List<String> notes = new ArrayList<>();
+            LootChange change = LootChangeReader.read(file, packs, types, sound, problems);
+            if (change != null) {
+                for (LootChange first : sound) {
+                    String same = first.type.equals(change.type) ? LootChests.sameChest(first, change, types.apply(change.type).files()) : null;
+                    if (same != null) {
+                        notes.add(same);
+                    }
+                }
+                sound.add(change);
+            }
+            states.add(new FileState(file.name, file.id, problems, notes));
+        }
+        return states;
+    }
+
+    /** The loot changes for a type, in the order of their files. */
+    public List<LootChange> lootChanges(ResourceLocation type) {
+        return lootChanges.stream().filter(change -> change.type.equals(type)).collect(Collectors.toList());
+    }
+
+    /** A type as its files are now, without a word to anybody; null when no mod and no file registers it. */
+    @Nullable
+    private StructureType typeNow(ResourceLocation id, List<PackFiles.Found> inFolder) {
+        if (registered.containsKey(id)) {
+            return types.get(id);
+        }
+        if (inFolder.stream().noneMatch(f -> id.equals(f.id) && StructureFileReader.ENDING.equals(f.ending))) {
+            return null;
+        }
+        return load(id, StructureFileReader.read(id, packs, env), SILENT);
     }
 
     /** The text of a loot file as the game takes it, or null when there is a problem. */
@@ -221,7 +302,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 : "is refused: a mod registers a structure type with the same id, " + file.id + "; the type of the mod stays as it is.";
     }
 
-    /** Every file as it was when the game started: the structure files in the order of their names, then the loot files. */
+    /** Every file as it was when the game started: the structure files in the order of their names, then the loot files, then the loot changes. */
     public List<FileState> files() {
         return Collections.unmodifiableList(files);
     }
@@ -245,12 +326,23 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
      * Checks the files as they lie in the folder now, those that came after the start
      * included, and changes nothing.
      *
-     * @param one the id of a type or a loot table, or the name of a file; null for every file
+     * @param one    the id of a type or a loot table, or the name of a file; null for every file
+     * @param others whether the world, the game or a mod has a loot table; null when there is no world to look into
      */
-    public List<FileState> checkFiles(@Nullable String one) {
+    public List<FileState> checkFiles(@Nullable String one, @Nullable Predicate<ResourceLocation> others) {
         List<FileState> found = new ArrayList<>();
         List<FileState> loot = new ArrayList<>();
-        for (PackFiles.Found file : PackFiles.all(packs, StructureFileReader.ENDING, LOOT_ENDING)) {
+        List<PackFiles.Found> inFolder = PackFiles.all(packs, StructureFileReader.ENDING, LOOT_ENDING, LootChangeReader.ENDING);
+        // All of them, because one can stand in the way of another.
+        List<LootChange> changes = new ArrayList<>();
+        List<FileState> ofChanges = changesNow(inFolder, changes);
+        Predicate<ResourceLocation> named = table -> inFolder.stream().anyMatch(file -> table.equals(file.id) && LOOT_ENDING.equals(file.ending));
+        Predicate<ResourceLocation> exists = table -> others == null || others.test(table)
+                || inFolder.stream().anyMatch(file -> table.equals(file.id) && LOOT_ENDING.equals(file.ending) && lootTable(file, new ArrayList<>()) != null);
+        for (PackFiles.Found file : inFolder) {
+            if (LootChangeReader.ENDING.equals(file.ending)) {
+                continue;
+            }
             if (one != null && !FileState.isCalled(one, file.name, file.id)) {
                 continue;
             }
@@ -264,16 +356,26 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             if (refused != null) {
                 found.add(new FileState(file.name, file.id, Collections.singletonList(refused), Collections.<String>emptyList()));
             } else {
-                TypeCheck check = checkStructureFile(file.id);
-                found.add(new FileState(file.name, file.id, check.problems, check.warnings));
+                TypeCheck check = check(file.id, StructureFileReader.read(file.id, packs, env), changes);
+                String missing = check.loot == null ? null : check.loot.missing(exists, named);
+                found.add(new FileState(file.name, file.id, missing == null ? check.problems : Collections.singletonList(missing), check.warnings));
             }
         }
         found.addAll(loot);
+        for (FileState file : ofChanges) {
+            if (one != null && !FileState.isCalled(one, file.name, file.id)) {
+                continue;
+            }
+            String missing = changes.stream().filter(change -> change.file.equals(file.name)).findFirst().map(change -> change.rule.missing(exists, named)).orElse(null);
+            found.add(missing == null ? file : new FileState(file.name, file.id, Collections.singletonList(missing), file.notes));
+        }
         return found;
     }
 
-    private TypeCheck checkStructureFile(ResourceLocation id) {
-        return check(id, StructureFileReader.read(id, packs, env));
+    /** Reads the loot changes and the types they are for as the files are now. */
+    private List<FileState> changesNow(List<PackFiles.Found> inFolder, List<LootChange> sound) {
+        Map<ResourceLocation, Optional<StructureType>> now = new HashMap<>();
+        return lootChanges(inFolder, id -> now.computeIfAbsent(id, i -> Optional.ofNullable(typeNow(i, inFolder))).orElse(null), sound);
     }
 
     /**
@@ -492,8 +594,12 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         public final List<String> warnings;
         /** The names of its creature places. */
         public final Set<String> creaturePlaces;
+        /** Its own loot rule when it has no problem; null when it has none. */
+        @Nullable
+        private final LootRule loot;
 
-        TypeCheck(List<String> problems, List<String> warnings, Set<String> creaturePlaces) {
+        private TypeCheck(List<String> problems, List<String> warnings, Set<String> creaturePlaces, @Nullable LootRule loot) {
+            this.loot = loot;
             this.creaturePlaces = creaturePlaces;
             this.problems = problems;
             this.warnings = warnings;
@@ -509,15 +615,17 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
      */
     @Nullable
     public TypeCheck validate(ResourceLocation id) {
-        if (fromFiles.contains(id)) {
-            return checkStructureFile(id);
-        }
         StructureTypeSpec spec = registered.get(id);
-        return spec == null ? null : check(id, StructureFileReader.Result.ofCode(spec));
+        if (spec == null && !fromFiles.contains(id)) {
+            return null;
+        }
+        List<LootChange> changes = new ArrayList<>();
+        changesNow(PackFiles.all(packs, StructureFileReader.ENDING, LOOT_ENDING, LootChangeReader.ENDING), changes);
+        return check(id, spec == null ? StructureFileReader.read(id, packs, env) : StructureFileReader.Result.ofCode(spec), changes);
     }
 
     /** Loads a type for its findings only. */
-    private TypeCheck check(ResourceLocation id, StructureFileReader.Result given) {
+    private TypeCheck check(ResourceLocation id, StructureFileReader.Result given, List<LootChange> changes) {
         List<String> warnings = new ArrayList<>();
         Report collect = new Report() {
             @Override
@@ -537,16 +645,21 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         };
         List<String> problems;
         Set<String> creaturePlaces = Collections.emptySet();
+        LootRule loot = null;
         try {
             StructureType type = load(id, given, collect);
             problems = type.disabledReasons();
+            if (type.enabled()) {
+                warnings.addAll(idleMarkers(type, changes));
+                loot = type.loot();
+            }
             creaturePlaces = type.creatures().names();
         } catch (RuntimeException | LinkageError e) {
             problems = new ArrayList<>(given.problems);
             problems.add("loading failed: " + e);
         }
         warnings.addAll(DimensionRule.warnings(id, given.spec, env));
-        return new TypeCheck(problems, warnings, creaturePlaces);
+        return new TypeCheck(problems, warnings, creaturePlaces, loot);
     }
 
     /** Makes the type of these settings. With any problem it is disabled. */
@@ -572,7 +685,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (!wrong.isEmpty()) {
             return disabled(id, spec, StructureFileReader.named(wrong));
         }
-        warnMarkerHandlers(id, spec, given.loot, type.files(), report);
+        warnMarkerHandlers(id, spec, type.files(), report);
         return type.withLoot(given.loot);
     }
 
@@ -1357,18 +1470,34 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
     }
 
-    private static void warnMarkerHandlers(ResourceLocation id, StructureTypeSpec spec, @Nullable LootRule loot, List<Template> templates, Report report) {
+    /** A line for each marker of a sound type that no handler, no rule for its loot and no loot change names. */
+    private static List<String> idleMarkers(StructureType type, List<LootChange> changes) {
+        Set<String> used = new HashSet<>(type.spec().markerHandlers().keySet());
+        LootRule loot = LootRule.of(type.loot(), changes.stream().filter(change -> change.type.equals(type.id())).collect(Collectors.toList()));
+        if (loot != null) {
+            used.addAll(loot.markers());
+        }
+        List<String> lines = new ArrayList<>();
+        for (String name : declared(type.files())) {
+            if (!used.contains(name)) {
+                lines.add("Structure type " + type.id() + " has marker " + name + " but no handler for it; the marker does nothing.");
+            }
+        }
+        return lines;
+    }
+
+    private static Set<String> declared(List<Template> templates) {
         Set<String> declared = new LinkedHashSet<>();
         for (Template t : templates) {
             for (Marker m : t.declarations().markers()) {
                 declared.add(m.name());
             }
         }
-        for (String name : declared) {
-            if (!spec.markerHandlers().containsKey(name) && (loot == null || !loot.markers().contains(name))) {
-                report.warn("Structure type " + id + " has marker " + name + " but no handler for it; the marker does nothing.");
-            }
-        }
+        return declared;
+    }
+
+    private static void warnMarkerHandlers(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, Report report) {
+        Set<String> declared = declared(templates);
         for (String name : spec.markerHandlers().keySet()) {
             if (!declared.contains(name)) {
                 report.warn("Structure type " + id + " has a handler for marker " + name + ", which no template declares.");

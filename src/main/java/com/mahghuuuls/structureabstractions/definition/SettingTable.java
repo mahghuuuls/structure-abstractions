@@ -522,7 +522,7 @@ final class SettingTable {
         return value.getAsJsonObject();
     }
 
-    private static ResourceLocation named(JsonElement value) throws WrongValue {
+    static ResourceLocation named(JsonElement value) throws WrongValue {
         String text = text(value);
         check(NAMED.matcher(text).matches());
         if (text.indexOf(':') == 1) {

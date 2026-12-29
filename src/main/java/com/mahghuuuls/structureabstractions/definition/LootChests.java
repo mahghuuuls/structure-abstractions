@@ -134,6 +134,30 @@ public final class LootChests {
         return problems;
     }
 
+    /**
+     * Where two loot changes for a type name different markers of one chest, in words for a note
+     * to the second; null when they do not. There the first one counts.
+     */
+    @Nullable
+    static String sameChest(LootChange first, LootChange second, Collection<Template> files) {
+        for (Template file : files) {
+            Map<Long, String> named = new HashMap<>();
+            for (Marker m : file.declarations().markers()) {
+                if (first.rule.markers().contains(m.name())) {
+                    named.put(key(m.x(), m.y(), m.z()), m.name());
+                }
+            }
+            for (Marker m : file.declarations().markers()) {
+                String other = second.rule.markers().contains(m.name()) ? named.get(key(m.x(), m.y(), m.z())) : null;
+                if (other != null) {
+                    return "the marker \"" + m.name() + "\" and the marker \"" + other + "\" of " + first.file + " are at the same chest, at " + m.x() + " " + m.y() + " " + m.z()
+                            + " of template " + file.id() + "; there " + first.file + " counts, whose name comes first";
+                }
+            }
+        }
+        return null;
+    }
+
     private static long key(int x, int y, int z) {
         return ((long) x << 40) ^ ((long) y << 20) ^ z;
     }
