@@ -688,13 +688,12 @@ public final class PartBuilder {
      * that already holds content suspends it; otherwise it is completed and its markers are
      * handed off or queued.
      */
-    private void complete(World world, PlacementLedger ledger, Placement p, StructureType type, Template template) {
+    void complete(World world, PlacementLedger ledger, Placement p, StructureType type, Template template) {
         List<Marker> markers = MarkerHandoff.markersAt(template, p);
         for (Marker m : markers) {
             BlockPos at = new BlockPos(m.x(), m.y(), m.z());
             net.minecraft.world.chunk.Chunk chunk = LoadedChunks.get(world, at.getX() >> 4, at.getZ() >> 4);
-            if (p.markersHandedOff().contains(m.name())) {
-                // Filled by its own handler when the build completed in an earlier run.
+            if (ChestLoot.wasFilled(p, m.name(), at)) {
                 continue;
             }
             if (chunk != null && PlacementBuilder.holdsContent(chunk.getTileEntity(at, net.minecraft.world.chunk.Chunk.EnumCreateEntityType.CHECK))) {

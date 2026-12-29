@@ -42,6 +42,7 @@ final class StructureFileReader {
 
     private static final String FORMAT_NAME = "format";
     private static final String KIND_NAME = "kind";
+    private static final String LOOT_NAME = "loot";
     private static final String STRUCTURE = "structure";
     /** The settings that name what is built. A type needs one of them. */
     private static final List<String> BUILDINGS = Arrays.asList("template", "packTemplate", "bridge", SettingTable.RANDOM_ROOMS);
@@ -55,21 +56,25 @@ final class StructureFileReader {
         final boolean known;
         /** Whether a problem is already about what is built, so that a missing building is no other one. */
         final boolean wrongBuilding;
+        /** Which loot its chests get, or null when nothing says so. */
+        @Nullable
+        final LootRule loot;
 
-        private Result(StructureTypeSpec spec, List<String> problems, boolean known, boolean wrongBuilding) {
+        private Result(StructureTypeSpec spec, List<String> problems, boolean known, boolean wrongBuilding, @Nullable LootRule loot) {
             this.spec = spec;
             this.problems = problems;
             this.known = known;
             this.wrongBuilding = wrongBuilding;
+            this.loot = loot;
         }
 
         private static Result unknown(List<String> problems) {
-            return new Result(StructureTypeSpec.builder().build(), problems, false, false);
+            return new Result(StructureTypeSpec.builder().build(), problems, false, false, null);
         }
 
         /** The settings of a mod, which are not read from a file. */
         static Result ofCode(StructureTypeSpec spec) {
-            return new Result(spec, new ArrayList<>(), true, false);
+            return new Result(spec, new ArrayList<>(), true, false, null);
         }
     }
 
@@ -141,10 +146,10 @@ final class StructureFileReader {
             String name = entry.getKey();
             SettingTable.Row row = SettingTable.row(name);
             if (row == null) {
-                if (!name.equals(FORMAT_NAME) && !name.equals(KIND_NAME)) {
+                if (!name.equals(FORMAT_NAME) && !name.equals(KIND_NAME) && !name.equals(LOOT_NAME)) {
                     String meant = nearest(name);
                     problems.add("there is no setting " + StrictJson.shown(name) + "; " + (meant != null ? "did you mean \"" + meant + "\"?" : "the settings are "
-                            + SettingTable.rows().stream().map(r -> r.name).collect(Collectors.joining(", "))));
+                            + String.join(", ", names())));
                     wrongBuilding |= BUILDINGS.contains(meant);
                 }
                 continue;
@@ -171,7 +176,25 @@ final class StructureFileReader {
         if (places.size() > 1) {
             problems.add("it says in " + places.size() + " ways where the structure stands, with " + String.join(" and ", places) + "; only one of them is possible");
         }
-        return new Result(builder.build(), problems, true, wrongBuilding);
+        return new Result(builder.build(), problems, true, wrongBuilding, loot(json, problems));
+    }
+
+    @Nullable
+    private static LootRule loot(JsonObject json, List<String> problems) {
+        JsonElement value = json.get(LOOT_NAME);
+        try {
+            return value == null ? null : SettingTable.loot(value);
+        } catch (SettingTable.WrongValue e) {
+            problems.add("\"" + LOOT_NAME + "\" must be " + SettingTable.LOOT_FORM + "; " + (e.getMessage() != null ? e.getMessage() : "it is " + StrictJson.shown(value)));
+            e.others().forEach(other -> problems.add("\"" + LOOT_NAME + "\": " + other));
+            return null;
+        }
+    }
+
+    private static List<String> names() {
+        List<String> all = SettingTable.rows().stream().map(row -> row.name).collect(Collectors.toList());
+        all.add(LOOT_NAME);
+        return all;
     }
 
     /** The setting that a person meant with a name that no setting has, or null when none is near. */
@@ -180,11 +203,11 @@ final class StructureFileReader {
         String nearest = null;
         // A slip or two; more than a third of the letters is another word.
         int least = Math.min(3, name.length() / 3) + 1;
-        for (SettingTable.Row row : SettingTable.rows()) {
-            int slips = Math.abs(row.name.length() - name.length()) < least ? slips(row.name.toLowerCase(Locale.ROOT), name.toLowerCase(Locale.ROOT)) : least;
+        for (String one : names()) {
+            int slips = Math.abs(one.length() - name.length()) < least ? slips(one.toLowerCase(Locale.ROOT), name.toLowerCase(Locale.ROOT)) : least;
             if (slips < least) {
                 least = slips;
-                nearest = row.name;
+                nearest = one;
             }
         }
         return nearest;

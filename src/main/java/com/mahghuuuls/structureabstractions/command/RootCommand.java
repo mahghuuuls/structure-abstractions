@@ -25,6 +25,7 @@ import com.mahghuuuls.structureabstractions.diagnostics.DiagnosticLog;
 import com.mahghuuuls.structureabstractions.diagnostics.GenerationStats;
 import com.mahghuuuls.structureabstractions.generation.BuiltBlocks;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
+import com.mahghuuuls.structureabstractions.generation.ChestLoot;
 import com.mahghuuuls.structureabstractions.generation.PlacedTemplates;
 import com.mahghuuuls.structureabstractions.generation.PlacementBuilder;
 import com.mahghuuuls.structureabstractions.generation.PreviewTools;
@@ -464,8 +465,13 @@ public final class RootCommand extends CommandBase {
                         + " facing " + EnumFacing.byHorizontalIndex(m.facingIndex()).getName()
                         + (p.markersHandedOff().contains(m.name()) ? ", handed off"
                                 : p.pendingHandoffs().stream().anyMatch(h -> h.marker().equals(m.name())) ? ", waiting for its chunk to load"
-                                : definitions.get(p.structureType()).spec().markerHandlers().containsKey(p.markerName(m.name()).name) ? ", not handed off" : ", no handler"));
+                                : definitions.get(p.structureType()).spec().markerHandlers().containsKey(p.markerName(m.name()).name) ? ", not handed off"
+                                : ChestLoot.wasFilled(p, m.name(), new BlockPos(p.anchorX() + m.x(), p.anchorY() + m.y(), p.anchorZ() + m.z())) ? ", a loot chest" : ", no handler"));
             }
+        }
+        String chests = ChestLoot.report(p);
+        if (chests != null) {
+            lines.add(chests);
         }
         lines.addAll(creatures.report(world, p, template));
         return lines;

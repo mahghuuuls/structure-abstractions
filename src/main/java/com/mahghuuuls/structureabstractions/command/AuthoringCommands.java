@@ -17,6 +17,7 @@ import com.mahghuuuls.structureabstractions.definition.Door;
 import com.mahghuuuls.structureabstractions.definition.Exports;
 import com.mahghuuuls.structureabstractions.definition.ForgeDefinitionEnvironment;
 import com.mahghuuuls.structureabstractions.definition.JarTemplates;
+import com.mahghuuuls.structureabstractions.definition.LootChests;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
@@ -171,6 +172,9 @@ final class AuthoringCommands {
                     int facing = args.length == 8 ? Marker.facingIndexOf(args[7]) : Marker.facingIndexOf("north");
                     if (facing < 0) {
                         throw new CommandException("Facing must be north, south, east or west.");
+                    }
+                    if (args[3].startsWith(LootChests.RESERVED)) {
+                        throw new CommandException("Marker names that begin with " + LootChests.RESERVED + " are kept for the library.");
                     }
                     int[] p = info.toTemplate(at.getX(), at.getY(), at.getZ());
                     Marker marker = new Marker(args[3], p[0], p[1], p[2], facing);

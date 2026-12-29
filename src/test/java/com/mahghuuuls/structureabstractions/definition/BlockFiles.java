@@ -13,6 +13,8 @@ import javax.annotation.Nullable;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.JsonToNBT;
+import net.minecraft.nbt.NBTException;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagInt;
 import net.minecraft.nbt.NBTTagList;
@@ -29,11 +31,16 @@ public final class BlockFiles implements DefinitionEnvironment, TemplateFiles {
     @Nullable
     ResourceLocation missingBiome;
 
-    /** Adds a template of the given size, filled with stone bricks but where a block "x,y,z name[property=value]" is given; "air" leaves a hole. */
+    /** Adds a template of the given size, filled with stone bricks but where a block "x,y,z name[property=value]" is given; "air" leaves a hole. A chest can have block data behind it, as text. */
     public BlockFiles put(String id, int sizeX, int sizeY, int sizeZ, @Nullable String sidecar, String... others) {
         Map<String, String> at = new HashMap<>();
+        Map<String, String> dataAt = new HashMap<>();
         for (String other : others) {
-            at.put(other.split(" ")[0], other.split(" ")[1]);
+            String[] parts = other.split(" ", 3);
+            at.put(parts[0], parts[1]);
+            if (parts.length == 3) {
+                dataAt.put(parts[0], parts[2]);
+            }
         }
         NBTTagCompound nbt = new NBTTagCompound();
         nbt.setInteger("DataVersion", 1343);
@@ -63,7 +70,14 @@ public final class BlockFiles implements DefinitionEnvironment, TemplateFiles {
                     entry.setInteger("state", index.get(block));
                     if (block.startsWith("chest")) {
                         NBTTagCompound data = new NBTTagCompound();
-                        data.setString("id", "minecraft:chest");
+                        try {
+                            data = JsonToNBT.getTagFromJson(dataAt.getOrDefault(x + "," + y + "," + z, "{}"));
+                        } catch (NBTException e) {
+                            throw new IllegalArgumentException(e);
+                        }
+                        if (!data.hasKey("id")) {
+                            data.setString("id", "minecraft:chest");
+                        }
                         entry.setTag("nbt", data);
                     }
                     if (block.startsWith("skull")) {

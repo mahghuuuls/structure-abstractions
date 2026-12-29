@@ -23,6 +23,7 @@ import com.mahghuuuls.structureabstractions.generation.BuiltBlocks;
 import com.mahghuuuls.structureabstractions.generation.AvoidedNames;
 import com.mahghuuuls.structureabstractions.generation.CandidatePlanner;
 import com.mahghuuuls.structureabstractions.generation.FeatureShield;
+import com.mahghuuuls.structureabstractions.generation.ChestLoot;
 import com.mahghuuuls.structureabstractions.generation.MarkerHandoff;
 import com.mahghuuuls.structureabstractions.generation.NewTerrainTracker;
 import com.mahghuuuls.structureabstractions.generation.PartBuilder;
@@ -169,9 +170,10 @@ public class StructureAbstractionsMod {
                 clash.completed(world, ledger, placement);
             }
         };
-        PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, stamps, listener);
+        ChestLoot chests = new ChestLoot(placed, log);
+        PlacementBuilder builder = new PlacementBuilder(stats, log, config::developerPausePoints, stamps, chests, listener);
         TerrainPreview preview = new TerrainPreview(stats, log, definitions.widestLand());
-        handoff = new MarkerHandoff(placed, stats, log);
+        handoff = new MarkerHandoff(placed, chests, stats, log);
         MinecraftForge.EVENT_BUS.register(handoff);
         avoided = new AvoidedNames(config.avoidStructures(), LibraryConfig.DEFAULT_AVOID_STRUCTURES, log::failure);
         VanillaStructureIndex known = new VanillaStructureIndex(avoided);

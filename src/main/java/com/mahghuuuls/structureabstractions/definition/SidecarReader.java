@@ -191,6 +191,10 @@ final class SidecarReader {
                 continue;
             }
             String name = m.get("name").getAsString();
+            if (name.startsWith(LootChests.RESERVED)) {
+                problems.add("marker " + name + " has a name that is kept for the library; names must not begin with \"" + LootChests.RESERVED + "\"");
+                continue;
+            }
             int[] pos = position(m.get("pos"), "marker " + name + " pos", problems);
             int facing = facing(m, "marker " + name, problems);
             if (pos != null && facing >= 0) {

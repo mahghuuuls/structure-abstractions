@@ -448,9 +448,17 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 line -> report.info("Structure type " + id + ": " + line));
         StructureType type = load(id, spec, reasons, creatures, report);
         creatures.warnUnused();
-        // Only a file has a limit for its problems: a mod author gets every one.
-        boolean tooMany = !registered.containsKey(id) && StructureFileReader.enough(type.disabledReasons());
-        return tooMany ? disabled(id, spec, StructureFileReader.named(type.disabledReasons())) : type;
+        if (!type.enabled()) {
+            // Only a file has a limit for its problems: a mod author gets every one.
+            boolean tooMany = !registered.containsKey(id) && StructureFileReader.enough(type.disabledReasons());
+            return tooMany ? disabled(id, spec, StructureFileReader.named(type.disabledReasons())) : type;
+        }
+        List<String> wrong = given.loot == null ? Collections.<String>emptyList() : LootChests.problems(given.loot, type.files());
+        if (!wrong.isEmpty()) {
+            return disabled(id, spec, StructureFileReader.named(wrong));
+        }
+        warnMarkerHandlers(id, spec, given.loot, type.files(), report);
+        return type.withLoot(given.loot);
     }
 
     private StructureType load(ResourceLocation id, StructureTypeSpec spec, List<String> reasons, CreatureContents.Loading creatures, Report report) {
@@ -526,7 +534,6 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             report.warn("Structure type " + type.id() + " can have up to " + type.mostCreatures() + " living creatures at a time in one structure; more than "
                     + MANY_CREATURES + " can slow a server down.");
         }
-        warnMarkerHandlers(type.id(), type.spec(), type.files(), report);
         warnUnusedSettings(type.id(), type.spec(), report);
         if (type.spec().chance() == 0 && !type.spec().onlyOnRequest()) {
             report.info("Structure type " + type.id() + " has chance 0, so world generation never places it; only a request of a mod or a test placement does.");
@@ -1235,7 +1242,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         }
     }
 
-    private static void warnMarkerHandlers(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, Report report) {
+    private static void warnMarkerHandlers(ResourceLocation id, StructureTypeSpec spec, @Nullable LootRule loot, List<Template> templates, Report report) {
         Set<String> declared = new LinkedHashSet<>();
         for (Template t : templates) {
             for (Marker m : t.declarations().markers()) {
@@ -1243,7 +1250,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             }
         }
         for (String name : declared) {
-            if (!spec.markerHandlers().containsKey(name)) {
+            if (!spec.markerHandlers().containsKey(name) && (loot == null || !loot.markers().contains(name))) {
                 report.warn("Structure type " + id + " has marker " + name + " but no handler for it; the marker does nothing.");
             }
         }

@@ -255,7 +255,7 @@ class PlacedTemplatesTest {
         registry.closeAndLoad(files, files, new PackTemplates(new File("no-such-folder")));
         PlacedTemplates now = new PlacedTemplates(registry);
         assertNull(now.template(p), "its template cannot be made again");
-        MarkerHandoff handoff = new MarkerHandoff(now, new GenerationStats(), log());
+        MarkerHandoff handoff = new MarkerHandoff(now, new ChestLoot(now, log()), new GenerationStats(), log());
         SmallWorld world = new SmallWorld();
         world.getChunk(6, 0);
         handoff.handOffQueued(world, ledger, p, 6, 0);

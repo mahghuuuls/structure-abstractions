@@ -38,18 +38,21 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  * handed off once at the end of the server tick in which its chunk loads. No chunk is loaded for
  * it. A queued marker whose container holds content by then is not handed off, with a WARN. The
  * ledger records each handoff before the handler runs, so a handler is never called twice, also
- * across restarts. Server thread only.
+ * across restarts. The chests that get loot, see {@link ChestLoot}, wait in the same queue and
+ * come after the markers of their chunk. Server thread only.
  */
 public final class MarkerHandoff {
 
     private final PlacedTemplates templates;
+    private final ChestLoot chests;
     private final GenerationStats stats;
     private final DiagnosticLog log;
     /** Chunks with queued markers that loaded in this tick, per world. */
     private final Map<World, Set<Long>> due = new LinkedHashMap<>();
 
-    public MarkerHandoff(PlacedTemplates templates, GenerationStats stats, DiagnosticLog log) {
+    public MarkerHandoff(PlacedTemplates templates, ChestLoot chests, GenerationStats stats, DiagnosticLog log) {
         this.templates = templates;
+        this.chests = chests;
         this.stats = stats;
         this.log = log;
     }
@@ -60,6 +63,7 @@ public final class MarkerHandoff {
      */
     void completed(World world, PlacementLedger ledger, Placement placement, StructureType type, Template template) {
         boolean counted = !placement.test();
+        Runnable loot = chests.completed(world, ledger, placement, type, template);
         for (Marker m : markersAt(template, placement)) {
             MarkerHandler handler = type.spec().markerHandlers().get(placement.markerName(m.name()).name);
             if (handler == null || placement.markersHandedOff().contains(m.name())) {
@@ -81,6 +85,7 @@ public final class MarkerHandoff {
                 log.markerQueued(placement.id(), type.id(), m.name(), at.getX() >> 4, at.getZ() >> 4);
             }
         }
+        loot.run();
     }
 
     /** A chunk with queued markers loaded; they are handed off at the end of this tick. */
@@ -94,6 +99,9 @@ public final class MarkerHandoff {
         Chunk chunk = event.getChunk();
         if (ledger != null && !ledger.queuedHandoffsIn(chunk.x, chunk.z).isEmpty()) {
             due.computeIfAbsent(world, w -> new LinkedHashSet<>()).add(Part.areaKey(chunk.x, chunk.z));
+            for (Placement p : ledger.queuedHandoffsIn(chunk.x, chunk.z)) {
+                chests.loaded(world, p, chunk);
+            }
         }
     }
 
@@ -136,6 +144,9 @@ public final class MarkerHandoff {
         }
         StructureType type = templates.type(p);
         for (PendingHandoff h : here) {
+            if (ChestLoot.isChest(h)) {
+                continue;
+            }
             Template template = h.placed() != null ? null : templates.template(p);
             Marker m = h.placed() != null ? h.placed() : template == null ? null : marker(template, p, h.marker());
             MarkerHandler handler = type == null || m == null ? null : type.spec().markerHandlers().get(p.markerName(h.marker()).name);
@@ -156,6 +167,7 @@ public final class MarkerHandoff {
             }
             handOff(world, p, type, m, handler, !p.test());
         }
+        chests.waited(world, ledger, p, here);
     }
 
     private void handOff(World world, Placement p, StructureType type, Marker m, MarkerHandler handler, boolean counted) {
@@ -213,9 +225,11 @@ public final class MarkerHandoff {
     /** Forgets a world that unloads; its queued markers stay in the ledger. */
     public void forget(World world) {
         due.remove(world);
+        chests.forget(world);
     }
 
     public void reset() {
         due.clear();
+        chests.reset();
     }
 }

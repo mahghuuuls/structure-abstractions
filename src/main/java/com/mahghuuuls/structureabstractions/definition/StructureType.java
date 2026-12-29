@@ -54,32 +54,46 @@ public final class StructureType {
     @Nullable
     private final LoadedRooms rooms;
     private final CreatureContents creatures;
+    @Nullable
+    private final LootRule loot;
 
     /**
      * Normally built by {@link DefinitionRegistry} while loading; public so tools and tests can
      * build a type from already loaded templates.
      */
     public StructureType(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, Set<Rotation> rotations, List<String> disabledReasons) {
-        this(id, spec, templates, null, null, rotations, disabledReasons, CreatureContents.NONE);
+        this(id, spec, templates, null, null, rotations, disabledReasons, CreatureContents.NONE, null);
     }
 
     /** A type of random rooms; it has a template only for a seed. */
     StructureType(ResourceLocation id, StructureTypeSpec spec, LoadedRooms rooms, Set<Rotation> rotations) {
-        this(id, spec, Collections.<Template>emptyList(), null, rooms, rotations, Collections.<String>emptyList(), CreatureContents.NONE);
+        this(id, spec, Collections.<Template>emptyList(), null, rooms, rotations, Collections.<String>emptyList(), CreatureContents.NONE, null);
     }
 
     /** A type that is a bridge; its one template is the longest one. */
     StructureType(ResourceLocation id, StructureTypeSpec spec, BridgeSet bridge, Set<Rotation> rotations) {
-        this(id, spec, Collections.singletonList(bridge.longest()), bridge, null, rotations, Collections.<String>emptyList(), CreatureContents.NONE);
+        this(id, spec, Collections.singletonList(bridge.longest()), bridge, null, rotations, Collections.<String>emptyList(), CreatureContents.NONE, null);
     }
 
     /** This type with these contents of its creature places. */
     StructureType withCreatures(CreatureContents contents) {
-        return new StructureType(id, spec, templates, bridge, rooms, rotations, disabledReasons, contents);
+        return new StructureType(id, spec, templates, bridge, rooms, rotations, disabledReasons, contents, loot);
+    }
+
+    /** This type with this loot for its chests. */
+    StructureType withLoot(@Nullable LootRule rule) {
+        return new StructureType(id, spec, templates, bridge, rooms, rotations, disabledReasons, creatures, rule);
+    }
+
+    /** Which loot its chests get, or null when they keep what the template and the markers put there. */
+    @Nullable
+    public LootRule loot() {
+        return loot;
     }
 
     private StructureType(ResourceLocation id, StructureTypeSpec spec, List<Template> templates, @Nullable BridgeSet bridge, @Nullable LoadedRooms rooms,
-                          Set<Rotation> rotations, List<String> disabledReasons, CreatureContents creatures) {
+                          Set<Rotation> rotations, List<String> disabledReasons, CreatureContents creatures, @Nullable LootRule loot) {
+        this.loot = loot;
         this.creatures = creatures;
         this.bridge = bridge;
         this.rooms = rooms;

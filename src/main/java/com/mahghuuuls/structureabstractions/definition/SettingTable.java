@@ -423,6 +423,41 @@ final class SettingTable {
         return builder.build();
     }
 
+    static final String LOOT_FORM = "an object such as {\"all\": \"minecraft:chests/simple_dungeon\", \"markers\": {\"boss\": \"mypack:boss\"}}, with one of the two or both";
+
+    /** Which loot the chests get. Not a setting of the builder, because a mod fills its chests in code. */
+    static LootRule loot(JsonElement value) throws WrongValue {
+        check(value.isJsonObject());
+        List<String> wrong = new ArrayList<>();
+        Parts loot = new Parts(value.getAsJsonObject(), "", wrong, "all", "markers");
+        ResourceLocation all = loot.read(o -> o.has("all") ? table(o.get("all"), "\"all\"") : null);
+        JsonObject named = loot.read(o -> {
+            if (o.has("markers") && !o.get("markers").isJsonObject()) {
+                throw new WrongValue("its part \"markers\" must be an object with a loot table for each marker name");
+            }
+            return o.getAsJsonObject("markers");
+        });
+        Map<String, ResourceLocation> markers = new LinkedHashMap<>();
+        if (named != null) {
+            for (Map.Entry<String, JsonElement> entry : named.entrySet()) {
+                loot.read(o -> markers.put(entry.getKey(), table(entry.getValue(), "marker " + StrictJson.shown(entry.getKey()))));
+            }
+        }
+        if (!wrong.isEmpty()) {
+            throw WrongValue.of(wrong);
+        }
+        check(all != null || !markers.isEmpty());
+        return new LootRule(all, markers);
+    }
+
+    private static ResourceLocation table(JsonElement value, String whose) throws WrongValue {
+        try {
+            return named(value);
+        } catch (WrongValue e) {
+            throw new WrongValue("the loot table of " + whose + " is " + StrictJson.shown(value) + ", but a loot table has " + NAME.words);
+        }
+    }
+
     private static final String A_PIECE = "an object such as {\"packTemplate\": \"mypack:hall\"}";
 
     private static PieceFile piece(JsonObject of, String part) throws WrongValue {

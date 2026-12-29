@@ -317,6 +317,22 @@ public final class DiagnosticLog {
         sink.warn("Generation failure: marker " + marker + " of placement #" + placementId + " of " + type + " was not handed off: " + why);
     }
 
+    /** A chest that gets no loot because it had something before the structure was complete that its template does not have. */
+    public void chestKept(long placementId, ResourceLocation type, String where) {
+        sink.warn("The chest at " + where + " of placement #" + placementId + " of " + type + " keeps what is in it and gets no loot: before the structure was complete, something came"
+                + " into it that its template does not have, from a player, a hopper or the template's own loot table");
+    }
+
+    public void chestFilled(long placementId, ResourceLocation type, String where, ResourceLocation table) {
+        if (detailed) {
+            sink.info("Placement #" + placementId + " of " + type + ": the chest at " + where + " has the loot table " + table);
+        }
+    }
+
+    public void chestFailed(long placementId, ResourceLocation type, String where, Throwable cause) {
+        sink.error("Generation failure: the chest at " + where + " of placement #" + placementId + " of " + type + " could not get its loot", cause);
+    }
+
     /** A candidate refused by a rule; logged only while detailed logging is on. */
     public void candidateRejected(int chunkX, int chunkZ, ResourceLocation type, @Nullable ResourceLocation template, @Nullable String rotation,
                                   int anchorX, int anchorZ, RejectionReason reason) {

@@ -140,6 +140,15 @@ public final class TemplateBlocks implements Iterable<TemplateBlock> {
         return new TemplateBlocks(Arrays.copyOf(keptPositions, count), Arrays.copyOf(keptKinds, count), states, air, keptData, keptTurns);
     }
 
+    /** The blocks that have tile entity data, in their order; the others are not gone through. */
+    List<TemplateBlock> withData() {
+        List<TemplateBlock> found = new ArrayList<>();
+        for (int i : new java.util.TreeSet<>(tileData.keySet())) {
+            found.add(block(i));
+        }
+        return found;
+    }
+
     /** Some blocks at their place and in their turn among others. */
     static final class Moved {
         private final TemplateBlocks blocks;

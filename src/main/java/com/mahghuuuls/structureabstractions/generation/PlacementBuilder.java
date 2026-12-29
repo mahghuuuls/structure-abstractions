@@ -124,19 +124,22 @@ public final class PlacementBuilder {
     private final DiagnosticLog log;
     private final BooleanSupplier pausePoints;
     private final BuildStamps stamps;
+    private final ChestLoot chests;
     private final Map<Long, Job> paused = new LinkedHashMap<>();
     private final List<Long> resumeRequests = new ArrayList<>();
 
     /**
      * @param pausePoints whether the developer pause points are on; read at each step
      * @param stamps      completes a placement
+     * @param chests      gives the chests of a complete placement their loot
      * @param listener    told about each written part and each completed placement
      */
-    public PlacementBuilder(GenerationStats stats, DiagnosticLog log, BooleanSupplier pausePoints, BuildStamps stamps, Listener listener) {
+    public PlacementBuilder(GenerationStats stats, DiagnosticLog log, BooleanSupplier pausePoints, BuildStamps stamps, ChestLoot chests, Listener listener) {
         this.stats = stats;
         this.log = log;
         this.pausePoints = pausePoints;
         this.stamps = stamps;
+        this.chests = chests;
         this.listener = listener;
     }
 
@@ -551,7 +554,7 @@ public final class PlacementBuilder {
         List<Marker> markers = MarkerHandoff.markersAt(job.template, p);
         for (Marker m : markers) {
             BlockPos at = new BlockPos(m.x(), m.y(), m.z());
-            if (!p.markersHandedOff().contains(m.name()) && holdsContent(job.world.getTileEntity(at))) {
+            if (!ChestLoot.wasFilled(p, m.name(), at) && holdsContent(job.world.getTileEntity(at))) {
                 suspend(job, "content before completion", "the container at marker " + m.name() + " at " + at.getX() + " " + at.getY() + " "
                         + at.getZ() + " held content before the placement was complete");
                 return;
@@ -561,6 +564,7 @@ public final class PlacementBuilder {
         if (!p.test()) {
             stats.completed(p.dimension(), p.id());
         }
+        Runnable loot = chests.completed(job.world, job.ledger, p, job.type, job.template);
         for (Marker m : markers) {
             MarkerHandler handler = job.type.spec().markerHandlers().get(p.markerName(m.name()).name);
             // The ledger hands each marker off once: the claim is recorded before the handler runs.
@@ -578,6 +582,7 @@ public final class PlacementBuilder {
                 log.markerFailed(p.id(), job.type.id(), m.name(), e);
             }
         }
+        loot.run();
         listener.completed(job.world, job.ledger, p);
     }
 
