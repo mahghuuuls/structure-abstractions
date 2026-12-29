@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.mahghuuuls.structureabstractions.definition.BlockFiles;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
+import com.mahghuuuls.structureabstractions.definition.LootRule;
 import com.mahghuuuls.structureabstractions.definition.PackTemplates;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
@@ -149,6 +150,9 @@ class ChestLootTest {
         return new DiagnosticLog(new DiagnosticLog.Sink() {
             @Override
             public void info(String message) {
+                if (message.contains("chest(s)")) {
+                    warnings.add("INFO " + message);
+                }
             }
 
             @Override
@@ -333,6 +337,70 @@ class ChestLootTest {
     }
 
     @Test
+    void aChestThatHasItsTableButNoClaimAfterACrashIsNotSomebodys() throws IOException {
+        tower(MARKERS);
+        DefinitionRegistry registry = start(BOTH);
+        Placement p = stand(registry, Rotation.NONE);
+        chest(at(p, 1, 1, 1)).setLootTable(new ResourceLocation(BOSS), 1);
+        chest(at(p, 3, 1, 3)).setLootTable(new ResourceLocation(BOSS), 1);
+        warnings.clear();
+        new Run(registry).complete(p);
+        assertEquals(1, warnings.size(), "only the chest with the table of another chest: " + warnings);
+        assertEquals(BOSS, table(at(p, 1, 1, 1)));
+        assertEquals(3, p.markersHandedOff().stream().filter(name -> name.startsWith("structureabstractions:chest")).count());
+    }
+
+    @Test
+    void aMarkerIsCalledALootChestFromThePlanToTheEnd() throws IOException {
+        tower(MARKERS);
+        DefinitionRegistry registry = start(BOTH);
+        Placement p = stand(registry, Rotation.NONE);
+        BlockPos boss = at(p, 1, 1, 1);
+        BlockPos door = at(p, 2, 1, 0);
+        Run run = new Run(registry);
+        LootRule rule = run.rules.loot(world, registry.get(TOWER));
+        assertFalse(ChestLoot.isLootChest(p, "boss", boss, rule), "it was complete before its type had loot");
+        ledger.setState(p, PlacementState.UNDER_CONSTRUCTION, null);
+        assertTrue(ChestLoot.isLootChest(p, "boss", boss, rule));
+        assertFalse(ChestLoot.isLootChest(p, "door", door, rule));
+        assertFalse(ChestLoot.isLootChest(p, "boss", boss, null));
+        ledger.setState(p, PlacementState.COMPLETED, null);
+        world.missing.add((boss.getX() >> 4) + " " + (boss.getZ() >> 4));
+        run.complete(p);
+        assertEquals("loot chests: 0 settled (each got loot, or keeps what it had), 3 waiting for their chunk to load", ChestLoot.report(p));
+        assertTrue(ChestLoot.isLootChest(p, "boss", boss, null), "it waits");
+        run.load(p, boss);
+        assertTrue(ChestLoot.isLootChest(p, "boss", boss, null), "it is done");
+        assertFalse(ChestLoot.isLootChest(p, "door", door, rule));
+    }
+
+    @Test
+    void aMarkerThatItsHandlerFilledDoesNotStopARetry() throws IOException {
+        tower(MARKERS);
+        DefinitionRegistry registry = mod();
+        Placement p = stand(registry, Rotation.NONE);
+        new Run(registry).complete(p);
+        assertTrue(ChestLoot.wasFilled(p, "boss", at(p, 1, 1, 1)));
+        assertFalse(ChestLoot.wasFilled(p, "door", at(p, 2, 1, 0)));
+    }
+
+    @Test
+    void theMarkersOfLandThatLoadsLaterRunBeforeItsChestsGetTheirLoot() throws IOException {
+        tower(MARKERS);
+        change("a", changeOf("{\"all\": \"" + ALL + "\"}"));
+        DefinitionRegistry registry = mod();
+        Placement p = stand(registry, Rotation.NONE);
+        BlockPos boss = at(p, 1, 1, 1);
+        world.missing.add((boss.getX() >> 4) + " " + (boss.getZ() >> 4));
+        Run run = new Run(registry);
+        run.complete(p);
+        assertEquals(0, handled);
+        run.load(p, boss);
+        assertEquals(1, handled);
+        assertEquals(ALL, table(boss), "the stick of the mod is gone");
+    }
+
+    @Test
     void aWaitingChestWithoutItsRuleKeepsWhatItHasForGood() throws IOException {
         tower(MARKERS);
         DefinitionRegistry registry = start(BOTH);
@@ -392,7 +460,7 @@ class ChestLootTest {
             if (first) {
                 run.complete(p);
                 assertEquals(BOSS, table(at(p, 1, 1, 1)));
-                assertEquals("loot chests: 3 done, 0 waiting for their chunk to load", ChestLoot.report(p));
+                assertEquals("loot chests: 3 settled (each got loot, or keeps what it had), 0 waiting for their chunk to load", ChestLoot.report(p));
             } else {
                 // The same content in the same chest, but not from the library.
                 chest(at(p, 1, 1, 1)).setLootTable(new ResourceLocation(BOSS), 1);
@@ -419,7 +487,7 @@ class ChestLootTest {
         tower(MARKERS);
         DefinitionRegistry registry = start(BOTH);
         StructureType type = registry.get(TOWER);
-        for (boolean first : new boolean[] {false, true}) {
+        for (Boolean first : new Boolean[] {false, true, null}) {
             Placement p = stand(registry, Rotation.NONE);
             for (TemplateBlock block : template.blocks()) {
                 if (block.tileData() == null && !block.air()) {
@@ -427,9 +495,9 @@ class ChestLootTest {
                 }
             }
             Run run = new Run(registry);
-            if (first) {
+            if (first == Boolean.TRUE) {
                 run.complete(p);
-            } else {
+            } else if (first == Boolean.FALSE) {
                 chest(at(p, 1, 1, 1)).setLootTable(new ResourceLocation(BOSS), 1);
             }
             PlacementBuilder builder = new PlacementBuilder(new GenerationStats(), log(), () -> false, new com.mahghuuuls.structureabstractions.ledger.BuildStamps(), run.chests,
@@ -446,8 +514,11 @@ class ChestLootTest {
             ledger.setProgress(p, "BEFORE_CHECKS", 0xcbf29ce484222325L);
             ledger.setState(p, PlacementState.SUSPENDED, "unresolved");
             builder.recover(world, ledger, p, type, new PlacedTemplates(registry).find(p));
-            assertEquals(first ? PlacementState.COMPLETED : PlacementState.SUSPENDED, p.state(), p.stateReason() + warnings);
-            assertEquals(first ? "" : "content before completion", p.stateReason());
+            assertEquals(first == Boolean.FALSE ? PlacementState.SUSPENDED : PlacementState.COMPLETED, p.state(), p.stateReason() + warnings);
+            assertEquals(first == Boolean.FALSE ? "content before completion" : "", p.stateReason());
+            if (first == null) {
+                assertEquals(ALL, table(at(p, 3, 1, 3)), "a build that was not complete before gets its loot now");
+            }
         }
     }
 
@@ -529,7 +600,8 @@ class ChestLootTest {
         warnings.clear();
         second.load(p, diamonds);
         assertEquals("[" + Items.DIAMOND + ", " + Items.DIAMOND + "]", items(diamonds).toString());
-        assertEquals("[]", warnings.toString(), "nobody is blamed");
+        assertEquals(1, warnings.size(), "nobody is blamed: " + warnings);
+        assertTrue(warnings.get(0).contains("INFO 3 chest(s) of placement #" + p.id()), warnings.get(0));
         assertTrue(p.pendingHandoffs().isEmpty(), "and it is not asked again");
     }
 
@@ -541,6 +613,9 @@ class ChestLootTest {
         assertTrue(warnings.stream().anyMatch(w -> w.contains("marker door")), warnings.toString());
         start("{\"all\": \"" + ALL + "\"}");
         assertTrue(warnings.stream().anyMatch(w -> w.contains("marker boss")), warnings.toString());
+        change("a", changeOf("{\"all\": \"" + ALL + "\"}"));
+        start(BOTH);
+        assertFalse(warnings.stream().anyMatch(w -> w.contains("marker boss")), "the change takes its place, but the file is right: " + warnings);
     }
 
     @Test
@@ -791,7 +866,7 @@ class ChestLootTest {
 
     @Test
     void ofSeveralMarkersAtOneChestTheChangeWinsAndThenTheFirstFile() throws IOException {
-        tower("{\"format\": 2, \"markers\": [{\"name\": \"x\", \"pos\": [1,1,1]}, {\"name\": \"boss\", \"pos\": [1,1,1]}]}");
+        tower("{\"format\": 2, \"markers\": [{\"name\": \"x\", \"pos\": [1,1,1]}, {\"name\": \"boss\", \"pos\": [1,1,1]}, {\"name\": \"y\", \"pos\": [1,1,1]}]}");
         change("a", changeOf("{\"markers\": {\"boss\": \"" + BOSS + "\"}}"));
         DefinitionRegistry registry = start("{\"markers\": {\"x\": \"" + ALL + "\"}}");
         Placement p = stand(registry, Rotation.NONE);
@@ -800,11 +875,15 @@ class ChestLootTest {
         change("b", changeOf("{\"markers\": {\"x\": \"minecraft:chests/jungle_temple\"}}"));
         registry = mod();
         assertEquals(2, registry.lootChanges(TOWER).size());
-        String note = "the marker \"x\" and the marker \"boss\" of pack/a.loot_change.json are at the same chest, at 1 1 1 of template pack:tower; there pack/a.loot_change.json counts,"
-                + " whose name comes first";
+        String note = "the marker \"x\" and the marker \"boss\" of pack/a.loot_change.json are at the same chest, at 1 1 1 of template pack:tower; there pack/a.loot_change.json goes first,"
+                + " as its name does, unless its loot table does not exist";
         assertTrue(warnings.contains("Loot change pack/b.loot_change.json: " + note), warnings.toString());
         assertEquals("[" + note + "]", registry.checkFiles("pack:b", null).get(0).notes.toString());
         assertTrue(registry.checkFiles("pack:a", null).get(0).notes.isEmpty());
+        change("c", changeOf("{\"markers\": {\"y\": \"minecraft:chests/jungle_temple\"}}"));
+        assertEquals("[]", registry.checkFiles("pack:c", null).get(0).problems.toString());
+        assertEquals(1, registry.checkFiles("pack:c", null).get(0).notes.size(), "one note for each file, although two others name the chest");
+        Files.delete(folder.resolve("pack/c.loot_change.json"));
         p = stand(registry, Rotation.NONE);
         new Run(registry).complete(p);
         assertEquals(BOSS, table(at(p, 1, 1, 1)), "the file whose name comes first");
@@ -821,6 +900,8 @@ class ChestLootTest {
         assertEquals("[\"loot\" names pack:gone," + why + "]", rules.checkFiles("pack/a.loot_change.json").get(0).problems.toString());
         assertEquals("[]", rules.checkFiles("pack/b.loot_change.json").get(0).problems.toString());
         assertEquals("[\"loot\" names pack:lost," + why + "]", rules.checkFiles("pack/tower.structure.json").get(0).problems.toString());
+        assertEquals("[\"loot\" names pack:lost," + why + "]", rules.validate(TOWER).problems.toString());
+        assertEquals("[]", registry.validate(TOWER, null).problems.toString(), "without a world nobody knows");
         // A type that is held back does not hide what is wrong with the changes for it.
         assertEquals(2, warnings.size(), warnings.toString());
         assertTrue(rules.missingFor("pack/a.loot_change.json").contains("pack:gone") && rules.missingFor("pack/tower.structure.json").contains("pack:lost"));
@@ -857,11 +938,11 @@ class ChestLootTest {
         assertEquals(1, warnings.size(), warnings.toString());
         assertTrue(warnings.get(0).contains("marker door"), warnings.get(0));
         assertEquals(1, registry.checkFiles("pack/tower.structure.json", null).get(0).notes.size());
-        assertEquals(1, registry.validate(TOWER).warnings.size());
+        assertEquals(1, registry.validate(TOWER, null).warnings.size());
         // The check takes the changes as they are now too.
         Files.delete(folder.resolve("pack/a.loot_change.json"));
         assertEquals(2, registry.checkFiles("pack/tower.structure.json", null).get(0).notes.size());
-        assertEquals(2, registry.validate(TOWER).warnings.size());
+        assertEquals(2, registry.validate(TOWER, null).warnings.size());
     }
 
     @Test

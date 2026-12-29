@@ -20,6 +20,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
 
@@ -197,6 +198,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                     String same = first.type.equals(change.type) ? LootChests.sameChest(first, change, types.apply(change.type).files()) : null;
                     if (same != null) {
                         notes.add(same);
+                        break;
                     }
                 }
                 sound.add(change);
@@ -270,19 +272,19 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         if (value.isJsonObject()) {
             for (Map.Entry<String, JsonElement> part : value.getAsJsonObject().entrySet()) {
                 if (part.getValue().isJsonNull()) {
-                    // The game reads it, and fails when it makes the loot.
-                    problems.add("\"" + part.getKey() + "\" in it is null");
-                    return;
+                    // The game reads it, and most of them make it fail when it makes the loot. So none is taken.
+                    problems.add(StrictJson.shown(part.getKey()) + " in it is null");
+                } else {
+                    lootValue(part.getValue(), problems);
                 }
-                lootValue(part.getValue(), problems);
             }
         } else if (value.isJsonArray()) {
             for (JsonElement part : value.getAsJsonArray()) {
                 if (part.isJsonNull()) {
                     problems.add("a list in it has the entry null");
-                    return;
+                } else {
+                    lootValue(part, problems);
                 }
-                lootValue(part, problems);
             }
         } else if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString() && CreatureData.depth(value.getAsString()) > CreatureData.MAX_DEPTH) {
             // Such as the tag of an item: the game's reader of it goes one call deeper for each level.
@@ -336,9 +338,6 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         // All of them, because one can stand in the way of another.
         List<LootChange> changes = new ArrayList<>();
         List<FileState> ofChanges = changesNow(inFolder, changes);
-        Predicate<ResourceLocation> named = table -> inFolder.stream().anyMatch(file -> table.equals(file.id) && LOOT_ENDING.equals(file.ending));
-        Predicate<ResourceLocation> exists = table -> others == null || others.test(table)
-                || inFolder.stream().anyMatch(file -> table.equals(file.id) && LOOT_ENDING.equals(file.ending) && lootTable(file, new ArrayList<>()) != null);
         for (PackFiles.Found file : inFolder) {
             if (LootChangeReader.ENDING.equals(file.ending)) {
                 continue;
@@ -357,7 +356,7 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
                 found.add(new FileState(file.name, file.id, Collections.singletonList(refused), Collections.<String>emptyList()));
             } else {
                 TypeCheck check = check(file.id, StructureFileReader.read(file.id, packs, env), changes);
-                String missing = check.loot == null ? null : check.loot.missing(exists, named);
+                String missing = check.loot == null ? null : missing(check.loot, inFolder, others);
                 found.add(new FileState(file.name, file.id, missing == null ? check.problems : Collections.singletonList(missing), check.warnings));
             }
         }
@@ -366,10 +365,24 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
             if (one != null && !FileState.isCalled(one, file.name, file.id)) {
                 continue;
             }
-            String missing = changes.stream().filter(change -> change.file.equals(file.name)).findFirst().map(change -> change.rule.missing(exists, named)).orElse(null);
+            String missing = changes.stream().filter(change -> change.file.equals(file.name)).findFirst().map(change -> missing(change.rule, inFolder, others)).orElse(null);
             found.add(missing == null ? file : new FileState(file.name, file.id, Collections.singletonList(missing), file.notes));
         }
         return found;
+    }
+
+    /**
+     * Which tables of a rule are neither in the world, the game or a mod nor in a sound loot file as
+     * the files are now, in words; null when none is missing.
+     */
+    @Nullable
+    private String missing(LootRule rule, List<PackFiles.Found> inFolder, @Nullable Predicate<ResourceLocation> others) {
+        return rule.missing(table -> others == null || others.test(table) || lootFiles(inFolder, table).anyMatch(file -> lootTable(file, new ArrayList<>()) != null),
+                table -> lootFiles(inFolder, table).findAny().isPresent());
+    }
+
+    private static Stream<PackFiles.Found> lootFiles(List<PackFiles.Found> inFolder, ResourceLocation table) {
+        return inFolder.stream().filter(file -> table.equals(file.id) && LOOT_ENDING.equals(file.ending));
     }
 
     /** Reads the loot changes and the types they are for as the files are now. */
@@ -611,17 +624,21 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
      * its structure file included, with the files as they are now, and changes nothing: the registered type
      * stays as it was loaded, and the findings go to the result, not to the registry's report.
      *
+     * @param others whether the world, the game or a mod has a loot table; null when there is no world to look into
      * @return the findings, or null when no type of that id was registered
      */
     @Nullable
-    public TypeCheck validate(ResourceLocation id) {
+    public TypeCheck validate(ResourceLocation id, @Nullable Predicate<ResourceLocation> others) {
         StructureTypeSpec spec = registered.get(id);
         if (spec == null && !fromFiles.contains(id)) {
             return null;
         }
         List<LootChange> changes = new ArrayList<>();
-        changesNow(PackFiles.all(packs, StructureFileReader.ENDING, LOOT_ENDING, LootChangeReader.ENDING), changes);
-        return check(id, spec == null ? StructureFileReader.read(id, packs, env) : StructureFileReader.Result.ofCode(spec), changes);
+        List<PackFiles.Found> inFolder = PackFiles.all(packs, StructureFileReader.ENDING, LOOT_ENDING, LootChangeReader.ENDING);
+        changesNow(inFolder, changes);
+        TypeCheck check = check(id, spec == null ? StructureFileReader.read(id, packs, env) : StructureFileReader.Result.ofCode(spec), changes);
+        String missing = check.loot == null ? null : missing(check.loot, inFolder, others);
+        return missing == null ? check : new TypeCheck(Collections.singletonList(missing), check.warnings, check.creaturePlaces, check.loot);
     }
 
     /** Loads a type for its findings only. */
@@ -1476,6 +1493,10 @@ public final class DefinitionRegistry implements StructureRegistrationEvent.Regi
         LootRule loot = LootRule.of(type.loot(), changes.stream().filter(change -> change.type.equals(type.id())).collect(Collectors.toList()));
         if (loot != null) {
             used.addAll(loot.markers());
+        }
+        if (type.loot() != null) {
+            // Also when a loot change for all chests takes its place: the author did nothing wrong.
+            used.addAll(type.loot().markers());
         }
         List<String> lines = new ArrayList<>();
         for (String name : declared(type.files())) {

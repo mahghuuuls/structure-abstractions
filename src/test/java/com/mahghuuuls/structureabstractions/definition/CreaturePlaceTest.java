@@ -317,11 +317,11 @@ class CreaturePlaceTest {
         files.put("test:one", 5, 4, 5, "{\"markers\": [{\"name\": \"loot\", \"pos\": [9,0,0]}]}");
         files.put("test:two", 5, 4, 5, one("{\"id\": \"gone:dragon\"}"));
         DefinitionRegistry registry = registry(StructureTypeSpec.builder().template(new ResourceLocation("test:one")).template(new ResourceLocation("test:two")).build());
-        String problems = registry.validate(TYPE).problems.toString();
+        String problems = registry.validate(TYPE, null).problems.toString();
         assertTrue(problems.contains("marker loot") && problems.contains("gone:dragon"), problems);
         files.put("test:one", 5, 4, 5, null);
         files.put("test:two", 5, 4, 5, place(ZOMBIE));
-        DefinitionRegistry.TypeCheck check = registry.validate(TYPE);
+        DefinitionRegistry.TypeCheck check = registry.validate(TYPE, null);
         assertEquals(new ArrayList<String>(), check.problems);
         assertEquals(Collections.singleton("guard"), check.creaturePlaces);
     }

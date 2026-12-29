@@ -604,7 +604,7 @@ class FileTypesTest {
         }
         DefinitionRegistry registry = start(r -> r.register(TOWER, many.build()));
         assertEquals(60, registry.get(TOWER).disabledReasons().size());
-        assertEquals(60, registry.validate(TOWER).problems.size());
+        assertEquals(60, registry.validate(TOWER, null).problems.size());
     }
 
     @Test
@@ -652,9 +652,9 @@ class FileTypesTest {
         assertEquals(21, warnings.size());
         assertTrue(warnings.get(20).contains("there are more problems"));
         assertEquals(21, registry.get(TOWER).disabledReasons().size());
-        assertEquals(21, registry.validate(TOWER).problems.size());
+        assertEquals(21, registry.validate(TOWER, null).problems.size());
         put("pack/tower.structure.json", "{" + PLAIN + String.join("", Collections.nCopies(20_000, ", \"spacing\": 1")) + "}");
-        assertEquals(21, registry.validate(TOWER).problems.size());
+        assertEquals(21, registry.validate(TOWER, null).problems.size());
     }
 
     @Test
@@ -679,7 +679,7 @@ class FileTypesTest {
         assertEquals(1, warnings.size(), warnings.toString());
         assertTrue(warnings.get(0).contains("is refused") && warnings.get(0).contains(file.toAbsolutePath().toString()) && warnings.get(0).contains("pack:tower"));
         assertEquals(0.1, registry.get(TOWER).spec().chance());
-        assertEquals(Collections.<String>emptyList(), registry.validate(TOWER).problems, "validate looks at the type of the mod");
+        assertEquals(Collections.<String>emptyList(), registry.validate(TOWER, null).problems, "validate looks at the type of the mod");
     }
 
     @Test
@@ -694,14 +694,14 @@ class FileTypesTest {
     void validateReadsTheFileAsItIsNow() throws IOException {
         put("pack/tower.structure.json", "{" + PLAIN + ", \"chance\": 7}");
         DefinitionRegistry registry = start();
-        assertEquals(Collections.singletonList("chance 7.0 is outside 0 to 1"), registry.validate(TOWER).problems);
+        assertEquals(Collections.singletonList("chance 7.0 is outside 0 to 1"), registry.validate(TOWER, null).problems);
         put("pack/tower.structure.json", "{" + PLAIN + ", \"chance\": 0.7}");
-        assertEquals(Collections.<String>emptyList(), registry.validate(TOWER).problems);
+        assertEquals(Collections.<String>emptyList(), registry.validate(TOWER, null).problems);
         assertFalse(registry.get(TOWER).enabled(), "the registered type stays as it was loaded");
         put("pack/tower.structure.json", "{");
-        assertTrue(registry.validate(TOWER).problems.get(0).contains("ends too early"));
+        assertTrue(registry.validate(TOWER, null).problems.get(0).contains("ends too early"));
         Files.delete(dir.resolve("pack/tower.structure.json"));
-        assertEquals(Collections.singletonList("the file cannot be opened"), registry.validate(TOWER).problems);
+        assertEquals(Collections.singletonList("the file cannot be opened"), registry.validate(TOWER, null).problems);
     }
 
     @Test

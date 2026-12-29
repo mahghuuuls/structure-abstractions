@@ -19,6 +19,7 @@ import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.DimensionRule;
 import com.mahghuuuls.structureabstractions.definition.FileState;
 import com.mahghuuuls.structureabstractions.definition.LootChange;
+import com.mahghuuuls.structureabstractions.definition.LootRule;
 import com.mahghuuuls.structureabstractions.definition.Marker;
 import com.mahghuuuls.structureabstractions.definition.StructureType;
 import com.mahghuuuls.structureabstractions.definition.Template;
@@ -267,8 +268,10 @@ public final class RootCommand extends CommandBase {
         List<FileState> files = check ? rules.checkFiles(one) : definitions.files();
         List<String> lines = new ArrayList<>();
         if (files.isEmpty()) {
-            lines.add(one != null && definitions.files().stream().anyMatch(file -> file.isCalled(one))
+            FileState gone = one == null ? null : definitions.files().stream().filter(file -> file.isCalled(one)).findFirst().orElse(null);
+            lines.add(gone != null && gone.problems.isEmpty()
                     ? "The file " + one + " is gone. What it said counts until the next start of the game or, on a dedicated server, of the server."
+                    : gone != null ? "The file " + one + " is gone. It was off already, so nothing changes."
                     : one != null ? "No file has the name " + one + "; give its id, such as mypack:tower, or its name, such as mypack/tower.structure.json."
                     : "No structure files, loot files or loot changes " + (check ? "are there." : "were there at the start."));
             return lines;
@@ -477,20 +480,28 @@ public final class RootCommand extends CommandBase {
         if (template == null) {
             lines.add("markers unknown: the structure type or template is not loaded, or no longer the one it was planned with");
         } else {
-            for (Marker m : template.view(p.libraryRotation()).markers()) {
-                lines.add("marker " + m.name() + " at " + xyz(p.anchorX() + m.x(), p.anchorY() + m.y(), p.anchorZ() + m.z())
-                        + " facing " + EnumFacing.byHorizontalIndex(m.facingIndex()).getName()
-                        + (p.markersHandedOff().contains(m.name()) ? ", handed off"
-                                : p.pendingHandoffs().stream().anyMatch(h -> h.marker().equals(m.name())) ? ", waiting for its chunk to load"
-                                : definitions.get(p.structureType()).spec().markerHandlers().containsKey(p.markerName(m.name()).name) ? ", not handed off"
-                                : ChestLoot.wasFilled(p, m.name(), new BlockPos(p.anchorX() + m.x(), p.anchorY() + m.y(), p.anchorZ() + m.z())) ? ", a loot chest" : ", no handler"));
-            }
+            lines.addAll(markers(world, p, template));
         }
         String chests = ChestLoot.report(p);
         if (chests != null) {
             lines.add(chests);
         }
         lines.addAll(creatures.report(world, p, template));
+        return lines;
+    }
+
+    /** The markers of a placement, and what became of each. */
+    List<String> markers(World world, Placement p, Template template) {
+        List<String> lines = new ArrayList<>();
+        LootRule loot = rules.loot(world, definitions.get(p.structureType()));
+        for (Marker m : template.view(p.libraryRotation()).markers()) {
+            lines.add("marker " + m.name() + " at " + xyz(p.anchorX() + m.x(), p.anchorY() + m.y(), p.anchorZ() + m.z())
+                    + " facing " + EnumFacing.byHorizontalIndex(m.facingIndex()).getName()
+                    + (p.markersHandedOff().contains(m.name()) ? ", handed off"
+                            : p.pendingHandoffs().stream().anyMatch(h -> h.marker().equals(m.name())) ? ", waiting for its chunk to load"
+                            : definitions.get(p.structureType()).spec().markerHandlers().containsKey(p.markerName(m.name()).name) ? ", not handed off"
+                            : ChestLoot.isLootChest(p, m.name(), new BlockPos(p.anchorX() + m.x(), p.anchorY() + m.y(), p.anchorZ() + m.z()), loot) ? ", a loot chest" : ", no handler"));
+        }
         return lines;
     }
 

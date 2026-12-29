@@ -6,6 +6,7 @@ import com.google.gson.JsonSerializationContext;
 import com.mahghuuuls.structureabstractions.definition.BlockFiles;
 import com.mahghuuuls.structureabstractions.definition.DefinitionRegistry;
 import com.mahghuuuls.structureabstractions.definition.PackTemplates;
+import com.mahghuuuls.structureabstractions.definition.StructureType;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
@@ -324,6 +325,15 @@ class OwnLootTablesTest {
         ServerRunRules rules = rules(registry, "one");
         assertTrue(rules.mayPlace(registry.get(new ResourceLocation("mypack:tower"))), warnings.toString());
         assertNull(rules.missingFor("mypack/egg.loot.json"));
+        // Whoever asks before a new type is placed may be the first to look into the world.
+        write("templates/mypack/tower.structure.json", type.replace("mypack:egg", "mypack:lost"));
+        registry = start();
+        rules = new ServerRunRules(registry, new OwnLootTables(registry.lootFiles(), warnings::add), warnings::add);
+        StructureType lost = registry.get(new ResourceLocation("mypack:tower"));
+        assertEquals("[]", rules.against(lost).toString(), "before a world is there");
+        assertTrue(rules.against(worldIn("one"), lost).toString().contains("mypack:lost"));
+        write("templates/mypack/tower.structure.json", type);
+        registry = start();
         // A world with a table of the same name.
         write("two/data/loot_tables/mypack/egg.json", "{\"pools\": []}");
         rules = rules(registry, "two");
@@ -337,9 +347,40 @@ class OwnLootTablesTest {
         assertTrue(rules.missingFor("mypack/tower.structure.json").endsWith("a loot file has the name, see the files command"), rules.missingFor("mypack/tower.structure.json"));
     }
 
-    private ServerRunRules rules(DefinitionRegistry registry, String name) {
+    /** The tables of the game need no file, and a structure file is not a loot file of the same name. */
+    @Test
+    void aTableOfTheGameIsThereAndAStructureFileIsNoLootFile() throws IOException {
+        String type = "{\"format\": 1, \"template\": \"pack:tower\", \"chance\": 0.5, \"loot\": {\"all\": \"%s\"}}";
+        game.put("pack:tower", 5, 6, 5, null, "1,1,1 chest");
+        write("templates/mypack/tower.structure.json", String.format(type, "minecraft:chests/simple_dungeon"));
+        DefinitionRegistry registry = start();
+        assertTrue(rules(registry, "one").mayPlace(registry.get(new ResourceLocation("mypack:tower"))), warnings.toString());
+        write("templates/mypack/tower.structure.json", String.format(type, "mypack:tower"));
+        registry = start();
+        String missing = rules(registry, "one").missingFor("mypack/tower.structure.json");
+        assertTrue(missing.contains("mypack:tower") && !missing.contains("a loot file has the name"), missing);
+    }
+
+    @Test
+    void everyNullIsNamedOnOneShortLine() throws IOException {
+        String name = String.join("", java.util.Collections.nCopies(500, "x"));
+        write("templates/mypack/egg.loot.json", "{\"pools\": null, \"a\\nb\": null, \"" + name + "\": [null, {\"rolls\": null}]}");
+        java.util.List<String> problems = start().files().get(0).problems;
+        assertEquals(4, problems.size(), problems.toString());
+        assertTrue(problems.get(1).startsWith("\"a\\nb\" in it is null"), problems.get(1));
+        write("templates/mypack/egg.loot.json", "{\"pools\": [], \"" + name + "\": null}");
+        String line = start().files().get(0).problems.get(0);
+        assertTrue(line.length() < 100 && line.contains("xxx...\" in it is null"), line);
+    }
+
+    private SmallWorld worldIn(String name) {
         SmallWorld world = new SmallWorld(new LootTableManager(folder.resolve(name + "/data/loot_tables").toFile()));
         world.folder = folder.resolve(name).toFile();
+        return world;
+    }
+
+    private ServerRunRules rules(DefinitionRegistry registry, String name) {
+        SmallWorld world = worldIn(name);
         ServerRunRules rules = new ServerRunRules(registry, new OwnLootTables(registry.lootFiles(), warnings::add), warnings::add);
         rules.check(world);
         return rules;

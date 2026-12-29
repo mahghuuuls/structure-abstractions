@@ -118,6 +118,12 @@ public final class ServerRunRules {
         return definitions.checkFiles(one, others);
     }
 
+    /** A type as its files are now, as {@link DefinitionRegistry#validate} finds it, with the loot tables of this world. */
+    @Nullable
+    public DefinitionRegistry.TypeCheck validate(ResourceLocation id) {
+        return definitions.validate(id, others);
+    }
+
     /** Why no new structure of the type is placed; empty when it may be. Before a world is there, what the registry says. */
     public List<String> against(StructureType type) {
         Map<ResourceLocation, String> now = held;
@@ -151,7 +157,7 @@ public final class ServerRunRules {
      * what they have, also for a type that is held back.
      */
     @Nullable
-    LootRule loot(World world, StructureType type) {
+    public LootRule loot(World world, StructureType type) {
         // The game can load chunks before it says that the world is loaded.
         check(world);
         return loot.get(type.id());

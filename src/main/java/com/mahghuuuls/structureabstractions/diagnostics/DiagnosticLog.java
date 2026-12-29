@@ -323,6 +323,12 @@ public final class DiagnosticLog {
                 + " into it that its template does not have, from a player, a hopper or the template's own loot table");
     }
 
+    /** Chests that waited for their land and get no loot, because their type has none for them now or their template changed. */
+    public void chestsWithoutLoot(long placementId, ResourceLocation type, int chests) {
+        sink.info(chests + " chest(s) of placement #" + placementId + " of " + type + " keep what is in them and get no loot: when their land loaded, the structure type had no loot for them"
+                + " in this world, or its template was not the one the structure was planned with");
+    }
+
     public void chestFilled(long placementId, ResourceLocation type, String where, ResourceLocation table) {
         if (detailed) {
             sink.info("Placement #" + placementId + " of " + type + ": the chest at " + where + " has the loot table " + table);

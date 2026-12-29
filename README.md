@@ -1,8 +1,9 @@
 # Structure Abstractions
 
-A Minecraft 1.12.2 library that places other mods' structures on new terrain without clashing with each other, with vanilla structures, or with the supported structure mods listed below. It adds no structures of its own.
+A Minecraft 1.12.2 library that places other mods' structures on new terrain without clashing with each other, with vanilla structures, or with the supported structure mods listed below. It adds no structures of its own. Players and pack authors can add their own buildings with files, without a mod.
 
 - Player and pack author page: [MOD-PAGE.md](MOD-PAGE.md)
+- Structures without code: [docs/structures-without-code.md](docs/structures-without-code.md)
 - Release history: [CHANGELOG.md](CHANGELOG.md)
 - License: [MIT](LICENSE); third-party notices: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
 
@@ -18,7 +19,7 @@ A Minecraft 1.12.2 library that places other mods' structures on new terrain wit
 
 Everything in the package `com.mahghuuuls.structureabstractions.api` is the public API. Other packages are internal and can change. It has three parts: register structure types, get a call for each marker, and [place a structure on request](#place-a-structure-on-request).
 
-There is no Maven repository. Compile against the release jar, for example through [CurseMaven](https://www.cursemaven.com/) (`curse.maven:<slug>-<project id>:<file id>`) with your build's deobfuscation step (`rfg.deobf` on RetroFuturaGradle, `deobfCompile` on ForgeGradle 2.3). The `required-after` dependency makes the library load first and be present at runtime. The APIs of 1.1.0 to 1.4.0 only add to the API before them. A type wider than 16 columns, or one that calls `underground`, needs 1.1.0: declare `required-after:structureabstractions@[1.1.0,)`. Requests and pack templates (`StructureAbstractionsApi`, `onlyOnRequest`, `packTemplate`) need 1.2.0. Sky and island types, and types wider than 64 columns, need 1.3.0: declare `required-after:structureabstractions@[1.3.0,)`. Everything under [Where a type can stand](#where-a-type-can-stand) that is marked 1.4.0, bridges, random rooms, ways in, the soft slope, and structures in the Nether and the End need 1.4.0.
+There is no Maven repository. Compile against the release jar, for example through [CurseMaven](https://www.cursemaven.com/) (`curse.maven:<slug>-<project id>:<file id>`) with your build's deobfuscation step (`rfg.deobf` on RetroFuturaGradle, `deobfCompile` on ForgeGradle 2.3). The `required-after` dependency makes the library load first and be present at runtime. The APIs of 1.1.0 to 1.5.0 only add to the API before them. A type wider than 16 columns, or one that calls `underground`, needs 1.1.0: declare `required-after:structureabstractions@[1.1.0,)`. Requests and pack templates (`StructureAbstractionsApi`, `onlyOnRequest`, `packTemplate`) need 1.2.0. Sky and island types, and types wider than 64 columns, need 1.3.0: declare `required-after:structureabstractions@[1.3.0,)`. Everything under [Where a type can stand](#where-a-type-can-stand) that is marked 1.4.0, bridges, random rooms, ways in, the soft slope, and structures in the Nether and the End need 1.4.0. `creatures(...)` and creature places need 1.5.0: declare `required-after:structureabstractions@[1.5.0,)`.
 
 ### Register a structure type
 
@@ -81,6 +82,7 @@ All are methods of `StructureTypeSpec.builder()`.
 | `hillsideExcavation(boolean)` | Off: the ground layer sits on the highest ground and no ground above it is removed. On: it sits on the lowest ground and clear spaces may cut into the slope, within the ground variation limit. | off |
 | `allowWater(boolean)` | Accepts footprint columns topped with water. Lava is never accepted. | off |
 | `onMarker(String, MarkerHandler)` | Calls the handler once for each marker of that name in each completed placement. | none |
+| `creatures(String, CreatureSet)` | Says which creatures arrive at each creature place of that name, see [Creatures](#creatures). | none |
 | `underground(int minY, int maxY)` | Places the type underground: its structure space lies fully below the ground surface, from `minY` to `maxY`, in solid ground. `minY` is at least 5. Rooms need a `clear` box in the sidecar file, or they stay full of stone. Ground variation, foundation, hillside excavation and water do not apply. | on the surface |
 | `undergroundShell(int)` | Solid blocks kept around an underground structure space, on every side and below it. | 1 |
 | `undergroundCover(int)` | Solid blocks kept above every column of an underground structure space. | 4 |
@@ -261,13 +263,13 @@ event.register(dungeon, StructureTypeSpec.builder()
 
 ### Templates and sidecar files
 
-A template is a vanilla structure file at `assets/<namespace>/structures/<path>.nbt` in your mod. Entities in it are ignored; place them through markers. Template air is not written: wherever the template has air, the world's blocks stay (grass, flowers, snow, a slope), with two exceptions. Blocks in `clear` boxes are removed when the structure is built. And when a `clear` box cuts through a tree or a huge mushroom, the part left above the cut is removed too, with the leaves that no log keeps and the vines that hung from what was removed, outside `preserve` boxes. Only the columns the build writes change, so a tree part beyond them stays; see 1.1.0 in [CHANGELOG.md](CHANGELOG.md) for the other limits.
+A template is a vanilla structure file at `assets/<namespace>/structures/<path>.nbt` in your mod. Entities in it are ignored; living creatures come from [creature places](#creatures), and other entities through markers. Template air is not written: wherever the template has air, the world's blocks stay (grass, flowers, snow, a slope), with two exceptions. Blocks in `clear` boxes are removed when the structure is built. And when a `clear` box cuts through a tree or a huge mushroom, the part left above the cut is removed too, with the leaves that no log keeps and the vines that hung from what was removed, outside `preserve` boxes. Only the columns the build writes change, so a tree part beyond them stays; see 1.1.0 in [CHANGELOG.md](CHANGELOG.md) for the other limits.
 
 An optional sidecar `assets/<namespace>/structures/<path>.sa.json` declares the spaces. Positions are template coordinates, measured from the template's lowest corner in its unrotated orientation, and a box is `[[x1,y1,z1],[x2,y2,z2]]`. Unknown keys disable the type.
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `format` | Sidecar format. This version reads 1 and 2; `doors` and `front` need 2. | 1 |
+| `format` | Sidecar format. This version reads 1 to 3; `doors` and `front` need 2, `creatures` needs 3. | 1 |
 | `ground_level` | The template layer placed at the height of the top ground block, replacing it. Blocks such as plants, leaves, snow and tree trunks do not count as ground. | 0 |
 | `structure_space` | Boxes other placements must not disrupt. | the box around the non-air blocks |
 | `markers` | `{"name": ..., "pos": [x,y,z], "facing": ...}` entries for your marker handlers. `facing` defaults to `north`. | none |
@@ -277,6 +279,7 @@ An optional sidecar `assets/<namespace>/structures/<path>.sa.json` declares the 
 | `terrain_change` | Extra boxes the placement may change. Foundations are added on their own. | none |
 | `doors` | `{"name": ..., "cells": box, "kind": ...}` entries at an outside wall, one block thick. `kind` is `way_in` for a tunnel, or a word of your own for rooms. | none |
 | `front` | `north`, `south`, `east` or `west`: the open side of a coast or mountain type. | none |
+| `creatures` | Places where creatures arrive, see [Creatures](#creatures). | none |
 
 ```json
 {
@@ -288,11 +291,11 @@ An optional sidecar `assets/<namespace>/structures/<path>.sa.json` declares the 
 }
 ```
 
-To make a template from blocks in a world: `capture <name> <x1> <y1> <z1> <x2> <y2> <z2>` saves `<name>.nbt`, `<name>.sa.json` and `<name>.capture.json` to `structureabstractions/exports/` in the server folder, with containers emptied unless you add `contents`. It empties containers that save their items as vanilla does, the chests of Colossal Chests, and the crafting grid of the Storage Request Table and the Controller of Simple Storage Network. Other blocks of mods can keep items, such as the upgrades in a storage cable; the command then names their positions. `declare <name> marker|door|front|access|clear|preserve|terrain_change|structure_space|ground_level ...` adds declarations using world positions, and `validate export <name>` runs the registration checks on it. `validate template <id>` and `validate type <id>` check a template or a registered type that your mod ships. Copy the `.nbt` and `.sa.json` files into `assets/<namespace>/structures/` in your mod; the `.capture.json` file only records where it was captured.
+To make a template from blocks in a world: `capture <name> <x1> <y1> <z1> <x2> <y2> <z2>` saves `<name>.nbt`, `<name>.sa.json` and `<name>.capture.json` to `structureabstractions/exports/` in the server folder, with containers emptied unless you add `contents`, and with living creatures left out unless you add `creatures`. It empties containers that save their items as vanilla does, the chests of Colossal Chests, and the crafting grid of the Storage Request Table and the Controller of Simple Storage Network. Other blocks of mods can keep items, such as the upgrades in a storage cable; the command then names their positions. `declare <name> marker|door|front|access|clear|preserve|terrain_change|structure_space|ground_level ...` adds declarations using world positions (`creature` too, see [Creatures](#creatures)), and `validate export <name>` runs the registration checks on it. `validate template <id>` and `validate type <id>` check a template or a registered type that your mod ships. Copy the `.nbt` and `.sa.json` files into `assets/<namespace>/structures/` in your mod; the `.capture.json` file only records where it was captured.
 
 ### Pack templates
 
-With `packTemplate` the pack maker, not your jar, provides the template. The file of `examplemod:houses/oak` is `config/structureabstractions/templates/examplemod/houses/oak.nbt`, with its optional sidecar `oak.sa.json` beside it. For the pack maker:
+With `packTemplate` the pack maker, not your jar, provides the template for a type that your mod registers. A pack maker can also register a whole type with a structure file; that needs no mod and is described in [Structures without code](docs/structures-without-code.md). The file of `examplemod:houses/oak` is `config/structureabstractions/templates/examplemod/houses/oak.nbt`, with its optional sidecar `oak.sa.json` beside it. For the pack maker:
 
 - The files are read once, when the game starts. A change needs a restart. On a server, only the files of the server count.
 - Use small letters, digits, `_`, `-` and `.` in folder and file names. Windows also finds a file with capital letters; a server on Linux does not.
@@ -300,7 +303,37 @@ With `packTemplate` the pack maker, not your jar, provides the template. The fil
 - `validate type <id>` checks the files as they are now. The type in the game does not change before the next start. `validate template` is only for templates in a jar.
 - `capture` makes these files, see [Templates and sidecar files](#templates-and-sidecar-files). Copy the `.nbt` and the `.sa.json` file from `structureabstractions/exports/` to the folder above, under the name that the mod asks for, and start the game again.
 
-Your mod can read the result after the library's post-initialization, without a world, for example in `FMLLoadCompleteEvent`: `StructureAbstractionsApi.typeStatus(type)` says whether the type is enabled, and if not, why. `StructureAbstractionsApi.templateMarkers(type)` gives the markers of each template as built, not turned, so your mod can refuse a house without its `spawn` marker.
+Your mod can read the result after the library's post-initialization, without a world, for example in `FMLLoadCompleteEvent`: `StructureAbstractionsApi.typeStatus(type)` says whether the type is enabled, and if not, why. `StructureAbstractionsApi.templateMarkers(type)` gives the markers of each template as built, not turned, so your mod can refuse a house without its `spawn` marker. The answer for a type from a structure file is provisional until a world is loaded, because its loot tables can be different in each world. Ask again then.
+
+### Creatures
+
+A creature place is a spot in a template where creatures arrive when a player comes near. The sidecar file names the place, and either the file or your code says which creatures belong to it. The form of the file, and what authors must know about stats, room, random extras and the cost for a server, stand in [Structures without code](docs/structures-without-code.md#creatures). In code:
+
+```java
+StructureTypeSpec.builder()
+        .template(new ResourceLocation("examplemod", "crypt"))
+        .underground(20, 50)
+        .chance(0.02)
+        .creatures("guards", CreatureSet.returning(20).mostAlive(4).wait(10, 40)
+                .group(3, CreatureEntry.of(new ResourceLocation("minecraft:skeleton")).count(2, 3))
+                .group(1, CreatureEntry.of(new ResourceLocation("minecraft:zombie")))
+                .build())
+        .creatures("boss", CreatureSet.once()
+                .group(1, CreatureEntry.of(new ResourceLocation("minecraft:wither_skeleton"))
+                        .data("{CustomName:\"Keeper\",Attributes:[{Name:\"generic.maxHealth\",Base:80.0}]}"))
+                .build())
+```
+
+- The sidecar file of `crypt` then has `"format": 3` and `"creatures": [{"name": "guards", "pos": [4, 1, 4]}, {"name": "boss", "pos": [8, 1, 8]}]`. A place that gets its groups from the file and from code, or from neither, disables the type.
+- One group is chosen at random for each arrival, by weight. `once()` places make their group one time for each structure. `returning(total)` and `withoutEnd()` places make groups again.
+- `mostAlive` and `wait` are only for places that come again. A wait is 1 to 1,000,000 seconds.
+- A creature gets the stats of its mod and of the pack, as one that the game makes. Values that you write in `data` count, and mods that multiply stats multiply them too.
+- `optional()` leaves a creature out when its mod is not there. Without it, the type is disabled.
+- What a place made is saved with its land. The creatures themselves are read from the present template and code, also for structures that stand already.
+
+### Chest loot and your handlers
+
+A structure file or a loot change of the pack maker can give loot to the chests of a type, see [Change the loot of other structures](docs/structures-without-code.md#change-the-loot-of-other-structures). It is given when the structure is complete. In each chunk your marker handlers run first, also in a chunk that loads later. The loot takes the place of what the template and those handlers put in. A handler that fills a chest later wins. A chest that must hold a certain item, such as a key, is best filled later, or the item given in another way.
 
 ### Place a structure on request
 
@@ -403,9 +436,11 @@ A handler is not called again after a reload or a normal restart. After a crash 
 
 ## Commands
 
-`/structureabstractions`, also `/sa` when no other mod owns that name. Operator level 2; `resolve` needs level 3. No command loads or generates terrain.
+`/structureabstractions`, also `/sa` when no other mod owns that name. Operator level 2; `resolve` and `creatures` need level 3. No command loads or generates terrain.
 
 - `types`: each structure type, its settings, or why it is disabled.
+- `files [check [name]]`: every structure file, loot file and loot change of the pack template folder and what is wrong with it; `check` reads the files as they are now.
+- `creatures stop <id>`: no creature arrives any more in the places of one placement. Needs level 3.
 - `locate <type>`: completed placements of a type in your dimension, nearest first.
 - `requests [page]`: the keys under which mods requested a structure in your dimension, each with its answer, type and place.
 - `inspect [id]`: one placement, or the one you stand in, with its key when a mod requested it, its spaces and markers, and its built, pending and failed parts.
@@ -425,10 +460,11 @@ A handler is not called again after a reload or a normal restart. After a crash 
 - `general.clashReports` (default `true`): log a warning when other generation changes a finished library structure.
 - `general.detailedLogging` (default `false`): log one line per structure candidate, and one per request of a mod that is answered "not ready". Other answers to requests are always logged.
 - `general.developerPausePoints` (default `false`): for testing the library itself; leave it off.
+- `general.structureCreatures` (default `true`): when it is off, no creature arrives at a creature place. Places keep their numbers and go on when it is on again.
 - `general.avoidStructures` (default `SilverDungeon` and `GoldDungeon`, of the Aether): structures of other mods that the library keeps clear of, one name on each line. A name is the file name in the `data` folder of the dimension, without `.dat`; capital letters count. It works for structures that a mod records as the game records its own.
 - `adapters.<id>` (default `true` each): one switch per supported mod.
 
-Structure types have no config entries. Their values come from the mod that registers them.
+Structure types have no config entries. Their values come from the mod or the structure file that registers them.
 
 ## Supported mods
 
@@ -463,6 +499,7 @@ The dungeons of [the Aether](https://www.curseforge.com/minecraft/mc-mods/aether
 - `data/structureabstractions_ledger.dat` in each dimension's folder: placements, reservations and recorded structures.
 - `data/structureabstractions_counts.dat` in the world folder: placement ids and occurrence counts.
 - `data/structureabstractions_requests.dat` in the world folder: the structures that mods requested, with their keys. It is saved before the first block of each build.
+- `data/structureabstractions_creatures.dat` in each dimension's folder: creatures that are not in the chunk of their place. The places themselves are saved in their chunks, with the tag `StructureAbstractionsCreatures`.
 - Each chunk generated with the library carries the tag `StructureAbstractionsNewTerrain`, a chunk that was in a player's view `StructureAbstractionsVisited`, and a chunk with a finished requested structure `StructureAbstractionsBuilds`.
 
 After a server crash or a forced stop, land that the game had not saved is made again, and a structure or a part of one that stood there is then missing. The library does not build it again.

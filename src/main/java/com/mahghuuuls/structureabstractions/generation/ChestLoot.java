@@ -23,6 +23,7 @@ import com.mahghuuuls.structureabstractions.ledger.LoadedChunks;
 import com.mahghuuuls.structureabstractions.ledger.PendingHandoff;
 import com.mahghuuuls.structureabstractions.ledger.Placement;
 import com.mahghuuuls.structureabstractions.ledger.PlacementLedger;
+import com.mahghuuuls.structureabstractions.ledger.PlacementState;
 
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -97,12 +98,22 @@ public final class ChestLoot {
         return p.markersHandedOff().contains(marker) || p.markersHandedOff().contains(nameAt(at));
     }
 
+    /**
+     * Whether the block at a marker is a chest that got, waits for or is about to get loot.
+     *
+     * @param rule what the type gives now, or null
+     */
+    public static boolean isLootChest(Placement p, String marker, BlockPos at, @Nullable LootRule rule) {
+        return p.markersHandedOff().contains(nameAt(at)) || p.pendingHandoffs().stream().anyMatch(waiting -> waiting.marker().equals(nameAt(at)))
+                || p.state() != PlacementState.COMPLETED && rule != null && rule.markers().contains(p.markerName(marker).name);
+    }
+
     /** The loot chests of a placement in words; null when none of its chests has or waits for loot. */
     @Nullable
     public static String report(Placement p) {
-        long done = p.markersHandedOff().stream().filter(name -> name.startsWith(LootChests.RESERVED)).count();
+        long settled = p.markersHandedOff().stream().filter(name -> name.startsWith(LootChests.RESERVED)).count();
         long waiting = p.pendingHandoffs().stream().filter(ChestLoot::isChest).count();
-        return done + waiting == 0 ? null : "loot chests: " + done + " done, " + waiting + " waiting for their chunk to load";
+        return settled + waiting == 0 ? null : "loot chests: " + settled + " settled (each got loot, or keeps what it had), " + waiting + " waiting for their chunk to load";
     }
 
     /** Whether a waiting marker of the ledger is a chest that waits for its loot. */
@@ -172,6 +183,7 @@ public final class ChestLoot {
      */
     void waited(World world, PlacementLedger ledger, Placement p, List<PendingHandoff> here) {
         Map<BlockPos, Chest> chests = null;
+        int without = 0;
         for (PendingHandoff waiting : here) {
             if (!isChest(waiting)) {
                 continue;
@@ -185,8 +197,13 @@ public final class ChestLoot {
             if (chest != null) {
                 chest.look = look == null ? Look.OWN : look;
                 fill(world, p, chest);
+            } else {
+                without++;
             }
             kept.getOrDefault(world, new HashMap<>()).remove(key(p, waiting));
+        }
+        if (without > 0) {
+            log.chestsWithoutLoot(p.id(), p.structureType(), without);
         }
     }
 
@@ -245,8 +262,8 @@ public final class ChestLoot {
         }
         TileEntityLockableLoot inventory = (TileEntityLockableLoot) tile;
         if (inventory.getLootTable() != null) {
-            // To look into a slot would roll the loot.
-            return !inventory.getLootTable().equals(chest.templates);
+            // To look into a slot would roll the loot. A crash can leave a chest with its new table and without its claim.
+            return !inventory.getLootTable().equals(chest.templates) && !inventory.getLootTable().equals(chest.table);
         }
         for (int i = 0; i < inventory.getSizeInventory(); i++) {
             ItemStack stack = inventory.getStackInSlot(i);

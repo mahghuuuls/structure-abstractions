@@ -954,7 +954,7 @@ class DefinitionLoadingTest {
                 "Structure type test:typo names dimension type The Nether, which no dimension has; the name has no effect.",
                 "Structure type test:island_end is an island and allows dimension the_end, where that kind of structure does not work; it is never placed there."),
                 report.warns);
-        assertTrue(registry.validate(new ResourceLocation("test:typo")).warnings.contains(report.warns.get(0)));
+        assertTrue(registry.validate(new ResourceLocation("test:typo"), null).warnings.contains(report.warns.get(0)));
         String[][] expected = {{"open", "every dimension with sky light that is not denied"}, {"nether", "-1 (the_nether), the_nether"},
                 {"typo", "-1 (the_nether)"}, {"island_end", "none"}, {"denied", "0 (overworld)"}, {"later", "99 (not registered)"}};
         for (String[] e : expected) {
@@ -1560,7 +1560,7 @@ class DefinitionLoadingTest {
         registry.register(id, pack("origin:oak"));
         registry.closeAndLoad(new FakeEnvironment(), new FakeEnvironment(), new PackTemplates(dir.toFile()));
         write(file, structure(129, 1, 3, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}, {128, 0, 2, 0}}));
-        assertTrue(registry.validate(id).problems.get(0).contains("129 by 3"));
+        assertTrue(registry.validate(id, null).problems.get(0).contains("129 by 3"));
         assertTrue(registry.get(id).enabled());
         assertEquals(3, registry.get(id).templates().get(0).sizeX());
     }
@@ -1580,20 +1580,20 @@ class DefinitionLoadingTest {
         int warns = report.warns.size();
         int infos = report.infos.size();
 
-        DefinitionRegistry.TypeCheck good = r.validate(new ResourceLocation("test:good"));
+        DefinitionRegistry.TypeCheck good = r.validate(new ResourceLocation("test:good"), null);
         assertEquals(new ArrayList<String>(), good.problems);
         assertTrue(good.warnings.get(0).contains("chance 0"), good.warnings.toString());
-        List<String> problems = r.validate(new ResourceLocation("test:bad")).problems;
+        List<String> problems = r.validate(new ResourceLocation("test:bad"), null).problems;
         assertEquals(1, problems.size(), problems.toString());
         assertTrue(problems.get(0).contains("not found"), problems.get(0));
-        assertEquals(Collections.singletonList("chance 2.0 is outside 0 to 1"), r.validate(new ResourceLocation("test:odd")).problems);
-        assertNull(r.validate(new ResourceLocation("test:none")));
+        assertEquals(Collections.singletonList("chance 2.0 is outside 0 to 1"), r.validate(new ResourceLocation("test:odd"), null).problems);
+        assertNull(r.validate(new ResourceLocation("test:none"), null));
         assertEquals(warns, report.warns.size(), "validate reports nothing through the registry's own report");
         assertEquals(infos, report.infos.size());
 
         // A template added after loading is checked as it is now; the registered type stays as loaded.
         env.template("test:missing", structure(2, 1, 1, new String[] {"minecraft:stone"}, new int[][] {{0, 0, 0, 0}}));
-        assertEquals(new ArrayList<String>(), r.validate(new ResourceLocation("test:bad")).problems);
+        assertEquals(new ArrayList<String>(), r.validate(new ResourceLocation("test:bad"), null).problems);
         assertSame(badAsLoaded, r.get(new ResourceLocation("test:bad")));
         assertFalse(r.get(new ResourceLocation("test:bad")).enabled());
     }

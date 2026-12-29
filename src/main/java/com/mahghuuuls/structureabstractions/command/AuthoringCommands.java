@@ -1,6 +1,7 @@
 package com.mahghuuuls.structureabstractions.command;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import javax.annotation.Nullable;
@@ -267,7 +268,7 @@ final class AuthoringCommands {
             }
             case "type": {
                 ResourceLocation id = new ResourceLocation(args[2]);
-                DefinitionRegistry.TypeCheck check = definitions.validate(id);
+                DefinitionRegistry.TypeCheck check = rules.validate(id);
                 StructureType loaded = definitions.get(id);
                 if (check == null || loaded == null) {
                     throw new CommandException("No structure type " + id + " is registered.");
@@ -277,17 +278,18 @@ final class AuthoringCommands {
                         : check.problems.size() + " problem(s); it would be disabled") + ". It is "
                         + (!loaded.enabled() ? "disabled now, as loaded at server start" : rules.against(loaded).isEmpty() ? "enabled now, as loaded at server start"
                         : "disabled in this world") + ". Nothing was placed or registered.");
-                if (loaded.enabled()) {
-                    for (String missing : rules.against(loaded)) {
-                        lines.add("problem in this world: " + missing);
-                    }
+                List<String> inThisWorld = loaded.enabled() ? rules.against(loaded) : Collections.<String>emptyList();
+                for (String missing : inThisWorld) {
+                    lines.add("problem in this world: " + missing);
                 }
                 lines.add("placed in " + definitions.dimensions(loaded));
                 if (!check.creaturePlaces.isEmpty()) {
                     lines.add("creature places " + check.creaturePlaces);
                 }
                 for (String p : check.problems) {
-                    lines.add("problem: " + p);
+                    if (!inThisWorld.contains(p)) {
+                        lines.add("problem: " + p);
+                    }
                 }
                 for (String w : check.warnings) {
                     lines.add("note: " + w);
